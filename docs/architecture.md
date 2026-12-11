@@ -1,0 +1,633 @@
+# Roj architecture
+
+Status: draft for approval, 11 December 2026. Nothing is built.
+
+This document says what the parts of Roj are, how they fit, and where each decision lives. It is the "how the parts fit" document. For requirements see [prd.md](prd.md); for step-by-step flows see [flows.md](flows.md); for files, commands and the Rust design see [tech-spec.md](tech-spec.md). Each decision has a record in [adr/](adr/README.md), cited as ADR-NNNN.
+
+## Contents
+
+1. [Overview](#1-overview)
+2. [The pattern](#2-the-pattern)
+3. [The skill and the engine](#3-the-skill-and-the-engine)
+4. [Registry: registering, updating, removing, conflicts](#4-registry-registering-updating-removing-conflicts)
+5. [Routing, playbooks and run modes](#5-routing-playbooks-and-run-modes)
+6. [Plan, ledger and checks](#6-plan-ledger-and-checks)
+7. [Tools and tool collections](#7-tools-and-tool-collections)
+8. [Memory, profiles and preferences](#8-memory-profiles-and-preferences)
+9. [Advice and the user's own notes](#9-advice-and-the-users-own-notes)
+10. [Hosts and the optional start line](#10-hosts-and-the-optional-start-line)
+11. [The Infinitary bridge](#11-the-infinitary-bridge)
+12. [Voice](#12-voice)
+13. [The built-in set](#13-the-built-in-set)
+14. [The field](#14-the-field)
+15. [Scope limits](#15-scope-limits)
+
+## 1. Overview
+
+Roj is two things that ship together.
+
+- **The skill, `/roj`.** One short Markdown skill that every host lists. It restates a need, classifies it, asks the engine for a shortlist, writes a plan, waits for a yes when one is needed, hands steps to the host's subagents, runs the project's checks and reports with evidence. All judgment is the host agent's.
+- **The engine, `roj`.** One Rust program with no runtime to install. It keeps everything that must be exact and repeatable: which skills and tools exist, at which commit, what changed upstream, which fit a need by text and history, what was used where, and whether a tool may run. It never calls a model and never needs the network to route.
+
+```mermaid
+flowchart TB
+  user([You]) -->|"/roj need"| skill
+  subgraph host[Host agent: Claude Code, VS Code Copilot, JetBrains, others]
+    skill[roj skill: restate, plan, ask, run, report]
+    sub[Host subagents: one skill, fresh context each]
+    skill --> sub
+  end
+  skill -->|route, load, done, run, check| engine
+  skill -.->|handoff, on the computer with Infinitary| inf[Infinitary]
+  subgraph engine[roj engine: one Rust program, no model]
+    reg[Registry: manifest, lock, store]
+    rt[Router and playbooks]
+    mem[Journal and ledgers]
+    tl[Tool runner]
+    mcp[MCP mode]
+  end
+  reg --- store[(Skill store, pristine copies)]
+  mem --- files[(journal per profile, run ledgers)]
+  host2[Host with no terminal] -->|roj mcp| mcp
+```
+
+**Layers.** Four, and only one is new to the hosts: (1) the host's list of one skill; (2) the skill's text and the agent's judgment; (3) the engine's commands; (4) files on disk the user owns. See ADR-0002.
+
+**Why this shape.** Hosts load every listed skill into every chat, so listing one keeps the always-on cost to one name and one description. Everything smart about choosing stays in that skill's text and in the agent; everything exact stays in a program that tests can pin down. See ADR-0002 and ADR-0003.
+
+## 2. The pattern
+
+Infinitary gives a person one lead agent that hands work to crewmates. Roj gives one chat the same shape one level down: you state the need, `/roj` chooses the skills and hands steps to subagents.
+
+| Infinitary | Roj |
+|---|---|
+| You talk to the first mate | You talk to `/roj` |
+| The first mate hands work to crewmates | `/roj` hands steps to the host's subagents |
+| Tasks live in sessions and worktrees | Runs live in ledgers beside the project |
+| Cards ask for a decision | The plan step asks for a yes |
+
+The crew lives inside the chat because that is the only crew an editor agent at work allows. Work that needs separate sessions, worktrees and pull requests stays Infinitary's job; chapter 11 shows how a chat hands such work over.
+
+## 3. The skill and the engine
+
+### What the skill does
+
+1. Restates the need in one line and classifies it (bug, feature, idea, refactor, review, act, or other).
+2. Asks the engine once: `roj route`.
+3. Writes a plan, and waits for a yes when chapter 6 says so.
+4. Loads each chosen skill with `roj load` and runs the steps: direct, as a playbook or with a crew.
+5. Runs the project's checks with `roj check` and records proof.
+6. Reports, and records the outcome with `roj done`.
+
+It passes the user's words to each subagent unchanged. Its text stays under 150 lines.
+
+### What the engine does
+
+Registers, pins, stores and merges. Ranks candidates by plain text match over each skill's name, description and job, then lifts skills used in this project and skills marked as preferred. Writes the journal and the ledgers. Runs a registered tool after three checks. Serves the same typed results as text, JSON or compact agent output, and over MCP.
+
+### The three calls of a normal request
+
+A request costs three short engine calls: `roj route` (shortlist), `roj load` (read the chosen skills and write the journal line), `roj done` (record the outcome). Runs with a plan add `roj ledger` calls and `roj check`.
+
+### One type per command
+
+Each command returns one typed result in a library, and the program only prints it. The command line, the MCP mode and the skill's agent output all give the same answer because they print the same value. See ADR-0005.
+
+## 4. Registry: registering, updating, removing, conflicts
+
+### Registering
+
+`roj add` writes three things on the machine and copies nothing into a host's folders:
+
+1. The **manifest**, `roj.toml`: what the user asked for, with its source.
+2. The **lock**, `roj.lock`: the exact commit and content hash of each skill.
+3. The **store**: the skill's files, plus an untouched copy of each as installed.
+
+After this the skill can be found by `roj route` and is read from the store when chosen. Only the `roj` skill lives in a host's folder.
+
+| You want | You type | What changes |
+|---|---|---|
+| A known collection by short name | `roj add superpowers` | Every skill in that repository, pinned at today's commit |
+| Any repository on GitHub | `roj add owner/repo` | Every skill found in it; a full Git address works too |
+| One skill from a collection | `roj add addy/code-review-and-quality` | That skill, under its source name |
+| A private repository or a local folder | `roj add owner/team-skills` | The same, using the machine's own Git sign-in |
+| A skill once | `roj try matt/grill-me` | Nothing recorded |
+| In words from a chat | "add the superpowers skills" | The skill runs the same command and shows the trust summary first |
+
+Names carry their source: `superpowers/test-driven-development`. Two collections that ship the same skill name register side by side. See ADR-0006.
+
+Two scopes: **machine** (every project, in the machine's config) and **project** (the project's committed `roj.toml`). `roj list` shows both. Inside a project, the project's pin wins.
+
+A **trust summary** is printed on add and on update: licence, scripts, tools asked for, size. Nothing third-party is copied into Roj's repository; skills come from their source at a pinned commit and keep their licence.
+
+### Updating
+
+`roj outdated` says what changed upstream. `roj update` takes the untouched copy as the base, the user's edited copy as one side and the new upstream copy as the other, and runs a three-way merge. A clean result is written. A conflict writes nothing and tells the user which file. `roj update --undo` restores the last state. See ADR-0007.
+
+### Skill state
+
+Every skill is in exactly one state, computed by one function from four facts: the manifest line, the lock line, the stored base copy and the working copy. The eight states are `current`, `edited`, `behind`, `edited-behind`, `drifted`, `conflicted`, `missing` and `unmanaged`. Every command reads one table of state by command; a table test fails when a state has no way out. See ADR-0008 and [tech-spec.md, chapter 3](tech-spec.md#3-skill-state-one-function-one-table).
+
+### Removing
+
+| You type | What happens |
+|---|---|
+| `roj remove addy/code-review-and-quality` | Its manifest line, lock line and stored copy are removed. Journal lines stay. |
+| `roj remove superpowers` | Every skill from that source is removed. |
+| `roj remove --unused` | Roj lists them first and asks. |
+| `roj remove --undo` | The skills return at the same commit, with the user's edits. |
+
+Before removing, Roj checks three things. **Something depends on it:** if a playbook or a preference names the skill, Roj says where and stops; `--force` removes it, and routing then offers the next candidate for that job. **The user edited it:** Roj says so and keeps the edited copy for `--undo`. **History stays true:** the journal keeps its lines; only `roj forget` removes history.
+
+### Conflicts
+
+Roj finds five kinds. It settles four by rule and can only show the fifth.
+
+| Kind | Example | What Roj does |
+|---|---|---|
+| Same name in two collections | `test-driven-development` in Superpowers and in Addy Osmani's skills | Both register, because a name includes its source. |
+| Two skills for one job | Three registered skills all do tests-first | `[prefer]` names one per job and routing loads one per job. `roj add` reports the overlap and asks which to prefer. `roj doctor` lists jobs with several candidates and no preference. |
+| A skill with its own start rule or hooks | A collection's rule tells the agent to check its skills first | Roj registers skill files only and installs no hooks. The move from the old tool retires a start rule that would compete with `/roj`. |
+| The same skill in two scopes at different commits | A project pins an older commit than the machine | The project's pin applies inside the project. `roj list` shows both. |
+| Two skills with opposite instructions | One says commit after every step, another says never commit without asking | Roj cannot read meaning, so no program check detects this. The plan step shows which skills load together and a playbook fixes their order. Where two disagree, the agent says so and asks. |
+
+## 5. Routing, playbooks and run modes
+
+### Routing
+
+`roj route` ranks over the name, description and job of every registered skill and tool (BM25 text match, offline), then lifts skills used in this project and skills the manifest prefers. It returns at most five candidates, each with a reason, a playbook when one fits and the next command. It can answer `none_fits`. See ADR-0013.
+
+The list is short on purpose and never forced. Other tools' measurements show why: scoring every skill against every prompt sent 17 of 32 unrelated prompts to a skill in one published test. The agent picks from the list, says why, and may answer with no skill.
+
+### Jobs and preferences
+
+A **job** is a role such as `brainstorm`, `debug`, `tdd`, `verify` or `review`. A playbook names jobs. The manifest says which skill does each job:
+
+```toml
+[prefer]
+brainstorm = "superpowers/brainstorming"
+tdd        = "superpowers/test-driven-development"
+
+[profiles.work.prefer]            # only while the profile is work
+brainstorm = "team-skills/soundboarding"
+```
+
+Order: **the project's own file, then the profile, then the general pick, then the starter pack.** A profile's pick replaces the general pick for the jobs it names; other jobs keep the general pick. A skill registered only at work can be named only there, and other machines never look for it. `roj doctor` names a preferred skill that is not registered on this machine. See ADR-0016.
+
+### Run modes
+
+| Mode | When | Shape |
+|---|---|---|
+| **Direct** | One skill, touches only the project | One-line plan, the agent follows the skill in the chat. No ledger. |
+| **Playbook** | A chain of jobs | A plan, a ledger on disk, steps run in the chat in order. |
+| **Crew** | A chain whose steps benefit from fresh context | The playbook, with a subagent per step that reads its step from the ledger first. |
+
+Crew mode uses the Agent tool in Claude Code and the task tool in Copilot. Where a host has no subagents, the same playbook runs in the chat.
+
+### Playbooks
+
+A playbook is a TOML file: a name, when it applies, and steps. A step names a job, may be run by a crew subagent, and may end with a gate that stops and shows proof. Five are built in: `idea`, `feature`, `bug`, `refactor`, `review`. A user can add or change playbooks in a `playbooks` folder. See [tech-spec.md, chapter 4](tech-spec.md#4-playbooks).
+
+## 6. Plan, ledger and checks
+
+### The plan step
+
+After the shortlist and before loading or running anything, the skill writes the plan: the jobs in order, the skill or tool for each, what the run will touch, whether any step acts outside the machine and how the result will be checked. See ADR-0009.
+
+### When Roj waits
+
+| Situation | Behaviour |
+|---|---|
+| One skill, touches only the project | A one-line plan, then the work starts |
+| A chain, or a crew run | The plan is shown and Roj waits for a yes |
+| A step that signs in, sends, pays or deletes | Roj always waits, whatever the setting |
+| A handoff to Infinitary | Roj always waits |
+
+The setting `ask = "chains"` (default; `never`, `always`) moves the first two rows only.
+
+### Run states
+
+```mermaid
+stateDiagram-v2
+  [*] --> planned
+  planned --> approved: your yes
+  planned --> stopped: stop
+  approved --> running
+  running --> checking: steps done
+  running --> stopped: stop or failure
+  checking --> done: checks pass
+  checking --> running: a step is changed
+  checking --> stopped: checks fail and you stop
+  done --> [*]
+  stopped --> [*]
+```
+
+A run can also end `stopped` with a reason. The ledger records each change of state with its time.
+
+### The ledger
+
+The plan becomes the run ledger: one Markdown file holding the user's words, the plan, the state of each step and the proof each step gave. It lives outside the chat so a run continues after a compaction, a crash or a new chat, and each subagent reads its step and the user's words from it. A one-skill request writes none. Closed ledgers are kept for 30 days by default and then pruned by `roj forget --closed`.
+
+### Brainstorm first, for an idea
+
+When a need is an idea with no clear approach, or the user asks (`/roj brainstorm: ...`), the `idea` playbook runs two jobs before the plan: `brainstorm`, then `plan`. The brainstorm reads the project, asks one question at a time (the first is who has the problem and what they do today), lays out approaches with what each gives up, lets the user pick, and writes a short design that ends by naming the smallest first version. The design is saved in the ledger and the plan step reads it. A brainstorm changes no code and runs no tool that acts outside the machine. "Just plan it" skips it. The default skill is Superpowers' `brainstorming`; a profile can name another.
+
+### Review a plan on a page
+
+The user can answer a plan with `page`. Roj writes the plan as one HTML file beside the ledger (`roj ledger page`), opens it with the registered `lavish-axi` tool and reads back the user's notes, each tied to the part marked. Roj changes the plan in the ledger, redraws the page and asks again. The page is a view; the ledger stays the record. Where the tool is missing, nothing breaks: the plan stays in the chat and `page` is not offered. Roj uses the tool's local review only; publishing a page outside the machine is a step that asks first. Only "go" starts the run. See ADR-0010.
+
+### Checks: tests, formatting, linting
+
+Tests, formatting and linting are each project's own commands, listed under `[checks]` in the project's `roj.toml`:
+
+```toml
+[checks]
+format = "cargo fmt --check"
+lint   = "cargo clippy -- -D warnings"
+test   = "cargo nextest run"
+```
+
+`roj setup` proposes them from the project's files (a Makefile, a manifest) and the user confirms. A verify step runs them with `roj check`, saves the output in the ledger as proof and stops the run if one fails. They are commands, not skills, because a formatter gives the same answer every time and costs no tokens; a skill is advice a model may follow or skip. Writing tests first and review stay skills. A project's own gate with no AI step is run by Roj, not replaced.
+
+## 7. Tools and tool collections
+
+A **skill** is instructions. A **tool** is a command the agent runs, such as `chrome-devtools-axi` or `gh-axi`. Roj lists both, so one request can use both.
+
+```text
+$ roj tool add chrome-devtools-axi --use "drive a browser: open a page, click, fill a form"
+$ roj tool add lavish-axi --use "review a plan or a design on a page" --install "npm install -g lavish-axi"
+```
+
+- **Registered, never installed.** Roj records that a program exists and what it is for. It installs and updates no program. An entry can carry an install hint, and `roj doctor` prints it when the tool is missing.
+- **Read when chosen.** The agent reads the tool's own help only when Roj picks it, so a tool adds nothing to a chat until then.
+- **Acting outside asks first.** A tool marked as acting outside the machine always waits for a yes.
+- **No passwords.** Roj stores no password and types none. A sign-in uses the browser's saved sign-in, or stops for the user to type.
+- **Listed per machine.** A computer lists the tools installed there.
+
+### Tool collections
+
+A repository can bring tools and scripts beside skills, pinned at one commit:
+
+```toml
+# tools/pr-checks.toml, in a collection you registered
+name    = "pr-checks"
+use     = "list the failed checks of a pull request"
+run     = ["bash", "scripts/pr-checks.sh"]
+outside = true            # it reads GitHub
+```
+
+A script is stored at its pinned commit, shown on update and never run on add.
+
+### Running a tool: `roj run`
+
+Every call, from a terminal or through `roj mcp`, passes the same three checks:
+
+1. Roj resolves the name. A name that is not registered is refused.
+2. For a script, Roj checks that the user allowed this exact version (`roj tool allow`). A changed script asks again.
+3. For a tool that acts outside the machine, Roj checks that the run's ledger holds a yes for the step.
+
+Then Roj starts the tool with the arguments as given, with no shell in between; the tool's output and exit code reach the agent unchanged and Roj adds no line of its own on success. A capped copy of the output goes to the ledger, and the journal gets one line per tool per run, with a count. See ADR-0017.
+
+| Kind | Where it lives | What Roj does |
+|---|---|---|
+| A program such as `chrome-devtools-axi` | On the machine, put there by its own installer | Registers and runs it. Never installs or updates it. |
+| A script in a collection | In the skill store, pinned at a commit | Holds it, shows what changed on an update, runs it after the user's allow. |
+
+### Three limits
+
+- **Roj runs commands. It is not an MCP client.** It connects to no MCP server and copies no tool's abilities. `chrome-devtools-axi` already wraps an MCP server as a command, and Roj runs that command.
+- **A script waits for an allow.** A script runs with the user's rights. Roj never runs one on add. The user allows each version once.
+- **Roj cannot block every start.** An agent with a terminal can still start a program itself, and then nothing is checked or recorded. The host's own permission prompt is what blocks. Roj's own skill uses `roj run` for the record and the check; it is never required.
+
+A related limit on the yes: the ledger's `approved` state is a record the skill writes after the user says yes. Roj cannot hear the user. The setting `[safety] approve = "tty"` makes `roj ledger approve` ask on the terminal itself and refuse where there is none.
+
+### Costs
+
+The engine starts other programs, which is new code to get right on three systems. A script needs its shell: its entry names the interpreter, and on Windows both Git Bash and WSL Ubuntu have `bash`. A tool with many calls, such as a browser, gets one journal line per run with a count.
+
+## 8. Memory, profiles and preferences
+
+### Why a journal and a ledger
+
+The **journal** is long-term memory across every run: one line each time skills or tools are chosen. It is how Roj remembers which skills were used with Claude on personal projects and with Copilot on work projects. Routing reads it to prefer what worked in this project, and `roj stats` reads it to show skills never used. Without it Roj could not answer "what did I use here last time", and every skill would rank as if new.
+
+The **ledger** is working memory for one run. Without it a three-step run that loses its chat would start over, or skip a step with nobody noticing.
+
+| File | What it holds | Without it |
+|---|---|---|
+| `journal/<profile>.jsonl` | One line per use: when, project, host, profile, kind, need, playbook, mode, skills, tools, outcome | No memory; every skill ranks as new |
+| run ledger (Markdown) | The words, the plan, the state of each step, the proof | A run cannot continue after a compaction or a crash |
+| `roj.toml` | Sources, skills, tools, preferences, advisers, checks, profile, stores, plan review tool, the ask setting | The same setup could not be rebuilt on another machine |
+| `roj.lock` | Exact commit and content hash of each skill | A skill could change without telling you |
+| skill store | Skill files, a collection's tool scripts and the untouched copy of each as installed | Every skill would sit in every host's folder |
+| `playbooks/*.toml` | Named chains of jobs | Multi-step work re-invented each time |
+| four notes files (later) | The user's own preferences | Advice would come from Kun's notes only |
+
+The journal is kept until the user prunes it with `roj forget`.
+
+### Profiles keep work and personal apart
+
+A profile is a name such as `work` or `personal`, and the user can add others. `roj setup --profile work` sets a machine's profile; a project's `roj.toml` can name a different one. Each profile has its own journal. Routing reads only the current profile's journal, so what was done on personal projects never ranks a skill at work. `roj history` shows the current profile, `--profile personal` shows another and `--all` shows each under its own heading. `roj forget --profile work` removes one profile's history and nothing else. See ADR-0014.
+
+### Three stores, one per profile
+
+| Store | Where the profile's journal is kept | Cost | Default |
+|---|---|---|---|
+| `local` | The machine's data folder; nothing leaves the machine; no account | Other machines do not share it | **New users** |
+| `sync` | A private Git repository the user names; every machine with that profile shares one history | One repository and a sync step | Chosen per profile |
+| `project` | `.roj/journal.jsonl` in the project, shared with every machine and teammate | Lines become part of the project's history, visible to everyone who can read it | Chosen per project |
+
+```toml
+# the user's roj.toml on each machine
+[profiles.personal]
+memory = "sync"
+remote = "github.com/<you>/roj-memory"   # private
+
+[profiles.work]
+memory = "local"
+```
+
+```toml
+# one project's roj.toml, only if its team wants it
+[memory]
+store = "project"
+```
+
+How sync works: Roj uses the installed Git and the sign-in the machine already has, and stores no token. A journal only gains lines and each line has an id, so a merge keeps every line once. It runs at the end of a run and on `roj sync`, and is skipped offline. Sync is switched on per profile and never by default, so a work profile can stay `local` and work project names stay on the work computer. Roj creates a private repository only after the user's click. Sync carries the profile's journal, and from piece 11 the user's notes; it does not sync `roj.toml`. See ADR-0015 and [tech-spec.md, chapter 5](tech-spec.md#5-memory-stores-and-sync).
+
+### The wording
+
+User-facing text says "personal projects" and "work projects".
+
+## 9. Advice and the user's own notes
+
+### Now: ask Kun
+
+`roj add kun` registers Kun's public repository (`kunchenguid/kun`) at a pinned commit. Roj copies none of his notes. At the plan step, when a need has more than one sound technical direction, the skill reads his notes and adds "Kun's take" to the plan. Each point names its heading in his `OPINIONS.md`, its evidence link and the date of the copy, and Roj's own recommendation stays separate and says where it differs. The user can ask directly: `/roj ask kun: one program or two?`.
+
+Advice is never an instruction. Roj runs no step from an adviser's notes that installs, sets up or sends anything. The repository has no licence, so Roj only points at it.
+
+### Later (piece 11): the user's own notes
+
+| File | In Kun's repository | In the user's notes |
+|---|---|---|
+| `ENTRY.md` | A router with no knowledge in it: classify the ask, follow a recipe | The same, for the user's own work |
+| `OPINIONS.md` | Opinions under themes; heading is the claim; evidence links; no dates | The heading is the user's preference, with a date and the journal runs behind it |
+| `TOOLS.md` | A name, link, what it is, what it solves, how to use it | Built from the tool list and what the user said about each |
+| `VOICE.md` | A style profile for writing as him | How the user likes answers written; used only in the user's own chats |
+
+The files sit in the **root of the place a profile's memory is kept**, beside its `CLAUDE.md` or `AGENTS.md`. There is no notes folder.
+
+| Where a profile's memory is kept | Where the four files sit | Beside |
+|---|---|---|
+| `sync`: a private memory repository | Its root | Its `AGENTS.md` or `CLAUDE.md`, which gains one line that points an agent at `ENTRY.md` |
+| `project`: the project keeps its memory | The project's root | The project's own `CLAUDE.md` or `AGENTS.md` |
+| `local`: this machine only | The profile's folder in the machine's data folder | Nothing; `/roj advise` reads them by path |
+
+One profile per memory repository: two profiles never share a root. Roj overwrites nothing: if a file of that name exists and Roj did not write it, Roj stops and asks.
+
+The user says a preference and Roj writes it down (`/roj note: one small pull request per change`). `roj learn` reads the journal and proposes lines, such as "you chose Superpowers' tests-first skill over Addy Osmani's in 9 of 10 bug runs"; the user approves, edits or drops each, and nothing is written without a yes. `/roj advise` then answers from the user's notes first and says where Kun differs. The journal records every choice and every override from the first release, so piece 11 starts with real history. See ADR-0018.
+
+## 10. Hosts and the optional start line
+
+`roj setup` detects the hosts on a machine and writes the `roj` skill to the fewest folders that reach them all. These are the first places to talk to Roj, and the list is meant to grow: a host is one entry in `roj setup` (a folder to write the skill to, or the MCP mode), and adding one changes no other part. Rows are from each vendor's documentation as read on 9 December 2026.
+
+| Host | Reads the skill from | You type | Runs `roj` | Crew | Status |
+|---|---|---|---|---|---|
+| Claude Code (terminal, VS Code and JetBrains plugins) | `~/.claude/skills` | `/roj` | Bash tool | Agent tool | Documented |
+| Claude Desktop, Code tab | `~/.claude/skills` | `/roj` | Bash tool | Agent tool | Documented |
+| Claude Desktop, chat tab | none: skills there run in a sandbox | Ask in words | Through `roj mcp`, tools included | none | Needs a test |
+| VS Code Copilot, agent mode | `~/.copilot/skills` or `~/.agents/skills` | `/roj` | Terminal tool, asks once per command | Task tool | Documented |
+| VS Code Copilot, ask mode | same | `/roj` | Cannot run commands | none | Roj says to switch to agent mode |
+| JetBrains Copilot | `~/.agents/skills` | `/roj` | Terminal tool, asks to confirm | Subagents | Needs a test; `~/.copilot/skills` may not be read |
+| Codex, Gemini CLI, OpenCode, Junie | `~/.agents/skills` | `/roj` or `$roj` | Shell tool | Varies | Folders documented; untested |
+
+Why a skill and not a prompt file: VS Code prompt files run only in the Local harness, which Microsoft removes by February 2027. A skill gives `/roj` in the default Copilot harness and needs neither MCP nor Copilot CLI. A company policy named `ChatStrictPluginOnlyCustomization` blocks personal skills; if it is set, only a plugin would survive, and Roj can be packaged as one later.
+
+### The optional start line
+
+Every agent reads one instruction file at the start of each chat: `CLAUDE.md` for Claude, `copilot-instructions.md` for Copilot, `AGENTS.md` for most others. The start line is one sentence Roj can write into that file:
+
+```text
+For any task a skill or tool could help with, run /roj first.
+```
+
+Without it, Roj starts when the user types `/roj`, or when the agent matches the words to the skill's description, which is not reliable. With it, the agent asks Roj unprompted in every chat. It is optional because it adds a sentence to every chat and two such rules compete: it replaces any other always-on start rule. `roj setup --start-line` writes it; it is off by default.
+
+### Windows
+
+At work, Roj runs in Git Bash or in WSL Ubuntu and needs no PowerShell. Install Roj where the editor runs: Git Bash for VS Code on Windows, WSL Ubuntu for projects opened inside WSL. Both can have Roj at once, each with its own skills and journal. In WSL, a Linux Roj keeps skills in the WSL home folder and an editor on the Windows side does not read them; `roj doctor` names the system Roj runs as and each host folder it found. Commands sent to the terminal are one plain command per call, with no shell syntax. See [tech-spec.md, chapter 8](tech-spec.md#8-releases-installation-and-test-computers).
+
+## 11. The Infinitary bridge
+
+Roj works inside one chat. Infinitary runs work across sessions, worktrees and computers. Each reaches the other through a command that already exists, so neither needs a new service. Infinitary's lead agent is called its first mate.
+
+```mermaid
+flowchart LR
+  subgraph chat[Your own chat, on the computer where the first mate lives]
+    r[/roj/]
+  end
+  r -- "handoff: infinitary-axi say (your words, after your yes)" --> fm[Infinitary first mate]
+  fm -- "reply line; status read live" --> r
+  fm --> crew[Crew task on any computer]
+  crew -- "roj route, load, done: journal host infinitary" --> eng[roj engine]
+```
+
+**Chat to Infinitary.** When a job needs several sessions or parallel work, a pull request through review and merge cards, hours of running or more than one repository or computer, `/roj` offers a handoff: it sends the user's words, unchanged, with `infinitary-axi say` and returns the reply line. It also hands off when the user says so ("ask the first mate"). It never hands off without a yes, whatever the ask setting, because the handoff acts as the user and spends their allowance. It keeps no copy of Infinitary's tasks: status is read live with the same command. The handoff job registers the thin skill that `infinitary-axi setup` already writes, and adds no second copy.
+
+**Infinitary to Roj.** With the "Global instructions and skills" switch on, Infinitary lists skills from `~/.agents/skills` and `~/.claude/skills` to each crewmate; the `roj` skill lands there through `roj setup`. A crewmate runs `roj route` like any other host and the journal records host `infinitary`.
+
+**Limits.** `infinitary-axi` is for the person and refuses a crew, by design, so the handoff is one-way from the user's own chats. Inside a crew task the handoff is switched off. The bridge is for the computer where the first mate lives and is not offered on a computer with no Infinitary. It rests on `infinitary-axi` as documented for one app version, so piece 8 first reads the installed copy of the documents and the user tries one handoff.
+
+See ADR-0019.
+
+## 12. Voice
+
+Status: designed now, built after the first release (decision 4). The first release contains the parts voice needs and nothing that blocks it.
+
+### What exists today
+
+| Host | You speak | It speaks back | Wake phrase | Where the audio goes |
+|---|---|---|---|---|
+| Claude Desktop and phone app | Voice mode, hands-free, and dictation | Yes | None | The vendor's servers; recording deleted by default |
+| Claude Code | `/voice` dictation, hold or tap a key | No | None | The vendor's servers |
+| VS Code built-in dictation | Yes, in chat, the agent window, the editor and the terminal | No | None | Stays on the machine; transcript may be tidied by a Copilot model |
+| VS Code Voice Mode, experimental | Yes, hands-free | Yes | None | A hosted service; closed to Copilot Business and Enterprise seats |
+| VS Code Speech extension | Yes | Yes, read aloud | "Hey Code" | Stays on the machine |
+| JetBrains Copilot | Dictation, in public preview since 17 November 2026 | No | None | Stays on the machine |
+| macOS Dictation, Windows voice typing | Into any text field | No | None | Depends on the system |
+
+Read from vendor documentation on 10 December 2026. Employer settings for dictation and preview features were not checked. No host answers to a name the user chooses; the only wake phrase anywhere is "Hey Code" in the VS Code Speech extension. At work, voice is dictation only.
+
+### How a spoken request reaches the skill
+
+Dictation types words into the chat. A typed slash command is the one sure route to a skill, so the `roj` skill's description carries its spoken name and the agent starts it when the user says "Roj, plan this". This works from the first release in any host that has dictation.
+
+### What a voice of its own is made of
+
+```mermaid
+flowchart LR
+  mic[1 Microphone and wake word] --> stt[2 Speech to text] --> think[3 What thinks] --> tts[4 Text to speech] --> spk[Speaker]
+  think -->|"starts the user's own agent, which runs /roj"| skill[roj skill]
+```
+
+Parts 1, 2 and 4 exist as open tools for macOS, Windows and Linux. Part 3 is the open question: what does the thinking and who pays.
+
+| What does the thinking | What you pay | Finding |
+|---|---|---|
+| The host's own voice feature | Nothing new | Gives no wake name; at work it is dictation only |
+| The user's own agent, started by the listener | Draws on the plan's limits | The vendor's rules for scripted use changed three times in 2026 |
+| An API key | A second, metered bill; one live voice model is priced at about $3 an hour of talk | No Anthropic speech API; a second vendor or local models would handle audio |
+
+### If voice is built
+
+It is a **second program** in the same Cargo workspace, `roj-voice`, sharing `roj-core` and never linked into `roj`, so `roj` stays small and free of speech models. Proposed parts, as read on 10 December 2026: `cpal` 0.18 for audio and `sherpa-onnx` 2.0 for wake phrase, voice detection, transcription and on-device voices. The most adopted dictation app, Handy, is written in Rust but has no wake word and does not speak. The speech library wraps C++ code and needs model files, which is why it stays out of `roj`. Nothing was run. The first release adds nothing to `roj` for voice except the spoken name in the skill description and a dependency gate that keeps speech libraries out. See ADR-0020.
+
+### The wake word
+
+A wake word needs: at least six sounds ("Alexa" has six, "OK Google" has eight); "Hey" in front of a short name; varied sounds with a hard consonant; not a word from everyday talk and only one way to pronounce it; no personal names. "Captain" has six sounds and three hard consonants, but it is an everyday word, so more false wakes are expected, and Infinitary calls its user the captain, so the word would mean both. "Hey Roj" has five sounds and "Okay Roj" has six. The voice plan tests "Captain", "Hey Captain" and "Okay Roj" on one machine before one is fixed, and the wake word belongs to the listener only. The skill's description keeps the name Roj, because crew prompts say "captain" in almost every line and would start the skill by mistake.
+
+### Kun's notes on voice
+
+Voice input suits agents, because an agent tolerates rambling and rephrasing; typing stays better for precise code. A voice model that cannot call tools loses almost all practical use, and a separate thinking model behind a talker breaks the conversation, so the first design speaks to the agent and does not put a separate talker in front of it. These notes do not cover wake words, naming or voice at work.
+
+### Voice and the terminal
+
+`roj` in a terminal manages and reports; it does not chat. Starting an agent from a terminal, or by voice, both start a model, so both belong to the voice plan and not to `roj`.
+
+## 13. The built-in set
+
+A starter pack of nineteen skills, one per job, registered on first run, pinned and loaded only when chosen. Each is fetched from its own repository. Where collections overlap one is picked and the runner-up named. The pack is fixed in piece 10, after the review comparison.
+
+| # | Job | Skill | From | Why this one |
+|---|---|---|---|---|
+| 1 | Interview | `grill-me` | `mattpocock/skills` | One question at a time, in 29 lines |
+| 2 | Brainstorm | `brainstorming` | `obra/superpowers` | One question at a time, you pick an approach, ends in a written design the plan step reads |
+| 3 | Spec | `spec-driven-development` | `addyosmani/agent-skills` | Writes the spec as a file; Matt Pocock's `to-spec` needs an issue tracker |
+| 4 | Plan | `writing-plans` | `obra/superpowers` | Has an explicit handoff to execution |
+| 5 | Execute | `executing-plans` | `obra/superpowers` | Runs in one chat with a ledger, so it works without subagents |
+| 6 | Execute with a crew | `subagent-driven-development` | `obra/superpowers` | A fresh subagent per task, then a review |
+| 7 | Tests first | `test-driven-development` | `obra/superpowers` | The plan skills call it; Matt Pocock's 37-line `tdd` is the light alternative |
+| 8 | Debug | `systematic-debugging` | `obra/superpowers` | Four-phase root cause; a close call with Matt Pocock's `diagnosing-bugs` |
+| 9 | Review, giving | `ponytail-review` | `DietrichGebert/ponytail` | One pass, no subagents, no finding without a concrete case; runner-up Addy Osmani's `code-review-and-quality`; piece 10 compares the two |
+| 10 | Review, receiving | `receiving-code-review` | `obra/superpowers` | Nothing else covers handling feedback |
+| 11 | Verify | `verification-before-completion` | `obra/superpowers` | Evidence before any claim of done |
+| 12 | Land | `finishing-a-development-branch` | `obra/superpowers` | Merge, pull request, keep or discard |
+| 13 | Commits | `git-workflow-and-versioning` | `addyosmani/agent-skills` | The user's own commit skill wins when registered |
+| 14 | Documents | `documentation-and-adrs` | `addyosmani/agent-skills` | Decision records and docs in one skill |
+| 15 | Research | `research` | `mattpocock/skills` | Ends in a findings file with sources |
+| 16 | Handoff | `handoff` | `mattpocock/skills` | Passes a session to the next one |
+| 17 | Retro | `retro` | `mattpocock/skills` | Turns a session into improvements |
+| 18 | Skill writing | `skill-creator` | `anthropics/skills` | Tunes a description with trigger tests; Apache-2.0 |
+| 19 | Second opinion | `kun` | `kunchenguid/kun` | Has no licence, so Roj only points at it |
+
+Roj's own two files come with every install: the `roj` skill and the crew agent file. A user's own skills stay in the user's repositories and register as usual.
+
+Ponytail's review skill is registered from source as it is, with nothing adapted. Its main skill, hooks and status band are not registered by default because a second always-on rule set would compete with `/roj`. Its audit and debt skills are available through `roj add ponytail` and are not in the pack.
+
+## 14. The field
+
+Star counts are from GitHub on 9 and 10 December 2026.
+
+### Skill managers
+
+| Project | Stars | What it does well | Adopted | Left |
+|---|---|---|---|---|
+| `vercel-labs/skills` (`npx skills`) | 42,965 | Installs to about 79 agents; lock file with commit and content hash; `use` runs a skill without installing | `roj try`; reading its lock file on import | Update reinstalls over local edits; needs Node 22; usage reporting on by default |
+| `runkids/skillshare` | 3,654 | Go; three-way merge on update; audits a skill before install | The trust summary on add and update | Its wider scope: rules, hooks, plugins, dashboard |
+| `sickn33/agentic-awesome-skills` | 51,236 | Local catalog, agent chooses, plan preview, choice recorded | The closest design to `/roj`; confirms the direction | A catalog of hundreds loaded as one bundle |
+| GitHub CLI `gh skill` (preview) | n/a | Pins and records where a skill came from | Provenance on every skill | No merge; no Copilot CLI at work |
+| `luongnv89/asm`, Claude Code `/skill-doctor` | 977 | Context cost per skill; rollback of an update | `roj stats` with cost; `roj update --undo` | n/a |
+
+Of the managers read, only skillshare also merges; `npx skills update` reinstalls and drops local edits.
+
+### Collections and orchestrators
+
+| Project | Stars | How it routes | Adopted | Left |
+|---|---|---|---|---|
+| `obra/superpowers` | 335,460 | A start-of-session hook injects a rule to check for a skill before any reply; next-skill handoffs; a ledger because chat memory does not survive compaction; a subagent per task with an inline fallback | The handoffs, the ledger, the fallback | The hook; hooks are in preview in VS Code and can be switched off by policy |
+| `mattpocock/skills` | 343,602 | `ask-matt`, a manual router that maps flows and reads the target skill before describing it | Skills you call orchestrate, skills the model calls hold the discipline | n/a |
+| `addyosmani/agent-skills` | 123,791 | A decision tree by lifecycle phase; its hook is left off so two routers do not compete | One router only; jobs named by phase | A command per phase to remember |
+| `kunchenguid/firstmate` | 9,453 | The first mate reads one instruction file and delegates; never does the work itself | The user's words carried to the crew unchanged; simplest path first | Separate sessions and worktrees, which Infinitary gives |
+| `bmad-code-org/BMAD-METHOD` | 56,428 | One front door: a script builds a digest of every skill's phase and trigger; one skill routes from it | The engine-built index; one primary recommendation | The Python runtime and persona roles |
+| `garrytan/gstack` | 143,058 | A root router skill costing about 103 tokens; only 10 of 65 skills on by default | One always-on entry; its published routing measurements | Routing that depends on hooks |
+| `github/spec-kit` | 154,805 | Each step names the next in its front matter | Declared handoffs in playbooks | A fixed pipeline |
+| `EveryInc/compound-engineering-plugin` | 26,386 | A manual help skill that recommends a command | Learnings written for the next run, as a later step | A hands-off pipeline as default |
+
+### Three measurements that shaped the design
+
+- **Skills often do not trigger on their own.** One vendor's tests found a skill was never invoked in 56% of cases. An explicit `/roj` does not depend on triggering.
+- **A flat list costs every chat.** One report puts six routers at about 120 tokens against about 2,150 for 86 listed skills. Roj lists one skill.
+- **Following a skill is not the same as a better result.** In one test a routed bug skill was followed in 80% of sessions against 3%, with no more bugs fixed. Roj records outcomes so the user can prune.
+
+### Rust tools built from the same parts
+
+| Project | Stars | What it is | What Roj takes |
+|---|---|---|---|
+| `openai/codex` | 137,866 | A coding agent rewritten from TypeScript to Rust | The same three libraries: `bm25` for search, `diffy` for patches, `rmcp` for MCP |
+| `astral-sh/uv` | 93,167 | A Python package manager | Calls the installed `git`, releases with `dist`, signs its Windows files |
+| `jdx/mise` | 36,942 | A tool version manager | `mise mcp` is a command-line tool with an MCP mode on `rmcp` |
+| `jj-vcs/jj` | 32,850 | A version control tool | A plain release matrix on GitHub's own runners |
+| `eljulians/skillfile` | 186 | A skill manager in Rust with a lock, pins and local edits kept as patches | The closest tool; its Windows file is 4.73 MiB with nearly this stack |
+
+No Rust tool was found that combines pinned fetching, a three-way merge with undo, offline routing and MCP tools in one program. The parts are well used; the product is new.
+
+### Voice projects
+
+| Project | Stars | What it does | What to take |
+|---|---|---|---|
+| `cjpais/Handy` | 42,046 | Offline dictation into any app on macOS, Windows, Linux | The most adopted shape; works with every host today |
+| `OpenWhispr/openwhispr` | 12,981 | The same, with a second hotkey to an assistant | Dictation plus an assistant key is enough for many |
+| `mbailey/voicemode` | 1,507 | Two-way voice for Claude Code as an MCP server | The nearest thing to a voice mode in Claude Code; needs MCP |
+| `heardlabs/heard` | 1,656 | Speaks a short summary when an agent finishes or needs approval | Spoken status with no listening |
+| `ethanplusai/jarvis` | 1,062 | A voice assistant driving one long-lived headless Claude Code | The one adopted example of a named companion; Mac and Chrome only; personal-use licence |
+| `huggingface/speech-to-speech` | 13,985 | A whole local loop: listen, think with a small open model, speak | Its thinking model is small |
+| `dscripka/openWakeWord` | 3,005 | A wake word library trainable on a phrase | The open route to a custom wake word; models English only and not for commercial use |
+| `ggml-org/whisper.cpp` | 56,079 | Local speech to text | The default listener for a native companion |
+| `hexgrad/kokoro` | 10,723 | Local text to speech | The default voice for a native companion |
+
+### The name
+
+Roj is the name, the repository's program and the slash command. Checked on 10 December 2026: no repository of that name in the author's account; one small TypeScript library named `roj` on GitHub; the crate name is free on crates.io; free on Homebrew as formula and cask; taken on npm by a package from 2018 with no description; taken on PyPI by a FreeBSD jail tool that installs a `roj` command, so a machine with both would have two programs of that name. Trademarks, domain names and app stores were not checked. Names set aside in an earlier draft: Muster, Quartermaster, Matey, Maren, Tala, Kasama.
+
+### Kun's notes on these choices
+
+| Choice | This design | Kun's notes favour | Difference |
+|---|---|---|---|
+| Shape | One orchestrator over a command-line program | One orchestrator you talk to, state outside the session, fresh contexts | None |
+| Agent interface | Compact command output with a `next:` line; MCP only as a second mode | Agent-first command-line tools over MCP | None |
+| Routing | The engine shortlists with reasons; the agent decides; "no skill" is valid | Doubts automatic routers; wants inspectable preferences | Roj shortlists but never decides; preferences are a file |
+| Crew | Subagents inside the chat | Persistent sessions over in-chat subagents | At work only in-chat subagents exist; long work goes to Infinitary |
+| Manager | Roj has its own engine | Use `npx skills add`, or hand the agent a repository address | Roj keeps pins, edit-safe updates and a Windows file with no Node; `roj try` covers one-off use |
+| Language | Rust from nothing | Choose by evidence and task shape; Rust led easy compiled command-line tasks | None; he also names its cost, the compiler's extra fixing loop |
+| Tests | Old approved cases become fixtures; real program end to end | Trusts tests a person gave authority, and end-to-end over unit | None in aim; each test names its intent |
+| Memory | A plain journal file the user owns | Memory in files you own | None |
+| Defaults | One skill per job, pinned, on demand | Popular skills should prove their worth before default install | None |
+| Running tools | `roj run` starts a registered tool; a script waits for an allow | Agent-first command-line tools the agent runs itself; clear ownership; allow lists | Roj's own skill uses `roj run` for the record and the check; never required |
+| Notes | Four files in the root of the memory store | His repository keeps the same four files at its root | None |
+
+His notes do not cover Rust library picks, Windows shells or virtual machines, signing on Windows, Copilot or JetBrains specifics, work against personal memory, or naming. These are advice, never instruction.
+
+## 15. Scope limits
+
+What Roj does not do, and what it does not promise. Each limit is a decision.
+
+1. **Roj calls no model.** The host's agent does all thinking. Building a voice companion is the one future change that would start a model, and it is a separate program.
+2. **Roj is not an MCP client.** `roj mcp` serves four tools (`route`, `load`, `done`, `run`); Roj connects to no other MCP server.
+3. **Roj installs and updates no program.** It registers tools and prints an install hint. It holds a collection's scripts, pinned, as it holds skills.
+4. **Roj is not a sandbox.** A script runs with the user's rights, after the user allows that version.
+5. **Roj cannot block a program the agent starts itself.** The host's permission prompt is the guard; Roj's checks apply to `roj run` only.
+6. **Roj cannot hear the user.** `approved` is a record the skill writes; the optional terminal confirmation is the strict setting.
+7. **Roj stores no password and types none.**
+8. **Roj installs no hooks and registers skill files only.** A skill's own hooks or start rule are not installed.
+9. **Roj cannot detect two skills that give opposite instructions.** It shows what loads together.
+10. **Roj does no hosted service work.** No server, no account, no telemetry. Sync uses the user's own Git and sign-in.
+11. **Roj reads no dotfiles** and no private repository it was not told to register.
+12. **Roj in WSL serves only WSL.** A Windows-side Roj serves Windows projects. They do not share a store.
+13. **Roj does not sync `roj.toml`.** Sync carries the journal and, from piece 11, the user's notes.
+14. **The first releases are unsigned.** Signing is considered only if the Windows side is needed and refused.
+15. **No PowerShell installer** and no `cargo install` route tested as a way to install. A Homebrew tap and a `winget` entry are later public listings and ask first.
+16. **No voice in the first release.** The skill answers to its spoken name when a host has dictation; a listener is a later program.
+17. **Hosts are a first set.** Hosts marked untested are not promised until piece 9 tests them.
+18. **No skill authoring tooling beyond the starter pack's `skill-creator`.** Roj is not a marketplace.
+19. **Not verified yet:** whether VS Code lists `/roj` twice when the skill sits in two folders; JetBrains Copilot's folders; Claude Desktop's chat tab with a local MCP server; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git; whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.

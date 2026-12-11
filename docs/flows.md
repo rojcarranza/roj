@@ -1,0 +1,412 @@
+# Roj flows
+
+Status: draft for approval, 11 December 2026. Nothing is built. Output shown is a sample to show the shape; projects and counts are invented. [tech-spec.md](tech-spec.md) fixes exact keys and wording.
+
+Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-run-states) - [3 brainstorm](#3-an-idea-brainstorm-first) - [4 review a plan on a page](#4-review-a-plan-on-a-page) - [5 a tool that acts outside](#5-a-tool-that-acts-outside-the-machine) - [6 add](#6-register-a-skill-or-collection) - [7 update](#7-update-and-undo) - [8 remove](#8-remove) - [9 memory](#9-memory-the-journal-profiles-and-sync) - [10 setup and install](#10-install-and-setup) - [11 Infinitary](#11-infinitary-both-ways) - [12 advice](#12-advice-and-notes) - [13 the move](#13-the-move-from-the-old-tool) - [14 voice](#14-a-spoken-request)
+
+## 1. The request flow: nine steps
+
+A normal request costs three short engine calls and shows a plan before anything runs. The skill's text stays under 150 lines.
+
+```mermaid
+sequenceDiagram
+  actor U as You
+  participant S as roj skill
+  participant E as roj engine
+  participant A as Subagents
+  U->>S: 1 /roj the login test fails only on CI
+  S->>S: 2 Restate and classify: bug
+  S->>E: 3 roj route --kind bug
+  E-->>S: shortlist, playbook, none_fits, next
+  S->>U: 4 Plan: jobs, skills or tools, what it touches, how it is checked
+  U->>S: 5 Go (for a chain, an outside step, or always, by setting)
+  S->>E: 6 roj load (writes the journal line at the moment of choice)
+  S->>A: 7 Run each step: direct, playbook or crew
+  S->>E: 8 roj check (the project's own commands; proof into the ledger)
+  S->>E: 9 roj done (outcome) and report with evidence
+  S->>U: Report with evidence
+```
+
+| Step | Who | What happens | Fails how |
+|---|---|---|---|
+| 1 | You | State the need in words, after `/roj` | Host has no `/roj`: run `roj doctor`; ask mode: Roj says to switch to agent mode |
+| 2 | Skill | Restates the need in one line; classifies it as bug, feature, idea, refactor, review, act or other | An ambiguous need: the skill asks one question |
+| 3 | Engine | `roj route` returns at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:` | Engine missing: the skill says Roj is not installed and answers without it |
+| 4 | Skill | Writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
+| 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a one-skill request that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |
+| 6 | Engine | `roj load` prints the chosen skill's path and writes one journal line | Skill not registered: refused with the registered neighbours; nothing written |
+| 7 | Skill and subagents | Run the steps. Each subagent reads its step and the user's words from the ledger and reads its skill first, then reports what it followed | A subagent ignores its skill: the crew file tells it to report what it followed |
+| 8 | Engine | `roj check` runs `[checks]`, saves output as proof | A check fails: the run stops with the output; nothing is claimed done |
+| 9 | Engine, skill | `roj done` records the outcome; the skill reports with evidence | n/a |
+
+**Sample plan, step 4.**
+
+```text
+Roj: This is a bug. Plan:
+  1 debug   superpowers/systematic-debugging           in this chat
+  2 tdd     superpowers/test-driven-development        subagent
+  3 verify  checks: format, lint, test                 this project's own commands
+  touches: src/auth, tests/auth      acts outside this machine: no
+Go, change a step, or stop?
+```
+
+**When Roj waits for the yes.** One skill that touches only the project: the plan is one line and Roj goes on. A chain or crew run: Roj waits. A step that signs in, sends, pays or deletes: Roj always waits. A handoff to Infinitary: Roj always waits. `ask = "never"` moves the first two to "start"; `ask = "always"` moves the one-skill case to "wait". The third and fourth never move.
+
+**Sample engine answer, step 3.**
+
+```text
+$ roj route --kind bug "login test fails only on CI" --agent
+kind: bug  project: acme/web  host: copilot-vscode  profile: work
+playbook: bug (3 steps)
+  1 debug   superpowers/systematic-debugging       used here 3x
+  2 tdd     superpowers/test-driven-development    used here 5x
+  3 verify  superpowers/verification-before-completion
+also[2]:
+  matt/diagnosing-bugs   text match 0.61, never used here
+  own/ci-triage          text match 0.58, used here 1x
+none_fits: answer directly and say so
+next: roj load superpowers/systematic-debugging
+```
+
+**A request that needs no skill.**
+
+```text
+You:  /roj rename this variable to userId
+Roj:  No skill fits a one-line rename, so I am doing it directly.
+```
+
+## 2. Run states
+
+A run has these states: `planned`, `approved`, `running`, `checking`, `done`, and can end `stopped` with a reason.
+
+| From | To | Trigger | Written by |
+|---|---|---|---|
+| (new) | planned | The plan is saved as a ledger | `roj ledger new` |
+| planned | approved | The user's yes, or the setting that needs none | `roj ledger approve` |
+| planned | stopped | The user stops | `roj ledger state --to stopped --reason` |
+| approved | running | The first step starts | `roj ledger state` |
+| running | checking | All steps report done | `roj ledger state` |
+| running | stopped | A step fails and the user stops, or the user stops | `roj ledger state` |
+| checking | done | Every check passes | `roj ledger state` |
+| checking | running | A step is changed after a failed check | `roj ledger state` |
+| checking | stopped | Checks fail and the user stops | `roj ledger state` |
+
+Any other move is refused with the legal moves listed. Each step has its own state (`planned`, `running`, `done`, `failed`, `skipped`) and a proof field. A run that loses its chat resumes from the ledger: the skill runs `roj ledger show` and continues at the first step not `done`.
+
+## 3. An idea: brainstorm first
+
+When the need is an idea with no clear approach, or the user types `/roj brainstorm: ...`, the `idea` playbook runs two jobs before the plan: `brainstorm`, then `plan`. Nothing is loaded for the run and nothing runs, until the yes at step 5.
+
+```text
+You:  /roj brainstorm: a weekly digest of what the team shipped
+Roj:  This is an idea, so I brainstorm before I plan.
+      Who reads the digest, and what do they do today without it?
+You:  the four of us; today we scroll the merged pull requests
+Roj:  Three approaches:
+        1 a script in CI that posts merged titles   smallest; no summaries
+        2 an agent job that writes a summary        reads well; costs tokens weekly
+        3 a page that groups changes by area        most to build and keep
+      I would start with 1 and add 2 if titles are not enough.
+You:  1
+Roj:  Design saved in the ledger. Plan now, or see the design on a page?
+```
+
+1. The skill reads the project first.
+2. It asks one question at a time. The first asks who has the problem and what they do today.
+3. It lays out approaches and what each gives up; the user picks.
+4. It writes a short design that ends by naming the smallest first version, saved in the ledger.
+5. The plan step reads the design.
+
+The user can answer "just plan it" at any point, which skips the rest. A brainstorm changes no code and runs no tool that acts outside the machine. The skill is `brainstorm` in `[prefer]`, Superpowers' `brainstorming` by default; a profile can name another.
+
+## 4. Review a plan on a page
+
+```text
+Roj:  Plan ready: 4 steps. Go, change a step, page, or stop?
+You:  page
+Roj:  Plan opened with lavish-axi. Leave notes on any part.
+      ... you mark step 2: "reuse the existing CI job" ...
+Roj:  I read 1 note and changed step 2 to reuse that job.
+      Go, change a step, page, or stop?
+You:  go
+```
+
+1. The user answers `page`. `page` is offered only when `[plan] review` names a registered tool that `roj doctor` finds.
+2. `roj ledger page` renders the plan and design as one HTML file beside the ledger.
+3. The skill opens it with `roj run lavish-axi open <file>` and waits for the tool to return the user's notes.
+4. The skill changes the plan in the ledger, redraws the page and asks again.
+5. Only "go" starts the run.
+
+Without the tool, nothing breaks: the plan stays in the chat. Roj uses the tool's local review; publishing a page outside the machine is a step that asks first.
+
+## 5. A tool that acts outside the machine
+
+```text
+You:  /roj sign in to the staging admin page and check the banner text
+Roj:  This needs a browser. Plan:
+        1 open the page with chrome-devtools-axi
+        2 sign in with the browser's saved sign-in, or stop for you to type
+        3 read the banner and report it with a screenshot
+      Step 2 signs in, so I ask first. Go?
+You:  go
+```
+
+1. `roj route` returns `tools[1]: chrome-devtools-axi ... asks first` and `skills: none fits`.
+2. The plan marks step 2 as acting outside the machine. The setting cannot move this: Roj waits.
+3. After "go", the skill approves the ledger (`roj ledger approve --step 2`), then runs each command through `roj run`.
+4. Roj stores no password and types none: the sign-in uses the browser's saved sign-in, or the step stops for the user to type.
+
+**Each `roj run` call.**
+
+```text
+$ roj run chrome-devtools-axi open https://example.com
+refused: acts outside this machine, and the plan has no yes
+next: show the plan and wait for a yes
+```
+
+```text
+$ roj add own/team-tools
+registered 2 skills, 3 tools
+scripts: 2, not allowed yet
+$ roj run pr-checks 412
+refused: script pr-checks is new at 9f2c1ab
+next: roj show pr-checks, then roj tool allow pr-checks
+$ roj tool allow pr-checks
+allowed pr-checks at 9f2c1ab
+```
+
+```mermaid
+flowchart TD
+  call[roj run name args] --> reg{registered?}
+  reg -- no --> r1[refused: not registered]
+  reg -- yes --> scr{script in a collection?}
+  scr -- yes --> al{allowed at this version?}
+  al -- no --> r2[refused: script not allowed]
+  al -- yes --> out
+  scr -- no --> out{acts outside the machine?}
+  out -- yes --> yes{ledger step has a yes?}
+  yes -- no --> r3[refused: the plan has no yes]
+  yes -- yes --> start
+  out -- no --> start[start the tool, no shell]
+  start --> pass[output and exit code pass through unchanged]
+  pass --> rec[capped copy to the ledger; one journal line per tool per run]
+```
+
+## 6. Register a skill or collection
+
+```mermaid
+flowchart LR
+  a[roj add source] --> b[resolve short name or address]
+  b --> c[git fetch one pinned commit with the installed git]
+  c --> d[trust summary: licence, scripts, tools, size]
+  d --> e[write manifest line, lock line, store copy and pristine copy]
+  e --> f[report overlaps and preferred pick per job]
+```
+
+```text
+$ roj add superpowers
+registered 15 skills from obra/superpowers at 22f0b46
+licence MIT  scripts 2 none loaded until asked for
+$ roj add addy
+registered 26 skills from addyosmani/agent-skills
+note: 1 name also exists in superpowers
+  addy/test-driven-development
+  superpowers/test-driven-development preferred for job tdd
+```
+
+1. Resolve: a short name from the built-in index, an `owner/repo`, a full Git address, a local folder, or `source/skill` for one skill.
+2. Fetch one pinned commit with the installed `git`, using the machine's own sign-in, proxy and certificates. Git checks every fetched file against the pinned commit.
+3. Show the trust summary and write nothing until it is printed.
+4. Write the manifest line (what was asked), the lock line (commit and content hash) and the store (files, plus an untouched copy of each).
+5. Report overlaps. A name that exists in another collection registers anyway, because names carry their source.
+
+Scope: `roj add` registers on this machine; `roj add --project` writes the project's own `roj.toml`. Add from a chat in words ("add the superpowers skills") runs the same command and shows the trust summary first.
+
+**Try once.** `roj try matt/grill-me` fetches into a scratch folder, prints the path to read, and records nothing.
+
+## 7. Update and undo
+
+```text
+$ roj outdated
+superpowers  3 commits behind, 4 changed, 1 edited by you
+next: roj update superpowers
+```
+
+```mermaid
+flowchart TD
+  u[roj update superpowers] --> f[fetch new commit]
+  f --> t[trust summary of what changed, including scripts]
+  t --> m{for each skill: edited by you?}
+  m -- no --> w1[take upstream copy]
+  m -- yes --> merge[three-way merge: pristine copy as base, your copy, upstream copy]
+  merge --> c{conflict?}
+  c -- no --> w2[write merged result]
+  c -- yes --> n[write nothing for that skill; name the file]
+  w1 --> l[update lock and pristine copy]
+  w2 --> l
+  l --> s[a changed script withdraws its allow]
+```
+
+1. Before changing anything Roj saves the current state for `roj update --undo`.
+2. Unedited skills take the upstream copy; edited skills merge three ways.
+3. A conflict writes nothing for that skill and names the file; the others still update, and `roj update --strict` makes any conflict stop the whole update.
+4. A changed script withdraws its allow, and `roj run` refuses it until `roj tool allow`.
+5. `roj update --undo` restores the lock, the store and the allow state as they were.
+
+## 8. Remove
+
+```mermaid
+flowchart TD
+  r[roj remove target] --> d{named by a playbook or a preference?}
+  d -- yes, no --force --> stop[stop: say where]
+  d -- no, or --force --> e{edited by you?}
+  e -- yes --> keep[keep the edited copy for --undo and say so]
+  e -- no --> go
+  keep --> go[remove manifest line, lock line, store copy]
+  go --> j[journal lines stay]
+```
+
+- `roj remove --unused` lists skills with no use in 60 days, asks, then removes the ones the user confirms.
+- `roj remove --undo` restores the last removal at the same commit with the user's edits.
+- With `--force`, routing offers the next candidate for the job the skill filled.
+
+## 9. Memory: the journal, profiles and sync
+
+**One line.**
+
+```json
+{"id":"01JF...","t":"2026-12-10T09:14:02+01:00","project":"acme/web","host":"copilot-vscode","profile":"work","kind":"bug","need":"login test fails only on CI","playbook":"bug","mode":"playbook","skills":["superpowers/systematic-debugging","superpowers/test-driven-development"],"outcome":"done"}
+```
+
+`roj load` writes the line with `outcome: "started"` at the moment of choice. `roj done` appends a second line with the same run id and the outcome. Readers take the latest line per run id.
+
+**Read it back.**
+
+```text
+$ roj history --project .
+profile work  acme/web  14 runs  copilot-vscode 12, claude-code 2
+  superpowers/test-driven-development  5
+  superpowers/systematic-debugging     3
+$ roj history --all
+profile work      3 projects  41 runs
+profile personal  5 projects  63 runs
+$ roj stats --unused
+9 registered skills never used in 60 days   next: roj remove --unused
+```
+
+**Sync.**
+
+```mermaid
+sequenceDiagram
+  participant A as Machine A (profile personal, sync)
+  participant G as Private repository
+  participant B as Machine B (profile personal, sync)
+  A->>A: roj done (appends a line)
+  A->>G: roj sync: pull, merge, push (one shard file per machine)
+  B->>G: roj sync: pull
+  G-->>B: lines from A
+  B->>B: reads the union by line id; each line once
+```
+
+- Sync is per profile and never on by default. A `local` profile never reaches the repository.
+- It runs at the end of a run and on `roj sync`, and is skipped offline.
+- The first time, `roj sync` asks before it creates a private repository in the user's account.
+
+## 10. Install and setup
+
+**Install, any computer.**
+
+```mermaid
+flowchart LR
+  subgraph one[One shell command]
+    c[curl the installer script]
+  end
+  c --> mac[macOS: zsh, macOS file]
+  c --> lin[Linux: bash, Linux file]
+  c --> gb[Windows, Git Bash: Windows file roj.exe]
+  c --> wsl[Windows, WSL Ubuntu: Linux file]
+```
+
+1. Run the one shell command in the shell where the editor runs: Git Bash for VS Code on Windows, WSL Ubuntu for projects opened inside WSL.
+2. The installer detects the system, downloads the release file, checks its checksum and puts `roj` on the path of that shell.
+3. Both shells can have Roj at once; each is its own Roj with its own skills and journal.
+4. On Windows, Roj prints paths with forward slashes, so a path survives a Git Bash command line.
+
+**Setup.**
+
+1. `roj setup` detects the hosts on the machine.
+2. It writes the `roj` skill to the fewest folders that reach them all, with Roj's full path inside the skill in case the agent's terminal is another shell.
+3. It writes the crew agent file where the host supports one.
+4. It asks the profile name (`--profile work`), and proposes `[checks]` for the project from its files; the user confirms.
+5. With `--start-line` it writes one sentence into the host's instruction file; off by default.
+6. `roj doctor` reports hosts found, folders written, tools missing with their install hint, jobs with several candidates and no preference, preferred skills not registered on this machine and the memory store's state.
+
+## 11. Infinitary, both ways
+
+**Handoff, from the user's own chat on the computer where Infinitary's first mate lives.**
+
+```text
+You:   /roj move the three services to the new logger and open one pull request each
+Roj:   This is three parallel changes with reviews, which is more than one chat should hold.
+       I can hand it to your first mate in Infinitary with your words unchanged, for the project web. Send it?
+You:   yes
+Roj:   Sent. Your first mate replied: "Starting three tasks, one per service."
+       One card is open in Infinitary. Ask me for its status and I will read the cards and tasks from here.
+```
+
+1. The skill sees a job that needs several sessions, parallel work, pull requests through review, hours of running or more than one repository or computer, or the user says "ask the first mate".
+2. It asks for a yes, always.
+3. It runs `infinitary-axi say` with the user's words unchanged and prints the reply line (`--wait`).
+4. Status is read live with the same command; nothing is copied.
+5. The journal gets a line with host and mode `handoff`.
+
+The handoff is not offered inside a crew task, on a computer with no `infinitary-axi`, or on a work computer with no Infinitary.
+
+**A crew task uses Roj.**
+
+1. The crewmate's agent lists the `roj` skill from `~/.agents/skills` or `~/.claude/skills` (the personal skills switch).
+2. It runs `roj route` and `roj load` like any other host.
+3. The journal line has host `infinitary`.
+
+## 12. Advice and notes
+
+**Ask Kun, now.**
+
+1. The need has more than one sound technical direction, or the user types `/roj ask kun: ...`.
+2. The skill reads the registered `kun/kun` copy and picks the points that bear on the need.
+3. The plan gains a "Kun's take" block: each point with its heading in his `OPINIONS.md`, its evidence link and the date of the copy.
+4. Roj's own recommendation follows, separate, and says where it differs.
+5. Nothing from his notes is run.
+
+**Your own notes, later (piece 11).**
+
+1. The user says `/roj note: one small pull request per change`.
+2. `roj note` writes the preference as a line in `OPINIONS.md` in the root of the profile's memory place, with the date and the run it came from. If a file of that name exists and Roj did not write it, Roj stops and asks.
+3. `roj learn` reads the journal and proposes lines; the user approves, edits or drops each.
+4. `/roj advise` answers from the user's notes first and says where Kun differs.
+
+## 13. The move from the old tool
+
+1. Install Roj with the one shell command.
+2. `roj import --from-old` reads the old tool's manifest and lock and registers the same skills at the same commits; unknown fields are reported, never dropped.
+3. `roj setup` writes the `roj` skill; the old tool's skill and any competing start rule are named, and the user confirms their removal.
+4. `roj doctor` shows a clean state.
+5. The old repository's readme points to Roj; nothing is archived before the user says so.
+
+## 14. A spoken request
+
+Works from the first release in any host with dictation; a listener of its own is built later.
+
+```mermaid
+sequenceDiagram
+  actor U as You
+  participant D as Dictation (host or system)
+  participant H as Host agent
+  participant S as roj skill
+  U->>D: "Roj, plan this"
+  D->>H: types the words into the chat
+  H->>S: matches the spoken name in the skill description
+  S->>U: the plan, as in flow 1
+```
+
+Later, with a listener (`roj-voice`): wake word, speech to text, the user's own agent started with the words, `/roj` runs as in flow 1, a short spoken summary at the end. Typing stays better for precise code and commands.
