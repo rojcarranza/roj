@@ -230,7 +230,7 @@ Acceptance: a local profile's lines never reach the sync repository; a project s
 Sources: N19, G5.
 
 ### MEM-4 Sync keeps every run once
-Sync uses the installed Git and the sign-in the machine already has; Roj stores no token. A journal only gains lines; each line is a full snapshot of its run, and each machine writes only its own shard, so a merge keeps every run once, at its latest snapshot. It runs at the end of a run and on `roj sync`, skips when offline, and is never on by default. Roj creates no hosted repository: the private repository is created once, outside the product, after the user's click (a piece 6 step), and `roj sync` clones the remote the profile names or says to create it.
+Sync uses the installed Git and the sign-in the machine already has; Roj stores no token. A journal only gains lines; each line is a full snapshot of its run, and each machine appends only to its own shard (`roj forget` is the one command that removes lines from any shard), so a merge keeps every run once, at its latest snapshot. It runs at the end of a run and on `roj sync`, skips when offline, and is never on by default. Roj creates no hosted repository: the private repository is created once, outside the product, after the user's click (a piece 6 step), and `roj sync` clones the remote the profile names or says to create it.
 Acceptance: two scratch homes sync one profile through a scratch repository and each ends with every run once, at its latest snapshot. Piece 6.
 Sources: N19.
 
