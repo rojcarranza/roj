@@ -1,6 +1,6 @@
 # ADR-0007: Updates merge three ways against an untouched copy; a conflict writes nothing
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

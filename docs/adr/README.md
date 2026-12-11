@@ -1,6 +1,6 @@
 # Design records
 
-One decision per record. Each says what was decided, what else was considered and what it costs. A later record can supersede an earlier one; status says so. All were accepted on 11 December 2026 as part of the documents change.
+One decision per record. Each says what was decided, what else was considered and what it costs. A later record can supersede an earlier one; status says so. All were written on 11 December 2026 with the first documents and take effect when they merge.
 
 | Record | Decision |
 |---|---|

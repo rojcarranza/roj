@@ -1,6 +1,6 @@
 # ADR-0017: Roj registers and runs tools, through three checks, and is not an MCP client
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

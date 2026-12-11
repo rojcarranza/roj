@@ -1,6 +1,6 @@
 # Roj flows
 
-Status: draft for approval, 11 December 2026. Nothing is built. Output shown is a sample to show the shape; projects and counts are invented. [tech-spec.md](tech-spec.md) fixes exact keys and wording.
+Written 11 December 2026 for the go signal. Nothing is built. Output shown is a sample to show the shape; projects and counts are invented. [tech-spec.md](tech-spec.md) fixes exact keys and wording.
 
 Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-run-states) - [3 brainstorm](#3-an-idea-brainstorm-first) - [4 review a plan on a page](#4-review-a-plan-on-a-page) - [5 a tool that acts outside](#5-a-tool-that-acts-outside-the-machine) - [6 add](#6-register-a-skill-or-collection) - [7 update](#7-update-and-undo) - [8 remove](#8-remove) - [9 memory](#9-memory-the-journal-profiles-and-sync) - [10 setup and install](#10-install-and-setup) - [11 Infinitary](#11-infinitary-both-ways) - [12 advice](#12-advice-and-notes) - [13 the move](#13-the-move-from-the-old-tool) - [14 voice](#14-a-spoken-request)
 
@@ -30,14 +30,14 @@ sequenceDiagram
 | Step | Who | What happens | Fails how |
 |---|---|---|---|
 | 1 | You | State the need in words, after `/roj` | Host has no `/roj`: run `roj doctor`; ask mode: Roj says to switch to agent mode |
-| 2 | Skill | Restates the need in one line; classifies it as bug, feature, idea, refactor, review, act or other | An ambiguous need: the skill asks one question |
+| 2 | Skill | Restates the need in one line; classifies it as idea, feature, bug, refactor, review, research, docs or other (`act` for a need that drives a tool) | An ambiguous need: the skill asks one question |
 | 3 | Engine | `roj route` returns at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:` | Engine missing: the skill says Roj is not installed and answers without it |
 | 4 | Skill | Writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
 | 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a one-skill request that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |
 | 6 | Engine | `roj load` prints the chosen skill's path and writes one journal line | Skill not registered: refused with the registered neighbours; nothing written |
 | 7 | Skill and subagents | Run the steps. Each subagent reads its step and the user's words from the ledger and reads its skill first, then reports what it followed | A subagent ignores its skill: the crew file tells it to report what it followed |
 | 8 | Engine | `roj check` runs `[checks]`, saves output as proof | A check fails: the run stops with the output; nothing is claimed done |
-| 9 | Engine, skill | `roj done` records the outcome; the skill reports with evidence | n/a |
+| 9 | Engine, skill | `roj done` records the outcome (`done`, `partial` or `dropped`); the skill reports with evidence | n/a |
 
 **Sample plan, step 4.**
 
@@ -64,7 +64,7 @@ playbook: bug (3 steps)
 also[2]:
   matt/diagnosing-bugs   text match 0.61, never used here
   own/ci-triage          text match 0.58, used here 1x
-none_fits: answer directly and say so
+none_fits: false
 next: roj load superpowers/systematic-debugging
 ```
 
@@ -275,10 +275,10 @@ flowchart TD
 **One line.**
 
 ```json
-{"id":"01JF...","t":"2026-12-10T09:14:02+01:00","project":"acme/web","host":"copilot-vscode","profile":"work","kind":"bug","need":"login test fails only on CI","playbook":"bug","mode":"playbook","skills":["superpowers/systematic-debugging","superpowers/test-driven-development"],"outcome":"done"}
+{"id":"01JF...","seq":1,"t":"2026-12-10T09:14:02+01:00","project":"acme/web","host":"copilot-vscode","profile":"work","kind":"bug","need":"login test fails only on CI","playbook":"bug","mode":"playbook","skills":["superpowers/systematic-debugging","superpowers/test-driven-development"],"outcome":"done"}
 ```
 
-`roj load` writes the line with `outcome: "started"` at the moment of choice. `roj done` appends a second line with the same run id and the outcome. Readers take the latest line per run id.
+`roj load` writes the line with `outcome: "started"` at the moment of choice. Each later `roj load --run`, tool use and `roj done` appends a new line with the same run id and the next `seq`, each a full snapshot of the run so far. Readers keep the highest `seq` per run id.
 
 **Read it back.**
 
@@ -302,15 +302,15 @@ sequenceDiagram
   participant G as Private repository
   participant B as Machine B (profile personal, sync)
   A->>A: roj done (appends a line)
-  A->>G: roj sync: pull, merge, push (one shard file per machine)
+  A->>G: roj sync: commit shard, pull --rebase, push (one shard file per machine)
   B->>G: roj sync: pull
   G-->>B: lines from A
-  B->>B: reads the union by line id; each line once
+  B->>B: reads the union of shards; latest snapshot of each run
 ```
 
 - Sync is per profile and never on by default. A `local` profile never reaches the repository.
 - It runs at the end of a run and on `roj sync`, and is skipped offline.
-- The first time, `roj sync` asks before it creates a private repository in the user's account.
+- Roj creates no hosted repository. The first time, `roj sync` clones the remote the profile names, or says to create the private repository first.
 
 ## 10. Install and setup
 

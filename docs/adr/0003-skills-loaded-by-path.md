@@ -1,6 +1,6 @@
 # ADR-0003: Skills are loaded by path from a store; hosts list only the Roj skill
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

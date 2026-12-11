@@ -1,6 +1,6 @@
 # Roj architecture
 
-Status: draft for approval, 11 December 2026. Nothing is built.
+Written 11 December 2026 for the go signal. Nothing is built.
 
 This document says what the parts of Roj are, how they fit, and where each decision lives. It is the "how the parts fit" document. For requirements see [prd.md](prd.md); for step-by-step flows see [flows.md](flows.md); for files, commands and the Rust design see [tech-spec.md](tech-spec.md). Each decision has a record in [adr/](adr/README.md), cited as ADR-NNNN.
 
@@ -72,7 +72,7 @@ The crew lives inside the chat because that is the only crew an editor agent at 
 
 ### What the skill does
 
-1. Restates the need in one line and classifies it (bug, feature, idea, refactor, review, act, or other).
+1. Restates the need in one line and classifies it (idea, feature, bug, refactor, review, research, docs, or other; `act` is also accepted for a need that drives a tool).
 2. Asks the engine once: `roj route`.
 3. Writes a plan, and waits for a yes when chapter 6 says so.
 4. Loads each chosen skill with `roj load` and runs the steps: direct, as a playbook or with a crew.
@@ -83,7 +83,7 @@ It passes the user's words to each subagent unchanged. Its text stays under 150 
 
 ### What the engine does
 
-Registers, pins, stores and merges. Ranks candidates by plain text match over each skill's name, description and job, then lifts skills used in this project and skills marked as preferred. Writes the journal and the ledgers. Runs a registered tool after three checks. Serves the same typed results as text, JSON or compact agent output, and over MCP.
+Registers, pins, stores and merges. Ranks candidates by plain text match over each skill's name, description and job, then lifts skills used in this project, weighing the outcome of those runs, and skills marked as preferred. Writes the journal and the ledgers. Runs a registered tool after three checks. Serves the same typed results as text, JSON or compact agent output, and over MCP.
 
 ### The three calls of a normal request
 
@@ -155,7 +155,7 @@ Roj finds five kinds. It settles four by rule and can only show the fifth.
 
 ### Routing
 
-`roj route` ranks over the name, description and job of every registered skill and tool (BM25 text match, offline), then lifts skills used in this project and skills the manifest prefers. It returns at most five candidates, each with a reason, a playbook when one fits and the next command. It can answer `none_fits`. See ADR-0013.
+`roj route` ranks over the name, description and job of every registered skill and tool (BM25 text match, offline), then lifts skills used in this project, weighing the outcome of those runs (done lifts most, partial less, dropped lowers), and skills the manifest prefers. It returns at most five candidates, each with a reason, a playbook when one fits and the next command. It can answer `none_fits`. See ADR-0013.
 
 The list is short on purpose and never forced. Other tools' measurements show why: scoring every skill against every prompt sent 17 of 32 unrelated prompts to a skill in one published test. The agent picks from the list, says why, and may answer with no skill.
 
@@ -353,7 +353,7 @@ memory = "local"
 store = "project"
 ```
 
-How sync works: Roj uses the installed Git and the sign-in the machine already has, and stores no token. A journal only gains lines and each line has an id, so a merge keeps every line once. It runs at the end of a run and on `roj sync`, and is skipped offline. Sync is switched on per profile and never by default, so a work profile can stay `local` and work project names stay on the work computer. Roj creates a private repository only after the user's click. Sync carries the profile's journal, and from piece 11 the user's notes; it does not sync `roj.toml`. See ADR-0015 and [tech-spec.md, chapter 5](tech-spec.md#5-memory-stores-and-sync).
+How sync works: Roj uses the installed Git and the sign-in the machine already has, and stores no token. A journal only gains lines; each line is a full snapshot of its run and each machine writes only its own file, so a merge keeps every run once, at its latest snapshot. It runs at the end of a run and on `roj sync`, and is skipped offline. Sync is switched on per profile and never by default, so a work profile can stay `local` and work project names stay on the work computer. Roj creates no hosted repository; the private repository is created once, outside the product, after the user's click in piece 6, and `roj sync` says so if it is missing. Sync carries the profile's journal, and from piece 11 the user's notes; it does not sync `roj.toml`. See ADR-0015 and [tech-spec.md, chapter 5](tech-spec.md#5-memory-stores-and-sync).
 
 ### The wording
 
@@ -396,7 +396,7 @@ The user says a preference and Roj writes it down (`/roj note: one small pull re
 |---|---|---|---|---|---|
 | Claude Code (terminal, VS Code and JetBrains plugins) | `~/.claude/skills` | `/roj` | Bash tool | Agent tool | Documented |
 | Claude Desktop, Code tab | `~/.claude/skills` | `/roj` | Bash tool | Agent tool | Documented |
-| Claude Desktop, chat tab | none: skills there run in a sandbox | Ask in words | Through `roj mcp`, tools included | none | Needs a test |
+| Claude Desktop, chat tab | none: skills there run in a sandbox | Ask in words | Through `roj mcp`; only tools that stay on the machine run there | none | Needs a test |
 | VS Code Copilot, agent mode | `~/.copilot/skills` or `~/.agents/skills` | `/roj` | Terminal tool, asks once per command | Task tool | Documented |
 | VS Code Copilot, ask mode | same | `/roj` | Cannot run commands | none | Roj says to switch to agent mode |
 | JetBrains Copilot | `~/.agents/skills` | `/roj` | Terminal tool, asks to confirm | Subagents | Needs a test; `~/.copilot/skills` may not be read |
@@ -613,7 +613,7 @@ His notes do not cover Rust library picks, Windows shells or virtual machines, s
 What Roj does not do, and what it does not promise. Each limit is a decision.
 
 1. **Roj calls no model.** The host's agent does all thinking. Building a voice companion is the one future change that would start a model, and it is a separate program.
-2. **Roj is not an MCP client.** `roj mcp` serves four tools (`route`, `load`, `done`, `run`); Roj connects to no other MCP server.
+2. **Roj is not an MCP client.** `roj mcp` serves four tools (`route`, `load`, `done`, `run`) and, because no MCP tool can record a yes, `run` there refuses any tool that acts outside the machine; Roj connects to no other MCP server.
 3. **Roj installs and updates no program.** It registers tools and prints an install hint. It holds a collection's scripts, pinned, as it holds skills.
 4. **Roj is not a sandbox.** A script runs with the user's rights, after the user allows that version.
 5. **Roj cannot block a program the agent starts itself.** The host's permission prompt is the guard; Roj's checks apply to `roj run` only.
@@ -630,4 +630,4 @@ What Roj does not do, and what it does not promise. Each limit is a decision.
 16. **No voice in the first release.** The skill answers to its spoken name when a host has dictation; a listener is a later program.
 17. **Hosts are a first set.** Hosts marked untested are not promised until piece 9 tests them.
 18. **No skill authoring tooling beyond the starter pack's `skill-creator`.** Roj is not a marketplace.
-19. **Not verified yet:** whether VS Code lists `/roj` twice when the skill sits in two folders; JetBrains Copilot's folders; Claude Desktop's chat tab with a local MCP server; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git; whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
+19. **Not verified yet:** whether VS Code lists `/roj` twice when the skill sits in two folders; where Copilot reads personal skills when VS Code is connected to WSL (piece 9 settles it); JetBrains Copilot's folders; Claude Desktop's chat tab with a local MCP server; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.

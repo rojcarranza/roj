@@ -1,6 +1,6 @@
 # ADR-0025: Tests run the real program; every test names its intent; the gate has no AI step
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR-0023: MCP mode uses `rmcp` and starts an async runtime only for `roj mcp`
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

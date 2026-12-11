@@ -1,6 +1,6 @@
 # ADR-0005: One typed result per command; `clap` parses; three output formats
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR-0015: Three memory stores, chosen per profile: local, sync, project
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 
@@ -8,7 +8,7 @@ The author chose a private repository for personal use, and wrote that Roj will 
 
 ## Decision
 
-Each profile names a store. `local` (default for a new user): the machine’s data folder, nothing leaves it. `sync`: a private Git repository the user names, using the machine’s Git and sign-in, with one shard file per machine so Git never conflicts and a reader keeps each line once by id. `project`: `.roj/journal.jsonl` in the project. Sync is per profile and never on by default; creating a private repository asks first.
+Each profile names a store. `local` (default for a new user): the machine’s data folder, nothing leaves it. `sync`: a private Git repository the user names, using the machine’s Git and sign-in, with one shard file per machine so Git never conflicts and a reader keeps the latest snapshot of each run. `project`: `.roj/journal.jsonl` in the project. Sync is per profile and never on by default; Roj creates no hosted repository: the user's click comes first and the repository is created once, outside the product.
 
 ## Alternatives considered
 

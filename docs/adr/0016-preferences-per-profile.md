@@ -1,6 +1,6 @@
 # ADR-0016: Preferences resolve in a fixed order, and a profile can carry its own
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

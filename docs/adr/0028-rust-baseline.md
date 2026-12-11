@@ -1,6 +1,6 @@
 # ADR-0028: Rust 1.100, edition 2024, minimum 1.95
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

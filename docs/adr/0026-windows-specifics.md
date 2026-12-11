@@ -1,6 +1,6 @@
 # ADR-0026: Windows: copy by default, forward slashes, plain paths
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR-0024: Releases with `dist`, five targets, one shell installer, unsigned first
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

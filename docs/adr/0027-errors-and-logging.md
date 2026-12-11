@@ -1,6 +1,6 @@
 # ADR-0027: Failures are typed values; `thiserror`, `anyhow`, `tracing`
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

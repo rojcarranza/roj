@@ -1,6 +1,6 @@
 # ADR-0012: Fetch with the installed `git`; `ureq` for GitHub lookups
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 
@@ -16,7 +16,7 @@ Fetching a skill source runs the installed `git` for one pinned commit, which re
 
 ## Consequences
 
-Git must be installed. Fetching one commit through a work proxy is not verified and is a five-minute test in piece 3.
+Git must be installed. Fetching one commit through a work proxy is not verified. A work computer is used for no test, so it is first known at the move from the old tool in piece 10.
 
 ## Traces to
 

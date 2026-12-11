@@ -1,6 +1,6 @@
 # ADR-0020: Voice is designed now and built after the first release
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

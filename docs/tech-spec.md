@@ -1,6 +1,6 @@
 # Roj technical specification
 
-Status: draft for approval, 11 December 2026. Nothing is built. This document fixes files, commands with their inputs, outputs and failure cases, the Rust design, the gate, releases and the move from the old tool. Requirements are in [prd.md](prd.md), the parts and why in [architecture.md](architecture.md), the flows in [flows.md](flows.md), and each decision in [adr/](adr/README.md). Samples show the shape; projects and counts are invented and tests fix the exact text.
+Written 11 December 2026 for the go signal. Nothing is built. This document fixes files, commands with their inputs, outputs and failure cases, the Rust design, the gate, releases and the move from the old tool. Requirements are in [prd.md](prd.md), the parts and why in [architecture.md](architecture.md), the flows in [flows.md](flows.md), and each decision in [adr/](adr/README.md). Samples show the shape; projects and counts are invented and tests fix the exact text.
 
 ## Contents
 
@@ -143,20 +143,21 @@ JSON Lines, one object per line, UTF-8, `\n` line ends, appended under a file lo
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | string | A sortable unique id of the run |
+| `id` | string | A sortable unique id of the run, shared by every line of the run |
+| `seq` | integer | The line's number within the run, from 1 |
 | `t` | string | RFC 3339 time with offset |
 | `project` | string | The repository's address or folder name |
 | `host` | string | `claude-code`, `copilot-vscode`, `infinitary`, ... |
 | `profile` | string | The current profile |
-| `kind` | string | `bug`, `feature`, `idea`, `refactor`, `review`, `act` or `other` |
+| `kind` | string | `idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, or `act` for a need that drives a tool |
 | `need` | string | The user's words, as given |
 | `playbook` | string or null | The playbook, if any |
 | `mode` | string | `direct`, `playbook`, `crew` or `handoff` |
 | `skills` | array | Source-qualified skills chosen |
 | `tools` | array | Objects `{name, count}` |
-| `outcome` | string | `started`, `done`, `stopped` or `failed` |
+| `outcome` | string | `started` while the run is open, then `done`, `partial` or `dropped` |
 
-A run writes a line at `roj load` with `outcome: "started"` and a second line at `roj done` with the same `id`. Readers take the latest line per `id`. Lines are never rewritten; `roj forget` rewrites a file only by removing whole lines.
+`id` is the run's id and `seq` counts the run's lines from 1. Every line is a full snapshot of the run so far: all its skills and tools, not only what changed. `roj load` writes a line with `outcome: "started"`, a later `roj load --run`, each tool's count from `roj run` and `roj done` each write a new snapshot with the next `seq`. Readers keep the line with the highest `seq` per `id`. A run is written by one machine only, so shards never disagree about a run. Lines are never rewritten; `roj forget` rewrites a file only by removing whole lines.
 
 ### The ledger
 
@@ -282,9 +283,9 @@ Built in: `idea` (brainstorm, plan), `feature` (spec, plan, execute with tdd, re
 | `sync` | `data/sync/<profile>/journal/<machine-id>.jsonl`, one shard per machine | the same, then `roj sync` |
 | `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it |
 
-`machine-id` is a random id made on first use and stored in the data folder. Each machine writes only its own shard in a sync clone, so Git never has a content conflict; a reader unions every shard and keeps each line once by `id` (latest line per run id wins). This is how "a merge keeps every line once" is met. The notes files (piece 11) sit in the clone's root.
+`machine-id` is a random id made on first use and stored in the data folder. Each machine writes only its own shard in a sync clone, so Git never has a content conflict; a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`. A run is written by one machine, so this is how a merge keeps every run once. The notes files (piece 11) sit in the clone's root.
 
-**`roj sync`.** For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names, or, with `--init`, create the private repository after asking (a step that asks first); (2) `git pull --rebase`, (3) commit the machine's shard, (4) `git push`. Offline or an authentication failure: skip with one line and sync next time. Roj stores no token; it uses the machine's Git and sign-in. A profile whose store is `local` is never read by sync.
+**`roj sync`.** For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) commit the machine's shard; (3) `git pull --rebase`; (4) `git push`, retried once after another pull if the host rejects it. Committing first keeps the rebase clean, and each machine owns its own shard, so Git has no content conflict. Offline or an authentication failure: skip with one line and sync next time. Roj stores no token; it uses the machine's Git and sign-in. A profile whose store is `local` is never read by sync.
 
 The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.md` pointing an agent at `ENTRY.md`, after piece 11 and with the user's yes. One profile per memory repository.
 
@@ -325,7 +326,7 @@ The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.m
 | [`roj stats`](#roj-stats) | 6 | Use counts; unused skills |
 | [`roj forget`](#roj-forget) | 6 | Remove history |
 | [`roj sync`](#roj-sync) | 6 | Sync a profile's journal |
-| [`roj setup`](#roj-setup) | 9 | Write the skill to hosts; set profile and checks |
+| [`roj setup`](#roj-setup) | 6, 7, 9 | Write the skill to hosts; set profile and checks |
 | [`roj doctor`](#roj-doctor) | 3 | Report problems and fixes |
 | [`roj tool`](#roj-tool) | 5 | Register, list, remove and allow tools |
 | [`roj run`](#roj-run) | 9 | Run a registered tool |
@@ -337,9 +338,9 @@ The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.m
 
 ### `roj add`
 
-`roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--adopt <path>] [--yes]`
+`roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--yes]`
 
-**Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers an existing folder of skill files as edited against the nearest stored copy. `--yes` skips the confirmation of a trust summary with scripts.
+**Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers an existing folder of skill files as edited against the nearest stored copy. `--yes` skips the confirmation of a trust summary with scripts.
 **Output.** The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job. Writes the manifest line, the lock lines, the stored and untouched copies. Prints `next:` with `roj list`.
 **Failures.** `usage` (no source, an unknown short name: lists the known ones); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository); `io` (store not writable). A failure writes nothing.
 **Agent output.**
@@ -415,7 +416,7 @@ matches[2]:
 `roj show <name> [--files]`
 
 **Inputs.** A skill or tool name. `--files` lists the files.
-**Output.** Source, commit, licence, scripts, tools it asks for, state, the job it fills, whether a playbook or preference names it, and a flag when the skill relies on a host's own skill loader.
+**Output.** Source, commit, licence, scripts, tools it asks for, `requires` (skills it names), state, the job it fills, whether a playbook or preference names it, and a flag when the skill relies on a host's own skill loader.
 **Failures.** `not-found` (lists neighbours); `parse` (an unreadable skill header).
 **Agent output.**
 ```text
@@ -456,8 +457,8 @@ undo: roj update --undo
 
 `roj route "<need>" [--kind <kind>] [--limit <n>]`
 
-**Inputs.** The need in words; an optional kind (`bug`, `feature`, `idea`, `refactor`, `review`, `act`, `other`); a limit up to 5 (default 5).
-**Output.** Ranks every registered skill and tool by BM25 over name, description and job, then lifts skills used in this project in the current profile and skills named by the current preference order. Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, and `next:`. Reads only the current profile's journal. Works offline; calls no model.
+**Inputs.** The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
+**Output.** Ranks every registered skill and tool by BM25 over name, description and job, then lifts skills used in this project in the current profile, weighing the outcome (a run that ended `done` lifts most, `partial` less, `dropped` lowers the skill), and skills named by the current preference order. Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, and `next:`. Reads only the current profile's journal. Works offline; calls no model.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest). An empty registry is success with `none_fits: true` and `next: roj add`.
 **Agent output.**
 ```text
@@ -491,7 +492,7 @@ next: read SKILL.md at path
 
 ### `roj done`
 
-`roj done --run <id> --outcome done|stopped|failed [--note "<text>"]`
+`roj done --run <id> --outcome done|partial|dropped [--note "<text>"]`
 
 **Inputs.** The run id from `roj load`; the outcome; an optional note.
 **Output.** Appends a second journal line with the same id and the outcome. If the run has a ledger, moves it to its final state.
@@ -516,9 +517,9 @@ next-step: 2 tdd  superpowers/test-driven-development  planned
 
 ### `roj check`
 
-`roj check [<name>...] [--run <id>] [--step <n>] [--timeout <seconds>]`
+`roj check [<name>...] [--run <id>] [--step <n>] [--timeout <seconds>] [--keep-going]`
 
-**Inputs.** Optional names from `[checks]` (default all in order); a ledger and step to record proof in; a timeout per check (default 600).
+**Inputs.** Optional names from `[checks]` (default all in order); a ledger and step to record proof in; a timeout per check (default 600); `--keep-going` runs the remaining checks after a failure.
 **Output.** Runs each check as a command in the project root, with no shell beyond what the command string itself names (a check is a command line split by the platform's rules; use a script for anything more). Prints each check's name, pass or fail, exit code and the last 40 lines of output; saves capped output to the ledger step as proof. Stops at the first failure unless `--keep-going`.
 **Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them); `refused` (a check fails; exit `3`) ; `io` (a check cannot start); a timeout reports the check as failed.
 **Agent output.**
@@ -571,11 +572,11 @@ forgot: 41 lines  profile: work  project: acme/web
 
 ### `roj sync`
 
-`roj sync [--profile <name>] [--init] [--dry-run]`
+`roj sync [--profile <name>] [--dry-run]`
 
-**Inputs.** A profile (default each profile whose store is `sync`); `--init` creates the private repository after asking.
+**Inputs.** A profile (default each profile whose store is `sync`); `--dry-run` shows what would be pulled and pushed.
 **Output.** For each synced profile: lines pulled from other machines, lines pushed, or `local, not synced` for a local one.
-**Failures.** `network` (offline: skipped with one line, exit `0`); `git` (authentication or a rejected push, with the Git message); `refused` (`--init` without the user's yes); `state` (the clone has uncommitted foreign changes).
+**Failures.** `network` (offline: skipped with one line, exit `0`); `git` (authentication or a rejected push, with the Git message); `not-found` (the remote the profile names does not exist: says to create the private repository first); `state` (the clone has uncommitted foreign changes).
 **Agent output.**
 ```text
 profile: personal  pulled: 12  from: 2 machines  pushed: 5
@@ -646,7 +647,7 @@ next: show the plan and wait for a yes
 `roj mcp`
 
 **Inputs.** None; speaks MCP over standard input and output.
-**Output.** Four tools, `route`, `load`, `done` and `run`, each returning the same typed result as the command, as structured content. `run` goes through the same three checks. Roj connects to no other MCP server. A current-thread async runtime starts only for this command.
+**Output.** Four tools, `route`, `load`, `done` and `run`, each returning the same typed result as the command, as structured content. `run` goes through the same three checks. No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run. Roj connects to no other MCP server. A current-thread async runtime starts only for this command.
 **Failures.** A tool's refusal is an MCP tool error carrying `kind`, `message` and `next`, not a protocol failure. A malformed request is an MCP protocol error. Standard input closing ends the program with `0`.
 **Agent output.** Structured content equal to `--format json` of the command, plus the `next` text.
 

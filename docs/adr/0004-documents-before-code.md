@@ -1,6 +1,6 @@
 # ADR-0004: Documents first, then separate pieces, with a go signal between
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

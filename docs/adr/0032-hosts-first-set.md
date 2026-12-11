@@ -1,6 +1,6 @@
 # ADR-0032: Hosts are entries; the first set is documented, the rest are untested
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR-0014: One journal per profile, keyed by project and host
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

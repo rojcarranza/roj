@@ -1,6 +1,6 @@
 # ADR-0008: One state per skill from one function and one table
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

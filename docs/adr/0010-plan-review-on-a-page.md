@@ -1,6 +1,6 @@
 # ADR-0010: Plan review on a page uses a registered tool, not a built-in viewer
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

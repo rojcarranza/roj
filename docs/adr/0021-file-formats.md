@@ -1,6 +1,6 @@
 # ADR-0021: TOML for manifest, lock and playbooks; YAML read only for skill headers
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

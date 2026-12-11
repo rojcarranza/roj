@@ -1,6 +1,6 @@
 # ADR-0030: Roj is open source and independent of anyone’s setup
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

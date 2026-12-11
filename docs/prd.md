@@ -1,6 +1,6 @@
 # Roj product requirements
 
-Status: draft for approval, 11 December 2026. Nothing is built. Merging these documents is the go signal for the build.
+Written 11 December 2026 for the go signal. Nothing is built. Merging these documents is the go signal for the build.
 
 Roj is one orchestrator skill, `/roj`, over one Rust program, `roj`, that calls no model. This document says what Roj must do. [architecture.md](architecture.md) says how the parts fit, [flows.md](flows.md) walks each flow, and [tech-spec.md](tech-spec.md) fixes files, commands and the Rust design.
 
@@ -124,8 +124,8 @@ Acceptance: a fixed set of real needs returns the expected job; unrelated needs 
 Sources: G3.
 
 ### RTE-2 The pick uses history
-Routing ranks by text match over each skill's name, description and job, then lifts skills used in this project and skills the user prefers.
-Acceptance: a skill used in this project ranks above an equal text match that was not. Piece 6.
+Routing ranks by text match over each skill's name, description and job, then lifts skills used in this project, weighing the outcome (done lifts most, partial less, dropped lowers), and skills the user prefers.
+Acceptance: a skill used in this project that ended `done` ranks above an equal text match that was not, and a skill whose runs ended `dropped` ranks below it. Piece 6.
 Sources: G3, G5.
 
 ### RTE-3 Preferences, in an order, per profile
@@ -199,7 +199,7 @@ Sources: N24.
 
 ### TUL-4 Tools where there is no terminal
 `roj mcp` serves four tools: `route`, `load`, `done` and `run`, under the same three checks.
-Acceptance: a host with no terminal runs one registered tool through `roj mcp`. Piece 9.
+Acceptance: a host with no terminal runs one registered tool that stays on the machine through `roj mcp`; a tool that acts outside the machine is refused there, because no MCP tool can record a yes. Piece 9.
 Sources: N24, T5.
 
 ### TUL-5 Acting outside the machine always asks
@@ -230,8 +230,8 @@ Acceptance: a local profile's lines never reach the sync repository; a project s
 Sources: N19, G5.
 
 ### MEM-4 Sync keeps every line once
-Sync uses the installed Git and the sign-in the machine already has; Roj stores no token. A journal only gains lines, each with its own id; a merge keeps every line once. It runs at the end of a run and on `roj sync`, skips when offline, and is never on by default. The user's click comes before Roj creates a private repository in their account.
-Acceptance: two scratch homes sync one profile through a scratch repository and each ends with every line once. Piece 6.
+Sync uses the installed Git and the sign-in the machine already has; Roj stores no token. A journal only gains lines; each line is a full snapshot of its run, and each machine writes only its own shard, so a merge keeps every run once, at its latest snapshot. It runs at the end of a run and on `roj sync`, skips when offline, and is never on by default. Roj creates no hosted repository: the private repository is created once, outside the product, after the user's click (a piece 6 step), and `roj sync` clones the remote the profile names or says to create it.
+Acceptance: two scratch homes sync one profile through a scratch repository and each ends with every run once, at its latest snapshot. Piece 6.
 Sources: N19.
 
 ### MEM-5 Prune what you never use
@@ -299,7 +299,7 @@ Sources: N2, G1.
 
 ### VOI-1 Voice is designed now and built later
 The architecture contains a voice chapter that fixes how a spoken request reaches the skill, what the companion is called aloud, and what does the thinking. The skill answers to its spoken name ("Roj, plan this") from the first release. A voice plan is filed for after the move from the old tool.
-Acceptance: the voice chapter exists; the skill description carries its spoken name. Piece 2, then the voice plan.
+Acceptance: the voice chapter exists (piece 2); the skill description carries its spoken name (piece 7); the voice plan follows piece 10.
 Sources: N5, N7, D4.
 
 ### VOI-2 A listener stays out of `roj`
@@ -341,7 +341,7 @@ Sources: N18, RU3.
 
 ### DST-6 Open source
 Roj's repository is public under the MIT licence. Its documents and code name no private repository, machine or employer.
-Acceptance: a gate check searches the repository for a list of forbidden names kept outside the repository. Piece 2.
+Acceptance: a gate check searches the repository for a list of forbidden names kept outside the repository. Piece 3 (the gate starts there); this change was checked by hand against the same list.
 Sources: N18, RU3, C1.
 
 ### DST-7 Tests state their intent
@@ -504,7 +504,7 @@ The build is separate pieces, because each ends in something that can be checked
 | 3 | Engine core in Rust: `add`, `list`, `remove`, `doctor`, manifest, lock, store, gate and a first release on three systems, with the Windows VM tests | Piece 2 merged; the author's click before Windows is downloaded for the VM |
 | 4 | Updates that keep edits: `outdated`, `update`, `update --undo` | Piece 3 |
 | 5 | Short names, `search`, `show`, `try`, trust summary, `tool` and tool collections | Piece 4 |
-| 6 | Routing, the journal per profile, the three stores, `history`, `stats`, `sync` | Piece 5; the author's click to create the private memory repository |
+| 6 | Routing, the journal per profile, the three stores, `history`, `stats`, `sync` | Piece 5; the author's click, then a one-time creation of the private memory repository outside the product |
 | 7 | The orchestrator skill, playbooks, crew file, plan step, checks, brainstorm, page review, ask Kun | Piece 6 |
 | 8 | The Infinitary bridge | Piece 7; one handoff sent by the author from their own chat |
 | 9 | Other hosts, `roj run`, `roj mcp`, start line | Piece 7 |
@@ -515,5 +515,5 @@ The build is separate pieces, because each ends in something that can be checked
 ## 8. Open items
 
 - The exact wording of command output is fixed in the tech spec and then by tests.
-- Whether VS Code lists `/roj` twice when the skill sits in two folders, JetBrains Copilot's folders and Claude Desktop's chat tab with a local MCP server are untested; piece 9 tests each.
+- Whether VS Code lists `/roj` twice when the skill sits in two folders, where Copilot reads personal skills when VS Code is connected to WSL (piece 9 settles it), JetBrains Copilot's folders and Claude Desktop's chat tab with a local MCP server are untested; piece 9 tests each.
 - Whether a managed Windows computer accepts an unsigned Roj file is known only at the move in piece 10.

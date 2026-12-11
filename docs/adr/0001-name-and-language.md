@@ -1,6 +1,6 @@
 # ADR-0001: The name is Roj and the engine is written in Rust from nothing
 
-Status: accepted, 11 December 2026.
+Status: written 11 December 2026 with the first documents; in effect once they merge.
 
 ## Context
 

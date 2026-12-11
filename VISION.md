@@ -14,7 +14,7 @@ Agent skills are plentiful and good: whole collections for debugging, planning, 
 - Two collections often ship a skill with the same name, and most managers refuse the second one.
 - Updating a collection overwrites local edits, or never happens.
 - Nothing remembers which skill was used for which kind of need in which project, so every pick starts from nothing.
-- The agent a person must use at work is not the one they use at home. Work allows one editor agent and its chat; home allows anything. The same skills should work in both, with separate histories.
+- The agent a person must use at work is not the one they use on personal projects. Work allows one editor agent and its chat; personal projects allow anything. The same skills should work in both, with separate histories.
 - Listing every skill in every chat costs context and still often fails to trigger the right one.
 
 ## What Roj is
@@ -33,7 +33,7 @@ One orchestrator skill, `/roj`, over one Rust program, `roj`.
 4. **Your files, in plain text.** Manifest and lock in TOML, journal in JSON Lines, runs in Markdown. You can read, edit and keep them in Git. No database.
 5. **No dependence on anyone's setup.** Roj needs its own program, an installed Git and one host agent. It reads no dotfiles. It is open source under the MIT licence.
 6. **Work and personal stay apart.** Each profile has its own journal, its own preferences and its own memory store. Work history never ranks a skill in personal projects.
-7. **Never more than asked.** Roj installs no program, runs no script until you allow that version, stores no password, and writes nothing into a file it did not create.
+7. **Never more than asked.** Roj installs no program, runs no script until you allow that version, stores no password, and overwrites no file it did not write.
 8. **Small and honest.** Roj says what it cannot do: it is not an MCP client, not a sandbox, and cannot stop an agent from starting a program itself. Every limit is written down in the scope chapter of the architecture.
 
 ## Where it is going
