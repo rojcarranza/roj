@@ -286,7 +286,7 @@ Every call, from a terminal or through `roj mcp`, passes the same three checks:
 2. For a script, Roj checks that the user allowed this exact version (`roj tool allow`). A changed script asks again.
 3. For a tool that acts outside the machine, Roj checks that the run's ledger holds a yes for the step.
 
-Then Roj starts the tool with the arguments as given, with no shell in between; the tool's output and exit code reach the agent unchanged and Roj adds no line of its own on success. A capped copy of the output goes to the ledger, and the journal gets one line per tool per run, with a count. See ADR-0017.
+Then Roj starts the tool with the arguments as given, with no shell in between; the tool's output and exit code reach the agent unchanged and Roj adds no line of its own on success. A capped copy of the output goes to the ledger, and each call writes a new snapshot of the run with that tool's count raised, keeping one tools entry per tool. See ADR-0017.
 
 | Kind | Where it lives | What Roj does |
 |---|---|---|
@@ -303,7 +303,7 @@ A related limit on the yes: the ledger's `approved` state is a record the skill 
 
 ### Costs
 
-The engine starts other programs, which is new code to get right on three systems. A script needs its shell: its entry names the interpreter, and on Windows both Git Bash and WSL Ubuntu have `bash`. A tool with many calls, such as a browser, gets one journal line per run with a count.
+The engine starts other programs, which is new code to get right on three systems. A script needs its shell: its entry names the interpreter, and on Windows both Git Bash and WSL Ubuntu have `bash`. A tool with many calls, such as a browser, gets one tools entry per run, and each call writes a new run snapshot with its count raised.
 
 ## 8. Memory, profiles and preferences
 

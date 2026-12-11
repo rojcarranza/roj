@@ -16,7 +16,7 @@ Roj as an MCP client; install tools for the user; no tool support.
 
 ## Consequences
 
-Roj starts other programs, which is new code to get right on three systems. A tool with many calls gets one journal line per run with a count. Kun’s notes favour agent-first command-line tools and mechanical guardrails and do not favour a required layer, so Roj’s skill uses `roj run` for the record and the check and it is never required.
+Roj starts other programs, which is new code to get right on three systems. A tool with many calls gets one tools entry per run, and each call writes a new run snapshot with its count raised. Kun’s notes favour agent-first command-line tools and mechanical guardrails and do not favour a required layer, so Roj’s skill uses `roj run` for the record and the check and it is never required.
 
 ## Traces to
 
