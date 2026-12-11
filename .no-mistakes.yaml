@@ -1,0 +1,12 @@
+# Gate settings, read from the default branch. Project commands stay off.
+no_ci: true
+allow_repo_commands: false
+commands:
+  lint: "baseline lint ."
+auto_fix:
+  rebase: 0
+  lint: 0
+  test: 0
+  document: 0
+  ci: 0
+  review: 0
