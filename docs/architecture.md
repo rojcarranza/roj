@@ -323,7 +323,7 @@ The **ledger** is working memory for one run. Without it a three-step run that l
 | `playbooks/*.toml` | Named chains of jobs | Multi-step work re-invented each time |
 | four notes files (later) | The user's own preferences | Advice would come from Kun's notes only |
 
-The journal is kept until the user prunes it with `roj forget`.
+The journal is kept until the user prunes it with `roj forget`. On a sync profile, `roj forget` removes the lines from every machine's file in the clone and pushes, but the private repository's Git history keeps them.
 
 ### Profiles keep work and personal apart
 

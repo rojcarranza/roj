@@ -563,8 +563,8 @@ next: roj remove --unused
 `roj forget [--project <p>] [--before <date>] [--profile <name>] [--closed] [--yes]`
 
 **Inputs.** At least one filter. `--closed` prunes closed ledgers older than 30 days.
-**Output.** The number of lines or ledgers removed and from which profile; asks before removing unless `--yes`. Removes whole lines only.
-**Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed on this machine only; needs `--yes` and says other machines keep them until they sync).
+**Output.** The number of lines or ledgers removed and from which profile; asks before removing unless `--yes`. Removes whole lines only. On a `sync` profile it first pulls, then removes the matching runs from every machine's shard in the clone, commits and pushes at once (pulling and retrying the push once on a rejection); this is the one command that writes other machines' shards. Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
+**Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from every machine's shard and remain in the repository's Git history; needs `--yes` and says so); `io` (the pull or push failed after one retry; nothing is half-removed, the local clone is reset to the remote).
 **Agent output.**
 ```text
 forgot: 41 lines  profile: work  project: acme/web
