@@ -8,7 +8,9 @@ Symlink creation is a privileged action on Windows; links may not survive antivi
 
 ## Decision
 
-Roj copies skills by default; `junction` 2.1 gives links where wanted. `dunce` canonicalises paths without the extended prefix; `etcetera` finds the config and data folders. Roj prints every path with forward slashes. Whether each host follows a link is untested, so copies are the default.
+Roj copies skills by default; `junction` 2.1 gives links where wanted. `dunce` canonicalises paths without the extended prefix; `etcetera` finds the config and data folders.
+Roj prints every path with forward slashes.
+Whether each host follows a link is untested, so copies are the default.
 
 ## Alternatives considered
 

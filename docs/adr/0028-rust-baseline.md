@@ -8,7 +8,8 @@ Users install a binary, so the minimum version protects only contributors and pa
 
 ## Decision
 
-Rust 1.100 and edition 2024 pinned in `rust-toolchain.toml`; `rust-version = "1.95"`, checked by one job; release profile with thin LTO, one codegen unit, stripped, `panic = "abort"`; `Swatinem/rust-cache`. Windows archives of comparable tools are 1.5 to 5 MiB; Roj’s size is unmeasured.
+Rust 1.100 and edition 2024 pinned in `rust-toolchain.toml`; `rust-version = "1.95"`, checked by one job; release profile with thin LTO, one codegen unit, stripped, `panic = "abort"`; `Swatinem/rust-cache`.
+Windows archives of comparable tools are 1.5 to 5 MiB; Roj’s size is unmeasured.
 
 ## Alternatives considered
 

@@ -4,11 +4,14 @@ Status: written 11 December 2026 with the first documents; in effect once they m
 
 ## Context
 
-Hosts with no terminal, such as Claude Desktop’s chat tab, need another way in. An employer may not allow MCP, so it is never the base path.
+Hosts with no terminal, such as Claude Desktop’s chat tab, need another way in.
+An employer may not allow MCP, so it is never the base path.
 
 ## Decision
 
-`rmcp` 3.13 serves four tools, `route`, `load`, `done` and `run`, over standard input and output, reusing the typed results. A current-thread `tokio` runtime starts only for this command. Roj connects to no other MCP server.
+`rmcp` 3.13 serves four tools, `route`, `load`, `done` and `run`, over standard input and output, reusing the typed results.
+A current-thread `tokio` runtime starts only for this command.
+Roj connects to no other MCP server.
 
 ## Alternatives considered
 
@@ -16,7 +19,8 @@ The protocol by hand; no MCP.
 
 ## Consequences
 
-The size cost of `rmcp` plus `tokio` is the largest unknown. Whether the chat tab accepts a local MCP server is untested.
+The size cost of `rmcp` plus `tokio` is the largest unknown.
+Whether the chat tab accepts a local MCP server is untested.
 
 ## Traces to
 

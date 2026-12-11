@@ -8,7 +8,9 @@ Work and personal projects use different hosts and must not rank each other’s 
 
 ## Decision
 
-A profile is a name (`work`, `personal`, or the user’s own). Each has its own journal file. Routing reads only the current profile’s journal. `roj history --profile` reads another; `--all` reads each. `roj forget --profile` removes one profile’s history.
+A profile is a name (`work`, `personal`, or the user’s own).
+Each has its own journal file.
+Routing reads only the current profile’s journal. `roj history --profile` reads another; `--all` reads each. `roj forget --profile` removes one profile’s history.
 
 ## Alternatives considered
 

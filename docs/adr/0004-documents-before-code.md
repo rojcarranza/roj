@@ -8,7 +8,10 @@ The author’s rule: no implementation before the architecture, specs, flows, PR
 
 ## Decision
 
-This repository first holds the PRD, architecture, tech spec, flows, vision and these records. Merging them is the go signal. The build is eleven pieces, each ending in something that can be checked alone, and pieces 3 to 11 wait for the merged documents. Voice has a plan of its own, filed after piece 10.
+This repository first holds the PRD, architecture, tech spec, flows, vision and these records.
+Merging them is the go signal.
+The build is eleven pieces, each ending in something that can be checked alone, and pieces 3 to 11 wait for the merged documents.
+Voice has a plan of its own, filed after piece 10.
 
 ## Alternatives considered
 

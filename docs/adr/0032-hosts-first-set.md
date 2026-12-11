@@ -8,7 +8,9 @@ The user works through terminal agents, Claude Desktop, VS Code Copilot agent mo
 
 ## Decision
 
-A host is one entry in `roj setup`: a folder to write the skill to, or the MCP mode. A skill, not a prompt file, gives `/roj` in the default Copilot harness with neither MCP nor Copilot CLI. Hosts marked untested are not promised until piece 9 tests them.
+A host is one entry in `roj setup`: a folder to write the skill to, or the MCP mode.
+A skill, not a prompt file, gives `/roj` in the default Copilot harness with neither MCP nor Copilot CLI.
+Hosts marked untested are not promised until piece 9 tests them.
 
 ## Alternatives considered
 

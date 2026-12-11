@@ -8,7 +8,9 @@ Copying every registered skill into each host’s folders adds each to every cha
 
 ## Decision
 
-A chosen skill is read from Roj’s store by path. Only the `roj` skill (and its crew agent file) is written to a host’s folders. `roj load` prints the path and the agent reads the files. A few skills rely on a host’s own skill loader; `roj show` flags them.
+A chosen skill is read from Roj’s store by path.
+Only the `roj` skill (and its crew agent file) is written to a host’s folders. `roj load` prints the path and the agent reads the files.
+A few skills rely on a host’s own skill loader; `roj show` flags them.
 
 ## Alternatives considered
 
@@ -16,7 +18,9 @@ Install each skill into each host’s skill folders, as the old tool does for al
 
 ## Consequences
 
-A skill that needs the host’s loader features does not work by path. Reading by path also works where a host has no skill folder. No restart is needed after an add.
+A skill that needs the host’s loader features does not work by path.
+Reading by path also works where a host has no skill folder.
+No restart is needed after an add.
 
 ## Traces to
 

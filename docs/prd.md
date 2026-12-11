@@ -1,242 +1,340 @@
 # Roj product requirements
 
-Written 11 December 2026 for the go signal. Nothing is built. Merging these documents is the go signal for the build.
+Written 11 December 2026 for the go signal.
+Nothing is built.
+Merging these documents is the go signal for the build.
 
-Roj is one orchestrator skill, `/roj`, over one Rust program, `roj`, that calls no model. This document says what Roj must do. [architecture.md](architecture.md) says how the parts fit, [flows.md](flows.md) walks each flow, and [tech-spec.md](tech-spec.md) fixes files, commands and the Rust design.
+Roj is one orchestrator skill, `/roj`, over one Rust program, `roj`, that calls no model.
+This document says what Roj must do.
+[architecture.md](architecture.md) says how the parts fit, [flows.md](flows.md) walks each flow, and [tech-spec.md](tech-spec.md) fixes files, commands and the Rust design.
 
 ## 1. Who it is for
 
 - **A developer who uses several skill collections** with one or more host agents, and wants to talk to one front door instead of calling skills by hand.
-- **The same developer in two worlds.** Work projects run in a managed computer with one editor agent (VS Code with Copilot agent mode and Copilot Chat, no MCP, no extra command-line agent). Personal projects run anywhere, with Claude Code or any other host. Both use the same skills, with separate histories.
+- **The same developer in two worlds.**
+  Work projects run in a managed computer with one editor agent (VS Code with Copilot agent mode and Copilot Chat, no MCP, no extra command-line agent).
+  Personal projects run anywhere, with Claude Code or any other host.
+  Both use the same skills, with separate histories.
 - **A later contributor** who installs the open-source Roj with no knowledge of the author's setup.
 
 ## 2. Goals and non-goals
 
 Goals: one front door; skills registered, searched, updated and removed safely; a plan before work; per-profile memory of what was used; tools beside skills; every host reaching the same behaviour; a first release that installs the same way on macOS, Linux and Windows.
 
-Non-goals are listed in full in [architecture.md, chapter 15](architecture.md#15-scope-limits). The short list: Roj calls no model, is not an MCP client, installs no tool, is not a sandbox, adds no hooks, stores no password, and has no voice in the first release.
+Non-goals are listed in full in [architecture.md, chapter 15](architecture.md#15-scope-limits).
+The short list: Roj calls no model, is not an MCP client, installs no tool, is not a sandbox, adds no hooks, stores no password, and has no voice in the first release.
 
 ## 3. How to read a requirement
 
-Each requirement has an id, a statement, the acceptance that shows it works, and its sources. A source is a goal, task, rule or review note listed in [section 5](#5-sources). The table in [section 6](#6-traceability-every-source-to-its-requirements) maps every source to the requirements that answer it. A requirement marked **piece N** is delivered in that piece of the plan in [section 7](#7-delivery-pieces).
+Each requirement has an id, a statement, the acceptance that shows it works, and its sources.
+A source is a goal, task, rule or review note listed in [section 5](#5-sources).
+The table in [section 6](#6-traceability-every-source-to-its-requirements) maps every source to the requirements that answer it.
+A requirement marked **piece N** is delivered in that piece of the plan in [section 7](#7-delivery-pieces).
 
 ## 4. Requirements
 
 ### 4.1 The orchestrator
 
 ### ORC-1 One front door
-Roj lists exactly one skill, `roj`, in each host. The user types `/roj` and a need in words; no skill name is required.
-Acceptance: after `roj setup`, a host lists one Roj skill and nothing else from Roj; a request in words reaches the skill. Piece 7.
+Roj lists exactly one skill, `roj`, in each host.
+The user types `/roj` and a need in words; no skill name is required.
+Acceptance: after `roj setup`, a host lists one Roj skill and nothing else from Roj; a request in words reaches the skill.
+Piece 7.
 Sources: G1, G3, T5, N7.
 
 ### ORC-2 The crew is the host's own subagents
 For a chain, the skill gives each step to a fresh subagent where the host has them (the Agent tool in Claude Code, the task tool in Copilot), passes the user's words unchanged, and runs the same playbook in the chat where the host has none.
-Acceptance: a recorded three-step run shows one subagent per step in a host with subagents and the same steps in one chat in a host without. Piece 7.
+Acceptance: a recorded three-step run shows one subagent per step in a host with subagents and the same steps in one chat in a host without.
+Piece 7.
 Sources: G1.
 
 ### ORC-3 The program calls no model and needs no network to route
 `roj` never calls a model and `roj route` works offline.
-Acceptance: `roj route` returns the same list with the network off; a gate test starts the program with no network and no model credentials. Piece 6.
+Acceptance: `roj route` returns the same list with the network off; a gate test starts the program with no network and no model credentials.
+Piece 6.
 Sources: G3, N3.
 
 ### ORC-4 "Nothing fits" is a valid answer
 When no registered skill or tool fits, route says so, and the skill answers directly and says it did.
-Acceptance: unrelated needs return `none_fits: true`; the skill does the work without loading a skill. Piece 6.
+Acceptance: unrelated needs return `none_fits: true`; the skill does the work without loading a skill.
+Piece 6.
 Sources: G3.
 
 ### ORC-5 The skill stays short
 The skill's text is under 150 lines, so the always-on cost in every chat is one name and one description.
-Acceptance: the gate fails if `skills/roj/SKILL.md` is longer than 150 lines. Piece 7.
+Acceptance: the gate fails if `skills/roj/SKILL.md` is longer than 150 lines.
+Piece 7.
 Sources: G1, T2.
 
 ### ORC-6 One front door, three entry points
 The same engine answers three entry points: the skill through a terminal, `roj mcp` for hosts with no terminal, and the command line for a person who manages Roj by hand.
-Acceptance: a conformance test sends the same need to the three and compares the typed result. Pieces 6 and 9.
+Acceptance: a conformance test sends the same need to the three and compares the typed result.
+Pieces 6 and 9.
 Sources: T5, N7, N24.
 
 ### 4.2 Registry: add, see, search, update, remove
 
 ### REG-1 Register collections and single skills, pinned
 `roj add` registers a whole collection, one skill, a private repository, a full Git address or a local folder, at a pinned commit, with the source recorded in the manifest and the lock.
-Acceptance: the four collections named in the author's first request (Superpowers, Matt Pocock's skills, Addy Osmani's skills and Kun's repository) register in a scratch home with no clash on all three systems. A private repository registers on a test account. Piece 3.
+Acceptance: the four collections named in the author's first request (Superpowers, Matt Pocock's skills, Addy Osmani's skills and Kun's repository) register in a scratch home with no clash on all three systems.
+A private repository registers on a test account.
+Piece 3.
 Sources: G2, G4, C1, N1.
 
 ### REG-2 Names carry their source
 A skill is `source/name`, such as `superpowers/test-driven-development`, so two collections with the same skill name register side by side. `roj add` reports the overlap and says which one is preferred for the job.
-Acceptance: Superpowers and Addy Osmani's skills both register although both ship `test-driven-development`. Piece 3.
+Acceptance: Superpowers and Addy Osmani's skills both register although both ship `test-driven-development`.
+Piece 3.
 Sources: G4, C1, T4.
 
 ### REG-3 See and search
 `roj list` shows what is registered in both scopes; `roj search` finds registered and known skills by text; `roj show` prints one skill with its source, commit, licence, scripts and state.
-Acceptance: each command prints text, JSON and agent output with the fields the spec lists. Pieces 3 and 5.
+Acceptance: each command prints text, JSON and agent output with the fields the spec lists.
+Pieces 3 and 5.
 Sources: G4.
 
 ### REG-4 Updates keep your edits
-`roj outdated` says what changed upstream. `roj update` merges upstream changes with local edits using the untouched copy as the base. A conflict writes nothing. `roj update --undo` restores the last state.
-Acceptance: the old tool's approved merge cases pass as fixtures: an edited skill survives an update, a conflict leaves every file as it was, Windows line endings pass. The merge library is compared with Git's own merge on real skill edits. Piece 4.
+`roj outdated` says what changed upstream. `roj update` merges upstream changes with local edits using the untouched copy as the base.
+A conflict writes nothing. `roj update --undo` restores the last state.
+Acceptance: the old tool's approved merge cases pass as fixtures: an edited skill survives an update, a conflict leaves every file as it was, Windows line endings pass.
+The merge library is compared with Git's own merge on real skill edits.
+Piece 4.
 Sources: G2, G4.
 
 ### REG-5 Removal is safe and undoable
-`roj remove` takes one skill, a collection or `--unused`. It stops and says where when a playbook or preference names the skill. It keeps an edited copy for `roj remove --undo`. The journal keeps its lines about a removed skill.
-Acceptance: a removal that a playbook depends on stops and names the playbook; `--undo` returns the skills at the same commit with edits. Piece 5.
+`roj remove` takes one skill, a collection or `--unused`.
+It stops and says where when a playbook or preference names the skill.
+It keeps an edited copy for `roj remove --undo`.
+The journal keeps its lines about a removed skill.
+Acceptance: a removal that a playbook depends on stops and names the playbook; `--undo` returns the skills at the same commit with edits.
+Piece 5.
 Sources: G4, N9.
 
 ### REG-6 Conflicts have a rule each
-Roj handles five kinds of conflict by rule: same name in two collections, two skills for one job, a skill that brings its own start rule or hooks, one skill at two commits in two scopes, and two skills that give opposite instructions. The last cannot be detected by a program, so the plan step shows what loads together.
-Acceptance: each kind has a test or a documented non-detection. `roj doctor` lists jobs with several candidates and no preference. Pieces 3, 5, 7.
+Roj handles five kinds of conflict by rule: same name in two collections, two skills for one job, a skill that brings its own start rule or hooks, one skill at two commits in two scopes, and two skills that give opposite instructions.
+The last cannot be detected by a program, so the plan step shows what loads together.
+Acceptance: each kind has a test or a documented non-detection. `roj doctor` lists jobs with several candidates and no preference.
+Pieces 3, 5, 7.
 Sources: G4, N9.
 
 ### REG-7 Try a skill once
 `roj try <source>/<skill>` fetches a skill, lets the agent use it once and records nothing.
-Acceptance: after `roj try`, `roj list` is unchanged and the journal has no line. Piece 5.
+Acceptance: after `roj try`, `roj list` is unchanged and the journal has no line.
+Piece 5.
 Sources: T4.
 
 ### REG-8 A trust summary before anything lands
 On add and on update, Roj shows licence, scripts, tools asked for and size, and writes nothing until the user has seen them in the output.
-Acceptance: `roj add` output carries those four facts. Pieces 3 and 5.
+Acceptance: `roj add` output carries those four facts.
+Pieces 3 and 5.
 Sources: T4.
 
 ### REG-9 Short names for known collections
-A built-in index maps `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic` and `awesome-copilot` to their repositories. Nothing third-party is copied into Roj's repository.
-Acceptance: `roj add superpowers` resolves without a URL. Piece 5.
+A built-in index maps `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic` and `awesome-copilot` to their repositories.
+Nothing third-party is copied into Roj's repository.
+Acceptance: `roj add superpowers` resolves without a URL.
+Piece 5.
 Sources: C1, T4.
 
 ### REG-10 Two scopes
-Registration works for this machine (every project) and for one project (committed in that project's `roj.toml`). `roj list` shows both. The project's pin applies inside that project.
-Acceptance: a project pins an older commit than the machine; inside the project the project's commit loads. Piece 3.
+Registration works for this machine (every project) and for one project (committed in that project's `roj.toml`). `roj list` shows both.
+The project's pin applies inside that project.
+Acceptance: a project pins an older commit than the machine; inside the project the project's commit loads.
+Piece 3.
 Sources: G4, G5.
 
 ### REG-11 Load by path
-A chosen skill is read from Roj's store. Nothing is added to a host's skill folders except the `roj` skill, and no editor restart is needed.
-Acceptance: after `roj add`, host skill folders are unchanged; `roj load` prints the files' paths and content summary. Piece 3.
+A chosen skill is read from Roj's store.
+Nothing is added to a host's skill folders except the `roj` skill, and no editor restart is needed.
+Acceptance: after `roj add`, host skill folders are unchanged; `roj load` prints the files' paths and content summary.
+Piece 3.
 Sources: G1, G2.
 
 ### REG-12 One state per skill
-A skill is in exactly one named state at any time, computed by one function from the same facts for every command, and every command reads one table of state by command. A test fails when a state has no way out.
-Acceptance: the state-table test runs in the gate. Piece 3.
+A skill is in exactly one named state at any time, computed by one function from the same facts for every command, and every command reads one table of state by command.
+A test fails when a state has no way out.
+Acceptance: the state-table test runs in the gate.
+Piece 3.
 Sources: G2.
 
 ### 4.3 Routing and playbooks
 
 ### RTE-1 A short list with reasons
 `roj route` returns at most five candidates, each with a reason, a matching playbook when one fits, and the next command to run.
-Acceptance: a fixed set of real needs returns the expected job; unrelated needs return none. Piece 6.
+Acceptance: a fixed set of real needs returns the expected job; unrelated needs return none.
+Piece 6.
 Sources: G3.
 
 ### RTE-2 The pick uses history
 Routing ranks by text match over each skill's name, description and job, then lifts skills used in this project, weighing the outcome (done lifts most, partial less, dropped lowers), and skills the user prefers.
-Acceptance: a skill used in this project that ended `done` ranks above an equal text match that was not, and a skill whose runs ended `dropped` ranks below it. Piece 6.
+Acceptance: a skill used in this project that ended `done` ranks above an equal text match that was not, and a skill whose runs ended `dropped` ranks below it.
+Piece 6.
 Sources: G3, G5.
 
 ### RTE-3 Preferences, in an order, per profile
-The manifest names the skill for each job. A profile can replace the pick for a job. Order: the project's own file, the profile, the general pick, the starter pack. `roj doctor` names a preferred skill that is not registered on this machine.
-Acceptance: with a work profile and a general pick that differ, the work profile loads its own for that job and the general pick for other jobs. Piece 6.
+The manifest names the skill for each job.
+A profile can replace the pick for a job.
+Order: the project's own file, the profile, the general pick, the starter pack. `roj doctor` names a preferred skill that is not registered on this machine.
+Acceptance: with a work profile and a general pick that differ, the work profile loads its own for that job and the general pick for other jobs.
+Piece 6.
 Sources: N23, G5.
 
 ### RTE-4 Playbooks are files
-A playbook is a TOML chain of jobs, with optional crew and evidence gates per step. Five are built in: idea, feature, bug, refactor and review. Swapping the skill for a job is one line and every playbook follows.
-Acceptance: the five parse; changing `[prefer]` changes the skill each step loads. Piece 7.
+A playbook is a TOML chain of jobs, with optional crew and evidence gates per step.
+Five are built in: idea, feature, bug, refactor and review.
+Swapping the skill for a job is one line and every playbook follows.
+Acceptance: the five parse; changing `[prefer]` changes the skill each step loads.
+Piece 7.
 Sources: G1, G3, N16.
 
 ### 4.4 Plan, run and checks
 
 ### PLN-1 A plan before anything runs
 After the short list and before loading or running anything, the skill writes a plan: the jobs in order, the skill or tool for each, what the run will touch, whether it acts outside the machine and how the result will be checked.
-Acceptance: a recorded session shows the plan before the first load. Piece 7.
+Acceptance: a recorded session shows the plan before the first load.
+Piece 7.
 Sources: N6.
 
 ### PLN-2 When Roj waits for a yes
-A single skill that touches only the project: a one-line plan and the work starts. A chain or crew run waits for a yes. A step that signs in, sends, pays or deletes always waits. The setting `ask` (`never`, `chains`, `always`) moves the first two and never the third. The default is `chains`.
-Acceptance: each of the three settings is exercised in a recorded session; a step that acts outside the machine waits under all three. Piece 7.
+A single skill that touches only the project: a one-line plan and the work starts.
+A chain or crew run waits for a yes.
+A step that signs in, sends, pays or deletes always waits.
+The setting `ask` (`never`, `chains`, `always`) moves the first two and never the third.
+The default is `chains`.
+Acceptance: each of the three settings is exercised in a recorded session; a step that acts outside the machine waits under all three.
+Piece 7.
 Sources: N6, N7, D1.
 
 ### PLN-3 Runs have states
-A run moves through planned, approved, running, checking, done, and can end stopped with a reason. Each change of state is written to the run ledger with its time.
-Acceptance: the ledger test walks every legal move and refuses an illegal one. Pieces 6 and 7.
+A run moves through planned, approved, running, checking, done, and can end stopped with a reason.
+Each change of state is written to the run ledger with its time.
+Acceptance: the ledger test walks every legal move and refuses an illegal one.
+Pieces 6 and 7.
 Sources: N6.
 
 ### PLN-4 The ledger outlives the chat
-The plan becomes the run ledger, a Markdown file. A run that loses its chat resumes from it, and a subagent reads its step from it. A one-skill request writes no ledger.
-Acceptance: a recorded run is stopped mid-way and continues in a new chat from the ledger. Piece 7.
+The plan becomes the run ledger, a Markdown file.
+A run that loses its chat resumes from it, and a subagent reads its step from it.
+A one-skill request writes no ledger.
+Acceptance: a recorded run is stopped mid-way and continues in a new chat from the ledger.
+Piece 7.
 Sources: N4, N6.
 
 ### PLN-5 Brainstorm first for an idea
-A brainstorm job and an `idea` playbook run before the plan: read the project, one question at a time, approaches with what each gives up, a pick, a short design saved in the ledger. The first question asks who has the problem; the last step names the smallest first version. The user can say "just plan it".
-Acceptance: a recorded idea session shows questions, approaches, a saved design and a plan. Piece 7.
+A brainstorm job and an `idea` playbook run before the plan: read the project, one question at a time, approaches with what each gives up, a pick, a short design saved in the ledger.
+The first question asks who has the problem; the last step names the smallest first version.
+The user can say "just plan it".
+Acceptance: a recorded idea session shows questions, approaches, a saved design and a plan.
+Piece 7.
 Sources: N16.
 
 ### PLN-6 Review the plan on a page
-At the plan step the user can ask for a page. Roj writes the plan as one HTML file beside the ledger, opens it with the registered `lavish-axi` tool, and reads back the notes, each tied to the part marked. Only "go" starts the run. Without the tool, the plan stays in the chat and "page" is not offered.
-Acceptance: a recorded session changes a step from a page note; a session without the tool offers no page. Piece 7.
+At the plan step the user can ask for a page.
+Roj writes the plan as one HTML file beside the ledger, opens it with the registered `lavish-axi` tool, and reads back the notes, each tied to the part marked.
+Only "go" starts the run.
+Without the tool, the plan stays in the chat and "page" is not offered.
+Acceptance: a recorded session changes a step from a page note; a session without the tool offers no page.
+Piece 7.
 Sources: N17, T2.
 
 ### PLN-7 Checks are the project's own commands
-Tests, formatting and linting are commands under `[checks]` in the project's `roj.toml`, run by `roj check`. Output goes to the ledger as proof; a failing check stops the run. `roj setup` proposes checks from the project's files and the user confirms.
-Acceptance: a verify step fails the run when a check fails and records the output. Piece 7.
+Tests, formatting and linting are commands under `[checks]` in the project's `roj.toml`, run by `roj check`.
+Output goes to the ledger as proof; a failing check stops the run. `roj setup` proposes checks from the project's files and the user confirms.
+Acceptance: a verify step fails the run when a check fails and records the output.
+Piece 7.
 Sources: N11.
 
 ### PLN-8 Review pick
-The starter pack's review pick is Ponytail's review skill, registered from source as it is; Addy Osmani's is the runner-up. Piece 10 compares them on three real changes before the pack is fixed. The review playbook runs the checks first and the review second, in a fresh subagent where the host has one. Ponytail's main skill, hooks and status band are not registered by default.
-Acceptance: the comparison's result is in the 1.0 release notes. Piece 10.
+The starter pack's review pick is Ponytail's review skill, registered from source as it is; Addy Osmani's is the runner-up.
+Piece 10 compares them on three real changes before the pack is fixed.
+The review playbook runs the checks first and the review second, in a fresh subagent where the host has one.
+Ponytail's main skill, hooks and status band are not registered by default.
+Acceptance: the comparison's result is in the 1.0 release notes.
+Piece 10.
 Sources: N11, T6.
 
 ### 4.5 Tools
 
 ### TUL-1 Register tools beside skills
-`roj tool add` registers a command with a use line, an optional install hint and whether it acts outside the machine. Routing lists tools and skills together. Roj never installs or updates a tool.
-Acceptance: after `roj tool add`, `roj route` lists the tool; `roj doctor` prints the install hint for a missing one. Piece 5.
+`roj tool add` registers a command with a use line, an optional install hint and whether it acts outside the machine.
+Routing lists tools and skills together.
+Roj never installs or updates a tool.
+Acceptance: after `roj tool add`, `roj route` lists the tool; `roj doctor` prints the install hint for a missing one.
+Piece 5.
 Sources: N7, N24.
 
 ### TUL-2 `roj run` with three checks
-`roj run` starts a registered tool after three checks: the name is registered; a script from a collection was allowed at this version; a tool that acts outside the machine has the run's plan yes. Arguments pass through with no shell in between. The tool's output and exit code reach the agent unchanged.
-Acceptance: refusals for an unregistered name, an unallowed script and an outside tool with no yes; output and exit code pass through on the Mac, Linux and a Windows VM in both shells. Piece 9.
+`roj run` starts a registered tool after three checks: the name is registered; a script from a collection was allowed at this version; a tool that acts outside the machine has the run's plan yes.
+Arguments pass through with no shell in between.
+The tool's output and exit code reach the agent unchanged.
+Acceptance: refusals for an unregistered name, an unallowed script and an outside tool with no yes; output and exit code pass through on the Mac, Linux and a Windows VM in both shells.
+Piece 9.
 Sources: N24, N7.
 
 ### TUL-3 Tool collections
-A collection can bring tools and scripts beside skills, pinned at the same commit. A script is stored and never run on add; the user allows each version once; a changed script withdraws the allow.
-Acceptance: an update that changes a script makes `roj run` refuse it until allowed again. Pieces 5 and 9.
+A collection can bring tools and scripts beside skills, pinned at the same commit.
+A script is stored and never run on add; the user allows each version once; a changed script withdraws the allow.
+Acceptance: an update that changes a script makes `roj run` refuse it until allowed again.
+Pieces 5 and 9.
 Sources: N24.
 
 ### TUL-4 Tools where there is no terminal
 `roj mcp` serves four tools: `route`, `load`, `done` and `run`, under the same three checks.
-Acceptance: a host with no terminal runs one registered tool that stays on the machine through `roj mcp`; a tool that acts outside the machine is refused there, because no MCP tool can record a yes. Piece 9.
+Acceptance: a host with no terminal runs one registered tool that stays on the machine through `roj mcp`; a tool that acts outside the machine is refused there, because no MCP tool can record a yes.
+Piece 9.
 Sources: N24, T5.
 
 ### TUL-5 Acting outside the machine always asks
-A tool marked as acting outside the machine, and any step that signs in, sends, pays or deletes, waits for a yes. Roj stores no password and types none.
-Acceptance: the sign-in example in the flows document stops at the sign-in step. Pieces 7 and 9.
+A tool marked as acting outside the machine, and any step that signs in, sends, pays or deletes, waits for a yes.
+Roj stores no password and types none.
+Acceptance: the sign-in example in the flows document stops at the sign-in step.
+Pieces 7 and 9.
 Sources: N7, N24.
 
 ### TUL-6 The limits are stated and hold
-Roj is not an MCP client and connects to no MCP server. A script waits for an allow per version. Roj cannot block a program the agent starts itself, and says so.
-Acceptance: the scope chapter states each limit; a test shows a directly started program still works. Piece 9.
+Roj is not an MCP client and connects to no MCP server.
+A script waits for an allow per version.
+Roj cannot block a program the agent starts itself, and says so.
+Acceptance: the scope chapter states each limit; a test shows a directly started program still works.
+Piece 9.
 Sources: N24.
 
 ### 4.6 Memory
 
 ### MEM-1 The journal
 Each time skills or tools are chosen, Roj appends one line to the journal of the current profile: when, project, host, profile, kind of need, the need, playbook, mode, what was chosen and the outcome.
-Acceptance: `roj load` writes a line at the moment of choice and `roj done` appends the outcome. Piece 6.
+Acceptance: `roj load` writes a line at the moment of choice and `roj done` appends the outcome.
+Piece 6.
 Sources: G5, N4, N8.
 
 ### MEM-2 One journal per profile
-A profile is a name such as `work` or `personal`. Each has its own journal. Routing reads only the current profile's file. `roj history` shows the current profile; `--profile` shows another; `--all` shows each under its own heading. `roj forget` removes history by project, date range or profile.
-Acceptance: work history never ranks a skill in the personal profile. Piece 6.
+A profile is a name such as `work` or `personal`.
+Each has its own journal.
+Routing reads only the current profile's file. `roj history` shows the current profile; `--profile` shows another; `--all` shows each under its own heading. `roj forget` removes history by project, date range or profile.
+Acceptance: work history never ranks a skill in the personal profile.
+Piece 6.
 Sources: G5, N8.
 
 ### MEM-3 Three memory stores, one per profile
-Each profile names where its memory is kept: `local` (this machine only, the default for a new user), `sync` (a private Git repository the user names) or `project` (the project's repository). All three are settings.
-Acceptance: a local profile's lines never reach the sync repository; a project store writes `.roj/journal.jsonl`. Piece 6.
+Each profile names where its memory is kept: `local` (this machine only, the default for a new user), `sync` (a private Git repository the user names) or `project` (the project's repository).
+All three are settings.
+Acceptance: a local profile's lines never reach the sync repository; a project store writes `.roj/journal.jsonl`.
+Piece 6.
 Sources: N19, G5.
 
 ### MEM-4 Sync keeps every run once
-Sync uses the installed Git and the sign-in the machine already has; Roj stores no token. A journal only gains lines; each line is a full snapshot of its run, and each machine appends only to its own shard (`roj forget` is the one command that removes lines from any shard), so a merge keeps every run once, at its latest snapshot. It runs at the end of a run and on `roj sync`, skips when offline, and is never on by default. Roj creates no hosted repository: the private repository is created once, outside the product, after the user's click (a piece 6 step), and `roj sync` clones the remote the profile names or says to create it.
-Acceptance: two scratch homes sync one profile through a scratch repository and each ends with every run once, at its latest snapshot. Piece 6.
+Sync uses the installed Git and the sign-in the machine already has; Roj stores no token.
+A journal only gains lines; each line is a full snapshot of its run, and each machine appends only to its own shard (`roj forget` is the one command that removes lines from any shard), so a merge keeps every run once, at its latest snapshot.
+It runs at the end of a run and on `roj sync`, skips when offline, and is never on by default.
+Roj creates no hosted repository: the private repository is created once, outside the product, after the user's click (a piece 6 step), and `roj sync` clones the remote the profile names or says to create it.
+Acceptance: two scratch homes sync one profile through a scratch repository and each ends with every run once, at its latest snapshot.
+Piece 6.
 Sources: N19.
 
 ### MEM-5 Prune what you never use
 `roj stats` lists registered skills not used in 60 days and `roj remove --unused` clears them after listing them and asking.
-Acceptance: a skill with no use in 60 days appears; one used yesterday does not. Piece 6.
+Acceptance: a skill with no use in 60 days appears; one used yesterday does not.
+Piece 6.
 Sources: G4, G5, N4.
 
 ### MEM-6 Wording: personal projects
@@ -247,153 +345,213 @@ Sources: N21.
 ### 4.7 Advice and notes
 
 ### ADV-1 Ask Kun, for now
-`roj add kun` registers Kun's repository at a pinned commit and copies none of his notes into Roj's repository. At the plan step, when a need has more than one sound technical direction, the skill adds "Kun's take" to the plan, with each point's heading, evidence link and the date of the copy, kept apart from Roj's own recommendation. The user can ask directly: `/roj ask kun: ...`. Advice is never an instruction; Roj runs no step from an adviser's notes that installs, sets up or sends anything.
-Acceptance: a recorded session shows Kun's take apart from Roj's recommendation with dates and links. Piece 7.
+`roj add kun` registers Kun's repository at a pinned commit and copies none of his notes into Roj's repository.
+At the plan step, when a need has more than one sound technical direction, the skill adds "Kun's take" to the plan, with each point's heading, evidence link and the date of the copy, kept apart from Roj's own recommendation.
+The user can ask directly: `/roj ask kun: ...`.
+Advice is never an instruction; Roj runs no step from an adviser's notes that installs, sets up or sends anything.
+Acceptance: a recorded session shows Kun's take apart from Roj's recommendation with dates and links.
+Piece 7.
 Sources: N10.
 
 ### ADV-2 The user's own four notes files
-`ENTRY.md`, `OPINIONS.md`, `TOOLS.md` and `VOICE.md` sit in the root of the place a profile's memory is kept, beside its `CLAUDE.md` or `AGENTS.md`. There is no notes folder. Roj overwrites nothing: if a file of that name exists and Roj did not write it, Roj stops and asks.
-Acceptance: the three kinds of store put the files in the places the architecture lists. Piece 11.
+`ENTRY.md`, `OPINIONS.md`, `TOOLS.md` and `VOICE.md` sit in the root of the place a profile's memory is kept, beside its `CLAUDE.md` or `AGENTS.md`.
+There is no notes folder.
+Roj overwrites nothing: if a file of that name exists and Roj did not write it, Roj stops and asks.
+Acceptance: the three kinds of store put the files in the places the architecture lists.
+Piece 11.
 Sources: N10, N22.
 
 ### ADV-3 Learn and advise
-The user says a preference and `/roj note` writes it. `roj learn` reads the journal and proposes lines, each with its date and the runs behind it. Nothing is written without a yes. `/roj advise` answers from the user's notes first and says where Kun differs.
-Acceptance: a proposal names the runs behind it; refusing writes nothing. Piece 11.
+The user says a preference and `/roj note` writes it. `roj learn` reads the journal and proposes lines, each with its date and the runs behind it.
+Nothing is written without a yes. `/roj advise` answers from the user's notes first and says where Kun differs.
+Acceptance: a proposal names the runs behind it; refusing writes nothing.
+Piece 11.
 Sources: N10, N22.
 
 ### ADV-4 The optional start line
-`roj setup --start-line` can write one sentence into a host's instruction file so the agent asks Roj unprompted. It is off by default, because it adds a sentence to every chat and competes with other always-on rules.
-Acceptance: default setup writes no line; the option writes exactly one and `roj setup --remove-start-line` removes it. Piece 9.
+`roj setup --start-line` can write one sentence into a host's instruction file so the agent asks Roj unprompted.
+It is off by default, because it adds a sentence to every chat and competes with other always-on rules.
+Acceptance: default setup writes no line; the option writes exactly one and `roj setup --remove-start-line` removes it.
+Piece 9.
 Sources: N12.
 
 ### 4.8 Hosts
 
 ### HST-1 The first set of hosts
-Roj works from Claude Code (terminal, VS Code and JetBrains plugins), the Claude Desktop code tab, VS Code Copilot agent mode, JetBrains Copilot and the shared-folder agents (Codex, Gemini CLI, OpenCode, Junie). `roj setup` detects the hosts on a machine and writes the skill to the fewest folders that reach them all. Claude Desktop's chat tab uses `roj mcp`.
-Acceptance: each host in the table in the architecture lists one skill and answers a request; hosts with no test yet are marked untested. Piece 9.
+Roj works from Claude Code (terminal, VS Code and JetBrains plugins), the Claude Desktop code tab, VS Code Copilot agent mode, JetBrains Copilot and the shared-folder agents (Codex, Gemini CLI, OpenCode, Junie). `roj setup` detects the hosts on a machine and writes the skill to the fewest folders that reach them all.
+Claude Desktop's chat tab uses `roj mcp`.
+Acceptance: each host in the table in the architecture lists one skill and answers a request; hosts with no test yet are marked untested.
+Piece 9.
 Sources: T5, N13.
 
 ### HST-2 More hosts later
-A host is one entry in `roj setup`: a folder to write the skill to, or the MCP mode. Adding a host changes no other part.
-Acceptance: a test adds a fake host entry and changes no other module. Piece 9.
+A host is one entry in `roj setup`: a folder to write the skill to, or the MCP mode.
+Adding a host changes no other part.
+Acceptance: a test adds a fake host entry and changes no other module.
+Piece 9.
 Sources: N13.
 
 ### HST-3 Works with only VS Code agent mode and Copilot Chat
-At work Roj needs only VS Code agent mode and Copilot Chat, with no MCP and no Copilot CLI. In ask mode, which cannot run commands, Roj says to switch to agent mode.
-Acceptance: a recorded session in VS Code Copilot agent mode completes a request using the skill and the program only. Piece 9.
+At work Roj needs only VS Code agent mode and Copilot Chat, with no MCP and no Copilot CLI.
+In ask mode, which cannot run commands, Roj says to switch to agent mode.
+Acceptance: a recorded session in VS Code Copilot agent mode completes a request using the skill and the program only.
+Piece 9.
 Sources: G5, T5.
 
 ### 4.9 Infinitary bridge
 
 ### INF-1 Hand a big job to Infinitary
-From the user's own chat on the computer where Infinitary's lead agent lives, `/roj` can hand a job that needs several sessions, parallel work, pull requests through review, hours of running or more than one repository to that lead agent, with the user's words unchanged, using Infinitary's own command. It never hands off without a yes, whatever `ask` says. It keeps no copy of Infinitary's tasks: status is read live. It is not offered inside a crew task or on a computer with no Infinitary.
-Acceptance: one handoff sent by the user returns the reply line; no handoff is offered in a crew task or without Infinitary. Piece 8.
+From the user's own chat on the computer where Infinitary's lead agent lives, `/roj` can hand a job that needs several sessions, parallel work, pull requests through review, hours of running or more than one repository to that lead agent, with the user's words unchanged, using Infinitary's own command.
+It never hands off without a yes, whatever `ask` says.
+It keeps no copy of Infinitary's tasks: status is read live.
+It is not offered inside a crew task or on a computer with no Infinitary.
+Acceptance: one handoff sent by the user returns the reply line; no handoff is offered in a crew task or without Infinitary.
+Piece 8.
 Sources: G1, N2.
 
 ### INF-2 Crewmates use Roj
-In an Infinitary crew task, the agent reaches the `roj` skill through the personal skills switch and runs `roj route` like any other host. The journal records the host as `infinitary`.
-Acceptance: a crew task leaves a journal line with host `infinitary`. Piece 8.
+In an Infinitary crew task, the agent reaches the `roj` skill through the personal skills switch and runs `roj route` like any other host.
+The journal records the host as `infinitary`.
+Acceptance: a crew task leaves a journal line with host `infinitary`.
+Piece 8.
 Sources: N2, G1.
 
 ### 4.10 Voice
 
 ### VOI-1 Voice is designed now and built later
-The architecture contains a voice chapter that fixes how a spoken request reaches the skill, what the companion is called aloud, and what does the thinking. The skill answers to its spoken name ("Roj, plan this") from the first release. A voice plan is filed for after the move from the old tool.
+The architecture contains a voice chapter that fixes how a spoken request reaches the skill, what the companion is called aloud, and what does the thinking.
+The skill answers to its spoken name ("Roj, plan this") from the first release.
+A voice plan is filed for after the move from the old tool.
 Acceptance: the voice chapter exists (piece 2); the skill description carries its spoken name (piece 7); the voice plan follows piece 10.
 Sources: N5, N7, D4.
 
 ### VOI-2 A listener stays out of `roj`
 A voice program, if built, is a second program in the same workspace that shares the library. `roj` links no speech model.
-Acceptance: the first release's binary has no speech dependency (checked by the dependency gate). Piece 3.
+Acceptance: the first release's binary has no speech dependency (checked by the dependency gate).
+Piece 3.
 Sources: N5, N14, D4.
 
 ### VOI-3 The wake word is tested, not assumed
-The voice plan tests "Captain", "Hey Captain" and "Okay Roj" on one machine before one is fixed. The wake word belongs to the listener only; the skill's description keeps the name Roj.
+The voice plan tests "Captain", "Hey Captain" and "Okay Roj" on one machine before one is fixed.
+The wake word belongs to the listener only; the skill's description keeps the name Roj.
 Acceptance: the voice plan names the test and its result.
 Sources: N14.
 
 ### 4.11 Distribution and engineering
 
 ### DST-1 A Rust workspace
-Roj is written from nothing in Rust, in one workspace with a small `roj` program and a `roj-core` library. Every Rust pick is recorded in a design record.
-Acceptance: [docs/adr](adr/README.md) has a record for each pick; the workspace builds on three systems. Piece 3.
+Roj is written from nothing in Rust, in one workspace with a small `roj` program and a `roj-core` library.
+Every Rust pick is recorded in a design record.
+Acceptance: [docs/adr](adr/README.md) has a record for each pick; the workspace builds on three systems.
+Piece 3.
 Sources: N3, N15, T2.
 
 ### DST-2 One shell installer for every computer
-One shell command installs Roj on macOS, Linux, in Git Bash and in WSL Ubuntu. There is no PowerShell installer. In Git Bash it installs the Windows file; in WSL Ubuntu it installs the Linux file. The rule is to install Roj where the editor runs. On Windows, Roj prints paths with forward slashes, and `roj setup` writes Roj's full path into the skill in case the agent's terminal is another shell.
-Acceptance: the gate runs the install in Git Bash on a Windows runner; the test computers run it in both shells. Piece 3.
+One shell command installs Roj on macOS, Linux, in Git Bash and in WSL Ubuntu.
+There is no PowerShell installer.
+In Git Bash it installs the Windows file; in WSL Ubuntu it installs the Linux file.
+The rule is to install Roj where the editor runs.
+On Windows, Roj prints paths with forward slashes, and `roj setup` writes Roj's full path into the skill in case the agent's terminal is another shell.
+Acceptance: the gate runs the install in Git Bash on a Windows runner; the test computers run it in both shells.
+Piece 3.
 Sources: N20, G5.
 
 ### DST-3 Five release targets, unsigned first
-Releases build five targets on GitHub's own runners, with checksums. The first releases are unsigned. If a computer refuses the Windows file, WSL Ubuntu is the next route, and signing is considered only if the Windows side is needed.
-Acceptance: a release carries all five files and checksums. Piece 3.
+Releases build five targets on GitHub's own runners, with checksums.
+The first releases are unsigned.
+If a computer refuses the Windows file, WSL Ubuntu is the next route, and signing is considered only if the Windows side is needed.
+Acceptance: a release carries all five files and checksums.
+Piece 3.
 Sources: N20, N25.
 
 ### DST-4 Tested on a Windows VM, not on a work computer
-Roj is tested on a Mac, a Linux computer and a Windows 11 virtual machine, in Git Bash and in WSL Ubuntu. A managed work computer is used for no test; its first install is use, at the move from the old tool.
-Acceptance: the test-computers table in the tech spec lists what is run on each. Piece 3.
+Roj is tested on a Mac, a Linux computer and a Windows 11 virtual machine, in Git Bash and in WSL Ubuntu.
+A managed work computer is used for no test; its first install is use, at the move from the old tool.
+Acceptance: the test-computers table in the tech spec lists what is run on each.
+Piece 3.
 Sources: N25, N20.
 
 ### DST-5 Independent of anyone's setup
-Roj needs its own program, an installed Git and one host agent. It reads no dotfiles and no private repository it was not told to register. Registered tools, tool collections, Kun's notes, the Infinitary bridge and a memory repository are optional and found at run time; each is skipped with one line when absent.
-Acceptance: every test passes in a home with no dotfiles. Piece 5.
+Roj needs its own program, an installed Git and one host agent.
+It reads no dotfiles and no private repository it was not told to register.
+Registered tools, tool collections, Kun's notes, the Infinitary bridge and a memory repository are optional and found at run time; each is skipped with one line when absent.
+Acceptance: every test passes in a home with no dotfiles.
+Piece 5.
 Sources: N18, RU3.
 
 ### DST-6 Open source
-Roj's repository is public under the MIT licence. Its documents and code name no private repository, machine or employer.
-Acceptance: a gate check searches the repository for a list of forbidden names kept outside the repository. Piece 3 (the gate starts there); this change was checked by hand against the same list.
+Roj's repository is public under the MIT licence.
+Its documents and code name no private repository, machine or employer.
+Acceptance: a gate check searches the repository for a list of forbidden names kept outside the repository.
+Piece 3 (the gate starts there); this change was checked by hand against the same list.
 Sources: N18, RU3, C1.
 
 ### DST-7 Tests state their intent
-Each test names the stated intent it checks. The old tool's approved cases become fixtures. Tests run the real program in a scratch home.
-Acceptance: a gate check refuses a test with no intent line. Piece 3.
+Each test names the stated intent it checks.
+The old tool's approved cases become fixtures.
+Tests run the real program in a scratch home.
+Acceptance: a gate check refuses a test with no intent line.
+Piece 3.
 Sources: T2.
 
 ### 4.12 Process and the move
 
 ### NAM-1 One product name
-Roj is the only product name in the documents and the code. The old tool is named only by its repository, `rojcarranza/cali`.
-Acceptance: a check finds no other occurrence of the old product name. Piece 2.
+Roj is the only product name in the documents and the code.
+The old tool is named only by its repository, `rojcarranza/cali`.
+Acceptance: a check finds no other occurrence of the old product name.
+Piece 2.
 Sources: N15, T3.
 
 ### MIG-1 The move from the old tool
-`roj import` reads the old tool's manifest and lock and registers the same skills at the same commits. The old tool stays at work until the move; the move retires its start rule and points its repository here.
-Acceptance: a clean machine goes from download to a working slash command on the Mac, Linux and the Windows VM in both shells. Piece 10.
+`roj import` reads the old tool's manifest and lock and registers the same skills at the same commits.
+The old tool stays at work until the move; the move retires its start rule and points its repository here.
+Acceptance: a clean machine goes from download to a working slash command on the Mac, Linux and the Windows VM in both shells.
+Piece 10.
 Sources: G2, C1.
 
 ### MIG-2 Every open issue has a verdict
 Each open issue of the old tool (#63, #77, #80, #85) is carried or not, with a reason, in [tech-spec.md, chapter 10](tech-spec.md#10-the-move-from-the-old-tool).
-Acceptance: four verdicts exist. Piece 2.
+Acceptance: four verdicts exist.
+Piece 2.
 Sources: G2.
 
 ### BLT-1 The built-in set
-First run registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit. Roj's own two files come with every install: the `roj` skill and the crew agent file.
-Acceptance: the pack matches [architecture.md, chapter 13](architecture.md#13-the-built-in-set). Piece 10.
+First run registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
+Roj's own two files come with every install: the `roj` skill and the crew agent file.
+Acceptance: the pack matches [architecture.md, chapter 13](architecture.md#13-the-built-in-set).
+Piece 10.
 Sources: T6, D3, C1.
 
 ### DOC-1 The documents come before code
 This repository first holds the PRD, architecture, tech spec, flows, vision and design records, as Markdown, pushed to the repository.
-Acceptance: this change. Piece 2.
+Acceptance: this change.
+Piece 2.
 Sources: RU1, RU2, T2.
 
 ### DOC-2 No implementation until the go signal
-No product code is written until the documents are merged and the author gives the go signal. Merging the documents is that signal.
-Acceptance: the documents change adds no product code. Piece 2.
+No product code is written until the documents are merged and the author gives the go signal.
+Merging the documents is that signal.
+Acceptance: the documents change adds no product code.
+Piece 2.
 Sources: RU1, N26.
 
 ### DOC-3 A public repository, registered
 The repository is public, checked out locally and registered in Infinitary.
-Acceptance: GitHub shows it public; Infinitary lists the project. Piece 1.
+Acceptance: GitHub shows it public; Infinitary lists the project.
+Piece 1.
 Sources: RU3.
 
 ### DOC-4 The research is recorded
 The comparison of popular projects with similar ideas, the names considered and the research behind the Rust picks are recorded in the architecture and the design records, with dates.
-Acceptance: [architecture.md, chapter 14](architecture.md#14-the-field) and the Rust design records cite what was read and when. Piece 2.
+Acceptance: [architecture.md, chapter 14](architecture.md#14-the-field) and the Rust design records cite what was read and when.
+Piece 2.
 Sources: T1, T3, T4.
 
 ## 5. Sources
 
-The author's goals, tasks and rules from the first request, the review notes left on the architecture review page across nine rounds, and the answers to the open decisions. Each is paraphrased.
+The author's goals, tasks and rules from the first request, the review notes left on the architecture review page across nine rounds, and the answers to the open decisions.
+Each is paraphrased.
 
 | Id | What the author asked |
 |---|---|

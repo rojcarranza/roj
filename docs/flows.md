@@ -1,12 +1,16 @@
 # Roj flows
 
-Written 11 December 2026 for the go signal. Nothing is built. Output shown is a sample to show the shape; projects and counts are invented. [tech-spec.md](tech-spec.md) fixes exact keys and wording.
+Written 11 December 2026 for the go signal.
+Nothing is built.
+Output shown is a sample to show the shape; projects and counts are invented.
+[tech-spec.md](tech-spec.md) fixes exact keys and wording.
 
 Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-run-states) - [3 brainstorm](#3-an-idea-brainstorm-first) - [4 review a plan on a page](#4-review-a-plan-on-a-page) - [5 a tool that acts outside](#5-a-tool-that-acts-outside-the-machine) - [6 add](#6-register-a-skill-or-collection) - [7 update](#7-update-and-undo) - [8 remove](#8-remove) - [9 memory](#9-memory-the-journal-profiles-and-sync) - [10 setup and install](#10-install-and-setup) - [11 Infinitary](#11-infinitary-both-ways) - [12 advice](#12-advice-and-notes) - [13 the move](#13-the-move-from-the-old-tool) - [14 voice](#14-a-spoken-request)
 
 ## 1. The request flow: nine steps
 
-A normal request costs three short engine calls and shows a plan before anything runs. The skill's text stays under 150 lines.
+A normal request costs three short engine calls and shows a plan before anything runs.
+The skill's text stays under 150 lines.
 
 ```mermaid
 sequenceDiagram
@@ -50,7 +54,12 @@ Roj: This is a bug. Plan:
 Go, change a step, or stop?
 ```
 
-**When Roj waits for the yes.** One skill that touches only the project: the plan is one line and Roj goes on. A chain or crew run: Roj waits. A step that signs in, sends, pays or deletes: Roj always waits. A handoff to Infinitary: Roj always waits. `ask = "never"` moves the first two to "start"; `ask = "always"` moves the one-skill case to "wait". The third and fourth never move.
+**When Roj waits for the yes.**
+One skill that touches only the project: the plan is one line and Roj goes on.
+A chain or crew run: Roj waits.
+A step that signs in, sends, pays or deletes: Roj always waits.
+A handoff to Infinitary: Roj always waits. `ask = "never"` moves the first two to "start"; `ask = "always"` moves the one-skill case to "wait".
+The third and fourth never move.
 
 **Sample engine answer, step 3.**
 
@@ -91,11 +100,14 @@ A run has these states: `planned`, `approved`, `running`, `checking`, `done`, an
 | checking | running | A step is changed after a failed check | `roj ledger state` |
 | checking | stopped | Checks fail and the user stops | `roj ledger state` |
 
-Any other move is refused with the legal moves listed. Each step has its own state (`planned`, `running`, `done`, `failed`, `skipped`) and a proof field. A run that loses its chat resumes from the ledger: the skill runs `roj ledger show` and continues at the first step not `done`.
+Any other move is refused with the legal moves listed.
+Each step has its own state (`planned`, `running`, `done`, `failed`, `skipped`) and a proof field.
+A run that loses its chat resumes from the ledger: the skill runs `roj ledger show` and continues at the first step not `done`.
 
 ## 3. An idea: brainstorm first
 
-When the need is an idea with no clear approach, or the user types `/roj brainstorm: ...`, the `idea` playbook runs two jobs before the plan: `brainstorm`, then `plan`. Nothing is loaded for the run and nothing runs, until the yes at step 5.
+When the need is an idea with no clear approach, or the user types `/roj brainstorm: ...`, the `idea` playbook runs two jobs before the plan: `brainstorm`, then `plan`.
+Nothing is loaded for the run and nothing runs, until the yes at step 5.
 
 ```text
 You:  /roj brainstorm: a weekly digest of what the team shipped
@@ -112,12 +124,15 @@ Roj:  Design saved in the ledger. Plan now, or see the design on a page?
 ```
 
 1. The skill reads the project first.
-2. It asks one question at a time. The first asks who has the problem and what they do today.
+2. It asks one question at a time.
+   The first asks who has the problem and what they do today.
 3. It lays out approaches and what each gives up; the user picks.
 4. It writes a short design that ends by naming the smallest first version, saved in the ledger.
 5. The plan step reads the design.
 
-The user can answer "just plan it" at any point, which skips the rest. A brainstorm changes no code and runs no tool that acts outside the machine. The skill is `brainstorm` in `[prefer]`, Superpowers' `brainstorming` by default; a profile can name another.
+The user can answer "just plan it" at any point, which skips the rest.
+A brainstorm changes no code and runs no tool that acts outside the machine.
+The skill is `brainstorm` in `[prefer]`, Superpowers' `brainstorming` by default; a profile can name another.
 
 ## 4. Review a plan on a page
 
@@ -137,7 +152,8 @@ You:  go
 4. The skill changes the plan in the ledger, redraws the page and asks again.
 5. Only "go" starts the run.
 
-Without the tool, nothing breaks: the plan stays in the chat. Roj uses the tool's local review; publishing a page outside the machine is a step that asks first.
+Without the tool, nothing breaks: the plan stays in the chat.
+Roj uses the tool's local review; publishing a page outside the machine is a step that asks first.
 
 ## 5. A tool that acts outside the machine
 
@@ -152,7 +168,8 @@ You:  go
 ```
 
 1. `roj route` returns `tools[1]: chrome-devtools-axi ... asks first` and `skills: none fits`.
-2. The plan marks step 2 as acting outside the machine. The setting cannot move this: Roj waits.
+2. The plan marks step 2 as acting outside the machine.
+   The setting cannot move this: Roj waits.
 3. After "go", the skill approves the ledger (`roj ledger approve --step 2`), then runs each command through `roj run`.
 4. Roj stores no password and types none: the sign-in uses the browser's saved sign-in, or the step stops for the user to type.
 
@@ -215,12 +232,15 @@ note: 1 name also exists in superpowers
 ```
 
 1. Resolve: a short name from the built-in index, an `owner/repo`, a full Git address, a local folder, or `source/skill` for one skill.
-2. Fetch one pinned commit with the installed `git`, using the machine's own sign-in, proxy and certificates. Git checks every fetched file against the pinned commit.
+2. Fetch one pinned commit with the installed `git`, using the machine's own sign-in, proxy and certificates.
+   Git checks every fetched file against the pinned commit.
 3. Show the trust summary and write nothing until it is printed.
 4. Write the manifest line (what was asked), the lock line (commit and content hash) and the store (files, plus an untouched copy of each).
-5. Report overlaps. A name that exists in another collection registers anyway, because names carry their source.
+5. Report overlaps.
+   A name that exists in another collection registers anyway, because names carry their source.
 
-Scope: `roj add` registers on this machine; `roj add --project` writes the project's own `roj.toml`. Add from a chat in words ("add the superpowers skills") runs the same command and shows the trust summary first.
+Scope: `roj add` registers on this machine; `roj add --project` writes the project's own `roj.toml`.
+Add from a chat in words ("add the superpowers skills") runs the same command and shows the trust summary first.
 
 **Try once.** `roj try matt/grill-me` fetches into a scratch folder, prints the path to read, and records nothing.
 
@@ -278,7 +298,9 @@ flowchart TD
 {"id":"01JF...","seq":3,"t":"2026-12-10T09:14:02+01:00","project":"acme/web","host":"copilot-vscode","profile":"work","kind":"bug","need":"login test fails only on CI","playbook":"bug","mode":"playbook","skills":["superpowers/systematic-debugging","superpowers/test-driven-development"],"outcome":"done"}
 ```
 
-`roj load` writes the line with `outcome: "started"` at the moment of choice. Each later `roj load --run`, tool use and `roj done` appends a new line with the same run id and the next `seq`, each a full snapshot of the run so far. Readers keep the highest `seq` per run id.
+`roj load` writes the line with `outcome: "started"` at the moment of choice.
+Each later `roj load --run`, tool use and `roj done` appends a new line with the same run id and the next `seq`, each a full snapshot of the run so far.
+Readers keep the highest `seq` per run id.
 
 **Read it back.**
 
@@ -308,9 +330,11 @@ sequenceDiagram
   B->>B: reads the union of shards; latest snapshot of each run
 ```
 
-- Sync is per profile and never on by default. A `local` profile never reaches the repository.
+- Sync is per profile and never on by default.
+  A `local` profile never reaches the repository.
 - It runs at the end of a run and on `roj sync`, and is skipped offline.
-- Roj creates no hosted repository. The first time, `roj sync` clones the remote the profile names, or says to create the private repository first.
+- Roj creates no hosted repository.
+  The first time, `roj sync` clones the remote the profile names, or says to create the private repository first.
 
 ## 10. Install and setup
 
@@ -381,7 +405,8 @@ The handoff is not offered inside a crew task, on a computer with no `infinitary
 **Your own notes, later (piece 11).**
 
 1. The user says `/roj note: one small pull request per change`.
-2. `roj note` writes the preference as a line in `OPINIONS.md` in the root of the profile's memory place, with the date and the run it came from. If a file of that name exists and Roj did not write it, Roj stops and asks.
+2. `roj note` writes the preference as a line in `OPINIONS.md` in the root of the profile's memory place, with the date and the run it came from.
+   If a file of that name exists and Roj did not write it, Roj stops and asks.
 3. `roj learn` reads the journal and proposes lines; the user approves, edits or drops each.
 4. `/roj advise` answers from the user's notes first and says where Kun differs.
 
@@ -409,4 +434,5 @@ sequenceDiagram
   S->>U: the plan, as in flow 1
 ```
 
-Later, with a listener (`roj-voice`): wake word, speech to text, the user's own agent started with the words, `/roj` runs as in flow 1, a short spoken summary at the end. Typing stays better for precise code and commands.
+Later, with a listener (`roj-voice`): wake word, speech to text, the user's own agent started with the words, `/roj` runs as in flow 1, a short spoken summary at the end.
+Typing stays better for precise code and commands.

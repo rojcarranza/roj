@@ -8,7 +8,9 @@ A conflict, a missing skill and a failed sign-in must print the same as a messag
 
 ## Decision
 
-`thiserror` 2 defines typed errors with a kind in `roj-core`; `anyhow` wraps them at the edge; `tracing` logs when `ROJ_LOG` is set. Kinds: usage, not-registered, not-found, refused, conflict, network, git, io, parse, state, internal. Exit codes 0 to 5.
+`thiserror` 2 defines typed errors with a kind in `roj-core`; `anyhow` wraps them at the edge; `tracing` logs when `ROJ_LOG` is set.
+Kinds: usage, not-registered, not-found, refused, conflict, network, git, io, parse, state, internal.
+Exit codes 0 to 5.
 
 ## Alternatives considered
 

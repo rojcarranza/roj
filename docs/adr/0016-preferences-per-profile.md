@@ -8,7 +8,9 @@ The author wants a different brainstorm skill at work than elsewhere.
 
 ## Decision
 
-For each job the order is: the project’s own file, the profile, the general pick, the starter pack. A profile’s `[profiles.<name>.prefer]` replaces the general pick only while that profile is current. A skill registered only at work can be named only there. `roj doctor` names a preferred skill that is not registered on this machine.
+For each job the order is: the project’s own file, the profile, the general pick, the starter pack.
+A profile’s `[profiles.<name>.prefer]` replaces the general pick only while that profile is current.
+A skill registered only at work can be named only there. `roj doctor` names a preferred skill that is not registered on this machine.
 
 ## Alternatives considered
 

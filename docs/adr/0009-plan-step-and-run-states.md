@@ -4,11 +4,16 @@ Status: written 11 December 2026 with the first documents; in effect once they m
 
 ## Context
 
-A review note found the planning state missing before execution. Multi-step work needs a state that outlives the chat.
+A review note found the planning state missing before execution.
+Multi-step work needs a state that outlives the chat.
 
 ## Decision
 
-After the shortlist and before loading or running anything, the skill writes a plan. A one-skill request that stays in the project gets a one-line plan and starts; a chain or crew run waits for a yes; a step that signs in, sends, pays or deletes always waits. The setting `ask` (`never`, `chains`, `always`, default `chains`) moves only the first two. The plan becomes the run ledger. States: planned, approved, running, checking, done, and stopped with a reason.
+After the shortlist and before loading or running anything, the skill writes a plan.
+A one-skill request that stays in the project gets a one-line plan and starts; a chain or crew run waits for a yes; a step that signs in, sends, pays or deletes always waits.
+The setting `ask` (`never`, `chains`, `always`, default `chains`) moves only the first two.
+The plan becomes the run ledger.
+States: planned, approved, running, checking, done, and stopped with a reason.
 
 ## Alternatives considered
 

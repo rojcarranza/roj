@@ -4,11 +4,13 @@ Status: written 11 December 2026 with the first documents; in effect once they m
 
 ## Context
 
-A skill the user edited must survive an update. Of the managers read, only one merges; `npx skills update` reinstalls and drops local edits.
+A skill the user edited must survive an update.
+Of the managers read, only one merges; `npx skills update` reinstalls and drops local edits.
 
 ## Decision
 
-The store keeps an untouched copy of each skill as installed. `roj update` merges base, the user’s copy and the new upstream copy with `diffy` 0.5. A clean result is written; a conflict writes nothing for that skill and names the file. `roj update --undo` restores the saved state. `git merge-file` is the test oracle.
+The store keeps an untouched copy of each skill as installed. `roj update` merges base, the user’s copy and the new upstream copy with `diffy` 0.5.
+A clean result is written; a conflict writes nothing for that skill and names the file. `roj update --undo` restores the saved state. `git merge-file` is the test oracle.
 
 ## Alternatives considered
 

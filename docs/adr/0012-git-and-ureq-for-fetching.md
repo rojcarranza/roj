@@ -8,7 +8,8 @@ Roj must work behind a company proxy and with the sign-in a machine already has,
 
 ## Decision
 
-Fetching a skill source runs the installed `git` for one pinned commit, which reuses the machine’s sign-in, proxy and certificates; Git checks every fetched file against the commit. GitHub API and archive calls use `ureq` 3.6 with the platform certificate verifier and no async runtime.
+Fetching a skill source runs the installed `git` for one pinned commit, which reuses the machine’s sign-in, proxy and certificates; Git checks every fetched file against the commit.
+GitHub API and archive calls use `ureq` 3.6 with the platform certificate verifier and no async runtime.
 
 ## Alternatives considered
 
@@ -16,7 +17,9 @@ Fetching a skill source runs the installed `git` for one pinned commit, which re
 
 ## Consequences
 
-Git must be installed. Fetching one commit through a work proxy is not verified. A work computer is used for no test, so it is first known at the move from the old tool in piece 10.
+Git must be installed.
+Fetching one commit through a work proxy is not verified.
+A work computer is used for no test, so it is first known at the move from the old tool in piece 10.
 
 ## Traces to
 

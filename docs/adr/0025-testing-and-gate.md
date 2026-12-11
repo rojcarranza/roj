@@ -8,7 +8,10 @@ The author trusts tests a person gave authority and end-to-end tests over unit t
 
 ## Decision
 
-`assert_cmd`, `insta` and `tempfile` run the real program in a scratch `ROJ_HOME`; `cargo-nextest` runs them; `clippy`, `rustfmt` and `cargo-deny` gate style, lints, licences and advisories. The old tool’s approved cases are fixtures. Each test names the intent it checks. The gate runs on macOS, Linux and Windows.
+`assert_cmd`, `insta` and `tempfile` run the real program in a scratch `ROJ_HOME`; `cargo-nextest` runs them; `clippy`, `rustfmt` and `cargo-deny` gate style, lints, licences and advisories.
+The old tool’s approved cases are fixtures.
+Each test names the intent it checks.
+The gate runs on macOS, Linux and Windows.
 
 ## Alternatives considered
 
