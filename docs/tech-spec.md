@@ -283,7 +283,7 @@ Built in: `idea` (brainstorm, plan), `feature` (spec, plan, execute with tdd, re
 | `sync` | `data/sync/<profile>/journal/<machine-id>.jsonl`, one shard per machine | the same, then `roj sync` |
 | `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it; Roj writes `.roj/.gitattributes` with `journal.jsonl merge=union` so branches that both append do not conflict, and readers keep the highest `seq` per run |
 
-`machine-id` is a random id made on first use and stored in the data folder. Each machine writes only its own shard in a sync clone, so Git never has a content conflict; a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`. A run is written by one machine, so this is how a merge keeps every run once. The notes files (piece 11) sit in the clone's root.
+`machine-id` is a random id made on first use and stored in the data folder. Each machine writes only its own shard in a sync clone, so Git never has a content conflict; the one exception is `roj forget`, which rewrites every shard (see [`roj forget`](#roj-forget)); a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`. A run is written by one machine, so this is how a merge keeps every run once. The notes files (piece 11) sit in the clone's root.
 
 **`roj sync`.** For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) commit the machine's shard; (3) `git pull --rebase`; (4) `git push`, retried once after another pull if the host rejects it. Committing first keeps the rebase clean, and each machine owns its own shard, so Git has no content conflict. Offline or an authentication failure: skip with one line and sync next time. Roj stores no token; it uses the machine's Git and sign-in. A profile whose store is `local` is never read by sync.
 
@@ -563,7 +563,7 @@ next: roj remove --unused
 `roj forget [--project <p>] [--before <date>] [--profile <name>] [--closed] [--yes]`
 
 **Inputs.** At least one filter. `--closed` prunes closed ledgers older than 30 days.
-**Output.** The number of lines or ledgers removed and from which profile; asks before removing unless `--yes`. Removes whole lines only. On a `sync` profile it first pulls, then removes the matching runs from every machine's shard in the clone, commits and pushes at once (pulling and retrying the push once on a rejection); this is the one command that writes other machines' shards. Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
+**Output.** The number of lines or ledgers removed and from which profile; asks before removing unless `--yes`. Removes whole lines only. On a `sync` profile it first pulls, then removes the matching runs from every machine's shard in the clone, commits and pushes at once (if the pull conflicts or the push is rejected, it resets the clone to the remote, runs the removal again and pushes once more); this is the one command that writes other machines' shards. Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
 **Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from every machine's shard and remain in the repository's Git history; needs `--yes` and says so); `io` (the pull or push failed after one retry; nothing is half-removed, the local clone is reset to the remote).
 **Agent output.**
 ```text
@@ -575,7 +575,7 @@ forgot: 41 lines  profile: work  project: acme/web
 `roj sync [--profile <name>] [--dry-run]`
 
 **Inputs.** A profile (default each profile whose store is `sync`); `--dry-run` shows what would be pulled and pushed.
-**Output.** For each synced profile: lines pulled from other machines, lines pushed, or `local, not synced` for a local one.
+**Output.** Lines removed by `roj forget` stay in the private repository's Git history. For each synced profile: lines pulled from other machines, lines pushed, or `local, not synced` for a local one.
 **Failures.** `network` (offline: skipped with one line, exit `0`); `git` (authentication or a rejected push, with the Git message); `not-found` (the remote the profile names does not exist: says to create the private repository first); `state` (the clone has uncommitted foreign changes).
 **Agent output.**
 ```text
