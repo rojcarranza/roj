@@ -335,7 +335,7 @@ A profile is a name such as `work` or `personal`, and the user can add others. `
 |---|---|---|---|
 | `local` | The machine's data folder; nothing leaves the machine; no account | Other machines do not share it | **New users** |
 | `sync` | A private Git repository the user names; every machine with that profile shares one history | One repository and a sync step | Chosen per profile |
-| `project` | `.roj/journal.jsonl` in the project, shared with every machine and teammate | Lines become part of the project's history, visible to everyone who can read it | Chosen per project |
+| `project` | `.roj/journal.jsonl` in the project, shared with every machine and teammate | Roj writes `.roj/.gitattributes` (`journal.jsonl merge=union`) so branches that both append do not conflict; lines become part of the project's history, visible to everyone who can read it | Chosen per project |
 
 ```toml
 # the user's roj.toml on each machine

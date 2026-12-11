@@ -189,7 +189,7 @@ flowchart TD
   yes -- yes --> start
   out -- no --> start[start the tool, no shell]
   start --> pass[output and exit code pass through unchanged]
-  pass --> rec[capped copy to the ledger; one journal line per tool per run]
+  pass --> rec[capped copy to the ledger; a new run snapshot with the tool count raised]
 ```
 
 ## 6. Register a skill or collection
@@ -275,7 +275,7 @@ flowchart TD
 **One line.**
 
 ```json
-{"id":"01JF...","seq":1,"t":"2026-12-10T09:14:02+01:00","project":"acme/web","host":"copilot-vscode","profile":"work","kind":"bug","need":"login test fails only on CI","playbook":"bug","mode":"playbook","skills":["superpowers/systematic-debugging","superpowers/test-driven-development"],"outcome":"done"}
+{"id":"01JF...","seq":3,"t":"2026-12-10T09:14:02+01:00","project":"acme/web","host":"copilot-vscode","profile":"work","kind":"bug","need":"login test fails only on CI","playbook":"bug","mode":"playbook","skills":["superpowers/systematic-debugging","superpowers/test-driven-development"],"outcome":"done"}
 ```
 
 `roj load` writes the line with `outcome: "started"` at the moment of choice. Each later `roj load --run`, tool use and `roj done` appends a new line with the same run id and the next `seq`, each a full snapshot of the run so far. Readers keep the highest `seq` per run id.

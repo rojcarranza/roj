@@ -139,7 +139,7 @@ Skill files, a collection's tool scripts, and an untouched copy of each as insta
 
 ### The journal
 
-JSON Lines, one object per line, UTF-8, `\n` line ends, appended under a file lock.
+JSON Lines, one object per line, UTF-8, `\n` line ends, appended under a file lock. Reading a run's latest snapshot and appending the next `seq` happen under the same lock.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -281,7 +281,7 @@ Built in: `idea` (brainstorm, plan), `feature` (spec, plan, execute with tdd, re
 |---|---|---|
 | `local` | `data/journal/<profile>.jsonl` | `load`, `done` |
 | `sync` | `data/sync/<profile>/journal/<machine-id>.jsonl`, one shard per machine | the same, then `roj sync` |
-| `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it |
+| `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it; Roj writes `.roj/.gitattributes` with `journal.jsonl merge=union` so branches that both append do not conflict, and readers keep the highest `seq` per run |
 
 `machine-id` is a random id made on first use and stored in the data folder. Each machine writes only its own shard in a sync clone, so Git never has a content conflict; a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`. A run is written by one machine, so this is how a merge keeps every run once. The notes files (piece 11) sit in the clone's root.
 
@@ -495,7 +495,7 @@ next: read SKILL.md at path
 `roj done --run <id> --outcome done|partial|dropped [--note "<text>"]`
 
 **Inputs.** The run id from `roj load`; the outcome; an optional note.
-**Output.** Appends a second journal line with the same id and the outcome. If the run has a ledger, moves it to its final state.
+**Output.** Appends a new full-snapshot line for the run with the next `seq` and the outcome. If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
 **Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome); `state` (the ledger is not in a state that can end this way).
 **Agent output.**
 ```text
@@ -634,7 +634,7 @@ help: chrome-devtools-axi --help
 `roj run <name> [--run <id>] [--step <n>] [--] [args...]`
 
 **Inputs.** A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
-**Output.** Resolves the name; for a script, checks the allow; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends one journal line per tool per run, with a count.
+**Output.** Resolves the name; for a script, checks the allow; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
 **Failures.** `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `io`: the tool cannot start (not found on the path, or the interpreter is missing). A tool's own failure is its own exit code.
 **Agent output.** On success: the tool's own output. On refusal:
 ```text
@@ -722,7 +722,7 @@ The program is thin so the command line and MCP mode give the same answers. The 
 | Updates that keep edits | `diffy` 0.5 `merge()` | Returns a clean merge or a conflict; Roj writes on the first and writes nothing on the second; Codex and mise use it | `git merge-file`, which the tests compare against | ADR-0007 |
 | Manifest, lock, playbooks | `toml` 1.2 and `toml_edit` 0.25 | Cargo, uv and mise keep the same pair of files in TOML; `toml_edit` keeps comments | JSON for the lock only | ADR-0021 |
 | Skill headers | `serde-saphyr` 3.0 | The skills standard puts a YAML header in each skill; no unsafe code, which suits files written by other people | `yaml_serde` | ADR-0021 |
-| The journal | `serde_json` and `std::fs::File::lock` (stable since Rust 1.89) | Each use is one whole line written under a lock, so two agents cannot interleave; no extra library | `fs4` for the lock | ADR-0022 |
+| The journal | `serde_json` and `std::fs::File::lock` (stable since Rust 1.89) | Each use is one whole line written under a lock, so two agents cannot interleave; reading the latest snapshot and appending the next `seq` share one lock; no extra library | `fs4` for the lock | ADR-0022 |
 | Routing | `bm25` 2.3 | Real text ranking with no network and no model; Codex uses the same crate for tool search | About a hundred lines written by hand | ADR-0013 |
 | MCP mode | `rmcp` 3.13 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
 | Releases | `dist` (cargo-dist) 0.34 | One settings file builds five targets on GitHub's own runners with checksums and one shell installer that also runs in Git Bash and WSL Ubuntu; uv ships with it | A hand-written workflow like jj's | ADR-0024 |
