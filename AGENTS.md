@@ -1,11 +1,11 @@
-# b1ebe529 - instructions for agents
-<One paragraph: what this project is and who it is for.>
+# roj - instructions for agents
+Roj is a command-line companion that helps AI coding agents find, load and keep track of the skills they use.
+It is written in Rust and calls no model itself.
 ## Layout
-- <folder>: <what lives there>
+- No code yet: the repository holds only the README and the license.
 ## Run and test
-- <how to run it>
-- <how to test it>
-- <how to run the quick check>
+- Not yet: no code or build files exist.
+- Fill in how to run it, test it and run the quick check once the Rust project is added.
 <!-- baseline:start v2 - kept current by baseline -->
 ## Working rules
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.
@@ -17,7 +17,7 @@
 - Write and fix tests by the test rules in `~/.baseline/rules/test-rules.md`.
 <!-- baseline:end -->
 ## Project rules
-<Rules that are true only in this project.>
+None yet.
 ## Maintaining this file
 Keep it for what almost every session here needs.
 Do not repeat the code or the personal rule file.
