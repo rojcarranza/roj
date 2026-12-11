@@ -1,0 +1,9 @@
+# Lint findings when each check was first listed: check, tab, path, tab, findings.
+# A count may shrink but not grow. A check named alone had no findings then.
+one-sentence
+one-sentence	README.md	1
+test-asserts
+test-process
+test-retry
+test-sleep
+ui-structure
