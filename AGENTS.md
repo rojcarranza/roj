@@ -2,7 +2,7 @@
 Roj is a command-line companion that helps AI coding agents find, load and keep track of the skills they use.
 It is written in Rust and calls no model itself.
 ## Layout
-- No code yet: the repository holds only the README and the license.
+- No code yet.
 ## Run and test
 - Not yet: no code or build files exist.
 - Fill in how to run it, test it and run the quick check once the Rust project is added.
