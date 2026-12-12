@@ -872,3 +872,22 @@ fn an_unknown_command_is_a_json_usage_error_on_stdout() {
         .clone();
     assert_eq!(json(&out)["error"]["kind"], "usage");
 }
+
+/// Source: tech spec chapter 6: in agent format a failure is `error:`, `message:` and `next:`
+/// lines, an argument error included, and `--agent` wins over `ROJ_FORMAT=json`.
+#[test]
+fn an_unknown_flag_is_an_agent_usage_error_even_when_the_environment_says_json() {
+    let h = Home::new();
+    let out = h
+        .roj()
+        .env("ROJ_FORMAT", "json")
+        .args(["--agent", "--frobnicate"])
+        .assert()
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
+    let text = String::from_utf8_lossy(&out);
+    assert!(text.starts_with("error: usage\nmessage: "), "{text}");
+    assert!(text.trim_end().ends_with("next: roj --help"), "{text}");
+}

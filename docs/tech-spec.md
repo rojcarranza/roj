@@ -35,6 +35,7 @@ skills/roj/SKILL.md        the orchestrator skill, under 150 lines
 agents/roj-crew.md         the crew agent file
 playbooks/*.toml           the five built-in playbooks, embedded in the binary
 crates/roj/tests/          end-to-end tests that run the real program
+fixtures/                  later: the old tool's approved cases, as fixtures
 docs/                      these documents
 ```
 

@@ -204,16 +204,33 @@ fn run(cli: &Cli) -> Result<Output, Error> {
     }
 }
 
+/// The one rule for the output format: --agent, then --format, then the terminal.
+fn pick_format(agent: bool, flag: Option<&str>) -> Format {
+    if agent {
+        return Format::Agent;
+    }
+    match flag {
+        Some("json") => Format::Json,
+        Some("agent") => Format::Agent,
+        Some("text") => Format::Text,
+        _ if std::io::stdout().is_terminal() => Format::Text,
+        _ => Format::Agent,
+    }
+}
+
 /// Prints an argument error in the format asked for, read from the raw arguments because
 /// parsing failed before the flags were understood.
 fn usage_error(e: &clap::Error) -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
-    let json = args.iter().any(|a| a == "--format=json")
-        || args
-            .windows(2)
-            .any(|w| w[0] == "--format" && w[1] == "json")
-        || (!args.iter().any(|a| a.starts_with("--format"))
-            && std::env::var("ROJ_FORMAT").is_ok_and(|v| v == "json"));
+    let from_args = args.iter().enumerate().find_map(|(n, a)| {
+        a.strip_prefix("--format=").map(str::to_string).or_else(|| {
+            (a == "--format")
+                .then(|| args.get(n + 1).cloned())
+                .flatten()
+        })
+    });
+    let flag = from_args.or_else(|| std::env::var("ROJ_FORMAT").ok());
+    let format = pick_format(args.iter().any(|a| a == "--agent"), flag.as_deref());
     let message = e.to_string();
     let first = message
         .lines()
@@ -222,10 +239,10 @@ fn usage_error(e: &clap::Error) -> ExitCode {
         .trim_start_matches("error: ")
         .to_string();
     let err = Error::new(Kind::Usage, first).next("roj --help");
-    if json {
-        print!("{}", render_error(&err, Format::Json));
-    } else {
-        eprint!("{message}");
+    match format {
+        Format::Json => print!("{}", render_error(&err, format)),
+        Format::Agent => eprint!("{}", render_error(&err, format)),
+        Format::Text => eprint!("{message}"),
     }
     ExitCode::from(err.kind.exit_code() as u8)
 }
@@ -241,17 +258,12 @@ fn main() -> ExitCode {
             return usage_error(&e);
         }
     };
-    let format = if cli.agent {
-        Format::Agent
-    } else {
-        match cli.format {
-            Some(FormatArg::Json) => Format::Json,
-            Some(FormatArg::Agent) => Format::Agent,
-            Some(FormatArg::Text) => Format::Text,
-            None if std::io::stdout().is_terminal() => Format::Text,
-            None => Format::Agent,
-        }
-    };
+    let flag = cli.format.map(|f| match f {
+        FormatArg::Json => "json",
+        FormatArg::Agent => "agent",
+        FormatArg::Text => "text",
+    });
+    let format = pick_format(cli.agent, flag);
     match run(&cli) {
         Ok(out) => {
             if !cli.quiet || out.exit != 0 {
