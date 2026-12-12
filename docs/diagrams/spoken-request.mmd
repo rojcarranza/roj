@@ -1,9 +1,9 @@
 sequenceDiagram
   actor U as You
-  participant D as Dictation (host or system)
+  participant D as Dictation<br/>(host or system)
   participant H as Host agent
   participant S as roj skill
   U->>D: "Roj, plan this"
-  D->>H: types the words into the chat
-  H->>S: matches the spoken name in the skill description
+  D->>H: types the words<br/>into the chat
+  H->>S: matches the spoken name<br/>in the skill description
   S->>U: the plan, as in flow 1

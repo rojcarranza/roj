@@ -530,7 +530,7 @@ Infinitary runs work across sessions, worktrees and computers.
 Each reaches the other through a command that already exists, so neither needs a new service.
 Infinitary's lead agent is called its first mate.
 
-![Diagram: how Roj hands a plan to Infinitary and takes the answer back.](diagrams/infinitary-bridge.svg)
+![Diagram: how your words go from your own chat to Infinitary and the answer comes back.](diagrams/infinitary-bridge.svg)
 
 **Chat to Infinitary.**
 When a job needs several sessions or parallel work, a pull request through review and merge cards, hours of running or more than one repository or computer, `/roj` offers a handoff: it sends the user's words, unchanged, with `infinitary-axi say` and returns the reply line.

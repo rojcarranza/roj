@@ -213,7 +213,7 @@ superpowers  3 commits behind, 4 changed, 1 edited by you
 next: roj update superpowers
 ```
 
-![Flow of an update and its undo.](diagrams/update-and-undo.svg)
+![Flow of an update.](diagrams/update-and-undo.svg)
 
 1. Before changing anything Roj saves the current state for `roj update --undo`.
 2. Unedited skills take the upstream copy; edited skills merge three ways.
