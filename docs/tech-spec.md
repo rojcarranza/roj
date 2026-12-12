@@ -137,6 +137,7 @@ repo   = "obra/superpowers"
 commit = "22f0b46c5d0e0a3f7e1b9c0d8a4f2b6c1e3d5a79"   # 40 hex
 path   = "skills/test-driven-development"
 hash   = "sha256:9a1f..."                              # of the skill's files, line endings made equal
+ref    = "main"                                        # optional: what the source followed when locked
 ```
 
 One lock file per scope, next to its manifest.
@@ -384,6 +385,11 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job.
 Writes the manifest line, the lock lines, the stored and untouched copies.
 Prints `next:` with `roj list`.
+**Which folders are skills.**
+A folder holding a `SKILL.md`, at most four levels below the repository root; the folder is a leaf.
+A repository with `.claude-plugin/plugin.json` or `marketplace.json` registers only the skills under the folders that manifest names (its `skills/` folder when it names none), so work-in-progress folders stay out; this is the old tool's rule, and with it the four named collections come to 69 skills.
+A local repository's installed copies under `.claude/skills` and `.github/skills` are not sources.
+`--prefer` and `--adopt` arrive with the pieces that use them (4 and 6); piece 3 reports overlaps and records no preference.
 **Failures.** `usage` (no source, an unknown short name: lists the known ones); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository); `io` (store not writable).
 A failure writes nothing.
 **Agent output.**
