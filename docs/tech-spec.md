@@ -40,6 +40,9 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
+Built so far: `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `state`, `registry` (the scopes a command sees), `add`, `list`, `remove`, `doctor`, `paths`, `fsx` (atomic writes), `output`, `error`.
+The rest are later pieces.
+`scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
 The async runtime is used only inside `roj mcp`.
 
 ### Folders on a machine
@@ -861,6 +864,7 @@ A voice program, if built, shares `roj-core` and is never linked into `roj`.
 | MCP mode | `rmcp` 3.13 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
 | Releases | `dist` (cargo-dist) 0.34 | One settings file builds five targets on GitHub's own runners with checksums and one shell installer that also runs in Git Bash and WSL Ubuntu; uv ships with it | A hand-written workflow like jj's | ADR-0024 |
 | Tests and the gate | `assert_cmd`, `insta`, `tempfile`, `cargo-nextest`, `clippy`, `rustfmt`, `cargo-deny` | Tests run the real program in a scratch home; the gate checks style, lints, licences and known flaws; nextest is 1.37 to 3.38 times faster than `cargo test` in its own benchmarks | n/a | ADR-0025 |
+| Hashes | `sha2` | The lock's `sha256:` line, with line endings made equal first | n/a | ADR-0034 |
 | Windows | `junction` 2.1, `dunce`, `etcetera` | Copy by default; links are an option; canonical paths without the `\\?\` prefix; the usual config and data folders | Copies only | ADR-0026 |
 | Errors and logs | `thiserror` 2, `anyhow`, `tracing` | A conflict, a missing skill and a failed sign-in are typed values printed as a message, a JSON object or an MCP error | n/a | ADR-0027 |
 | Rust itself | Rust 1.100, edition 2024; `rust-version = "1.95"` checked by one job | A floor five releases back matches starship, atuin and goose; above every dependency's floor | Track latest stable with no stated floor | ADR-0028 |

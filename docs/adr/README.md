@@ -40,6 +40,7 @@ All were written on 11 December 2026 with the first documents and take effect wh
 | [ADR-0031](0031-optional-start-line.md) | The start line is optional and off by default |
 | [ADR-0032](0032-hosts-first-set.md) | Hosts are entries; the first set is documented, the rest are untested |
 | [ADR-0033](0033-starter-pack.md) | A starter pack of nineteen skills, one per job |
+| [ADR-0034](0034-engine-core-dependencies.md) | The engine core keeps its dependencies few |
 
 The Rust picks are ADR-0005 (command line), 0007 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging) and 0028 (language baseline).
 

@@ -510,8 +510,10 @@ fn a_manifest_source_name_that_leaves_the_store_is_refused() {
 }
 
 /// Source: spec `roj remove`: "A failure removes nothing" (review of piece 3, remove not atomic).
+#[cfg(unix)]
 #[test]
 fn a_removal_that_fails_part_way_leaves_the_skill_where_it_was() {
+    use std::os::unix::fs::PermissionsExt;
     let h = Home::new();
     let c = collection(
         h.dir.path(),
@@ -523,9 +525,13 @@ fn a_removal_that_fails_part_way_leaves_the_skill_where_it_was() {
         .assert()
         .success();
     std::fs::write(h.work_copy("pack", "tdd").join("SKILL.md"), "my edit\n").unwrap();
-    // A file where the undo folder must be makes the removal's first write fail.
-    std::fs::write(h.data().join("undo"), "in the way").unwrap();
-    h.roj().args(["remove", "pack/tdd"]).assert().failure();
+    // A read-only config folder lets the copies move but stops the lock and manifest writes,
+    // so the removal fails after its first step and must undo it.
+    let config = h.config();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let ran = h.roj().args(["remove", "pack/tdd"]).output().unwrap();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!ran.status.success());
     assert_eq!(
         std::fs::read_to_string(h.work_copy("pack", "tdd").join("SKILL.md")).unwrap(),
         "my edit\n"
@@ -657,7 +663,11 @@ fn an_orphan_lock_line_is_dropped_once_and_stays_dropped() {
         .assert()
         .success();
     std::fs::write(h.config().join("roj.toml"), "version = 1\n").unwrap();
-    for _ in 0..3 {
+    std::fs::remove_dir_all(h.work_copy("pack", "tdd")).unwrap();
+    h.roj().args(["doctor", "--fix"]).assert().success();
+    // Fetching it again would only make it unmanaged for the next run to remove.
+    assert!(!h.work_copy("pack", "tdd").exists());
+    for _ in 0..2 {
         h.roj().args(["doctor", "--fix"]).assert().success();
     }
     let listed = json(&h.roj().arg("list").assert().success().get_output().stdout);
