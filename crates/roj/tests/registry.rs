@@ -992,3 +992,43 @@ fn load_refuses_an_unregistered_skill_and_a_missing_working_copy() {
     assert_eq!(err["kind"], "state");
     assert!(err["next"].as_str().unwrap().contains("doctor --fix"));
 }
+
+/// Source: PRD REG-10 and the spec's `roj load` state failure: inside a project whose own
+/// copy is missing, load refuses and names the fix; it does not load the machine's copy.
+#[test]
+fn load_does_not_fall_back_to_the_machine_copy_when_the_project_copy_is_missing() {
+    let h = Home::new();
+    let proj = project(&h);
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    h.roj()
+        .current_dir(&proj)
+        .args(["add", &path_arg(&c), "--project", "--yes"])
+        .assert()
+        .success();
+    let listed = json(
+        &h.roj()
+            .current_dir(&proj)
+            .args(["list", "--scope", "project"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    std::fs::remove_dir_all(listed["skills"][0]["path"].as_str().unwrap()).unwrap();
+    let out = h
+        .roj()
+        .current_dir(&proj)
+        .args(["load", "pack/tdd"])
+        .assert()
+        .code(3)
+        .get_output()
+        .stdout
+        .clone();
+    let err = &json(&out)["error"];
+    assert_eq!(err["kind"], "state");
+    assert!(err["next"].as_str().unwrap().contains("doctor --fix"));
+}

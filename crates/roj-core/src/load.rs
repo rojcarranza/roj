@@ -26,11 +26,7 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<Output> {
 
     let mut chosen = Vec::new();
     for name in &args.names {
-        // A copy that can be read wins over one that cannot, whichever scope holds it.
-        let hit = all
-            .iter()
-            .find(|i| &i.name == name && i.state.loadable())
-            .or_else(|| all.iter().find(|i| &i.name == name));
+        let hit = all.iter().find(|i| &i.name == name);
         let Some(info) = hit else {
             let tail = name.rsplit('/').next().unwrap_or(name);
             let mut near: Vec<&str> = all
@@ -41,9 +37,13 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<Output> {
             if near.is_empty() {
                 near = all.iter().take(8).map(|i| i.name.as_str()).collect();
             }
+            let next = if near.is_empty() {
+                "roj add <source>".to_string()
+            } else {
+                format!("registered: {}", near.join(", "))
+            };
             return Err(
-                Error::new(Kind::NotRegistered, format!("{name} is not registered"))
-                    .next(format!("registered: {}", near.join(", "))),
+                Error::new(Kind::NotRegistered, format!("{name} is not registered")).next(next),
             );
         };
         if !info.state.loadable() {
