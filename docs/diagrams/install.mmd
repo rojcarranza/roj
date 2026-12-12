@@ -1,0 +1,8 @@
+flowchart LR
+  subgraph one[One shell command]
+    c[curl the installer script]
+  end
+  c --> mac[macOS: zsh, macOS file]
+  c --> lin[Linux: bash, Linux file]
+  c --> gb[Windows, Git Bash: Windows file roj.exe]
+  c --> wsl[Windows, WSL Ubuntu: Linux file]

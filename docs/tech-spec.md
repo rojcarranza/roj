@@ -1,0 +1,1011 @@
+# Roj technical specification
+
+Written 11 December 2026 for the go signal.
+Nothing is built.
+This document fixes files, commands with their inputs, outputs and failure cases, the Rust design, the gate, releases and the move from the old tool.
+Requirements are in [prd.md](prd.md), the parts and why in [architecture.md](architecture.md), the flows in [flows.md](flows.md), and each decision in [adr/](adr/README.md).
+Samples show the shape; projects and counts are invented and tests fix the exact text.
+
+## Contents
+
+1. [Workspace and folders](#1-workspace-and-folders)
+2. [Files](#2-files)
+3. [Skill state: one function, one table](#3-skill-state-one-function-one-table)
+4. [Playbooks](#4-playbooks)
+5. [Memory stores and sync](#5-memory-stores-and-sync)
+6. [Commands](#6-commands)
+7. [The Rust design](#7-the-rust-design)
+8. [Releases, installation and test computers](#8-releases-installation-and-test-computers)
+9. [The gate and tests](#9-the-gate-and-tests)
+10. [The move from the old tool](#10-the-move-from-the-old-tool)
+
+## 1. Workspace and folders
+
+### The repository
+
+```text
+Cargo.toml                 workspace
+rust-toolchain.toml        pins the exact Rust version
+deny.toml                  licences, advisories, bans
+dist-workspace.toml        release settings
+crates/roj/                the program: reads arguments, prints a result
+crates/roj-core/           the library: every rule, every typed result
+crates/roj-voice/          later, a second program that shares roj-core
+skills/roj/SKILL.md        the orchestrator skill, under 150 lines
+agents/roj-crew.md         the crew agent file
+playbooks/*.toml           the five built-in playbooks, embedded in the binary
+tests/                     end-to-end tests that run the real program
+fixtures/                  the old tool's approved cases, as fixtures
+docs/                      these documents
+```
+
+`roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
+The async runtime is used only inside `roj mcp`.
+
+### Folders on a machine
+
+| Folder | Linux and macOS | Windows | Holds |
+|---|---|---|---|
+| config | `~/.config/roj` | `%APPDATA%/roj` | machine `roj.toml`, `roj.lock` |
+| data | `~/.local/share/roj` | `%LOCALAPPDATA%/roj` | store, journal, ledgers, allow list, undo state, sync clones |
+
+`ROJ_HOME`, when set, replaces both with `$ROJ_HOME/config` and `$ROJ_HOME/data`; tests use a scratch `ROJ_HOME`.
+A project's own files are `roj.toml` and `roj.lock` in its root, and `.roj/` when its memory store is `project`.
+On Windows Roj prints every path with forward slashes.
+
+```text
+data/
+  store/pristine/<source>/<skill>@<commit>/   untouched copy as installed
+  store/work/<scope>/<source>/<skill>/        the copy that is read and edited
+  journal/<profile>.jsonl                     store = local
+  sync/<profile>/                             clone of the private repository
+  ledgers/<project-id>/<run-id>.md            run ledgers
+  allow.toml                                  scripts the user allowed, by version
+  undo/                                       state saved for update --undo and remove --undo
+```
+
+`<scope>` is `machine` or a short hash of the project path.
+
+## 2. Files
+
+### The manifest, `roj.toml`
+
+What the user asked for, in a file to read, edit and keep in Git.
+
+```toml
+version = 1
+ask     = "chains"                # never | chains | always (default chains)
+profile = "work"                  # this machine's profile; a project can name another
+
+[[source]]
+name   = "superpowers"            # short name; skills are named superpowers/<skill>
+repo   = "obra/superpowers"       # owner/repo, a Git address or a local folder
+ref    = "main"                   # what to follow; the lock holds the exact commit
+skills = ["*"]                    # all, or a list of skill names
+
+[[tool]]
+name    = "lavish-axi"
+use     = "review a plan or a design on a page"
+install = "npm install -g lavish-axi"   # a hint, printed by roj doctor; Roj never runs it
+outside = false                   # true if it acts outside the machine
+
+[prefer]                          # which skill does each job, for every profile
+brainstorm = "superpowers/brainstorming"
+tdd        = "superpowers/test-driven-development"
+verify     = "superpowers/verification-before-completion"
+review     = "ponytail/ponytail-review"
+
+[profiles.work.prefer]            # replaces the pick only while the profile is work
+brainstorm = "team-skills/soundboarding"
+
+[profiles.personal]
+memory = "sync"                   # local | sync | project
+remote = "github.com/<you>/roj-memory"   # private
+
+[profiles.work]
+memory = "local"
+
+[memory]                          # in a project's own file, only if its team wants it
+store = "project"
+
+[plan]
+review = "lavish-axi"             # optional: review a plan on a page
+
+[checks]                          # this project's own commands
+format = "cargo fmt --check"
+lint   = "cargo clippy -- -D warnings"
+test   = "cargo nextest run"
+
+[advise]
+from = ["kun/kun"]
+
+[safety]
+approve = "record"                # record | tty
+```
+
+Precedence for a job's skill: the project's `roj.toml`, then `[profiles.<current>.prefer]`, then `[prefer]`, then the starter pack.
+Unknown keys are kept and reported by `roj doctor`, never dropped. `toml_edit` keeps the user's comments when Roj changes the file.
+
+### The lock, `roj.lock`
+
+```toml
+version = 1
+
+[[skill]]
+name   = "superpowers/test-driven-development"
+repo   = "obra/superpowers"
+commit = "22f0b46c5d0e0a3f7e1b9c0d8a4f2b6c1e3d5a79"   # 40 hex
+path   = "skills/test-driven-development"
+hash   = "sha256:9a1f..."                              # of the skill's files, line endings made equal
+```
+
+One lock file per scope, next to its manifest.
+The lock makes an install repeatable and tells an update what changed.
+
+### The store
+
+Skill files, a collection's tool scripts, and an untouched copy of each as installed.
+The untouched copy is the base of the three-way merge.
+Skills are copied, not linked, by default, because copies survive antivirus and sync tools; links are an option where the host follows them.
+
+### The journal
+
+JSON Lines, one object per line, UTF-8, `\n` line ends, appended under a file lock.
+Reading a run's latest snapshot and appending the next `seq` happen under the same lock.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | A sortable unique id of the run, shared by every line of the run |
+| `seq` | integer | The line's number within the run, from 1 |
+| `t` | string | RFC 3339 time with offset |
+| `project` | string | The repository's address or folder name |
+| `host` | string | `claude-code`, `copilot-vscode`, `infinitary`, ... |
+| `profile` | string | The current profile |
+| `kind` | string | `idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, or `act` for a need that drives a tool |
+| `need` | string | The user's words, as given |
+| `playbook` | string or null | The playbook, if any |
+| `mode` | string | `direct`, `playbook`, `crew` or `handoff` |
+| `skills` | array | Source-qualified skills chosen |
+| `tools` | array | Objects `{name, count}` |
+| `outcome` | string | `started` while the run is open, then `done`, `partial` or `dropped` |
+
+`id` is the run's id and `seq` counts the run's lines from 1. Every line is a full snapshot of the run so far: all its skills and tools, not only what changed. `roj load` writes a line with `outcome: "started"`, a later `roj load --run`, each tool's count from `roj run` and `roj done` each write a new snapshot with the next `seq`.
+Readers keep the line with the highest `seq` per `id`.
+A run is written by one machine only, so shards never disagree about a run.
+Lines are never rewritten; `roj forget` rewrites a file only by removing whole lines.
+
+### The ledger
+
+One Markdown file per multi-step run.
+A one-skill request writes none.
+
+```markdown
+---
+id: 01JF4Z...
+project: acme/web
+profile: work
+state: running
+created: 2026-12-10T09:14:02+01:00
+---
+# Run 01JF4Z
+
+## Your words
+the login test fails only on CI
+
+## Design
+(saved by a brainstorm, if any)
+
+## Plan
+1. debug   superpowers/systematic-debugging         state: done     proof: reproduced on CI log
+2. tdd     superpowers/test-driven-development      state: running
+3. verify  checks: format, lint, test               state: planned
+touches: src/auth, tests/auth
+outside: no
+
+## State history
+- planned 2026-12-10T09:14:02+01:00
+- approved 2026-12-10T09:14:40+01:00
+- running 2026-12-10T09:14:41+01:00
+```
+
+The front matter is the machine-read part; the rest is for people and subagents.
+Output kept in a ledger is capped at 64 KiB per entry, with a note when cut.
+Closed ledgers are kept for 30 days and then pruned by `roj forget --closed`.
+
+### Tool entries
+
+A tool is a `[[tool]]` entry, or a file `tools/<name>.toml` in a registered collection:
+
+```toml
+name    = "pr-checks"
+use     = "list the failed checks of a pull request"
+run     = ["bash", "scripts/pr-checks.sh"]   # collection scripts only: the interpreter and the script
+outside = true
+```
+
+A program tool has no `run`; it is started by name.
+A script's identity for the allow list is the content hash of the file plus the commit.
+
+### The allow list
+
+`allow.toml` in the data folder, one entry per allowed script: name, commit, hash, time.
+A changed hash has no entry, so it is refused until allowed again.
+
+## 3. Skill state: one function, one table
+
+Seven places derived a skill's state in the old tool and disagreed (see [chapter 10](#10-the-move-from-the-old-tool)).
+Roj has one function in `roj-core::state`.
+
+**Facts.**
+(m) the manifest line, (l) the lock line, (v) the version the working copy was written from, recorded beside it, and (e) whether the working copy differs from the stored copy of that version.
+
+| State | Meaning |
+|---|---|
+| `current` | Lock and working copy agree and the copy is unedited |
+| `edited` | Working copy agrees with the lock's version and the user edited it |
+| `behind` | The lock moved without the working copy; the copy is unedited |
+| `edited-behind` | The lock moved without the working copy; the user edited it |
+| `drifted` | The manifest's source or ref differs from the lock's |
+| `conflicted` | An update left a recorded conflict |
+| `missing` | A manifest or lock line has no working copy |
+| `unmanaged` | A working copy has no manifest line |
+
+**State by command.**
+Every command reads this table; a test fails if any state lacks a way out.
+
+| State | `list` | `load` | `update` | `remove` | Way out |
+|---|---|---|---|---|---|
+| `current` | shows | reads copy | takes upstream | removes | none needed |
+| `edited` | shows `edited` | reads edited copy | three-way merge | keeps edited copy for undo | none needed |
+| `behind` | shows `behind` | reads copy, warns | moves forward from the recorded version, then upstream | removes | `roj doctor --fix` moves it forward after a backup |
+| `edited-behind` | shows `edited-behind` | reads edited copy, warns | merges using the recorded version as base | keeps edited copy for undo | `roj update <skill>` |
+| `drifted` | shows `drifted` | reads the locked version, warns | relocks to the manifest's ref | removes | `roj update <skill>` |
+| `conflicted` | shows `conflicted` | reads the copy as it was before the merge | refused until resolved | keeps copy for undo | `roj update <skill> --resolve mine` or `--resolve theirs` |
+| `missing` | shows `missing` | refused, names the fix | refetches the locked version | removes the lines | `roj doctor --fix` refetches |
+| `unmanaged` | shows `unmanaged` | refused | not applicable | refused, names the fix | `roj add --adopt <path>` or `roj doctor --fix` removes it after a backup |
+
+Because the version a copy was written from is recorded, an old, unedited copy is `behind` and moves forward, and the next upstream change is merged against the right base instead of showing the old upstream text as the user's edit.
+
+## 4. Playbooks
+
+A playbook is a TOML file, in `playbooks/` of the repository (built in) or in a `playbooks` folder in the user's config or a project (these override by name).
+
+```toml
+# playbooks/bug.toml
+name = "bug"
+when = "something is broken or a test fails"
+
+[[steps]]
+job = "debug"
+
+[[steps]]
+job = "tdd"
+crew = true            # may run in a subagent
+
+[[steps]]
+job = "verify"
+gate = "evidence"      # stop and show proof
+```
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | string | The playbook's name |
+| `when` | string | Text the router matches against |
+| `steps[].job` | string | A job; the manifest says which skill does it |
+| `steps[].crew` | bool | May run in a subagent. Default false |
+| `steps[].gate` | string | `evidence`: stop and show proof. Default none |
+| `steps[].optional` | bool | Skippable by the user |
+
+Built in: `idea` (brainstorm, plan), `feature` (spec, plan, execute with tdd, review, verify, land), `bug` (debug, tdd, verify), `refactor` (plan, tdd, execute, review, verify) and `review` (checks first, review second).
+A job with no registered skill and no starter-pack pick is reported by `roj doctor`.
+
+## 5. Memory stores and sync
+
+| Store | Journal file | Written by |
+|---|---|---|
+| `local` | `data/journal/<profile>.jsonl` | `load`, `done` |
+| `sync` | `data/sync/<profile>/journal/<machine-id>.jsonl`, one shard per machine | the same, then `roj sync` |
+| `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it; Roj writes `.roj/.gitattributes` with `journal.jsonl merge=union` so branches that both append do not conflict, and readers keep the highest `seq` per run |
+
+`machine-id` is a random id made on first use and stored in the data folder.
+Each machine appends only to its own shard in a sync clone, so ordinary writes never conflict; `roj forget` is the one command that removes lines from any shard (see [`roj forget`](#roj-forget)); a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`.
+A run is written by one machine, so this is how a merge keeps every run once.
+The notes files (piece 11) sit in the clone's root.
+
+**`roj sync`.**
+For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) commit the machine's shard; (3) `git pull --rebase`; if it stops on a conflict, which only `roj forget` on another machine can cause (it removed the last lines of this machine's shard while this machine appended), abort the rebase, take the remote's copy of this machine's shard, append again the lines this machine added since its last push, and commit; (4) `git push`, retried once after another pull if the host rejects it.
+Committing first keeps the rebase clean, and ordinary appends to a machine's own shard do not conflict.
+Offline or an authentication failure: skip with one line and sync next time.
+Roj stores no token; it uses the machine's Git and sign-in.
+Lines that `roj forget` removed stay in the private repository's Git history.
+A profile whose store is `local` is never read by sync.
+
+The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.md` pointing an agent at `ENTRY.md`, after piece 11 and with the user's yes.
+One profile per memory repository.
+
+## 6. Commands
+
+### Conventions
+
+**Output formats.** `--format text|json|agent`. `--agent` means `--format agent`.
+The default is `text` on a terminal and `agent` otherwise; `ROJ_FORMAT` sets it.
+Every command returns one typed result that is printed in the chosen format, so the formats carry the same facts.
+
+- `text`: for a person, with colour unless `NO_COLOR` is set.
+- `json`: one JSON object on standard output, stable keys, no colour.
+  Errors are `{"error":{"kind","message","next"}}`.
+- `agent`: compact `key: value` lines, arrays as `name[n]:` with one indented line per item, at most five candidates in a list, always a final `next:` line when an action follows, and no decoration.
+  On success a command prints only the result; on failure it prints `error: <kind>`, `message:` and `next:`.
+
+**Exit codes.** `0` success; `1` failed (I/O, network, Git); `2` usage; `3` refused by a rule (not registered, not allowed, no yes, a dependency); `4` conflict (a merge conflict or a recorded conflict); `5` not found. `roj run` exits with the tool's own code once the tool has started; Roj's own refusals use `3` and say `refused:`; with `--format json` the result states whether the tool started, so a tool's own exit `3` cannot be mistaken for a refusal.
+
+**Global flags.** `--profile <name>`, `--scope machine|project`, `--root <dir>` (project root; default the nearest ancestor with `roj.toml` or `.git`), `--format`, `--agent`, `--quiet`, `--no-color`.
+Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
+
+**Failure kinds** (for `json` and `agent` errors): `usage`, `not-registered`, `not-found`, `refused`, `conflict`, `network`, `git`, `io`, `parse`, `state`, `internal`.
+
+### Command index
+
+| Command | Piece | Purpose |
+|---|---|---|
+| [`roj add`](#roj-add) | 3 | Register a source, collection or skill |
+| [`roj try`](#roj-try) | 5 | Use a skill once without registering |
+| [`roj remove`](#roj-remove) | 3, 5 | Remove skills; undo; remove unused |
+| [`roj list`](#roj-list) | 3 | Show what is registered, with state |
+| [`roj search`](#roj-search) | 5 | Find registered and known skills and tools |
+| [`roj show`](#roj-show) | 5 | One skill or tool in detail |
+| [`roj outdated`](#roj-outdated) | 4 | What changed upstream |
+| [`roj update`](#roj-update) | 4 | Bring changes in, keep edits; undo |
+| [`roj route`](#roj-route) | 6 | Shortlist for a need |
+| [`roj load`](#roj-load) | 3, 6 | Read a chosen skill; write the journal line |
+| [`roj done`](#roj-done) | 6 | Record the outcome |
+| [`roj ledger`](#roj-ledger) | 6, 7 | Create, move, show, approve and page a run ledger |
+| [`roj check`](#roj-check) | 7 | Run the project's checks |
+| [`roj history`](#roj-history) | 6 | Show the journal |
+| [`roj stats`](#roj-stats) | 6 | Use counts; unused skills |
+| [`roj forget`](#roj-forget) | 6 | Remove history |
+| [`roj sync`](#roj-sync) | 6 | Sync a profile's journal |
+| [`roj setup`](#roj-setup) | 6, 7, 9 | Write the skill to hosts; set profile and checks |
+| [`roj doctor`](#roj-doctor) | 3 | Report problems and fixes |
+| [`roj tool`](#roj-tool) | 5 | Register, list, remove and allow tools |
+| [`roj run`](#roj-run) | 9 | Run a registered tool |
+| [`roj mcp`](#roj-mcp) | 9 | Serve `route`, `load`, `done`, `run` over MCP |
+| [`roj learn`](#roj-learn) | 11 | Propose notes from the journal |
+| [`roj note`](#roj-note) | 11 | Write a preference line |
+| [`roj import`](#roj-import) | 10 | Import the old tool's manifest and lock |
+| [`roj version`](#roj-version) | 3 | Print version and commit |
+
+### `roj add`
+
+`roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--yes]`
+
+**Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers an existing folder of skill files as edited against the nearest stored copy. `--yes` skips the confirmation of a trust summary with scripts.
+**Output.**
+The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job.
+Writes the manifest line, the lock lines, the stored and untouched copies.
+Prints `next:` with `roj list`.
+**Failures.** `usage` (no source, an unknown short name: lists the known ones); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository); `io` (store not writable).
+A failure writes nothing.
+**Agent output.**
+```text
+registered: 15 skills  source: superpowers  repo: obra/superpowers  commit: 22f0b46
+licence: MIT  scripts: 2  tools: 0  size: 312 KiB
+overlaps[1]:
+  addy/test-driven-development  also in superpowers  preferred for tdd: superpowers/test-driven-development
+next: roj list
+```
+
+### `roj try`
+
+`roj try <source>/<skill> [--ref <ref>]`
+
+**Inputs.**
+One skill's source-qualified name or `owner/repo/skill`.
+**Output.**
+Fetches into a scratch folder and prints the path to read and the skill's description.
+Records nothing in the manifest, the lock or the journal; the scratch folder is removed after 24 hours by the next command.
+**Failures.** `not-found` (no such skill in the source; lists the neighbours); `git`; `usage`.
+**Agent output.**
+```text
+try: matt/grill-me  path: /tmp/roj-try/ab12/grill-me
+description: One question at a time until the plan is clear.
+recorded: nothing
+next: read the files at path
+```
+
+### `roj remove`
+
+`roj remove <target>... [--unused] [--force] [--undo] [--yes]`
+
+**Inputs.** `<target>`: a skill (`addy/code-review-and-quality`) or a source (`superpowers`). `--unused`: skills with no use in 60 days in the current profile. `--force`: remove although a playbook or preference names it. `--undo`: restore the last removal. `--yes`: skip the confirmation for `--unused`.
+**Output.**
+The skills removed, with their manifest line, lock line and stored copy; says when an edited copy is kept for `--undo`; says the journal lines stay.
+For `--unused` it lists first and asks.
+**Failures.** `refused` when a playbook or preference names the skill (says where; `--force` overrides; routing then offers the next candidate); `not-found`; `state` for an `unmanaged` skill (names `roj add --adopt`); `conflict` is not used. `--undo` with nothing to undo: `not-found`.
+A failure removes nothing.
+**Agent output.**
+```text
+removed: 1  skill: addy/code-review-and-quality  edited: no
+kept: journal lines
+undo: roj remove --undo
+```
+
+### `roj list`
+
+`roj list [--scope machine|project|all] [--state <state>] [--tools]`
+
+**Inputs.**
+Scope (default `all`), an optional state filter, `--tools` to list tools.
+**Output.**
+Each registered skill: source-qualified name, source, commit, scope, state and description.
+Machine and project scopes are shown separately.
+In `json` this is what an agent reads instead of a catalog file.
+**Failures.** `parse` (an invalid manifest, with file and line); `io`.
+**Agent output.**
+```text
+skills[2]:
+  superpowers/test-driven-development  machine  22f0b46  current   Write the test first.
+  superpowers/systematic-debugging     project  1a2b3c4  edited    Four-phase root cause.
+tools[1]:
+  lavish-axi  installed
+```
+
+### `roj search`
+
+`roj search <text> [--known] [--tools] [--limit <n>]`
+
+**Inputs.**
+Text; `--known` also searches the built-in index and registered tools' use lines.
+**Output.**
+Up to `--limit` (default 10) matches ranked by text match, with source, registered or not, and state.
+**Failures.** `usage` (empty text).
+No match is success with an empty list and a `next:` of `roj add`.
+**Agent output.**
+```text
+matches[2]:
+  superpowers/test-driven-development  registered  0.84
+  addy/test-driven-development         registered  0.79
+```
+
+### `roj show`
+
+`roj show <name> [--files]`
+
+**Inputs.**
+A skill or tool name. `--files` lists the files.
+**Output.**
+Source, commit, licence, scripts, tools it asks for, `requires` (skills it names), state, the job it fills, whether a playbook or preference names it, and a flag when the skill relies on a host's own skill loader.
+**Failures.** `not-found` (lists neighbours); `parse` (an unreadable skill header).
+**Agent output.**
+```text
+name: superpowers/test-driven-development  commit: 22f0b46  state: current
+licence: MIT  scripts: 0  job: tdd  named-by: playbook bug, prefer
+host-loader: no
+```
+
+### `roj outdated`
+
+`roj outdated [<source>] [--scope ...]`
+
+**Inputs.**
+Optional source to limit to.
+**Output.**
+For each source, the number of commits behind, files changed, and skills edited by the user.
+Fetches only refs; changes nothing.
+**Failures.** `git` (cannot reach the source; reports each source separately and exits `1` only if all fail); `not-found`.
+**Agent output.**
+```text
+outdated[1]:
+  superpowers  behind: 3  changed: 4  edited-by-you: 1
+next: roj update superpowers
+```
+
+### `roj update`
+
+`roj update [<source>|<skill>] [--undo] [--strict] [--resolve mine|theirs] [--yes]`
+
+**Inputs.**
+Optional source or skill (default all). `--undo`: restore the state saved before the last update. `--strict`: any conflict stops the whole update. `--resolve`: settle a recorded conflict for a skill. `--yes`: accept the trust summary of changed scripts.
+**Output.**
+The trust summary of what changed (licence, scripts, tools, size).
+Unedited skills take upstream; edited skills merge three ways with the untouched copy as base; the lock and the untouched copy move forward; a changed script withdraws its allow.
+State is saved first for `--undo`.
+**Failures.** `conflict` (a merge conflict: writes nothing for that skill, names the file and offers `--resolve`; exit `4`; with `--strict` the update stops and nothing changes); `git`; `refused` (changed scripts and no terminal to confirm, without `--yes`); `state` (a `conflicted` skill without `--resolve`). `--undo` with nothing saved: `not-found`.
+**Agent output.**
+```text
+updated: 11  merged: 1  unchanged: 3  conflicts: 0
+scripts-changed[1]: superpowers/hooks-check  allow withdrawn
+undo: roj update --undo
+```
+
+### `roj route`
+
+`roj route "<need>" [--kind <kind>] [--limit <n>]`
+
+**Inputs.**
+The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
+**Output.**
+Ranks every registered skill and tool by BM25 over name, description and job, then lifts skills used in this project in the current profile, weighing the outcome (a run that ended `done` lifts most, `partial` less, `dropped` lowers the skill), and skills named by the current preference order.
+Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, and `next:`.
+Reads only the current profile's journal.
+Works offline; calls no model.
+**Failures.** `usage` (empty need); `parse` (an invalid manifest).
+An empty registry is success with `none_fits: true` and `next: roj add`.
+**Agent output.**
+```text
+kind: bug  project: acme/web  host: copilot-vscode  profile: work
+playbook: bug (3 steps)
+  1 debug   superpowers/systematic-debugging       used here 3x
+  2 tdd     superpowers/test-driven-development    used here 5x
+  3 verify  superpowers/verification-before-completion
+also[1]:
+  matt/diagnosing-bugs   text match 0.61, never used here
+tools[0]:
+none_fits: false
+next: roj load superpowers/systematic-debugging
+```
+
+### `roj load`
+
+`roj load <name>... [--run <id>] [--step <n>] [--need "<text>"] [--kind <kind>] [--host <host>]`
+
+**Inputs.**
+One or more source-qualified skill names. `--run` and `--step` tie the load to a ledger step. `--need`, `--kind`, `--host` fill the journal line when the skill has not already given them through `roj route`.
+**Output.**
+For each skill, the path in the store's working copy, the file list and the skill's header.
+The host agent reads the files by path.
+Writes one journal line to the current profile's store with `outcome: "started"`.
+A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
+**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `io`.
+**Agent output.**
+```text
+loaded: superpowers/systematic-debugging  state: current
+path: ~/.local/share/roj/store/work/machine/superpowers/systematic-debugging
+files[2]: SKILL.md, references/phases.md
+run: 01JF4Z  journal: work
+next: read SKILL.md at path
+```
+
+### `roj done`
+
+`roj done --run <id> --outcome done|partial|dropped [--note "<text>"]`
+
+**Inputs.**
+The run id from `roj load`; the outcome; an optional note.
+**Output.**
+Appends a new full-snapshot line for the run with the next `seq` and the outcome.
+If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
+**Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome); `state` (the ledger is not in a state that can end this way).
+**Agent output.**
+```text
+done: 01JF4Z  outcome: done  profile: work
+```
+
+### `roj ledger`
+
+`roj ledger new --need "<text>" --kind <kind> [--design <file>] < plan.json` ; `roj ledger show <id>` ; `roj ledger step <id> <n> --state <s> [--proof "<text>"]` ; `roj ledger state <id> --to <state> [--reason "<text>"]` ; `roj ledger approve <id> [--step <n>]` ; `roj ledger page <id>` ; `roj ledger list [--open]`
+
+**Inputs.** `new`: the user's words, the kind and the plan (jobs, skills or tools, touches, outside flag) as JSON on standard input; optionally a design file. `show`, `page`: a ledger id. `step`: a step number and one of `planned`, `running`, `done`, `failed`, `skipped`. `state`: a target run state. `approve`: the user's yes for a ledger, or for one step that acts outside the machine.
+**Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path. `approve` records the yes with its time; with `[safety] approve = "tty"` it asks on the terminal itself.
+Every state change appends to the state history.
+**Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal); `parse` (a malformed plan).
+**Agent output.**
+```text
+ledger: 01JF4Z  state: running  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
+next-step: 2 tdd  superpowers/test-driven-development  planned
+```
+
+### `roj check`
+
+`roj check [<name>...] [--run <id>] [--step <n>] [--timeout <seconds>] [--keep-going]`
+
+**Inputs.**
+Optional names from `[checks]` (default all in order); a ledger and step to record proof in; a timeout per check (default 600); `--keep-going` runs the remaining checks after a failure.
+**Output.**
+Runs each check as a command in the project root, with no shell beyond what the command string itself names (a check is a command line split by the platform's rules; use a script for anything more).
+Prints each check's name, pass or fail, exit code and the last 40 lines of output; saves capped output to the ledger step as proof.
+Stops at the first failure unless `--keep-going`.
+**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them); `refused` (a check fails; exit `3`) ; `io` (a check cannot start); a timeout reports the check as failed.
+**Agent output.**
+```text
+checks[3]:
+  format  pass  0
+  lint    pass  0
+  test    fail  101  last: thread 'auth' panicked at ...
+result: failed  next: fix the failing test, then roj check test
+```
+
+### `roj history`
+
+`roj history [--project <p>|.] [--profile <name>|--all] [--since <date>] [--json]`
+
+**Inputs.**
+A project filter; the profile (default the current one), another profile, or all; a start date.
+**Output.**
+For each profile: projects, number of runs, hosts used, and the most used skills and tools with counts.
+**Failures.** `not-found` (an unknown profile); `io`; `parse` (a bad journal line is reported with its line number and skipped).
+**Agent output.**
+```text
+profile: work  acme/web  runs: 14  hosts: copilot-vscode 12, claude-code 2
+  superpowers/test-driven-development  5
+  superpowers/systematic-debugging     3
+```
+
+### `roj stats`
+
+`roj stats [--unused [--days <n>]] [--profile <name>]`
+
+**Inputs.** `--unused` with a number of days (default 60).
+**Output.**
+Use counts per registered skill and tool; with `--unused`, the registered ones never used in that window, with their approximate context cost in tokens.
+**Failures.** `not-found` (profile); `io`.
+**Agent output.**
+```text
+unused[9]: superpowers/using-git-worktrees 8 tokens ...
+next: roj remove --unused
+```
+
+### `roj forget`
+
+`roj forget [--project <p>] [--before <date>] [--profile <name>] [--closed] [--yes]`
+
+**Inputs.**
+At least one filter. `--closed` prunes closed ledgers older than 30 days.
+**Output.**
+The number of lines or ledgers removed and from which profile; asks before removing unless `--yes`.
+Removes whole lines only.
+On a `sync` profile it takes this machine's journal lock and holds it until it finishes, runs `roj sync`'s steps for the profile (commit this machine's shard, pull --rebase, push) and stops with `network` or `git`, removing nothing, if they fail; then it removes the matching runs from every machine's shard in the clone, commits and pushes at once (if the push is rejected, it resets the clone to the remote, which drops only its own removal because everything else was pushed first, runs the removal again and pushes once more); this is the one command that writes other machines' shards.
+Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
+**Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from every machine's shard and remain in the repository's Git history; needs `--yes` and says so); `network` (offline: one line, nothing removed, exit `1`, because a removal the user asked for did not happen); `git` (authentication, or a push still rejected after the retry: the clone is reset to the remote, which is safe because everything else was pushed first, so nothing is half-removed and no unpushed line is lost); `io` (a file cannot be read or written).
+**Agent output.**
+```text
+forgot: 41 lines  profile: work  project: acme/web
+```
+
+### `roj sync`
+
+`roj sync [--profile <name>] [--dry-run]`
+
+**Inputs.**
+A profile (default each profile whose store is `sync`); `--dry-run` shows what would be pulled and pushed.
+**Output.**
+For each synced profile: lines pulled from other machines, lines pushed, or `local, not synced` for a local one.
+**Failures.** `network` (offline: skipped with one line, exit `0`); `git` (authentication or a rejected push, with the Git message); `not-found` (the remote the profile names does not exist: says to create the private repository first); `state` (the clone has uncommitted foreign changes).
+**Agent output.**
+```text
+profile: personal  pulled: 12  from: 2 machines  pushed: 5
+profile: work      local, not synced
+```
+
+### `roj setup`
+
+`roj setup [--profile <name>] [--hosts <list>] [--start-line | --remove-start-line] [--checks] [--yes]`
+
+**Inputs.**
+The profile name for this machine; a host list to limit to; `--start-line` writes one sentence into each host's instruction file; `--checks` proposes `[checks]` for the project.
+**Output.**
+The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
+Re-running changes nothing.
+**Failures.** `io` (a host folder not writable: names it); `refused` (a file of the same name exists that Roj did not write: stops and asks); `usage`.
+**Agent output.**
+```text
+profile: work
+hosts[2]: claude-code ~/.claude/skills  copilot-vscode ~/.agents/skills
+wrote: roj skill 2 folders  crew file 1
+start-line: off
+checks-proposed[3]: format, lint, test  confirm with --yes
+```
+
+### `roj doctor`
+
+`roj doctor [--fix] [--yes]`
+
+**Inputs.** `--fix` repairs what has one safe fix: a `behind` copy moved forward, a `missing` copy refetched, an `unmanaged` copy removed, each after a backup.
+**Output.**
+The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open.
+**Failures.** `parse`; `io`; exit `0` when only warnings, `1` when any error is found.
+**Agent output.**
+```text
+system: linux  hosts[1]: claude-code ~/.claude/skills
+problems[2]:
+  tool lavish-axi missing  install: npm install -g lavish-axi
+  job tdd has 2 candidates and no preference
+memory[2]: personal sync last-synced 2 minutes ago, work local
+next: roj add --prefer tdd=superpowers/test-driven-development
+```
+
+### `roj tool`
+
+`roj tool add <name> --use "<text>" [--install "<hint>"] [--outside] ; roj tool list ; roj tool remove <name> ; roj tool allow <name>`
+
+**Inputs.** `add`: a program name, its use line, an optional install hint and whether it acts outside the machine. `allow`: a script from a collection, at its current version.
+**Output.** `add` prints `registered tool` and whether it is found on the path; it never installs. `list` shows each tool, found or missing, outside or not. `allow` prints the script name and the version allowed and shows what the script is first (`roj show`).
+**Failures.** `usage`; `refused` (`allow` of something that is not a script); `not-found` (a name not registered); `conflict` (a tool name already registered with different details).
+**Agent output.**
+```text
+registered tool: chrome-devtools-axi  found: yes  outside: yes
+help: chrome-devtools-axi --help
+```
+
+### `roj run`
+
+`roj run <name> [--run <id>] [--step <n>] [--] [args...]`
+
+**Inputs.**
+A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
+**Output.**
+Resolves the name; for a script, checks the allow; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
+**Failures.** `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
+A tool's own failure is its own exit code.
+**Agent output.**
+On success: the tool's own output.
+On refusal:
+```text
+refused: acts outside this machine, and the plan has no yes
+next: show the plan and wait for a yes
+```
+
+### `roj mcp`
+
+`roj mcp`
+
+**Inputs.**
+None; speaks MCP over standard input and output.
+**Output.**
+Four tools, `route`, `load`, `done` and `run`, each returning the same typed result as the command, as structured content. `run` goes through the same three checks.
+No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
+Roj connects to no other MCP server.
+A current-thread async runtime starts only for this command.
+**Failures.**
+A tool's refusal is an MCP tool error carrying `kind`, `message` and `next`, not a protocol failure.
+A malformed request is an MCP protocol error.
+Standard input closing ends the program with `0`.
+**Agent output.**
+Structured content equal to `--format json` of the command, plus the `next` text.
+
+### `roj learn`
+
+`roj learn [--profile <name>] [--since <date>]`
+
+**Inputs.**
+The profile to read; a start date.
+**Output.**
+Proposed lines for `OPINIONS.md`, each with a count of the runs behind it ("you chose A over B in 9 of 10 bug runs").
+Writes nothing; the skill shows each and asks.
+**Failures.** `not-found` (no journal); `usage`.
+**Agent output.**
+```text
+proposals[1]:
+  id: p1  line: Prefer superpowers/test-driven-development over addy for tests-first  runs: 9 of 10
+next: roj note --apply p1, or drop it
+```
+
+### `roj note`
+
+`roj note "<preference>" [--profile <name>] [--apply <id>]`
+
+**Inputs.**
+A preference in words, or the id of a proposal from `roj learn`.
+**Output.**
+Appends the line to `OPINIONS.md` in the root of the profile's memory place, with the date and the journal runs behind it.
+Creates the four files on first use.
+Needs the user's yes before it writes, recorded by the skill.
+**Failures.** `refused` (a file of that name exists and Roj did not write it); `not-found` (a proposal id); `io`.
+**Agent output.**
+```text
+noted: OPINIONS.md  profile: personal  place: sync (root of the memory repository)
+```
+
+### `roj import`
+
+`roj import --from-old [<path>] [--dry-run]`
+
+**Inputs.**
+The old tool's manifest and lock (default their usual places); `--dry-run` shows what would register.
+**Output.**
+Registers the same skills at the same commits, in the same scopes; reports old fields with no Roj meaning (never dropped silently), the old skill and start rule it found, and `roj setup` as the next step.
+**Failures.** `not-found` (no old manifest); `parse`; `conflict` (a name already registered differently); `git` (a commit no longer fetchable).
+**Agent output.**
+```text
+imported: 43 skills from 3 sources  unmapped-fields[1]: sync.frozen
+old-skill: found  start-rule: found
+next: roj setup
+```
+
+### `roj version`
+
+`roj --version` or `roj version`
+
+**Inputs.**
+None.
+**Output.**
+The version and the commit the binary was built from, and the system and architecture.
+**Failures.**
+None; exits `0`.
+**Agent output.**
+```text
+roj 1.0.0  commit: 5d3c1ab  target: x86_64-pc-windows-msvc
+```
+
+## 7. The Rust design
+
+Roj's engine is one Rust workspace that builds one program with no runtime to install.
+Every pick is a proposal recorded as a design record and may be changed by a later record.
+Versions are the newest releases read on 10 December 2026; `Cargo.lock` pins every one and Dependabot proposes updates.
+
+```text
+crates/roj      reads arguments, calls roj-core, prints a typed result in the chosen format
+crates/roj-core every rule; one typed result per command; no printing
+```
+
+The program is thin so the command line and MCP mode give the same answers.
+The async runtime runs only inside `roj mcp`.
+A voice program, if built, shares `roj-core` and is never linked into `roj`.
+
+| Roj needs | Pick | Why | If it lets us down | Record |
+|---|---|---|---|---|
+| Commands and output | `clap` 4.6, derive | Nearly every Rust tool uses it; about 596 KiB and 1 ms over no parser; each command returns one typed result printed as text, JSON or agent | `lexopt`, a much smaller parser | ADR-0005 |
+| Fetching skills | The installed `git` | Reuses the sign-in, proxy and certificates the machine already has; uv, jj and mise do this and Cargo makes it its default fetch path; Git checks each fetched file against the pinned commit | `gix`, Git written in Rust | ADR-0012 |
+| GitHub lookups | `ureq` 3.6 with the platform certificate verifier | A small web client with no async runtime; trusts what the system trusts | A release archive over the same client | ADR-0012 |
+| Updates that keep edits | `diffy` 0.5 `merge()` | Returns a clean merge or a conflict; Roj writes on the first and writes nothing on the second; Codex and mise use it | `git merge-file`, which the tests compare against | ADR-0007 |
+| Manifest, lock, playbooks | `toml` 1.2 and `toml_edit` 0.25 | Cargo, uv and mise keep the same pair of files in TOML; `toml_edit` keeps comments | JSON for the lock only | ADR-0021 |
+| Skill headers | `serde-saphyr` 3.0 | The skills standard puts a YAML header in each skill; no unsafe code, which suits files written by other people | `yaml_serde` | ADR-0021 |
+| The journal | `serde_json` and `std::fs::File::lock` (stable since Rust 1.89) | Each use is one whole line written under a lock, so two agents cannot interleave; reading the latest snapshot and appending the next `seq` share one lock; no extra library | `fs4` for the lock | ADR-0022 |
+| Routing | `bm25` 2.3 | Real text ranking with no network and no model; Codex uses the same crate for tool search | About a hundred lines written by hand | ADR-0013 |
+| MCP mode | `rmcp` 3.13 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
+| Releases | `dist` (cargo-dist) 0.34 | One settings file builds five targets on GitHub's own runners with checksums and one shell installer that also runs in Git Bash and WSL Ubuntu; uv ships with it | A hand-written workflow like jj's | ADR-0024 |
+| Tests and the gate | `assert_cmd`, `insta`, `tempfile`, `cargo-nextest`, `clippy`, `rustfmt`, `cargo-deny` | Tests run the real program in a scratch home; the gate checks style, lints, licences and known flaws; nextest is 1.37 to 3.38 times faster than `cargo test` in its own benchmarks | n/a | ADR-0025 |
+| Windows | `junction` 2.1, `dunce`, `etcetera` | Copy by default; links are an option; canonical paths without the `\\?\` prefix; the usual config and data folders | Copies only | ADR-0026 |
+| Errors and logs | `thiserror` 2, `anyhow`, `tracing` | A conflict, a missing skill and a failed sign-in are typed values printed as a message, a JSON object or an MCP error | n/a | ADR-0027 |
+| Rust itself | Rust 1.100, edition 2024; `rust-version = "1.95"` checked by one job | A floor five releases back matches starship, atuin and goose; above every dependency's floor | Track latest stable with no stated floor | ADR-0028 |
+
+Release profile: `lto = "thin"`, `codegen-units = 1`, `strip = true`, `panic = "abort"`; `Swatinem/rust-cache` in every workflow.
+Expected Windows file size is 4 to 6 MiB, going by a similar tool's 4.73 MiB with almost the same stack; the cost of `rmcp` plus `tokio` is the largest unknown and no size or build time is measured.
+
+**Typed results.**
+A sketch of the shape, not code from a repository:
+
+```rust
+#[derive(Serialize)]
+struct RouteResult {
+    candidates: Vec<Candidate>,   // at most five
+    playbook: Option<String>,
+    none_fits: bool,
+    next: String,                 // the command to run next
+}
+
+// the update rule, on diffy's merge
+match merge(base, yours, theirs) {
+    Ok(merged) => store.write(merged)?,
+    Err(_) => return Err(Error::Conflict),   // a conflict writes nothing
+}
+```
+
+**What agents write well.**
+Public comparisons put Rust at or near the top for agents fixing issues, but none controls for which repositories each language had, and one benchmark of large Rust repositories with heavy generics shows agents struggling.
+So the spec keeps types plain: concrete structs and enums, no heavy generics.
+
+## 8. Releases, installation and test computers
+
+### Release targets
+
+`dist` 0.34 builds five targets on native GitHub runners: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`, with checksums and one shell installer.
+The first releases are unsigned.
+Piece 3 ends with a first release.
+
+### One install command
+
+One shell command works on macOS, Linux, in Git Bash and in WSL Ubuntu.
+It detects the system, downloads the matching release file, checks the checksum and puts `roj` on the path of the shell it ran in.
+In Git Bash the installer sees the MINGW or MSYS shell and downloads the Windows file `roj.exe`; in WSL Ubuntu it downloads the Linux file.
+It needs `curl` and, in Git Bash, `unzip`.
+There is no PowerShell installer; `dist` can add one with one setting if other Windows users ask. `cargo install roj` builds from source for anyone with Rust; on Windows outside WSL that needs Microsoft's C++ build tools, so it is not promoted as an install route.
+
+Install Roj where the editor runs.
+Roj in WSL serves only projects opened in WSL; Roj in Git Bash serves Windows projects.
+If the agent's terminal is another shell, `roj setup` writes Roj's full path into the skill.
+Commands the skill sends are one plain command per call with no shell syntax.
+
+### If a managed computer refuses the Windows file
+
+Windows gives a new unsigned file no reputation and company policy can make the warning final.
+Then: run Roj in WSL Ubuntu, where the Linux file needs no signing; or build on the machine with Rust's GNU toolchain, which needs no Microsoft tools.
+Signing is a decision to take only if the Windows side is needed: Microsoft's signing service starts at 9.99 dollars a month and SignPath signs open source projects for free under conditions, and both need an identity check that only the owner can pass.
+A Homebrew tap and a `winget` entry can follow later; each is another public listing, so each asks first.
+
+### Test computers
+
+A managed work computer is used for no test.
+Its first install is use, at the move from the old tool.
+
+| System | Shell | Machine | What is run there |
+|---|---|---|---|
+| macOS | zsh | A Mac | The install command, then `add`, `list`, `update`, `doctor` and `run` |
+| Linux | bash | A Linux computer | The same |
+| Windows 11 | Git Bash | A Windows virtual machine | The same, with the Windows file; shows what plain Windows does with an unsigned file |
+| Windows 11 | WSL Ubuntu | The same virtual machine | The same, with the Linux file |
+
+- **Where the VM runs.**
+  A Linux computer that has KVM and nested virtualisation can host it, which WSL 2 needs inside a VM.
+  If the owner already has a Windows VM, the crew uses that one.
+- **Who makes it.**
+  The crew, in piece 3, after the owner's click to download Windows and accept Microsoft's terms for a test copy.
+- **What a VM cannot show.**
+  A company's policy and security tools.
+- **The gate stays.**
+  GitHub's Windows runner runs the Git Bash install at every change; the VM adds WSL Ubuntu and a real desktop.
+
+## 9. The gate and tests
+
+**The gate** runs on every change, on macOS, Linux and Windows runners, with no AI step:
+
+1. `cargo fmt --check`, `cargo clippy -- -D warnings`
+2. `cargo nextest run` (unit and end-to-end)
+3. `cargo deny check` (licences, advisories, bans; a ban on speech libraries in the `roj` binary)
+4. One job builds with the oldest supported Rust (`rust-version`)
+5. A size check that the skill is under 150 lines
+6. The install command in Git Bash on the Windows runner, and in the Linux runner for the file WSL uses
+7. A check that the repository names no private repository, machine or employer (from a list kept outside the repository)
+8. A check that every test file names its intent
+
+Probes that can fail without a code change (the network fetch from real GitHub, the Windows VM runs) run when their coverage changes and before a release.
+The whole suite runs before release.
+
+**Tests.**
+Each test names the stated intent it checks (the user's ask, a standing ruling or a bug).
+Expected values are typed or read from the constant another test owns, never computed by the code under test.
+Tests run the real program in a scratch `ROJ_HOME`; they use real skill files and the old tool's approved cases as fixtures.
+One test owns each fact.
+
+**Old-tool fixtures** (from the old tool's tests): an edited skill survives an update; a conflict leaves every file as it was; Windows line endings pass; two homes with the lock moved without the folder; an unmanaged folder is adopted.
+**Merge oracle:** `git merge-file` is the oracle for a test that compares `diffy` against Git on real skill edits.
+
+**Scenarios checked live by piece:** piece 3 registers the four named collections (69 skills) with no clash on three systems, and a private repository on a test account; piece 4 the merge cases; piece 6 two scratch homes syncing one profile; piece 7 recorded sessions for route, plan, load, run, check and record, a step that signs in waiting for a yes, and Kun's take apart from Roj's own; piece 9 `roj run` refusals and pass-through in both Windows shells.
+
+## 10. The move from the old tool
+
+The old tool is the Go program in `rojcarranza/cali`.
+It stays where it is, with its name and repository, until Roj replaces it on a machine in piece 10.
+It has 23,626 lines of Go with tests and 16 design records, and Roj is written from nothing in Rust, so none of that code carries over.
+Its behaviour and its test cases are the reference.
+
+### What Roj closes
+
+Three gaps stop the old tool from being the front door:
+
+1. **Two collections cannot share a skill name.**
+   Registering the four named collections with the old tool registered three and refused Addy Osmani's 26 skills, because `test-driven-development` was already installed from Superpowers.
+   Roj names skills by source.
+2. **It does not route.**
+   The current skill reads the whole catalog and picks.
+   There is no short list, playbook, crew or "no skill fits" answer.
+3. **It does not remember.**
+   Nothing records which skill was used for which need in which project.
+
+### Open issues of the old repository
+
+Four open issues of `rojcarranza/cali` were read on 11 December 2026.
+Each has a verdict.
+
+| Issue | What it asks | Does Roj carry it | How, or why not |
+|---|---|---|---|
+| #63 | `catalog --json`: list every skill with name, description, load mode, state and requires, read from the pristine store, so an agent can pick skills | **Carried, in a different shape.** | `roj list --format json` lists name, description, source, commit, scope and state, and `roj route` is the agent's entry, which returns a short list instead of the whole catalog. Roj has no load mode, because every skill is loaded on demand; `requires` is shown by `roj show`. Pieces 3 and 5. |
+| #77 | Load any skill from your skills repositories without cloning them: set up once per computer, then load by name from any folder, record it as on demand; in WSL, global commands cover both the WSL and the Windows home | **Carried, except the WSL part.** | `roj add <owner/repo>` once per computer registers a repository (private included, with the machine's Git sign-in) and `roj load <name>` works from any folder with no clone; a rerun of `add` changes nothing; `roj --version` prints the commit. WSL differs by design: Roj in WSL and Roj in Git Bash are two installs with separate stores, because a Windows-side editor does not read WSL's folders. `roj doctor` names which one is running. Pieces 3 and 6. |
+| #80 | Folder version: record which version Roj wrote into a folder, so a folder behind the lock moves forward and the next upstream change merges against the right base | **Carried.** | Each working copy records the version it was written from; the state function has `behind` and `edited-behind`, `roj doctor --fix` and `roj update` move them forward after a backup, and the merge base is the recorded version. See [chapter 3](#3-skill-state-one-function-one-table). Piece 4. |
+| #85 | Skill state: one state and one table for every command | **Carried.** | One function in `roj-core::state`, one state-by-command table, and a table test that fails when a state has no way out. See [chapter 3](#3-skill-state-one-function-one-table). Piece 3. |
+
+Also open in the old repository: issue #65 (rewrite its skill as the orchestrator) is answered by Roj's skill in piece 7 and closed in piece 10 with a pointer here.
+Open dependency-update pull requests and the instruction-file cleanup are specific to the old tool and are not carried.
+
+### The cutover
+
+1. Install Roj on the machine with the one shell command.
+2. `roj import --from-old` registers the same skills at the same commits.
+3. `roj setup` writes the `roj` skill; the old tool's skill and any competing start rule are named and the user confirms their removal.
+4. `roj doctor` shows a clean state.
+5. The old repository's readme points here; nothing is archived before the user says so.
+
+A clean machine goes from download to a working slash command on the Mac, on Linux and on the Windows VM in both shells.
+The starter pack's review pick is fixed only after Ponytail's and Addy Osmani's review skills are compared on three real changes.
+The 1.0 release follows.
+A managed Windows computer's first install of Roj is the user's own step at this point.

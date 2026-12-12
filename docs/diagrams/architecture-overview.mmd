@@ -1,0 +1,22 @@
+flowchart TB
+  user([You]) -->|"/roj need"| skill
+  subgraph host["Host agent: Claude Code, VS Code Copilot,<br/>JetBrains, others"]
+    skill["roj skill: restate, plan,<br/>ask, run, report"]
+    sub["Host subagents: one skill,<br/>fresh context each"]
+    skill --> sub
+  end
+  skill -->|"route, load, done,<br/>run, check"| engine
+  skill -.->|"handoff, on the computer<br/>with Infinitary"| inf[Infinitary]
+  subgraph engine["roj engine: one Rust program, no model"]
+    direction TB
+    reg["Registry: manifest,<br/>lock, store"]
+    rt["Router and<br/>playbooks"]
+    mem["Journal and<br/>ledgers"]
+    tl["Tool<br/>runner"]
+    mcp["MCP<br/>mode"]
+    reg ~~~ rt ~~~ mem
+    tl ~~~ mcp
+  end
+  reg --- store[("Skill store,<br/>pristine copies")]
+  mem --- files[("journal per profile,<br/>run ledgers")]
+  host2["Host with no terminal"] -->|roj mcp| mcp

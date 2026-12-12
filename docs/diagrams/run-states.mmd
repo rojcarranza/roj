@@ -1,0 +1,12 @@
+stateDiagram-v2
+  [*] --> planned
+  planned --> approved: your yes
+  planned --> stopped: stop
+  approved --> running
+  running --> checking: steps done
+  running --> stopped: stop or failure
+  checking --> done: checks pass
+  checking --> running: a step is changed
+  checking --> stopped: checks fail and you stop
+  done --> [*]
+  stopped --> [*]

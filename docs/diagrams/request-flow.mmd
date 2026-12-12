@@ -1,0 +1,16 @@
+sequenceDiagram
+  actor U as You
+  participant S as roj skill
+  participant E as roj engine
+  participant A as Subagents
+  U->>S: 1 /roj the login test<br/>fails only on CI
+  S->>S: 2 Restate and classify: bug
+  S->>E: 3 roj route --kind bug
+  E-->>S: shortlist, playbook,<br/>none_fits, next
+  S->>U: 4 Plan: jobs, skills or tools,<br/>what it touches,<br/>how it is checked
+  U->>S: 5 Go (for a chain,<br/>an outside step, or<br/>always, by setting)
+  S->>E: 6 roj load (writes the<br/>journal line at the<br/>moment of choice)
+  S->>A: 7 Run each step: direct,<br/>playbook or crew
+  S->>E: 8 roj check (the project's<br/>own commands, proof<br/>into the ledger)
+  S->>E: 9 roj done (outcome) and<br/>report with evidence
+  S->>U: Report with evidence

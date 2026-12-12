@@ -1,0 +1,6 @@
+flowchart TB
+  a[roj add source] --> b[resolve short name or address]
+  b --> c[git fetch one pinned commit<br/>with the installed git]
+  c --> d[trust summary: licence,<br/>scripts, tools, size]
+  d --> e[write manifest line, lock line,<br/>store copy and pristine copy]
+  e --> f[report overlaps and<br/>preferred pick per job]
