@@ -99,6 +99,7 @@ fn pristine_in_use(
             .any(|e| e.name == name && e.commit == commit)
     };
     names(kept)
+        || ctx.store().used_outside(&skip.id, source, skill, commit)
         || ctx
             .scopes()
             .iter()
@@ -183,6 +184,9 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
     let mut moves = Moves::default();
     // Old undo slots wait aside until the whole removal has succeeded.
     let mut parked: Vec<(PathBuf, PathBuf)> = Vec::new();
+    // Only folders this run made may be deleted on failure; an older record that could not
+    // be parked is the one the last undo needs.
+    let mut created: Vec<PathBuf> = Vec::new();
     let mut saved: Vec<(PathBuf, Option<String>)> = Vec::new();
     let result = (|| -> Result<(Vec<String>, bool)> {
         let store = ctx.store();
@@ -208,6 +212,7 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
                 std::fs::rename(&record_dir, &aside)?;
                 parked.push((record_dir.clone(), aside));
             }
+            created.push(record_dir.clone());
             std::fs::create_dir_all(record_dir.join("skills"))?;
 
             let mut record = Record {
@@ -324,10 +329,8 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
                     }
                 }
             }
-            for id in &scope_ids {
-                if let Some((s, _)) = chosen.iter().find(|(s, _)| &s.id == id) {
-                    let _ = std::fs::remove_dir_all(undo_dir(ctx, s));
-                }
+            for dir in &created {
+                let _ = std::fs::remove_dir_all(dir);
             }
             for (orig, aside) in parked.iter().rev() {
                 let _ = std::fs::rename(aside, orig);
@@ -425,7 +428,11 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
                     &store.meta_file(&scope.id, &item.source, &item.skill),
                 )?;
             }
-            if let (Some(c), true) = (&item.commit, slot.join("pristine").is_dir()) {
+            let c = item.commit.as_deref().unwrap_or_default();
+            // The same commit may have been fetched again since: keep that copy.
+            if slot.join("pristine").is_dir()
+                && !store.pristine(&item.source, &item.skill, c).exists()
+            {
                 moves.mv(
                     &slot.join("pristine"),
                     &store.pristine(&item.source, &item.skill, c),

@@ -204,8 +204,43 @@ fn run(cli: &Cli) -> Result<Output, Error> {
     }
 }
 
+/// Prints an argument error in the format asked for, read from the raw arguments because
+/// parsing failed before the flags were understood.
+fn usage_error(e: &clap::Error) -> ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    let json = args.iter().any(|a| a == "--format=json")
+        || args
+            .windows(2)
+            .any(|w| w[0] == "--format" && w[1] == "json")
+        || (!args.iter().any(|a| a.starts_with("--format"))
+            && std::env::var("ROJ_FORMAT").is_ok_and(|v| v == "json"));
+    let message = e.to_string();
+    let first = message
+        .lines()
+        .next()
+        .unwrap_or("bad arguments")
+        .trim_start_matches("error: ")
+        .to_string();
+    let err = Error::new(Kind::Usage, first).next("roj --help");
+    if json {
+        print!("{}", render_error(&err, Format::Json));
+    } else {
+        eprint!("{message}");
+    }
+    ExitCode::from(err.kind.exit_code() as u8)
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) => {
+            // --help and --version are not failures; clap prints them itself.
+            if !e.use_stderr() {
+                e.exit();
+            }
+            return usage_error(&e);
+        }
+    };
     let format = if cli.agent {
         Format::Agent
     } else {

@@ -288,6 +288,19 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
         .into_iter()
         .filter(|f| lock.find(&format!("{}/{}", target.name, f.name)).is_none())
         .collect();
+    // A working copy with no lock line is an unmanaged skill and may hold edits.
+    for f in &fresh {
+        if ctx.store().work(&scope.id, &target.name, &f.name).exists() {
+            return Err(Error::new(
+                Kind::State,
+                format!(
+                    "{}/{} already has a working copy but no lock line",
+                    target.name, f.name
+                ),
+            )
+            .next("roj doctor --fix removes it after a backup, then add it again"));
+        }
+    }
 
     let licence = skill::licence(&repo_dir);
     let mut size = 0;
@@ -319,7 +332,11 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
     let mut new_entries = Vec::new();
     for f in &fresh {
         let hash = skill::hash_dir(&f.dir)?;
-        installed.push(store.pristine(&target.name, &f.name, &commit));
+        // Another scope may already use this untouched copy; a failed add must not delete it.
+        let pristine = store.pristine(&target.name, &f.name, &commit);
+        if !pristine.exists() {
+            installed.push(pristine);
+        }
         installed.push(store.work(&scope.id, &target.name, &f.name));
         installed.push(store.meta_file(&scope.id, &target.name, &f.name));
         if let Err(e) = store.install(&scope.id, &target.name, &f.name, &f.dir, &commit, &hash) {

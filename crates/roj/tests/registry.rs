@@ -700,3 +700,175 @@ fn an_unreachable_source_is_kind_git_and_says_network() {
             .contains("network")
     );
 }
+
+/// Source: review of the repair round: a project this computer has not opened lately still
+/// locks an untouched copy, so removing the skill elsewhere must keep it.
+#[test]
+fn a_third_scope_keeps_the_untouched_copy_when_the_others_remove_the_skill() {
+    let h = Home::new();
+    let proj_a = project(&h);
+    let proj_b = h.dir.path().join("proj-b");
+    std::fs::create_dir_all(&proj_b).unwrap();
+    git(&proj_b, &["init", "-q"]);
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    for p in [&proj_a, &proj_b] {
+        h.roj()
+            .current_dir(p)
+            .args(["add", &path_arg(&c), "--project", "--yes"])
+            .assert()
+            .success();
+    }
+    h.roj()
+        .current_dir(&proj_b)
+        .args(["remove", "pack/tdd", "--scope", "project"])
+        .assert()
+        .success();
+    h.roj()
+        .current_dir(&proj_b)
+        .args(["remove", "pack/tdd"])
+        .assert()
+        .success();
+    let pristine = h
+        .data()
+        .join("store/pristine/pack")
+        .join(format!("tdd@{}", head(&c)));
+    assert!(pristine.join("SKILL.md").is_file());
+}
+
+/// Source: review of the repair round: the same commit may be fetched again between a
+/// removal and its undo, and the undo must still succeed.
+#[test]
+fn undo_succeeds_when_another_scope_stored_the_same_untouched_copy_meanwhile() {
+    let h = Home::new();
+    let proj = project(&h);
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    h.roj().args(["remove", "pack/tdd"]).assert().success();
+    h.roj()
+        .current_dir(&proj)
+        .args(["add", &path_arg(&c), "--project", "--yes"])
+        .assert()
+        .success();
+    h.roj()
+        .current_dir(&proj)
+        .args(["remove", "--undo"])
+        .assert()
+        .success();
+    let listed = json(&h.roj().arg("list").assert().success().get_output().stdout);
+    assert_eq!(listed["skills"][0]["state"], "current");
+}
+
+/// Source: spec `roj remove`: "A failure removes nothing" (review of the repair round): a
+/// removal that cannot park the older undo record must leave that record in place.
+#[cfg(unix)]
+#[test]
+fn a_failed_removal_keeps_the_previous_undo_record() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new();
+    let c = collection(
+        h.dir.path(),
+        "pack",
+        &[("tdd", "Tests first."), ("debug", "Root cause.")],
+    );
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    std::fs::write(h.work_copy("pack", "tdd").join("SKILL.md"), "my edit\n").unwrap();
+    h.roj().args(["remove", "pack/tdd"]).assert().success();
+    let undo = h.data().join("undo");
+    std::fs::set_permissions(&undo, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let ran = h.roj().args(["remove", "pack/debug"]).output().unwrap();
+    std::fs::set_permissions(&undo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!ran.status.success());
+    h.roj().args(["remove", "--undo"]).assert().success();
+    assert_eq!(
+        std::fs::read_to_string(h.work_copy("pack", "tdd").join("SKILL.md")).unwrap(),
+        "my edit\n"
+    );
+}
+
+/// Source: review of the repair round: add must refuse a skill whose working copy exists
+/// without a lock line, as remove does, instead of replacing edits.
+#[test]
+fn add_refuses_a_skill_whose_working_copy_has_no_lock_line() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    std::fs::write(h.work_copy("pack", "tdd").join("SKILL.md"), "my edit\n").unwrap();
+    std::fs::remove_file(h.config().join("roj.lock")).unwrap();
+    std::fs::remove_file(h.config().join("roj.toml")).unwrap();
+    let out = h
+        .roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .code(3)
+        .get_output()
+        .stdout
+        .clone();
+    assert!(
+        json(&out)["error"]["next"]
+            .as_str()
+            .unwrap()
+            .contains("doctor --fix")
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.work_copy("pack", "tdd").join("SKILL.md")).unwrap(),
+        "my edit\n"
+    );
+}
+
+/// Source: review of the repair round: a failed add deletes only what it created, never an
+/// untouched copy another scope locks.
+#[cfg(unix)]
+#[test]
+fn a_failed_add_keeps_an_untouched_copy_another_scope_uses() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new();
+    let proj = project(&h);
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    std::fs::set_permissions(&proj, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let ran = h
+        .roj()
+        .current_dir(&proj)
+        .args(["add", &path_arg(&c), "--project", "--yes"])
+        .output()
+        .unwrap();
+    std::fs::set_permissions(&proj, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!ran.status.success());
+    let pristine = h
+        .data()
+        .join("store/pristine/pack")
+        .join(format!("tdd@{}", head(&c)));
+    assert!(pristine.join("SKILL.md").is_file());
+}
+
+/// Source: tech spec chapter 6: with `--format json` an argument error is one object on
+/// standard output, kind `usage`, exit 2.
+#[test]
+fn an_unknown_command_is_a_json_usage_error_on_stdout() {
+    let h = Home::new();
+    let out = h
+        .roj()
+        .args(["--format", "json", "frobnicate"])
+        .assert()
+        .code(2)
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(json(&out)["error"]["kind"], "usage");
+}

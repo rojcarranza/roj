@@ -113,6 +113,22 @@ impl Store {
         out
     }
 
+    /// Whether a working copy in any scope but `skip` was written from this untouched copy.
+    /// A scope's lock may be in a project this computer no longer opens, so the store's own
+    /// records are the only list of every user of a copy.
+    pub fn used_outside(&self, skip: &str, source: &str, skill: &str, commit: &str) -> bool {
+        let Ok(scopes) = std::fs::read_dir(self.root.join("work")) else {
+            return false;
+        };
+        scopes.flatten().any(|d| {
+            let id = d.file_name().to_string_lossy().into_owned();
+            id != skip
+                && self
+                    .meta(&id, source, skill)
+                    .is_some_and(|m| m.commit == commit)
+        })
+    }
+
     pub fn remove_meta(&self, scope: &str, source: &str, skill: &str) {
         let _ = std::fs::remove_file(self.meta_path(scope, source, skill));
     }

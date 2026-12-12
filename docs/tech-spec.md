@@ -34,8 +34,7 @@ crates/roj-voice/          later, a second program that shares roj-core
 skills/roj/SKILL.md        the orchestrator skill, under 150 lines
 agents/roj-crew.md         the crew agent file
 playbooks/*.toml           the five built-in playbooks, embedded in the binary
-tests/                     end-to-end tests that run the real program
-fixtures/                  the old tool's approved cases, as fixtures
+crates/roj/tests/          end-to-end tests that run the real program
 docs/                      these documents
 ```
 
