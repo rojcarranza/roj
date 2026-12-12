@@ -4,6 +4,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use roj_core::add::{AddArgs, add};
 use roj_core::doctor::{DoctorArgs, doctor};
 use roj_core::list::{ListArgs, list};
+use roj_core::load::{LoadArgs, load};
 use roj_core::paths::ScopeKind;
 use roj_core::remove::{RemoveArgs, remove};
 use roj_core::state::{ALL, State};
@@ -63,6 +64,8 @@ enum Cmd {
     Add(AddCmd),
     /// Show what is registered, with state
     List(ListCmd),
+    /// Print where a registered skill's files are, ready to read
+    Load(LoadCmd),
     /// Remove skills; --undo restores the last removal
     Remove(RemoveCmd),
     /// Report problems and their fixes
@@ -117,6 +120,13 @@ struct RemoveCmd {
     /// Restore the last removal, edited copies included
     #[arg(long)]
     undo: bool,
+}
+
+#[derive(Args)]
+struct LoadCmd {
+    /// One or more skills as source/skill
+    #[arg(required = true)]
+    names: Vec<String>,
 }
 
 #[derive(Args)]
@@ -188,6 +198,13 @@ fn run(cli: &Cli) -> Result<Output, Error> {
             &ListArgs {
                 scope,
                 state: l.state.map(state_of),
+            },
+        ),
+        Cmd::Load(l) => load(
+            &ctx,
+            &LoadArgs {
+                names: l.names.clone(),
+                scope,
             },
         ),
         Cmd::Remove(r) => remove(

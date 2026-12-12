@@ -6,6 +6,7 @@ pub mod error;
 pub mod fetch;
 pub mod fsx;
 pub mod list;
+pub mod load;
 pub mod lock;
 pub mod manifest;
 pub mod output;

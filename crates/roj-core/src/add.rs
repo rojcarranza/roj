@@ -216,7 +216,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
                 format!("source {} already follows another ref", e.name),
             )
             .next(format!(
-                "remove {} and add it again with the new ref (roj update arrives in piece 4)",
+                "remove {} and add it again with the new ref (roj update is not built yet)",
                 e.name
             )));
         }

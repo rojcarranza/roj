@@ -891,3 +891,104 @@ fn an_unknown_flag_is_an_agent_usage_error_even_when_the_environment_says_json()
     assert!(text.starts_with("error: usage\nmessage: "), "{text}");
     assert!(text.trim_end().ends_with("next: roj --help"), "{text}");
 }
+
+/// Source: PRD REG-10 and REG-11: a project pins an older or newer commit than the machine,
+/// and inside the project the project's copy loads; elsewhere the machine's does.
+#[test]
+fn load_prints_the_project_copy_inside_the_project_and_the_machine_copy_elsewhere() {
+    let h = Home::new();
+    let proj = project(&h);
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    let machine_commit = head(&c);
+    write(
+        &c,
+        "skills/tdd/SKILL.md",
+        &skill_md("tdd", "Tests first, then refactor."),
+    );
+    git(&c, &["add", "-A"]);
+    git(
+        &c,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "second",
+        ],
+    );
+    h.roj()
+        .current_dir(&proj)
+        .args(["add", &path_arg(&c), "--project", "--yes"])
+        .assert()
+        .success();
+
+    let inside = json(
+        &h.roj()
+            .current_dir(&proj)
+            .args(["load", "pack/tdd"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    let row = &inside["loaded"][0];
+    assert_eq!(row["scope"], "project");
+    assert_eq!(row["commit"], head(&c));
+    assert_eq!(row["files"], serde_json::json!(["SKILL.md"]));
+    let path = std::path::PathBuf::from(row["path"].as_str().unwrap());
+    assert!(
+        std::fs::read_to_string(path.join("SKILL.md"))
+            .unwrap()
+            .contains("then refactor")
+    );
+
+    let elsewhere = json(
+        &h.roj()
+            .args(["load", "pack/tdd"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    assert_eq!(elsewhere["loaded"][0]["scope"], "machine");
+    assert_eq!(elsewhere["loaded"][0]["commit"], machine_commit);
+}
+
+/// Source: tech spec `roj load` failures: an unknown skill is `not-registered` and names its
+/// neighbours; a skill whose working copy is gone is `state` and names the fix.
+#[test]
+fn load_refuses_an_unregistered_skill_and_a_missing_working_copy() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    let out = h
+        .roj()
+        .args(["load", "pack/debug"])
+        .assert()
+        .code(3)
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(json(&out)["error"]["kind"], "not-registered");
+    std::fs::remove_dir_all(h.work_copy("pack", "tdd")).unwrap();
+    let out = h
+        .roj()
+        .args(["load", "pack/tdd"])
+        .assert()
+        .code(3)
+        .get_output()
+        .stdout
+        .clone();
+    let err = &json(&out)["error"];
+    assert_eq!(err["kind"], "state");
+    assert!(err["next"].as_str().unwrap().contains("doctor --fix"));
+}

@@ -195,6 +195,11 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
+/// The files of a skill as paths below it, with forward slashes, for `roj load`.
+pub fn file_list(dir: &Path) -> Result<Vec<String>> {
+    Ok(files(dir)?.iter().map(|f| rel(dir, f)).collect())
+}
+
 fn rel(dir: &Path, file: &Path) -> String {
     file.strip_prefix(dir)
         .unwrap_or(file)

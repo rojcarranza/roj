@@ -21,6 +21,7 @@ Install Roj where your editor runs: Git Bash for Windows projects, WSL Ubuntu fo
 ```sh
 roj add superpowers      # register a collection by its short name, or owner/repo, a Git address or a folder
 roj list                 # every skill as source/skill, with its commit and state
+roj load <source/skill>   # where the skill's files are, ready to read; the project's copy wins inside a project
 roj remove superpowers/brainstorming
 roj remove --undo        # put the last removal back, edits included
 roj doctor               # what is wrong and the way out; --fix repairs what has one safe fix

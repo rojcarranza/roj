@@ -393,6 +393,7 @@ A folder holding a `SKILL.md`, at most four levels below the repository root; th
 A repository with `.claude-plugin/plugin.json` or `marketplace.json` registers only the skills under the folders that manifest names (its `skills/` folder when it names none), so work-in-progress folders stay out; this is the old tool's rule, and with it the four named collections come to 69 skills.
 A local repository's installed copies under `.claude/skills` and `.github/skills` are not sources.
 `--prefer` and `--adopt` arrive with the pieces that use them (4 and 6); piece 3 reports overlaps and records no preference.
+The forbidden-names check of the gate (PRD DST-6) also waits for the list the author keeps outside the repository.
 **Failures.** `usage` (no source, an unknown short name: lists the known ones); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository); `io` (store not writable).
 A failure writes nothing.
 **Agent output.**
@@ -566,6 +567,9 @@ The host agent reads the files by path.
 Writes one journal line to the current profile's store with `outcome: "started"`.
 A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
 **Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `io`.
+**Built so far.**
+Piece 3 builds the read part: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one.
+The journal line, `--run`, `--step`, `--need`, `--kind` and `--host` arrive with the journal in piece 6; until then `roj load` writes nothing and prints no run id.
 **Agent output.**
 ```text
 loaded: superpowers/systematic-debugging  state: current
