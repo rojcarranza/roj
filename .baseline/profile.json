@@ -1,3 +1,4 @@
 {
-  "uses_secrets": false
+  "uses_secrets": false,
+  "gate_command": "no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push, then git push origin <branch>"
 }
