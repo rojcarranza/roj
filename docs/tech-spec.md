@@ -40,7 +40,7 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far: `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `state`, `registry` (the scopes a command sees), `add`, `list`, `remove`, `doctor`, `paths`, `fsx` (atomic writes), `output`, `error`.
+Built so far: `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `state`, `registry` (the scopes a command sees), `add`, `list`, `load`, `remove`, `doctor`, `paths`, `fsx` (atomic writes), `output`, `error`.
 The rest are later pieces.
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
 The async runtime is used only inside `roj mcp`.
