@@ -10,3 +10,7 @@ auto_fix:
   document: 0
   ci: 0
   review: 0
+gates:
+  - name: tests
+    after: test
+    command: "baseline tests"

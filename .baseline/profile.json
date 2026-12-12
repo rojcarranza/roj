@@ -1,5 +1,25 @@
 {
+  "languages": ["rust", "shell"],
+  "test_command": "cargo nextest run --workspace --locked",
+  "lint_steps": {
+    "rustfmt": "cargo fmt --all --check",
+    "clippy": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "shellcheck": "shellcheck scripts/*.sh .githooks/pre-push",
+    "intent": "scripts/check-intent.sh"
+  },
+  "quick_check": "scripts/quick-check.sh",
+  "test_picker": "baseline tests",
+  "picker": {
+    "test_files": ["crates/*/tests/*.rs"],
+    "shared": ["crates/roj-core/src/*", "crates/roj/src/*"],
+    "run": "cargo nextest run --workspace --locked # {files}",
+    "run_all": "cargo nextest run --workspace --locked",
+    "budget_seconds": 600
+  },
+  "nightly_suite": "none: gate.yml already runs the full suite on every push to main; no scheduled run exists",
+  "unit_tests": "none: every test is an end-to-end test that runs the real program in a scratch ROJ_HOME; there is no unit or integration split",
+  "nightly_label": "none: no test is labeled as needing a network or real service",
   "uses_secrets": false,
-  "gate_command": "`no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`",
-  "quick_check": "scripts/quick-check.sh"
+  "rule_files": ["AGENTS.md", "CLAUDE.md"],
+  "hooks": [".githooks/pre-push"]
 }
