@@ -16,7 +16,9 @@ Roj already needs the installed Git to fetch (ADR-0012).
 - `roj update` merges each text file with `git merge-file -p` from the installed Git and reads only its exit code: `0` is clean, `1` to `127` counts conflicts.
 - Git reads no configuration for the merge (no system or global file, no `GIT_*` variables), so a user's conflict style or line-ending settings cannot change the result.
 - Line endings are made equal before the merge, and a merged file keeps the line endings of the user's copy.
-- Roj decides per file before Git runs: an unedited file takes upstream, a file upstream left alone keeps the user's copy, a side that changed only line endings or trailing spaces gives way, and a binary file or a deletion against a change is a whole-file conflict.
+- Roj decides per file before Git runs: an unedited file takes upstream, a file upstream left alone keeps the user's copy, and a binary file or a deletion against a change is a whole-file conflict.
+- Where Git reports a conflict, or one side deleted a text file the other changed, a side that changed only line endings or trailing spaces gives way to the other side.
+  The rule never runs before Git, so a trailing-space edit or an executable bit that merges cleanly is kept.
 - `--resolve mine` or `--resolve theirs` passes `--ours` or `--theirs` to Git for the conflicting places only.
 - ADR-0007's rule stands: a conflict writes nothing for that skill and names the file.
 

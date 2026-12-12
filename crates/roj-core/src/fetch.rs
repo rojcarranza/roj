@@ -175,7 +175,8 @@ pub fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Result<St
     }
     args.extend(["--", "origin", spec]);
     run(into, &args)?;
-    run(into, &["rev-parse", "FETCH_HEAD"])
+    // An annotated tag fetches as a tag object; the commit it names is what update locks.
+    run(into, &["rev-parse", "FETCH_HEAD^{commit}"])
 }
 
 /// Commits from `old` up to `new` in a fetched history; `None` when `old` is not in it,

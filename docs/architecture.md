@@ -701,7 +701,7 @@ Of the managers read, only skillshare also merges; `npx skills update` reinstall
 
 | Project | Stars | What it is | What Roj takes |
 |---|---|---|---|
-| `openai/codex` | 137,866 | A coding agent rewritten from TypeScript to Rust | The same three libraries: `bm25` for search, `diffy` for patches, `rmcp` for MCP |
+| `openai/codex` | 137,866 | A coding agent rewritten from TypeScript to Rust | Two of the same libraries: `bm25` for search, `rmcp` for MCP |
 | `astral-sh/uv` | 93,167 | A Python package manager | Calls the installed `git`, releases with `dist`, signs its Windows files |
 | `jdx/mise` | 36,942 | A tool version manager | `mise mcp` is a command-line tool with an MCP mode on `rmcp` |
 | `jj-vcs/jj` | 32,850 | A version control tool | A plain release matrix on GitHub's own runners |

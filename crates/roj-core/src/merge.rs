@@ -195,9 +195,14 @@ fn merge_file(
         .into_iter()
         .flatten()
         .all(|f| is_text(&f.data));
-    if text {
-        match whitespace_only(base, mine, theirs) {
-            Some(Resolve::Theirs) => {
+    // The whitespace rule settles only what Git cannot: run before Git, it would drop a
+    // trailing-space edit or an executable bit that merges cleanly beside the other side.
+    let settle_whitespace = || {
+        if !text {
+            return None;
+        }
+        whitespace_only(base, mine, theirs).map(|side| match side {
+            Resolve::Theirs => {
                 let result = match (mine, theirs) {
                     (Some(m), Some(t)) => Some(File {
                         data: encode_like(&m.data, normalize_newlines(&t.data)),
@@ -205,13 +210,15 @@ fn merge_file(
                     }),
                     _ => theirs.cloned(),
                 };
-                return Ok(plan(Action::TakeTheirs, result, None));
+                plan(Action::TakeTheirs, result, None)
             }
-            Some(Resolve::Mine) => return Ok(plan(Action::KeepMine, mine.cloned(), None)),
-            None => {}
-        }
-    }
+            Resolve::Mine => plan(Action::KeepMine, mine.cloned(), None),
+        })
+    };
     let (Some(m), Some(t)) = (mine, theirs) else {
+        if let Some(settled) = settle_whitespace() {
+            return Ok(settled);
+        }
         return Ok(pick(path, mine, theirs, resolve, Clash::DeleteVsModify));
     };
     if !text {
@@ -227,6 +234,9 @@ fn merge_file(
     if conflicts == 0 {
         let data = encode_like(&m.data, merged);
         return Ok(plan(Action::Merged, Some(File { data, exec }), None));
+    }
+    if let Some(settled) = settle_whitespace() {
+        return Ok(settled);
     }
     let Some(side) = resolve else {
         return Ok(plan(Action::Conflict, None, Some(Clash::Text(conflicts))));
@@ -297,8 +307,8 @@ pub fn encode_like(reference: &[u8], lf: Vec<u8>) -> Vec<u8> {
     }
 }
 
-/// Settles both-sides changes where one side changed only line endings or trailing spaces
-/// and tabs: the other side wins. Deleting a file is never a whitespace change.
+/// Settles a conflict where one side changed only line endings or trailing spaces and
+/// tabs: the other side wins. Deleting a file is never a whitespace change.
 fn whitespace_only(
     base: Option<&File>,
     mine: Option<&File>,
@@ -688,6 +698,69 @@ mod tests {
             None,
         );
         assert_eq!(at(&both, "f.md").action, Action::Conflict);
+    }
+
+    #[test]
+    fn a_trailing_space_edit_merges_beside_an_upstream_change() {
+        // Source: ROJ's update brief, "an edited skill survives an update"; the old tool
+        // gives way to a whitespace-only side only after Git reports a conflict.
+        let hard_break = "a  \nb\nc\nd\ne\n";
+        let plans = run(
+            &tree(&[("SKILL.md", BASE5)]),
+            &tree(&[("SKILL.md", hard_break)]),
+            &tree(&[("SKILL.md", "a\nb\nc\nd\nE\n")]),
+            None,
+        );
+        let p = at(&plans, "SKILL.md");
+        assert_eq!(
+            (p.action, text(p).as_str()),
+            (Action::Merged, "a  \nb\nc\nd\nE\n")
+        );
+    }
+
+    #[test]
+    fn an_executable_bit_change_on_either_side_merges_beside_a_text_edit() {
+        // Source: ROJ's update brief, "an edited skill survives an update", for both sides.
+        let script = |data: &str, exec| {
+            Tree::from([(
+                "run.sh".to_string(),
+                File {
+                    data: data.as_bytes().to_vec(),
+                    exec,
+                },
+            )])
+        };
+        let base = script("echo a\necho b\n", false);
+        let edited = script("echo A\necho b\n", false);
+        let upstream_chmod = run(&base, &edited, &script("echo a\necho b\n", true), None);
+        assert_eq!(
+            (upstream_chmod[0].action, upstream_chmod[0].result.clone()),
+            (
+                Action::Merged,
+                Some(File {
+                    data: b"echo A\necho b\n".to_vec(),
+                    exec: true
+                })
+            ),
+            "upstream made the edited script executable"
+        );
+        let user_chmod = run(
+            &base,
+            &script("echo a\necho b\n", true),
+            &script("echo a\necho B\n", false),
+            None,
+        );
+        assert_eq!(
+            (user_chmod[0].action, user_chmod[0].result.clone()),
+            (
+                Action::Merged,
+                Some(File {
+                    data: b"echo a\necho B\n".to_vec(),
+                    exec: true
+                })
+            ),
+            "the user made the script executable"
+        );
     }
 
     #[test]

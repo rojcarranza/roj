@@ -368,6 +368,10 @@ fn changed_scripts_need_a_yes_without_a_terminal() {
 
     let out = run(&h, &["update"], 3);
     assert_eq!(out["error"]["kind"], "refused");
+    // Without a terminal the refusal is the only place an agent learns which scripts
+    // the yes is for.
+    let why = out["error"]["message"].as_str().unwrap();
+    assert!(why.contains("pack/tdd run.sh"), "{why}");
     assert_unchanged(&before, &snapshot(&home));
     let out = run(&h, &["update", "--yes"], 0);
     assert_eq!(
@@ -417,6 +421,41 @@ fn outdated_counts_commits_files_and_edits_and_changes_nothing() {
     let out = run(&h, &["outdated", "other"], 1);
     assert_eq!(out["error"]["kind"], "git");
     assert_unchanged(&before, &snapshot(&home));
+}
+
+/// Source: tech spec `roj outdated`, whose `upstream` is the commit `roj update` would
+/// lock; an annotated tag fetches as a tag object with an id of its own.
+#[test]
+fn outdated_names_the_commit_an_annotated_tag_points_to() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    let tag = |message: &str| {
+        git(
+            &c,
+            &[
+                "-c",
+                "tag.gpgsign=false",
+                "tag",
+                "-f",
+                "-a",
+                "v1",
+                "-m",
+                message,
+            ],
+        )
+    };
+    tag("first release");
+    h.roj()
+        .args(["add", &path_arg(&c), "--ref", "v1", "--yes"])
+        .assert()
+        .success();
+    write(&c, "skills/tdd/notes.md", "Bisect first.\n");
+    let moved = commit(&c, "upstream change");
+    tag("moved release");
+
+    let out = run(&h, &["outdated"], 0);
+    assert_eq!(out["outdated"][0]["upstream"], moved.as_str());
+    assert_eq!(out["outdated"][0]["behind"], 1);
 }
 
 /// Source: tech spec chapter 3, update column: behind moves forward, edited-behind merges

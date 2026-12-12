@@ -170,7 +170,10 @@ pub fn update(
     {
         return Err(Error::new(
             Kind::Refused,
-            format!("changed scripts need your yes ({summary})"),
+            format!(
+                "changed scripts need your yes: {} ({summary})",
+                scripts.join(", ")
+            ),
         )
         .next("read the changed scripts, then run it again with --yes"));
     }
