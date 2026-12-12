@@ -53,8 +53,7 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<Output> {
                 .collect();
             let edited = infos
                 .iter()
-                .filter(|i| i.source == src.name)
-                .filter(|i| matches!(i.state, State::Edited | State::EditedBehind))
+                .filter(|i| i.source == src.name && i.state != State::Unmanaged && i.edited)
                 .count();
             let (url, local) = fetch::address(&src.repo);
             let into = scratch.path().join(format!("fetch-{tried}"));

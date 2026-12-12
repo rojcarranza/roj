@@ -458,6 +458,34 @@ fn outdated_names_the_commit_an_annotated_tag_points_to() {
     assert_eq!(out["outdated"][0]["behind"], 1);
 }
 
+/// Source: tech spec `roj outdated`, "skills edited by the user"; a skill whose source the
+/// user moved to another ref lists as drifted, and its edit still counts.
+#[test]
+fn outdated_counts_an_edited_skill_whose_source_moved_to_another_ref() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    let first = git(&c, &["branch", "--show-current"]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--ref", &first, "--yes"])
+        .assert()
+        .success();
+    let file = h.work_copy("pack", "tdd").join("SKILL.md");
+    std::fs::write(&file, format!("{}My own rule.\n", read(&file))).unwrap();
+    git(&c, &["checkout", "-qb", "next"]);
+    write(&c, "skills/tdd/notes.md", "Bisect first.\n");
+    commit(&c, "upstream change on next");
+    replace(
+        &h.config().join("roj.toml"),
+        &format!("ref = \"{first}\""),
+        "ref = \"next\"",
+    );
+    assert_eq!(state(&run(&h, &["list"], 0), "pack/tdd"), "drifted");
+
+    let out = run(&h, &["outdated"], 0);
+    assert_eq!(out["outdated"][0]["behind"], 1);
+    assert_eq!(out["outdated"][0]["edited_by_you"], 1);
+}
+
 /// Source: tech spec chapter 3, update column: behind moves forward, edited-behind merges
 /// against the version its copy was written from (old tool fixture, two homes, issue #80).
 #[test]

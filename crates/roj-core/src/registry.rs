@@ -68,6 +68,9 @@ pub struct SkillInfo {
     pub repo: String,
     pub commit: Option<String>,
     pub state: State,
+    /// The working copy differs from the stored copy of the version it was written from,
+    /// whatever the state shows first: a drifted copy can be edited too.
+    pub edited: bool,
     pub description: String,
     pub work_dir: PathBuf,
 }
@@ -121,6 +124,7 @@ pub fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
         } else {
             None
         };
+        let edited = work.as_ref().is_some_and(|w| w.edited);
         let facts = Facts {
             manifest: covering.map(|s| ManifestFact {
                 repo: s.repo.clone(),
@@ -149,6 +153,7 @@ pub fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
                 .unwrap_or_default(),
             commit: entry.map(|e| e.commit.clone()),
             state,
+            edited,
             description: if work_dir.is_dir() {
                 skill::description(&work_dir)
             } else {
