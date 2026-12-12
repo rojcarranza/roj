@@ -18,14 +18,16 @@
     ],
     "shared": [
       "crates/roj-core/src/*",
-      "crates/roj/src/*"
+      "crates/roj/src/*",
+      "rust-toolchain.toml",
+      "build.rs"
     ],
     "run": "cargo nextest run --workspace --locked # {files}",
     "run_all": "cargo nextest run --workspace --locked",
     "budget_seconds": 600
   },
   "nightly_suite": "cargo nextest run --workspace --locked",
-  "unit_tests": "none: every test is an end-to-end test that runs the real program in a scratch ROJ_HOME; there is no unit or integration split",
+  "unit_tests": "none: no project file names a command that runs only the unit tests; five unit tests sit in crates/roj-core/src beside the end-to-end tests under crates/*/tests",
   "nightly_label": "none: no test is labeled as needing a network or real service",
   "uses_secrets": false,
   "rule_files": [
