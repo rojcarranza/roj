@@ -25,10 +25,14 @@ roj load <source/skill>  # where the skill's files are, ready to read; the proje
 roj remove superpowers/brainstorming
 roj remove --undo        # put the last removal back, edits included
 roj doctor               # what is wrong and the way out; --fix repairs what has one safe fix
+roj outdated             # per source: commits behind, files changed, skills you edited
+roj update               # bring upstream changes in and keep your edits
+roj update --undo        # put the last update back
 ```
 
 Skill names carry their source, so two collections with a skill of the same name register side by side.
 Roj fetches with your installed Git at one pinned commit and keeps an untouched copy of each skill beside the copy you edit.
+An update merges upstream's changes into your edited copy with Git's own merge; a conflict writes nothing, names the file and offers `--resolve mine` or `--resolve theirs`.
 Add `--format json` for stable keys or `--agent` for compact lines; Roj prints paths with forward slashes on Windows.
 
 ## Files
@@ -40,8 +44,8 @@ Add `--format json` for stable keys or `--agent` for compact lines; Roj prints p
 
 ## Status
 
-This is the engine core: `add`, `list`, `remove` with `--undo`, `doctor` and `version`.
-Updates, routing, the journal and the `/roj` skill follow in later pieces; see [docs/](docs/tech-spec.md) for the plan.
+This is the engine core and updates: `add`, `list`, `load`, `remove` with `--undo`, `doctor`, `outdated`, `update` with `--undo`, and `version`.
+Routing, the journal and the `/roj` skill follow in later pieces; see [docs/](docs/tech-spec.md) for the plan.
 
 ## Build and test
 

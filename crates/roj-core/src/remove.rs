@@ -2,15 +2,16 @@
 //! edited copies included, so one undo puts it all back.
 
 use crate::error::{Error, Kind, Result};
+use crate::fsx::{Moves, batch_id};
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
 use crate::output::Output;
 use crate::paths::{Scope, ScopeKind};
-use crate::registry::{Ctx, SkillInfo, find, skills_in};
+use crate::registry::{Ctx, SkillInfo, find, pristine_in_use, skills_in};
 use crate::state::State;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub struct RemoveArgs {
     pub targets: Vec<String>,
@@ -53,58 +54,6 @@ fn undo_dir(ctx: &Ctx, scope: &Scope) -> PathBuf {
         .data
         .join("undo")
         .join(format!("remove-{}", scope.id))
-}
-
-/// Moves that can be taken back, so a failure part-way leaves everything where it was.
-#[derive(Default)]
-struct Moves(Vec<(PathBuf, PathBuf)>);
-
-impl Moves {
-    fn mv(&mut self, from: &Path, to: &Path) -> Result<()> {
-        if let Some(p) = to.parent() {
-            std::fs::create_dir_all(p)?;
-        }
-        std::fs::rename(from, to)?;
-        self.0.push((from.to_path_buf(), to.to_path_buf()));
-        Ok(())
-    }
-
-    fn rollback(&mut self) {
-        while let Some((from, to)) = self.0.pop() {
-            let _ = std::fs::rename(to, from);
-        }
-    }
-}
-
-fn batch_id() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0)
-}
-
-/// Whether any lock line in any scope still names this untouched copy.
-fn pristine_in_use(
-    ctx: &Ctx,
-    skip: &Scope,
-    kept: &Lock,
-    source: &str,
-    skill: &str,
-    commit: &str,
-) -> bool {
-    let name = format!("{source}/{skill}");
-    let names = |l: &Lock| {
-        l.entries
-            .iter()
-            .any(|e| e.name == name && e.commit == commit)
-    };
-    names(kept)
-        || ctx.store().used_outside(&skip.id, source, skill, commit)
-        || ctx
-            .scopes()
-            .iter()
-            .filter(|s| s.id != skip.id)
-            .any(|s| Lock::load(&s.lock).map(|l| names(&l)).unwrap_or(false))
 }
 
 pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {

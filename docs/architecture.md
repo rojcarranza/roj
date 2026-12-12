@@ -132,10 +132,10 @@ Nothing third-party is copied into Roj's repository; skills come from their sour
 
 ### Updating
 
-`roj outdated` says what changed upstream. `roj update` takes the untouched copy as the base, the user's edited copy as one side and the new upstream copy as the other, and runs a three-way merge.
+`roj outdated` says what changed upstream. `roj update` takes the untouched copy as the base, the user's edited copy as one side and the new upstream copy as the other, and runs a three-way merge with the installed `git merge-file`.
 A clean result is written.
 A conflict writes nothing and tells the user which file. `roj update --undo` restores the last state.
-See ADR-0007.
+See ADR-0007 and ADR-0035.
 
 ### Skill state
 

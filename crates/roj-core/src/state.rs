@@ -45,8 +45,8 @@ impl State {
         match self {
             State::Current | State::Edited => "none needed",
             State::Behind => "roj doctor --fix moves it forward after a backup",
-            State::EditedBehind | State::Drifted => "roj update <skill> (not built yet)",
-            State::Conflicted => "roj update <skill> --resolve mine or theirs (not built yet)",
+            State::EditedBehind | State::Drifted => "roj update <skill>",
+            State::Conflicted => "roj update <skill> --resolve mine or theirs",
             State::Missing => "roj doctor --fix refetches the locked version",
             State::Unmanaged => {
                 "roj doctor --fix removes it after a backup (roj add --adopt is not built yet)"

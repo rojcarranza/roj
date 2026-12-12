@@ -97,7 +97,7 @@ Sources: G4.
 `roj outdated` says what changed upstream. `roj update` merges upstream changes with local edits using the untouched copy as the base.
 A conflict writes nothing. `roj update --undo` restores the last state.
 Acceptance: the old tool's approved merge cases pass as fixtures: an edited skill survives an update, a conflict leaves every file as it was, Windows line endings pass.
-The merge library is compared with Git's own merge on real skill edits.
+Roj's merge is compared with Git's own merge on real skill edits.
 Piece 4.
 Sources: G2, G4.
 

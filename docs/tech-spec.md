@@ -35,12 +35,12 @@ skills/roj/SKILL.md        the orchestrator skill, under 150 lines
 agents/roj-crew.md         the crew agent file
 playbooks/*.toml           the five built-in playbooks, embedded in the binary
 crates/roj/tests/          end-to-end tests that run the real program
-fixtures/                  later: the old tool's approved cases, as fixtures
+fixtures/                  real skill edits the merge is checked on; later, more old-tool cases
 docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far: `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `state`, `registry` (the scopes a command sees), `add`, `list`, `load`, `remove`, `doctor`, `paths`, `fsx` (atomic writes), `output`, `error`.
+Built so far: `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `add`, `list`, `load`, `remove`, `doctor`, `outdated`, `update` (with its undo), `paths`, `fsx` (atomic writes, moves that roll back, scratch folders), `output`, `error`.
 The rest are later pieces.
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
 The async runtime is used only inside `roj mcp`.
@@ -65,6 +65,7 @@ data/
   ledgers/<project-id>/<run-id>.md            run ledgers
   allow.toml                                  scripts the user allowed, by version
   undo/                                       state saved for update --undo and remove --undo
+  tmp/                                        a command's scratch folders, removed when it ends
 ```
 
 `<scope>` is `machine` or a short hash of the project path.
@@ -250,7 +251,7 @@ Roj has one function in `roj-core::state`.
 | `behind` | The lock moved without the working copy; the copy is unedited |
 | `edited-behind` | The lock moved without the working copy; the user edited it |
 | `drifted` | The manifest's source or ref differs from the lock's |
-| `conflicted` | An update left a recorded conflict |
+| `conflicted` | An update left a recorded conflict; not reached today, since a conflicting update writes and records nothing (ADR-0035) |
 | `missing` | A manifest or lock line has no working copy |
 | `unmanaged` | A working copy has no manifest line |
 
@@ -265,8 +266,8 @@ Every command reads this table; a test fails if any state lacks a way out.
 | `edited-behind` | shows `edited-behind` | reads edited copy, warns | merges using the recorded version as base | keeps edited copy for undo | `roj update <skill>` |
 | `drifted` | shows `drifted` | reads the locked version, warns | relocks to the manifest's ref | removes | `roj update <skill>` |
 | `conflicted` | shows `conflicted` | reads the copy as it was before the merge | refused until resolved | keeps copy for undo | `roj update <skill> --resolve mine` or `--resolve theirs` |
-| `missing` | shows `missing` | refused, names the fix | refetches the locked version | removes the lines | `roj doctor --fix` refetches |
-| `unmanaged` | shows `unmanaged` | refused | not applicable | refused, names the fix | `roj add --adopt <path>` or `roj doctor --fix` removes it after a backup |
+| `missing` | shows `missing` | refused, names the fix | installs the upstream version, as the locked version moved forward would be | removes the lines | `roj doctor --fix` refetches |
+| `unmanaged` | shows `unmanaged` | refused | skipped and named with its way out | refused, names the fix | `roj add --adopt <path>` or `roj doctor --fix` removes it after a backup |
 
 Because the version a copy was written from is recorded, an old, unedited copy is `behind` and moves forward, and the next upstream change is merged against the right base instead of showing the old upstream text as the user's edit.
 
@@ -501,8 +502,8 @@ host-loader: no
 Optional source to limit to.
 **Output.**
 For each source, the number of commits behind, files changed, and skills edited by the user.
-Fetches only refs; changes nothing.
-**Failures.** `git` (cannot reach the source; reports each source separately and exits `1` only if all fail); `not-found`.
+Fetches commits and folders without file contents into a scratch folder it deletes; changes nothing.
+**Failures.** `git` (cannot reach the source; listed under `failed` per source, and exits `1` only if all fail); `not-found`.
 **Agent output.**
 ```text
 outdated[1]:
@@ -515,17 +516,24 @@ next: roj update superpowers
 `roj update [<source>|<skill>] [--undo] [--strict] [--resolve mine|theirs] [--yes]`
 
 **Inputs.**
-Optional source or skill (default all). `--undo`: restore the state saved before the last update. `--strict`: any conflict stops the whole update. `--resolve`: settle a recorded conflict for a skill. `--yes`: accept the trust summary of changed scripts.
+Optional source or skill (default all). `--undo`: restore the state saved before the last update. `--strict`: any conflict stops the whole update. `--resolve`: for one `<source>/<skill>`, merge again and keep your lines (`mine`) or upstream's (`theirs`) where both changed the same lines; the other changes of both sides still arrive. `--yes`: accept the trust summary of changed scripts.
 **Output.**
 The trust summary of what changed (licence, scripts, tools, size).
-Unedited skills take upstream; edited skills merge three ways with the untouched copy as base; the lock and the untouched copy move forward; a changed script withdraws its allow.
-State is saved first for `--undo`.
-**Failures.** `conflict` (a merge conflict: writes nothing for that skill, names the file and offers `--resolve`; exit `4`; with `--strict` the update stops and nothing changes); `git`; `refused` (changed scripts and no terminal to confirm, without `--yes`); `state` (a `conflicted` skill without `--resolve`). `--undo` with nothing saved: `not-found`.
+Unedited skills take upstream; edited skills merge three ways with the untouched copy of the version they were written from as base; the lock and the untouched copy move forward; changed scripts are named (the allow list of piece 5 keys an allow to the script's hash, so a changed script loses its allow).
+Line endings are made equal before the merge, and a merged file keeps the line endings of the user's copy.
+Skills the source no longer has are listed as gone and keep their lock line; new skills of a source registered whole are added.
+State is saved first for `--undo`, which refuses with `conflict` if a skill changed since the update, and keeps a copy edited after the update aside instead of deleting it.
+**Failures.** `conflict` (a merge conflict: writes nothing for that skill, names the file and offers `--resolve`; exit `4`; the other skills still update and the run still exits `4`; with `--strict` the update stops and nothing changes); `git`; `refused` (changed scripts and no terminal to confirm, without `--yes`); `usage` (`--resolve` without one skill). `--undo` with nothing saved: `not-found`.
 **Agent output.**
 ```text
 updated: 11  merged: 1  unchanged: 3  conflicts: 0
-scripts-changed[1]: superpowers/hooks-check  allow withdrawn
+licence: MIT  scripts: 1  tools: 0  size: 212 KiB
+merged[1]:
+  superpowers/brainstorming  files: SKILL.md
+scripts-changed[1]:
+  superpowers/hooks-check  check.sh
 undo: roj update --undo
+next: roj list
 ```
 
 ### `roj route`
@@ -860,7 +868,7 @@ A voice program, if built, shares `roj-core` and is never linked into `roj`.
 | Commands and output | `clap` 4.6, derive | Nearly every Rust tool uses it; about 596 KiB and 1 ms over no parser; each command returns one typed result printed as text, JSON or agent | `lexopt`, a much smaller parser | ADR-0005 |
 | Fetching skills | The installed `git` | Reuses the sign-in, proxy and certificates the machine already has; uv, jj and mise do this and Cargo makes it its default fetch path; Git checks each fetched file against the pinned commit | `gix`, Git written in Rust | ADR-0012 |
 | GitHub lookups | `ureq` 3.6 with the platform certificate verifier | A small web client with no async runtime; trusts what the system trusts | A release archive over the same client | ADR-0012 |
-| Updates that keep edits | `diffy` 0.5 `merge()` | Returns a clean merge or a conflict; Roj writes on the first and writes nothing on the second; Codex and mise use it | `git merge-file`, which the tests compare against | ADR-0007 |
+| Updates that keep edits | `git merge-file` from the installed Git, with no configuration read | Git's own merge, which the user already trusts for their code; Roj writes a clean result and writes nothing on a conflict; `diffy` 0.5 disagreed with it on 6 of 1,134 real merges and merged 2 that Git calls conflicts | `diffy` 0.5 | ADR-0035 |
 | Manifest, lock, playbooks | `toml` 1.2 and `toml_edit` 0.25 | Cargo, uv and mise keep the same pair of files in TOML; `toml_edit` keeps comments | JSON for the lock only | ADR-0021 |
 | Skill headers | `serde-saphyr` 3.0 | The skills standard puts a YAML header in each skill; no unsafe code, which suits files written by other people | `yaml_serde` | ADR-0021 |
 | The journal | `serde_json` and `std::fs::File::lock` (stable since Rust 1.89) | Each use is one whole line written under a lock, so two agents cannot interleave; reading the latest snapshot and appending the next `seq` share one lock; no extra library | `fs4` for the lock | ADR-0022 |
@@ -888,10 +896,10 @@ struct RouteResult {
     next: String,                 // the command to run next
 }
 
-// the update rule, on diffy's merge
-match merge(base, yours, theirs) {
-    Ok(merged) => store.write(merged)?,
-    Err(_) => return Err(Error::Conflict),   // a conflict writes nothing
+// the update rule, on `git merge-file`
+match merge_text(base, yours, theirs)? {
+    (0, merged) => staged.write(merged)?,
+    (_, _) => return Err(Error::Conflict),   // a conflict writes nothing
 }
 ```
 
@@ -972,7 +980,7 @@ Tests run the real program in a scratch `ROJ_HOME`; they use real skill files an
 One test owns each fact.
 
 **Old-tool fixtures** (from the old tool's tests): an edited skill survives an update; a conflict leaves every file as it was; Windows line endings pass; two homes with the lock moved without the folder; an unmanaged folder is adopted.
-**Merge oracle:** `git merge-file` is the oracle for a test that compares `diffy` against Git on real skill edits.
+**Merge oracle:** a test runs `git merge-file` itself on real skill edits in `fixtures/merge/real` and compares the file `roj update` writes; a Git conflict must leave the file as it was.
 
 **Scenarios checked live by piece:** piece 3 registers the four named collections (69 skills) with no clash on three systems, and a private repository on a test account; piece 4 the merge cases; piece 6 two scratch homes syncing one profile; piece 7 recorded sessions for route, plan, load, run, check and record, a step that signs in waiting for a yes, and Kun's take apart from Roj's own; piece 9 `roj run` refusals and pass-through in both Windows shells.
 

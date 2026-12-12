@@ -174,7 +174,7 @@ fn walk(root: &Path, dir: &Path, found: &mut Vec<Found>) -> Result<()> {
     Ok(())
 }
 
-fn files(dir: &Path) -> Result<Vec<PathBuf>> {
+pub(crate) fn files(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -200,7 +200,7 @@ pub fn file_list(dir: &Path) -> Result<Vec<String>> {
     Ok(files(dir)?.iter().map(|f| rel(dir, f)).collect())
 }
 
-fn rel(dir: &Path, file: &Path) -> String {
+pub(crate) fn rel(dir: &Path, file: &Path) -> String {
     file.strip_prefix(dir)
         .unwrap_or(file)
         .to_string_lossy()
@@ -228,7 +228,7 @@ pub fn hash_dir(dir: &Path) -> Result<String> {
     ))
 }
 
-fn normalize_newlines(bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn normalize_newlines(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
@@ -254,16 +254,21 @@ pub fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A file the trust summary counts as a script, by its extension.
+pub(crate) fn is_script(path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    matches!(
+        ext,
+        "sh" | "bash" | "ps1" | "bat" | "cmd" | "py" | "js" | "mjs" | "ts"
+    )
+}
+
 pub fn size_and_scripts(dir: &Path) -> Result<(u64, usize)> {
     let mut size = 0;
     let mut scripts = 0;
     for file in files(dir)? {
         size += std::fs::metadata(&file)?.len();
-        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if matches!(
-            ext,
-            "sh" | "bash" | "ps1" | "bat" | "cmd" | "py" | "js" | "mjs" | "ts"
-        ) {
+        if is_script(&file) {
             scripts += 1;
         }
     }

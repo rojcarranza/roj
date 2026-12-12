@@ -160,6 +160,31 @@ pub fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
     Ok(out)
 }
 
+/// Whether any lock line in any scope, or a working copy in another scope, still names
+/// this untouched copy. `kept` is the scope's lock as it will be saved.
+pub(crate) fn pristine_in_use(
+    ctx: &Ctx,
+    skip: &Scope,
+    kept: &Lock,
+    source: &str,
+    skill: &str,
+    commit: &str,
+) -> bool {
+    let name = format!("{source}/{skill}");
+    let names = |l: &Lock| {
+        l.entries
+            .iter()
+            .any(|e| e.name == name && e.commit == commit)
+    };
+    names(kept)
+        || ctx.store().used_outside(&skip.id, source, skill, commit)
+        || ctx
+            .scopes()
+            .iter()
+            .filter(|s| s.id != skip.id)
+            .any(|s| Lock::load(&s.lock).map(|l| names(&l)).unwrap_or(false))
+}
+
 /// Finds one skill by `source/skill` in the scopes a command may touch.
 pub fn find<'a>(
     all: &'a [(Scope, Vec<SkillInfo>)],

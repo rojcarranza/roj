@@ -142,18 +142,6 @@ fn parse_target(ctx: &Ctx, raw: &str) -> Result<Target> {
     }
 }
 
-fn url_of(repo: &str, local: bool) -> String {
-    if local || repo.contains("://") || repo.starts_with("git@") {
-        repo.to_string()
-    } else {
-        format!("https://github.com/{repo}.git")
-    }
-}
-
-fn is_local(repo: &str) -> bool {
-    Path::new(repo).is_dir()
-}
-
 /// Undoes the copies of a failed add, so a failure writes nothing.
 fn remove_installed(paths: &[PathBuf]) {
     for p in paths {
@@ -216,8 +204,8 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
                 format!("source {} already follows another ref", e.name),
             )
             .next(format!(
-                "remove {} and add it again with the new ref (roj update is not built yet)",
-                e.name
+                "change the ref of {} in roj.toml, then run roj update {}",
+                e.name, e.name
             )));
         }
     }
@@ -239,10 +227,11 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
 
     let stage = stage_dir(ctx)?;
     let repo_dir = stage.0.join("repo");
-    let url = url_of(&target.repo, target.local || is_local(&target.repo));
-    let commit = fetch::fetch(&url, rev, &repo_dir, target.local || is_local(&target.repo))?;
+    let (url, local) = fetch::address(&target.repo);
+    let local = local || target.local;
+    let commit = fetch::fetch(&url, rev, &repo_dir, local)?;
 
-    let found = skill::scan(&repo_dir, target.local || is_local(&target.repo))?;
+    let found = skill::scan(&repo_dir, local)?;
     if found.is_empty() {
         return Err(Error::new(
             Kind::NotFound,
