@@ -659,7 +659,7 @@ The build is separate pieces, because each ends in something that can be checked
 |---|---|---|
 | 1 | Public repository, checked out, registered in Infinitary | The author's click to create it |
 | 2 | These documents | Piece 1. Merging is the go signal |
-| 3 | Engine core in Rust: `add`, `list`, `remove`, `doctor`, manifest, lock, store, gate and a first release on three systems, with the Windows VM tests | Piece 2 merged; the author's click before Windows is downloaded for the VM |
+| 3 | Engine core in Rust: `add`, `list`, `remove`, `doctor`, the read part of `load`, manifest, lock, store, gate and a first release on three systems, with the Windows VM tests | Piece 2 merged; the author's click before Windows is downloaded for the VM |
 | 4 | Updates that keep edits: `outdated`, `update`, `update --undo` | Piece 3 |
 | 5 | Short names, `search`, `show`, `try`, trust summary, `tool` and tool collections | Piece 4 |
 | 6 | Routing, the journal per profile, the three stores, `history`, `stats`, `sync` | Piece 5; the author's click, then a one-time creation of the private memory repository outside the product |

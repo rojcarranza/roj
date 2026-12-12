@@ -1,0 +1,18 @@
+[package]
+name = "roj"
+description = "Roj: find, load and keep track of the skills AI coding agents use"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+roj-core = { path = "../roj-core", version = "0.1.0" }
+clap.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+tempfile.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,28 @@
+[advisories]
+version = 2
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Roj never links speech libraries into the program (tech spec, chapter 9).
+deny = [
+    { name = "cpal" },
+    { name = "whisper-rs" },
+    { name = "vosk" },
+    { name = "rodio" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

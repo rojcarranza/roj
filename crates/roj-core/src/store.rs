@@ -1,0 +1,149 @@
+//! The skill store: an untouched copy of each skill as installed, and the
+//! working copy that is read and edited (tech spec, chapter 1).
+
+use crate::error::Result;
+use crate::paths::Dirs;
+use crate::skill;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// The version a working copy was written from, recorded beside it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Meta {
+    pub commit: String,
+    pub hash: String,
+}
+
+pub struct Store {
+    pub root: PathBuf,
+}
+
+impl Store {
+    pub fn new(dirs: &Dirs) -> Store {
+        Store {
+            root: dirs.data.join("store"),
+        }
+    }
+
+    pub fn pristine(&self, source: &str, skill: &str, commit: &str) -> PathBuf {
+        self.root
+            .join("pristine")
+            .join(source)
+            .join(format!("{skill}@{commit}"))
+    }
+
+    pub fn work(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
+        self.root.join("work").join(scope).join(source).join(skill)
+    }
+
+    fn meta_path(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
+        self.root
+            .join("work")
+            .join(scope)
+            .join(source)
+            .join(".meta")
+            .join(format!("{skill}.toml"))
+    }
+
+    pub fn meta(&self, scope: &str, source: &str, skill: &str) -> Option<Meta> {
+        let text = std::fs::read_to_string(self.meta_path(scope, source, skill)).ok()?;
+        toml::from_str(&text).ok()
+    }
+
+    pub fn write_meta(&self, scope: &str, source: &str, skill: &str, meta: &Meta) -> Result<()> {
+        let path = self.meta_path(scope, source, skill);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let text = toml::to_string(meta).map_err(|e| {
+            crate::error::Error::new(crate::error::Kind::Internal, format!("meta: {e}"))
+        })?;
+        std::fs::write(path, text)?;
+        Ok(())
+    }
+
+    /// Copies a fetched skill into both places and records its version.
+    pub fn install(
+        &self,
+        scope: &str,
+        source: &str,
+        name: &str,
+        from: &Path,
+        commit: &str,
+        hash: &str,
+    ) -> Result<()> {
+        let pristine = self.pristine(source, name, commit);
+        let work = self.work(scope, source, name);
+        // A repair copies from the untouched copy itself; replacing it first would empty both.
+        if from != pristine {
+            replace_dir(from, &pristine)?;
+        }
+        replace_dir(from, &work)?;
+        self.write_meta(
+            scope,
+            source,
+            name,
+            &Meta {
+                commit: commit.into(),
+                hash: hash.into(),
+            },
+        )
+    }
+
+    /// Names of the working copies in a scope as `source/skill`.
+    pub fn working_copies(&self, scope: &str) -> Vec<String> {
+        let base = self.root.join("work").join(scope);
+        let mut out = Vec::new();
+        let Ok(sources) = std::fs::read_dir(&base) else {
+            return out;
+        };
+        for source in sources.flatten() {
+            let sname = source.file_name().to_string_lossy().into_owned();
+            let Ok(skills) = std::fs::read_dir(source.path()) else {
+                continue;
+            };
+            for sk in skills.flatten() {
+                let kname = sk.file_name().to_string_lossy().into_owned();
+                if kname != ".meta" && sk.path().is_dir() {
+                    out.push(format!("{sname}/{kname}"));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// Whether a working copy in any scope but `skip` was written from this untouched copy.
+    /// A scope's lock may be in a project this computer no longer opens, so the store's own
+    /// records are the only list of every user of a copy.
+    pub fn used_outside(&self, skip: &str, source: &str, skill: &str, commit: &str) -> bool {
+        let Ok(scopes) = std::fs::read_dir(self.root.join("work")) else {
+            return false;
+        };
+        scopes.flatten().any(|d| {
+            let id = d.file_name().to_string_lossy().into_owned();
+            id != skip
+                && self
+                    .meta(&id, source, skill)
+                    .is_some_and(|m| m.commit == commit)
+        })
+    }
+
+    pub fn remove_meta(&self, scope: &str, source: &str, skill: &str) {
+        let _ = std::fs::remove_file(self.meta_path(scope, source, skill));
+    }
+
+    pub fn meta_file(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
+        self.meta_path(scope, source, skill)
+    }
+}
+
+pub fn replace_dir(from: &Path, to: &Path) -> Result<()> {
+    if from == to {
+        return Ok(());
+    }
+    if to.exists() {
+        std::fs::remove_dir_all(to)?;
+    }
+    skill::copy_dir(from, to)
+}

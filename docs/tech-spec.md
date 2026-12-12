@@ -34,12 +34,15 @@ crates/roj-voice/          later, a second program that shares roj-core
 skills/roj/SKILL.md        the orchestrator skill, under 150 lines
 agents/roj-crew.md         the crew agent file
 playbooks/*.toml           the five built-in playbooks, embedded in the binary
-tests/                     end-to-end tests that run the real program
-fixtures/                  the old tool's approved cases, as fixtures
+crates/roj/tests/          end-to-end tests that run the real program
+fixtures/                  later: the old tool's approved cases, as fixtures
 docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
+Built so far: `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `state`, `registry` (the scopes a command sees), `add`, `list`, `load`, `remove`, `doctor`, `paths`, `fsx` (atomic writes), `output`, `error`.
+The rest are later pieces.
+`scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
 The async runtime is used only inside `roj mcp`.
 
 ### Folders on a machine
@@ -137,6 +140,7 @@ repo   = "obra/superpowers"
 commit = "22f0b46c5d0e0a3f7e1b9c0d8a4f2b6c1e3d5a79"   # 40 hex
 path   = "skills/test-driven-development"
 hash   = "sha256:9a1f..."                              # of the skill's files, line endings made equal
+ref    = "main"                                        # optional: what the source followed when locked
 ```
 
 One lock file per scope, next to its manifest.
@@ -384,6 +388,12 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job.
 Writes the manifest line, the lock lines, the stored and untouched copies.
 Prints `next:` with `roj list`.
+**Which folders are skills.**
+A folder holding a `SKILL.md`, at most four levels below the repository root; the folder is a leaf.
+A repository with `.claude-plugin/plugin.json` or `marketplace.json` registers only the skills under the folders that manifest names (its `skills/` folder when it names none), so work-in-progress folders stay out; this is the old tool's rule, and with it the four named collections come to 69 skills.
+A local repository's installed copies under `.claude/skills` and `.github/skills` are not sources.
+`--prefer` and `--adopt` arrive with the pieces that use them (4 and 6); piece 3 reports overlaps and records no preference.
+The forbidden-names check of the gate (PRD DST-6) also waits for the list the author keeps outside the repository.
 **Failures.** `usage` (no source, an unknown short name: lists the known ones); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository); `io` (store not writable).
 A failure writes nothing.
 **Agent output.**
@@ -557,6 +567,9 @@ The host agent reads the files by path.
 Writes one journal line to the current profile's store with `outcome: "started"`.
 A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
 **Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `io`.
+**Built so far.**
+Piece 3 builds the read part: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one.
+The journal line, `--run`, `--step`, `--need`, `--kind` and `--host` arrive with the journal in piece 6; until then `roj load` writes nothing and prints no run id.
 **Agent output.**
 ```text
 loaded: superpowers/systematic-debugging  state: current
@@ -855,6 +868,7 @@ A voice program, if built, shares `roj-core` and is never linked into `roj`.
 | MCP mode | `rmcp` 3.13 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
 | Releases | `dist` (cargo-dist) 0.34 | One settings file builds five targets on GitHub's own runners with checksums and one shell installer that also runs in Git Bash and WSL Ubuntu; uv ships with it | A hand-written workflow like jj's | ADR-0024 |
 | Tests and the gate | `assert_cmd`, `insta`, `tempfile`, `cargo-nextest`, `clippy`, `rustfmt`, `cargo-deny` | Tests run the real program in a scratch home; the gate checks style, lints, licences and known flaws; nextest is 1.37 to 3.38 times faster than `cargo test` in its own benchmarks | n/a | ADR-0025 |
+| Hashes | `sha2` | The lock's `sha256:` line, with line endings made equal first | n/a | ADR-0034 |
 | Windows | `junction` 2.1, `dunce`, `etcetera` | Copy by default; links are an option; canonical paths without the `\\?\` prefix; the usual config and data folders | Copies only | ADR-0026 |
 | Errors and logs | `thiserror` 2, `anyhow`, `tracing` | A conflict, a missing skill and a failed sign-in are typed values printed as a message, a JSON object or an MCP error | n/a | ADR-0027 |
 | Rust itself | Rust 1.100, edition 2024; `rust-version = "1.95"` checked by one job | A floor five releases back matches starship, atuin and goose; above every dependency's floor | Track latest stable with no stated floor | ADR-0028 |
@@ -898,7 +912,7 @@ Piece 3 ends with a first release.
 One shell command works on macOS, Linux, in Git Bash and in WSL Ubuntu.
 It detects the system, downloads the matching release file, checks the checksum and puts `roj` on the path of the shell it ran in.
 In Git Bash the installer sees the MINGW or MSYS shell and downloads the Windows file `roj.exe`; in WSL Ubuntu it downloads the Linux file.
-It needs `curl` and, in Git Bash, `unzip`.
+It needs `curl` and `tar`; the Windows file is a `tar.gz` because Git Bash ships `tar` but not always `unzip`.
 There is no PowerShell installer; `dist` can add one with one setting if other Windows users ask. `cargo install roj` builds from source for anyone with Rust; on Windows outside WSL that needs Microsoft's C++ build tools, so it is not promoted as an install route.
 
 Install Roj where the editor runs.

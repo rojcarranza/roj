@@ -1,0 +1,147 @@
+//! Fetching a source with the installed `git`, at one pinned commit.
+//! The machine's own sign-in, proxy and certificates are reused (ADR-0012).
+
+use crate::error::{Error, Kind, Result};
+use std::path::Path;
+use std::process::Command;
+
+#[derive(Debug, Clone, Copy)]
+pub enum Rev<'a> {
+    /// The repository's default branch.
+    Default,
+    Ref(&'a str),
+    /// A full commit id. The fetched checkout must be exactly this commit.
+    Commit(&'a str),
+}
+
+pub fn is_full_commit(s: &str) -> bool {
+    s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn git(dir: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
+    Command::new("git")
+        .current_dir(dir)
+        // No prompt: an agent has no terminal, so a missing sign-in must fail, not hang.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .env("GIT_ASKPASS", "")
+        .args(["-c", "core.autocrlf=false", "-c", "core.longpaths=true"])
+        .args(args)
+        .output()
+}
+
+fn run(dir: &Path, args: &[&str]) -> Result<String> {
+    let out = git(dir, args).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Error::new(Kind::Git, "git is not installed or not on the path")
+                .next("install Git, then run the command again")
+        } else {
+            Error::from(e)
+        }
+    })?;
+    if out.status.success() {
+        return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+    }
+    Err(classify(&String::from_utf8_lossy(&out.stderr)))
+}
+
+/// Says whether a fetch failed on authentication, the network or a missing ref.
+/// Every failure is kind `git` with the cause named, as the spec's `roj add` says.
+fn classify(stderr: &str) -> Error {
+    let lower = stderr.to_lowercase();
+    let line = stderr
+        .lines()
+        .map(str::trim)
+        .find(|l| {
+            l.starts_with("fatal:")
+                || l.starts_with("error:")
+                || l.starts_with("ERROR:")
+                || l.starts_with("remote:")
+        })
+        .or_else(|| stderr.lines().rev().map(str::trim).find(|l| !l.is_empty()))
+        .unwrap_or("");
+    if lower.contains("authentication failed")
+        || lower.contains("could not read username")
+        || lower.contains("terminal prompts disabled")
+        || lower.contains("permission denied")
+        || lower.contains("repository not found")
+        || lower.contains("error: 403")
+        || lower.contains("error: 401")
+        || lower.contains("requested url returned error: 40")
+    {
+        Error::new(
+            Kind::Git,
+            format!("authentication failed or the repository is private: {line}"),
+        )
+        .next("sign in to Git on this machine (for GitHub: gh auth login), then run it again")
+    } else if lower.contains("couldn't find remote ref") || lower.contains("not our ref") {
+        Error::new(Kind::Git, format!("missing ref or commit: {line}"))
+            .next("check the --ref value")
+    } else if lower.contains("could not resolve host")
+        || lower.contains("unable to access")
+        || lower.contains("timed out")
+        || lower.contains("connection")
+    {
+        Error::new(
+            Kind::Git,
+            format!("network: cannot reach the source: {line}"),
+        )
+    } else {
+        Error::new(Kind::Git, line.to_string())
+    }
+}
+
+/// Fetches `url` at `rev` into the empty folder `into` and returns the commit checked out.
+pub fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
+    let spec_text = match rev {
+        Rev::Default => "HEAD",
+        Rev::Ref(r) | Rev::Commit(r) => r,
+    };
+    if url.starts_with('-') || spec_text.starts_with('-') {
+        return Err(Error::new(
+            Kind::Usage,
+            "an address or ref may not start with '-'",
+        ));
+    }
+    std::fs::create_dir_all(into)?;
+    run(into, &["init", "-q"])?;
+    let spec = match rev {
+        Rev::Default => "HEAD",
+        Rev::Ref(r) | Rev::Commit(r) => r,
+    };
+    let mut args = vec!["fetch", "-q"];
+    if !local {
+        args.extend(["--depth", "1"]);
+    }
+    // `--` keeps an address or ref from being read as a git option.
+    args.extend(["--", url, spec]);
+    run(into, &args)?;
+    run(
+        into,
+        &[
+            "-c",
+            "advice.detachedHead=false",
+            "checkout",
+            "-q",
+            "--detach",
+            "FETCH_HEAD",
+        ],
+    )?;
+    let head = run(into, &["rev-parse", "HEAD"])?;
+    if let Rev::Commit(want) = rev
+        && !head.eq_ignore_ascii_case(want)
+    {
+        return Err(Error::new(
+            Kind::Git,
+            format!("fetched {head} but the lock pins {want}"),
+        ));
+    }
+    Ok(head)
+}
+
+pub fn git_version() -> Option<String> {
+    let out = Command::new("git").arg("--version").output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}

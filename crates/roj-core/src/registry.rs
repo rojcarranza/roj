@@ -1,0 +1,187 @@
+//! What is registered in a scope, with each skill's derived state.
+
+use crate::error::{Error, Kind, Result};
+use crate::lock::Lock;
+use crate::manifest::Manifest;
+use crate::paths::{Dirs, Scope, ScopeKind, find_project_root};
+use crate::skill;
+use crate::state::{Facts, LockFact, ManifestFact, State, WorkFact, derive};
+use crate::store::Store;
+use std::path::{Path, PathBuf};
+
+/// Where commands run: the folders on this machine and the project, if any.
+pub struct Ctx {
+    pub dirs: Dirs,
+    pub cwd: PathBuf,
+    pub root_override: Option<PathBuf>,
+}
+
+impl Ctx {
+    pub fn new(root_override: Option<PathBuf>) -> Result<Ctx> {
+        Ok(Ctx {
+            dirs: Dirs::discover()?,
+            cwd: std::env::current_dir()?,
+            root_override,
+        })
+    }
+
+    pub fn store(&self) -> Store {
+        Store::new(&self.dirs)
+    }
+
+    pub fn machine(&self) -> Scope {
+        Scope::machine(&self.dirs)
+    }
+
+    /// The project scope, if the project has a root. `create` allows a folder with no
+    /// `roj.toml` yet (for `add --project`).
+    pub fn project(&self, create: bool) -> Option<Scope> {
+        let root = match &self.root_override {
+            Some(r) => r.clone(),
+            None => find_project_root(&self.cwd).or_else(|| create.then(|| self.cwd.clone()))?,
+        };
+        // Canonical, so `--root ..`, a symbolic link or another drive-letter case gives the same scope id.
+        let root = dunce::canonicalize(&root)
+            .or_else(|_| std::path::absolute(&root))
+            .unwrap_or(root);
+        let scope = Scope::project(&root);
+        (create || scope.manifest.is_file() || scope.lock.is_file()).then_some(scope)
+    }
+
+    pub fn scopes(&self) -> Vec<Scope> {
+        let mut scopes = Vec::new();
+        if let Some(p) = self.project(false) {
+            scopes.push(p);
+        }
+        scopes.push(self.machine());
+        scopes
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SkillInfo {
+    pub name: String,
+    pub source: String,
+    pub skill: String,
+    pub scope: ScopeKind,
+    pub scope_id: String,
+    pub repo: String,
+    pub commit: Option<String>,
+    pub state: State,
+    pub description: String,
+    pub work_dir: PathBuf,
+}
+
+pub fn short(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}
+
+pub fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
+    let manifest = Manifest::load(&scope.manifest)?;
+    let lock = Lock::load(&scope.lock)?;
+    let store = ctx.store();
+    let sources = manifest.sources();
+
+    let mut names: Vec<String> = lock.entries.iter().map(|e| e.name.clone()).collect();
+    names.extend(store.working_copies(&scope.id));
+    for s in &sources {
+        names.extend(
+            s.skills
+                .iter()
+                .filter(|k| *k != "*")
+                .map(|k| format!("{}/{k}", s.name)),
+        );
+    }
+    names.sort();
+    names.dedup();
+
+    let mut out = Vec::new();
+    for name in names {
+        let Some((source, skill_name)) = name.split_once('/') else {
+            continue;
+        };
+        let covering = sources
+            .iter()
+            .find(|s| s.name == source && s.covers(skill_name));
+        let entry = lock.find(&name);
+        let work_dir = store.work(&scope.id, source, skill_name);
+        let work = if work_dir.is_dir() {
+            let meta = store.meta(&scope.id, source, skill_name);
+            let current_hash = skill::hash_dir(&work_dir)?;
+            Some(match meta {
+                Some(m) => WorkFact {
+                    edited: current_hash != m.hash,
+                    from_commit: m.commit,
+                },
+                None => WorkFact {
+                    from_commit: String::new(),
+                    edited: true,
+                },
+            })
+        } else {
+            None
+        };
+        let facts = Facts {
+            manifest: covering.map(|s| ManifestFact {
+                repo: s.repo.clone(),
+                git_ref: s.git_ref.clone(),
+            }),
+            lock: entry.map(|e| LockFact {
+                repo: e.repo.clone(),
+                git_ref: e.git_ref.clone(),
+                commit: e.commit.clone(),
+            }),
+            work,
+            conflicted: false,
+        };
+        let Some(state) = derive(&facts) else {
+            continue;
+        };
+        out.push(SkillInfo {
+            name: name.clone(),
+            source: source.into(),
+            skill: skill_name.into(),
+            scope: scope.kind,
+            scope_id: scope.id.clone(),
+            repo: entry
+                .map(|e| e.repo.clone())
+                .or_else(|| covering.map(|s| s.repo.clone()))
+                .unwrap_or_default(),
+            commit: entry.map(|e| e.commit.clone()),
+            state,
+            description: if work_dir.is_dir() {
+                skill::description(&work_dir)
+            } else {
+                String::new()
+            },
+            work_dir,
+        });
+    }
+    Ok(out)
+}
+
+/// Finds one skill by `source/skill` in the scopes a command may touch.
+pub fn find<'a>(
+    all: &'a [(Scope, Vec<SkillInfo>)],
+    name: &str,
+    only: Option<ScopeKind>,
+) -> Result<(&'a Scope, &'a SkillInfo)> {
+    let hits: Vec<_> = all
+        .iter()
+        .filter(|(s, _)| only.is_none_or(|k| k == s.kind))
+        .flat_map(|(s, infos)| infos.iter().filter(|i| i.name == name).map(move |i| (s, i)))
+        .collect();
+    match hits.as_slice() {
+        [one] => Ok(*one),
+        [] => Err(Error::new(Kind::NotFound, format!("{name} is not registered")).next("roj list")),
+        _ => Err(Error::new(
+            Kind::Usage,
+            format!("{name} is registered in the machine and the project"),
+        )
+        .next("add --scope machine or --scope project")),
+    }
+}
+
+pub fn exists_dir(p: &Path) -> bool {
+    p.is_dir()
+}

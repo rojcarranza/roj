@@ -1,0 +1,23 @@
+[package]
+name = "roj-core"
+description = "Roj engine: every rule, one typed result per command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+dunce.workspace = true
+sha2.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+serde-saphyr.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[package.metadata.dist]
+dist = false
