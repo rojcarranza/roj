@@ -225,7 +225,12 @@ fn main() -> ExitCode {
             ExitCode::from(out.exit as u8)
         }
         Err(err) => {
-            eprint!("{}", render_error(&err, format));
+            // JSON is read from standard output, errors included (spec chapter 6).
+            if format == Format::Json {
+                print!("{}", render_error(&err, format));
+            } else {
+                eprint!("{}", render_error(&err, format));
+            }
             ExitCode::from(err.kind.exit_code() as u8)
         }
     }

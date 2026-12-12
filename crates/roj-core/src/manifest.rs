@@ -2,7 +2,9 @@
 //! user's comments and unknown keys survive (tech spec, chapter 2).
 
 use crate::error::{Error, Kind, Result};
+use crate::lock::safe_address;
 use crate::paths::display;
+use crate::skill::ensure_clean_name;
 use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 
@@ -42,18 +44,37 @@ impl Manifest {
         let doc = text
             .parse::<DocumentMut>()
             .map_err(|e| Error::new(Kind::Parse, format!("{}: {e}", display(path))))?;
-        Ok(Manifest {
+        let manifest = Manifest {
             path: path.to_path_buf(),
             doc,
-        })
+        };
+        manifest
+            .validate()
+            .map_err(|m| Error::new(Kind::Parse, format!("{}: {m}", display(path))))?;
+        Ok(manifest)
+    }
+
+    /// A manifest arrives with a cloned repository, so names and addresses are untrusted.
+    fn validate(&self) -> std::result::Result<(), String> {
+        for s in self.sources() {
+            if ensure_clean_name(&s.name).is_err() {
+                return Err(format!("source name {} is not safe", s.name));
+            }
+            if !safe_address(&s.repo) || s.git_ref.as_deref().is_some_and(|r| r.starts_with('-')) {
+                return Err(format!("source {}: repo or ref is not safe", s.name));
+            }
+            if s.skills
+                .iter()
+                .any(|k| k != "*" && ensure_clean_name(k).is_err())
+            {
+                return Err(format!("source {}: a skill name is not safe", s.name));
+            }
+        }
+        Ok(())
     }
 
     pub fn save(&self) -> Result<()> {
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(&self.path, self.doc.to_string())?;
-        Ok(())
+        crate::fsx::write_atomic(&self.path, &self.doc.to_string())
     }
 
     pub fn sources(&self) -> Vec<Source> {

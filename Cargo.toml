@@ -17,6 +17,7 @@ sha2 = "0.10"
 toml = "1"
 toml_edit = "0.25"
 serde-saphyr = "3"
+dunce = "1"
 tempfile = "3"
 assert_cmd = "2"
 

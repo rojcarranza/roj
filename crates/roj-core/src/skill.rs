@@ -322,8 +322,13 @@ pub fn licence(repo_root: &Path) -> String {
 }
 
 pub fn ensure_clean_name(name: &str) -> Result<()> {
-    if name.is_empty() || name.contains(['/', '\\']) || name == "." || name == ".." {
-        return Err(Error::new(Kind::Usage, format!("not a skill name: {name}")));
+    if name.is_empty()
+        || name.contains(['/', '\\', ':'])
+        || name.starts_with('-')
+        || name == "."
+        || name == ".."
+    {
+        return Err(Error::new(Kind::Usage, format!("not a safe name: {name}")));
     }
     Ok(())
 }

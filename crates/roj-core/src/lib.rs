@@ -4,6 +4,7 @@ pub mod add;
 pub mod doctor;
 pub mod error;
 pub mod fetch;
+pub mod fsx;
 pub mod list;
 pub mod lock;
 pub mod manifest;

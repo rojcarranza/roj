@@ -245,7 +245,7 @@ fn a_failed_fetch_writes_no_manifest_and_no_lock() {
         .assert()
         .code(1)
         .get_output()
-        .stderr
+        .stdout
         .clone();
     assert_eq!(json(&out)["error"]["kind"], "git");
     assert!(!h.config().join("roj.toml").exists());
@@ -392,6 +392,7 @@ fn version_prints_version_commit_and_target() {
     );
     assert_eq!(out["version"], env!("CARGO_PKG_VERSION"));
     assert!(out["target"].as_str().unwrap().contains('-'));
+    assert!(!out["commit"].as_str().unwrap().is_empty());
 }
 
 /// Source: spec chapter 6 conventions: agent output is `key: value` lines ending in `next:`.
@@ -414,4 +415,278 @@ fn agent_format_prints_key_value_lines_with_a_next_line() {
         "{text}"
     );
     assert!(text.trim_end().ends_with("next: roj list"));
+}
+
+/// Source: review of piece 3, error 1: `doctor --fix` on a missing working copy whose
+/// untouched copy is still stored must restore both copies, not empty them.
+#[test]
+fn doctor_fix_keeps_the_untouched_copy_when_it_restores_a_working_copy() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    std::fs::remove_dir_all(h.work_copy("pack", "tdd")).unwrap();
+    h.roj().args(["doctor", "--fix"]).assert().success();
+    let pristine = h
+        .data()
+        .join("store/pristine/pack")
+        .join(format!("tdd@{}", head(&c)));
+    assert!(
+        std::fs::read_to_string(pristine.join("SKILL.md"))
+            .unwrap()
+            .contains("Tests first.")
+    );
+    assert!(
+        std::fs::read_to_string(h.work_copy("pack", "tdd").join("SKILL.md"))
+            .unwrap()
+            .contains("Tests first.")
+    );
+    let listed = json(&h.roj().arg("list").assert().success().get_output().stdout);
+    assert_eq!(listed["skills"][0]["state"], "current");
+}
+
+/// Source: review of piece 3, error 2: a lock arrives with a cloned repository, so a
+/// commit that git would read as an option, or a name or path that leaves the store, is refused.
+#[test]
+fn hostile_lock_values_are_refused_before_git_or_the_store_see_them() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    let lock_path = h.config().join("roj.lock");
+    let good = std::fs::read_to_string(&lock_path).unwrap();
+    let marker = h.dir.path().join("pwned");
+    let cmd = format!("--upload-pack=touch {}", path_arg(&marker));
+    for (from, to) in [
+        (head(&c), cmd.clone()),
+        ("pack/tdd".to_string(), "pack/../../../escape".to_string()),
+        ("skills/tdd".to_string(), "../../outside".to_string()),
+        (String::new(), "--upload-pack=x".to_string()),
+    ] {
+        let hostile = if from.is_empty() {
+            let repo_line = good.lines().find(|l| l.starts_with("repo = ")).unwrap();
+            good.replace(repo_line, &format!("repo = \"{to}\""))
+        } else {
+            good.replace(&from, &to)
+        };
+        std::fs::write(&lock_path, hostile).unwrap();
+        let ran = h.roj().args(["doctor", "--fix"]).output().unwrap();
+        assert_eq!(ran.status.code(), Some(1), "{to}");
+        let out = ran.stdout;
+        assert!(
+            json(&out)["errors"][0]
+                .as_str()
+                .unwrap()
+                .contains("roj.lock"),
+            "{to}"
+        );
+    }
+    assert!(!marker.exists());
+    assert!(h.work_copy("pack", "tdd").is_dir());
+}
+
+/// Source: review of piece 3, error 2: a manifest source name that is a path is refused.
+#[test]
+fn a_manifest_source_name_that_leaves_the_store_is_refused() {
+    let h = Home::new();
+    write(
+        &h.config(),
+        "roj.toml",
+        "version = 1\n[[source]]\nname = \"../evil\"\nrepo = \"o/r\"\nskills = [\"*\"]\n",
+    );
+    let out = h
+        .roj()
+        .arg("list")
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(json(&out)["error"]["kind"], "parse");
+}
+
+/// Source: spec `roj remove`: "A failure removes nothing" (review of piece 3, remove not atomic).
+#[test]
+fn a_removal_that_fails_part_way_leaves_the_skill_where_it_was() {
+    let h = Home::new();
+    let c = collection(
+        h.dir.path(),
+        "pack",
+        &[("tdd", "Tests first."), ("debug", "Root cause.")],
+    );
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    std::fs::write(h.work_copy("pack", "tdd").join("SKILL.md"), "my edit\n").unwrap();
+    // A file where the undo folder must be makes the removal's first write fail.
+    std::fs::write(h.data().join("undo"), "in the way").unwrap();
+    h.roj().args(["remove", "pack/tdd"]).assert().failure();
+    assert_eq!(
+        std::fs::read_to_string(h.work_copy("pack", "tdd").join("SKILL.md")).unwrap(),
+        "my edit\n"
+    );
+    let lock = std::fs::read_to_string(h.config().join("roj.lock")).unwrap();
+    assert!(lock.contains("pack/tdd") && lock.contains("pack/debug"));
+}
+
+fn project(h: &Home) -> std::path::PathBuf {
+    let p = h.dir.path().join("proj");
+    std::fs::create_dir_all(&p).unwrap();
+    git(&p, &["init", "-q"]);
+    p
+}
+
+/// Source: spec `roj remove`: `--undo` restores the last removal, in whichever scope it was,
+/// and the one before that on the next undo (review of piece 3, undo order).
+#[test]
+fn undo_restores_the_newest_removal_whatever_its_scope() {
+    let h = Home::new();
+    let proj = project(&h);
+    let a = collection(h.dir.path(), "machine-pack", &[("tdd", "Tests first.")]);
+    let b = collection(h.dir.path(), "project-pack", &[("debug", "Root cause.")]);
+    h.roj()
+        .args(["add", &path_arg(&a), "--yes"])
+        .assert()
+        .success();
+    h.roj()
+        .current_dir(&proj)
+        .args(["add", &path_arg(&b), "--project", "--yes"])
+        .assert()
+        .success();
+    h.roj()
+        .current_dir(&proj)
+        .args(["remove", "project-pack/debug"])
+        .assert()
+        .success();
+    h.roj()
+        .current_dir(&proj)
+        .args(["remove", "machine-pack/tdd"])
+        .assert()
+        .success();
+
+    let first = json(
+        &h.roj()
+            .current_dir(&proj)
+            .args(["remove", "--undo"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    assert_eq!(first["restored"], serde_json::json!(["machine-pack/tdd"]));
+    let second = json(
+        &h.roj()
+            .current_dir(&proj)
+            .args(["remove", "--undo"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    assert_eq!(
+        second["restored"],
+        serde_json::json!(["project-pack/debug"])
+    );
+}
+
+/// Source: review of piece 3: the untouched copy is stored per commit, not per scope, so
+/// removing a skill from one scope must keep the copy the other scope still locks.
+#[test]
+fn removing_from_one_scope_keeps_the_untouched_copy_the_other_scope_uses() {
+    let h = Home::new();
+    let proj = project(&h);
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    h.roj()
+        .current_dir(&proj)
+        .args(["add", &path_arg(&c), "--project", "--yes"])
+        .assert()
+        .success();
+    h.roj()
+        .current_dir(&proj)
+        .args(["remove", "pack/tdd", "--scope", "project"])
+        .assert()
+        .success();
+    let pristine = h
+        .data()
+        .join("store/pristine/pack")
+        .join(format!("tdd@{}", head(&c)));
+    assert!(pristine.join("SKILL.md").is_file());
+}
+
+/// Source: review of piece 3: one project is one scope however its root is spelled.
+#[test]
+fn a_project_root_spelled_two_ways_is_one_scope() {
+    let h = Home::new();
+    let proj = project(&h);
+    std::fs::create_dir_all(proj.join("sub")).unwrap();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .current_dir(&proj)
+        .args(["add", &path_arg(&c), "--project", "--yes"])
+        .assert()
+        .success();
+    let roundabout = format!("{}/sub/..", path_arg(&proj));
+    let listed = json(
+        &h.roj()
+            .args(["list", "--root", &roundabout])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    assert_eq!(listed["skills"][0]["state"], "current");
+}
+
+/// Source: review of piece 3: a lock line with no manifest line is dropped by `doctor --fix`
+/// and stays gone, instead of flipping between unmanaged and missing.
+#[test]
+fn an_orphan_lock_line_is_dropped_once_and_stays_dropped() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    std::fs::write(h.config().join("roj.toml"), "version = 1\n").unwrap();
+    for _ in 0..3 {
+        h.roj().args(["doctor", "--fix"]).assert().success();
+    }
+    let listed = json(&h.roj().arg("list").assert().success().get_output().stdout);
+    assert_eq!(listed["skills"].as_array().unwrap().len(), 0);
+    assert!(
+        !std::fs::read_to_string(h.config().join("roj.lock"))
+            .unwrap()
+            .contains("pack/tdd")
+    );
+}
+
+/// Source: spec `roj add` failures: an unreachable source is kind git and names the network.
+#[test]
+fn an_unreachable_source_is_kind_git_and_says_network() {
+    let h = Home::new();
+    let out = h
+        .roj()
+        .args(["add", "http://127.0.0.1:9/none.git", "--yes"])
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let err = json(&out);
+    assert_eq!(err["error"]["kind"], "git");
+    assert!(
+        err["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("network")
+    );
 }

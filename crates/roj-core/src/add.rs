@@ -76,7 +76,7 @@ fn name_for_repo(repo: &str) -> String {
 fn parse_target(ctx: &Ctx, raw: &str) -> Result<Target> {
     let path = Path::new(raw);
     if path.is_dir() {
-        let abs = std::path::absolute(path)?;
+        let abs = dunce::canonicalize(path)?;
         let repo = display(&abs);
         return Ok(Target {
             name: name_for_repo(&repo),
@@ -154,6 +154,17 @@ fn is_local(repo: &str) -> bool {
     Path::new(repo).is_dir()
 }
 
+/// Undoes the copies of a failed add, so a failure writes nothing.
+fn remove_installed(paths: &[PathBuf]) {
+    for p in paths {
+        let _ = if p.is_dir() {
+            std::fs::remove_dir_all(p)
+        } else {
+            std::fs::remove_file(p)
+        };
+    }
+}
+
 struct Stage(PathBuf);
 
 impl Drop for Stage {
@@ -178,6 +189,10 @@ fn stage_dir(ctx: &Ctx) -> Result<Stage> {
 
 pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> Result<Output> {
     let target = parse_target(ctx, &args.target)?;
+    skill::ensure_clean_name(&target.name)?;
+    if !crate::lock::safe_address(&target.repo) {
+        return Err(Error::new(Kind::Usage, "an address may not start with '-'"));
+    }
     let scope: Scope = if args.project {
         ctx.project(true)
             .ok_or_else(|| Error::new(Kind::Usage, "no project folder"))?
@@ -200,7 +215,10 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
                 Kind::Conflict,
                 format!("source {} already follows another ref", e.name),
             )
-            .next(format!("roj update {}", e.name)));
+            .next(format!(
+                "remove {} and add it again with the new ref (roj update arrives in piece 4)",
+                e.name
+            )));
         }
     }
 
@@ -233,6 +251,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
     }
     let mut seen = std::collections::HashSet::new();
     for f in &found {
+        skill::ensure_clean_name(&f.name)?;
         if !seen.insert(f.name.clone()) {
             return Err(Error::new(
                 Kind::Conflict,
@@ -290,13 +309,25 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
         .next("run it again with --yes after reading the scripts"));
     }
 
+    let overlaps = overlaps(
+        ctx,
+        &target.name,
+        &fresh.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
+    )?;
     let store = ctx.store();
+    let mut installed: Vec<PathBuf> = Vec::new();
+    let mut new_entries = Vec::new();
     for f in &fresh {
         let hash = skill::hash_dir(&f.dir)?;
-        let name = format!("{}/{}", target.name, f.name);
-        store.install(&scope.id, &target.name, &f.name, &f.dir, &commit, &hash)?;
-        lock.put(Entry {
-            name,
+        installed.push(store.pristine(&target.name, &f.name, &commit));
+        installed.push(store.work(&scope.id, &target.name, &f.name));
+        installed.push(store.meta_file(&scope.id, &target.name, &f.name));
+        if let Err(e) = store.install(&scope.id, &target.name, &f.name, &f.dir, &commit, &hash) {
+            remove_installed(&installed);
+            return Err(e);
+        }
+        new_entries.push(Entry {
+            name: format!("{}/{}", target.name, f.name),
             repo: target.repo.clone(),
             git_ref: git_ref.clone(),
             commit: commit.clone(),
@@ -324,14 +355,24 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
         git_ref: git_ref.clone(),
         skills: skills_list,
     });
-    lock.save(&scope.lock)?;
-    manifest.save()?;
+    for e in new_entries {
+        lock.put(e);
+    }
+    let old_lock = std::fs::read_to_string(&scope.lock).ok();
+    let saved = lock.save(&scope.lock).and_then(|_| manifest.save());
+    if let Err(e) = saved {
+        remove_installed(&installed);
+        match old_lock {
+            Some(text) => {
+                let _ = std::fs::write(&scope.lock, text);
+            }
+            None => {
+                let _ = std::fs::remove_file(&scope.lock);
+            }
+        }
+        return Err(e);
+    }
 
-    let overlaps = overlaps(
-        ctx,
-        &target.name,
-        &fresh.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
-    )?;
     let names: Vec<String> = fresh
         .iter()
         .map(|f| format!("{}/{}", target.name, f.name))

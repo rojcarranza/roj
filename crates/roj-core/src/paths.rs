@@ -102,3 +102,18 @@ pub fn find_project_root(start: &Path) -> Option<PathBuf> {
         .find(|dir| dir.join("roj.toml").is_file() || dir.join(".git").exists())
         .map(Path::to_path_buf)
 }
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the owner's ask "on Windows, roj prints paths with forward slashes".
+    //! Layer: unit; a backslash is an ordinary character on Linux and macOS, so this can fail there.
+    use super::*;
+
+    #[test]
+    fn display_turns_backslashes_into_forward_slashes() {
+        assert_eq!(
+            display(Path::new("C:\\Users\\roj\\data")),
+            "C:/Users/roj/data"
+        );
+    }
+}

@@ -40,7 +40,10 @@ impl Ctx {
             Some(r) => r.clone(),
             None => find_project_root(&self.cwd).or_else(|| create.then(|| self.cwd.clone()))?,
         };
-        let root = std::path::absolute(&root).unwrap_or(root);
+        // Canonical, so `--root ..`, a symbolic link or another drive-letter case gives the same scope id.
+        let root = dunce::canonicalize(&root)
+            .or_else(|_| std::path::absolute(&root))
+            .unwrap_or(root);
         let scope = Scope::project(&root);
         (create || scope.manifest.is_file() || scope.lock.is_file()).then_some(scope)
     }

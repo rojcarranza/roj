@@ -74,7 +74,10 @@ impl Store {
     ) -> Result<()> {
         let pristine = self.pristine(source, name, commit);
         let work = self.work(scope, source, name);
-        replace_dir(from, &pristine)?;
+        // A repair copies from the untouched copy itself; replacing it first would empty both.
+        if from != pristine {
+            replace_dir(from, &pristine)?;
+        }
         replace_dir(from, &work)?;
         self.write_meta(
             scope,
@@ -120,6 +123,9 @@ impl Store {
 }
 
 pub fn replace_dir(from: &Path, to: &Path) -> Result<()> {
+    if from == to {
+        return Ok(());
+    }
     if to.exists() {
         std::fs::remove_dir_all(to)?;
     }

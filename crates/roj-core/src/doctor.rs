@@ -144,6 +144,7 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
             }
             std::fs::rename(&info.work_dir, &backup)?;
             store.remove_meta(&scope.id, &info.source, &info.skill);
+            drop_lock_line(scope, &info.name)?;
             fixed.push(format!(
                 "{} removed after a backup at {}",
                 info.name,
@@ -152,6 +153,19 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
             Ok(true)
         }
         State::Missing | State::Behind => {
+            let covered = Manifest::load(&scope.manifest)?
+                .source(&info.source)
+                .is_some_and(|s| s.covers(&info.skill));
+            if !covered {
+                // Nothing asks for this skill any more: fetching it again would only
+                // make it unmanaged on the next run.
+                drop_lock_line(scope, &info.name)?;
+                fixed.push(format!(
+                    "{} dropped from roj.lock: no manifest line asks for it",
+                    info.name
+                ));
+                return Ok(true);
+            }
             let lock = Lock::load(&scope.lock)?;
             let Some(entry) = lock.find(&info.name) else {
                 return Ok(false);
@@ -205,4 +219,12 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
         }
         _ => Ok(false),
     }
+}
+
+fn drop_lock_line(scope: &Scope, name: &str) -> Result<()> {
+    let mut lock = Lock::load(&scope.lock)?;
+    if lock.remove(name).is_some() {
+        lock.save(&scope.lock)?;
+    }
+    Ok(())
 }

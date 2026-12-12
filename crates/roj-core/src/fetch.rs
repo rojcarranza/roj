@@ -46,34 +46,46 @@ fn run(dir: &Path, args: &[&str]) -> Result<String> {
 }
 
 /// Says whether a fetch failed on authentication, the network or a missing ref.
+/// Every failure is kind `git` with the cause named, as the spec's `roj add` says.
 fn classify(stderr: &str) -> Error {
     let lower = stderr.to_lowercase();
     let line = stderr
         .lines()
-        .find(|l| l.starts_with("fatal:") || l.starts_with("error:") || l.starts_with("ERROR:"))
-        .or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()))
-        .unwrap_or("")
-        .trim();
+        .map(str::trim)
+        .find(|l| {
+            l.starts_with("fatal:")
+                || l.starts_with("error:")
+                || l.starts_with("ERROR:")
+                || l.starts_with("remote:")
+        })
+        .or_else(|| stderr.lines().rev().map(str::trim).find(|l| !l.is_empty()))
+        .unwrap_or("");
     if lower.contains("authentication failed")
         || lower.contains("could not read username")
         || lower.contains("terminal prompts disabled")
         || lower.contains("permission denied")
         || lower.contains("repository not found")
+        || lower.contains("error: 403")
+        || lower.contains("error: 401")
+        || lower.contains("requested url returned error: 40")
     {
         Error::new(
             Kind::Git,
             format!("authentication failed or the repository is private: {line}"),
         )
         .next("sign in to Git on this machine (for GitHub: gh auth login), then run it again")
+    } else if lower.contains("couldn't find remote ref") || lower.contains("not our ref") {
+        Error::new(Kind::Git, format!("missing ref or commit: {line}"))
+            .next("check the --ref value")
     } else if lower.contains("could not resolve host")
         || lower.contains("unable to access")
         || lower.contains("timed out")
         || lower.contains("connection")
     {
-        Error::new(Kind::Network, format!("cannot reach the source: {line}"))
-    } else if lower.contains("couldn't find remote ref") || lower.contains("not our ref") {
-        Error::new(Kind::Git, format!("missing ref or commit: {line}"))
-            .next("check the --ref value")
+        Error::new(
+            Kind::Git,
+            format!("network: cannot reach the source: {line}"),
+        )
     } else {
         Error::new(Kind::Git, line.to_string())
     }
@@ -81,6 +93,16 @@ fn classify(stderr: &str) -> Error {
 
 /// Fetches `url` at `rev` into the empty folder `into` and returns the commit checked out.
 pub fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
+    let spec_text = match rev {
+        Rev::Default => "HEAD",
+        Rev::Ref(r) | Rev::Commit(r) => r,
+    };
+    if url.starts_with('-') || spec_text.starts_with('-') {
+        return Err(Error::new(
+            Kind::Usage,
+            "an address or ref may not start with '-'",
+        ));
+    }
     std::fs::create_dir_all(into)?;
     run(into, &["init", "-q"])?;
     let spec = match rev {
@@ -91,7 +113,8 @@ pub fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
     if !local {
         args.extend(["--depth", "1"]);
     }
-    args.extend([url, spec]);
+    // `--` keeps an address or ref from being read as a git option.
+    args.extend(["--", url, spec]);
     run(into, &args)?;
     run(
         into,
