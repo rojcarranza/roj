@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as Machine A (profile personal, sync)
+  participant G as Private repository
+  participant B as Machine B (profile personal, sync)
+  A->>A: roj done (appends a line)
+  A->>G: roj sync: commit shard, pull --rebase, push (one shard file per machine)
+  B->>G: roj sync: pull
+  G-->>B: lines from A
+  B->>B: reads the union of shards, latest snapshot of each run

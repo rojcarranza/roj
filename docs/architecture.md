@@ -39,27 +39,7 @@ Roj is two things that ship together.
   It keeps everything that must be exact and repeatable: which skills and tools exist, at which commit, what changed upstream, which fit a need by text and history, what was used where, and whether a tool may run.
   It never calls a model and never needs the network to route.
 
-```mermaid
-flowchart TB
-  user([You]) -->|"/roj need"| skill
-  subgraph host[Host agent: Claude Code, VS Code Copilot, JetBrains, others]
-    skill[roj skill: restate, plan, ask, run, report]
-    sub[Host subagents: one skill, fresh context each]
-    skill --> sub
-  end
-  skill -->|route, load, done, run, check| engine
-  skill -.->|handoff, on the computer with Infinitary| inf[Infinitary]
-  subgraph engine[roj engine: one Rust program, no model]
-    reg[Registry: manifest, lock, store]
-    rt[Router and playbooks]
-    mem[Journal and ledgers]
-    tl[Tool runner]
-    mcp[MCP mode]
-  end
-  reg --- store[(Skill store, pristine copies)]
-  mem --- files[(journal per profile, run ledgers)]
-  host2[Host with no terminal] -->|roj mcp| mcp
-```
+![Diagram: the user talks to the roj skill in the host agent, which calls the roj engine and its registry, router, journal, tool runner and MCP mode.](diagrams/architecture-overview.svg)
 
 **Layers.**
 Four, and only one is new to the hosts: (1) the host's list of one skill; (2) the skill's text and the agent's judgment; (3) the engine's commands; (4) files on disk the user owns.
@@ -263,20 +243,7 @@ The setting `ask = "chains"` (default; `never`, `always`) moves the first two ro
 
 ### Run states
 
-```mermaid
-stateDiagram-v2
-  [*] --> planned
-  planned --> approved: your yes
-  planned --> stopped: stop
-  approved --> running
-  running --> checking: steps done
-  running --> stopped: stop or failure
-  checking --> done: checks pass
-  checking --> running: a step is changed
-  checking --> stopped: checks fail and you stop
-  done --> [*]
-  stopped --> [*]
-```
+![State diagram of a run: planned, approved, running, checking, done and stopped.](diagrams/run-states.svg)
 
 A run can also end `stopped` with a reason.
 The ledger records each change of state with its time.
@@ -563,16 +530,7 @@ Infinitary runs work across sessions, worktrees and computers.
 Each reaches the other through a command that already exists, so neither needs a new service.
 Infinitary's lead agent is called its first mate.
 
-```mermaid
-flowchart LR
-  subgraph chat[Your own chat, on the computer where the first mate lives]
-    r[/roj/]
-  end
-  r -- "handoff: infinitary-axi say (your words, after your yes)" --> fm[Infinitary first mate]
-  fm -- "reply line; status read live" --> r
-  fm --> crew[Crew task on any computer]
-  crew -- "roj route, load, done: journal host infinitary" --> eng[roj engine]
-```
+![Diagram: how Roj hands a plan to Infinitary and takes the answer back.](diagrams/infinitary-bridge.svg)
 
 **Chat to Infinitary.**
 When a job needs several sessions or parallel work, a pull request through review and merge cards, hours of running or more than one repository or computer, `/roj` offers a handoff: it sends the user's words, unchanged, with `infinitary-axi say` and returns the reply line.
@@ -622,11 +580,7 @@ This works from the first release in any host that has dictation.
 
 ### What a voice of its own is made of
 
-```mermaid
-flowchart LR
-  mic[1 Microphone and wake word] --> stt[2 Speech to text] --> think[3 What thinks] --> tts[4 Text to speech] --> spk[Speaker]
-  think -->|"starts the user's own agent, which runs /roj"| skill[roj skill]
-```
+![Diagram: the parts of the separate Roj voice program.](diagrams/voice-parts.svg)
 
 Parts 1, 2 and 4 exist as open tools for macOS, Windows and Linux.
 Part 3 is the open question: what does the thinking and who pays.

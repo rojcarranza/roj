@@ -1,0 +1,14 @@
+flowchart TD
+  call[roj run name args] --> reg{registered?}
+  reg -- no --> r1[refused: not registered]
+  reg -- yes --> scr{script in a collection?}
+  scr -- yes --> al{allowed at this version?}
+  al -- no --> r2[refused: script not allowed]
+  al -- yes --> out
+  scr -- no --> out{acts outside the machine?}
+  out -- yes --> yes{ledger step has a yes?}
+  yes -- no --> r3[refused: the plan has no yes]
+  yes -- yes --> start
+  out -- no --> start[start the tool, no shell]
+  start --> pass[output and exit code pass through unchanged]
+  pass --> rec[capped copy to the ledger; a new run snapshot with the tool count raised]

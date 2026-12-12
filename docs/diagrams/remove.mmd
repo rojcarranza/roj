@@ -1,0 +1,8 @@
+flowchart TD
+  r[roj remove target] --> d{named by a playbook or a preference?}
+  d -- "yes, no --force" --> stop[stop: say where]
+  d -- "no, or --force" --> e{edited by you?}
+  e -- yes --> keep[keep the edited copy for --undo and say so]
+  e -- no --> go
+  keep --> go[remove manifest line, lock line, store copy]
+  go --> j[journal lines stay]

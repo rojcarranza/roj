@@ -1,0 +1,8 @@
+flowchart LR
+  subgraph chat[Your own chat, on the computer where the first mate lives]
+    r[/roj/]
+  end
+  r -- "handoff: infinitary-axi say (your words, after your yes)" --> fm[Infinitary first mate]
+  fm -- "reply line; status read live" --> r
+  fm --> crew[Crew task on any computer]
+  crew -- "roj route, load, done: journal host infinitary" --> eng[roj engine]

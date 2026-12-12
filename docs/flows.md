@@ -12,24 +12,7 @@ Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-ru
 A normal request costs three short engine calls and shows a plan before anything runs.
 The skill's text stays under 150 lines.
 
-```mermaid
-sequenceDiagram
-  actor U as You
-  participant S as roj skill
-  participant E as roj engine
-  participant A as Subagents
-  U->>S: 1 /roj the login test fails only on CI
-  S->>S: 2 Restate and classify: bug
-  S->>E: 3 roj route --kind bug
-  E-->>S: shortlist, playbook, none_fits, next
-  S->>U: 4 Plan: jobs, skills or tools, what it touches, how it is checked
-  U->>S: 5 Go (for a chain, an outside step, or always, by setting)
-  S->>E: 6 roj load (writes the journal line at the moment of choice)
-  S->>A: 7 Run each step: direct, playbook or crew
-  S->>E: 8 roj check (the project's own commands; proof into the ledger)
-  S->>E: 9 roj done (outcome) and report with evidence
-  S->>U: Report with evidence
-```
+![Flow of the nine-step request.](diagrams/request-flow.svg)
 
 | Step | Who | What happens | Fails how |
 |---|---|---|---|
@@ -192,33 +175,11 @@ $ roj tool allow pr-checks
 allowed pr-checks at 9f2c1ab
 ```
 
-```mermaid
-flowchart TD
-  call[roj run name args] --> reg{registered?}
-  reg -- no --> r1[refused: not registered]
-  reg -- yes --> scr{script in a collection?}
-  scr -- yes --> al{allowed at this version?}
-  al -- no --> r2[refused: script not allowed]
-  al -- yes --> out
-  scr -- no --> out{acts outside the machine?}
-  out -- yes --> yes{ledger step has a yes?}
-  yes -- no --> r3[refused: the plan has no yes]
-  yes -- yes --> start
-  out -- no --> start[start the tool, no shell]
-  start --> pass[output and exit code pass through unchanged]
-  pass --> rec[capped copy to the ledger; a new run snapshot with the tool count raised]
-```
+![Flow of a tool that acts outside the machine, from the checks to the run.](diagrams/tool-run.svg)
 
 ## 6. Register a skill or collection
 
-```mermaid
-flowchart LR
-  a[roj add source] --> b[resolve short name or address]
-  b --> c[git fetch one pinned commit with the installed git]
-  c --> d[trust summary: licence, scripts, tools, size]
-  d --> e[write manifest line, lock line, store copy and pristine copy]
-  e --> f[report overlaps and preferred pick per job]
-```
+![Flow of registering a skill or collection.](diagrams/register.svg)
 
 ```text
 $ roj add superpowers
@@ -252,20 +213,7 @@ superpowers  3 commits behind, 4 changed, 1 edited by you
 next: roj update superpowers
 ```
 
-```mermaid
-flowchart TD
-  u[roj update superpowers] --> f[fetch new commit]
-  f --> t[trust summary of what changed, including scripts]
-  t --> m{for each skill: edited by you?}
-  m -- no --> w1[take upstream copy]
-  m -- yes --> merge[three-way merge: pristine copy as base, your copy, upstream copy]
-  merge --> c{conflict?}
-  c -- no --> w2[write merged result]
-  c -- yes --> n[write nothing for that skill; name the file]
-  w1 --> l[update lock and pristine copy]
-  w2 --> l
-  l --> s[a changed script withdraws its allow]
-```
+![Flow of an update and its undo.](diagrams/update-and-undo.svg)
 
 1. Before changing anything Roj saves the current state for `roj update --undo`.
 2. Unedited skills take the upstream copy; edited skills merge three ways.
@@ -275,16 +223,7 @@ flowchart TD
 
 ## 8. Remove
 
-```mermaid
-flowchart TD
-  r[roj remove target] --> d{named by a playbook or a preference?}
-  d -- yes, no --force --> stop[stop: say where]
-  d -- no, or --force --> e{edited by you?}
-  e -- yes --> keep[keep the edited copy for --undo and say so]
-  e -- no --> go
-  keep --> go[remove manifest line, lock line, store copy]
-  go --> j[journal lines stay]
-```
+![Flow of removing a skill.](diagrams/remove.svg)
 
 - `roj remove --unused` lists skills with no use in 60 days, asks, then removes the ones the user confirms.
 - `roj remove --undo` restores the last removal at the same commit with the user's edits.
@@ -318,17 +257,7 @@ $ roj stats --unused
 
 **Sync.**
 
-```mermaid
-sequenceDiagram
-  participant A as Machine A (profile personal, sync)
-  participant G as Private repository
-  participant B as Machine B (profile personal, sync)
-  A->>A: roj done (appends a line)
-  A->>G: roj sync: commit shard, pull --rebase, push (one shard file per machine)
-  B->>G: roj sync: pull
-  G-->>B: lines from A
-  B->>B: reads the union of shards; latest snapshot of each run
-```
+![Flow of the journal, profiles and sync.](diagrams/memory-and-sync.svg)
 
 - Sync is per profile and never on by default.
   A `local` profile never reaches the repository.
@@ -340,16 +269,7 @@ sequenceDiagram
 
 **Install, any computer.**
 
-```mermaid
-flowchart LR
-  subgraph one[One shell command]
-    c[curl the installer script]
-  end
-  c --> mac[macOS: zsh, macOS file]
-  c --> lin[Linux: bash, Linux file]
-  c --> gb[Windows, Git Bash: Windows file roj.exe]
-  c --> wsl[Windows, WSL Ubuntu: Linux file]
-```
+![Flow of install and setup.](diagrams/install.svg)
 
 1. Run the one shell command in the shell where the editor runs: Git Bash for VS Code on Windows, WSL Ubuntu for projects opened inside WSL.
 2. The installer detects the system, downloads the release file, checks its checksum and puts `roj` on the path of that shell.
@@ -422,17 +342,7 @@ The handoff is not offered inside a crew task, on a computer with no `infinitary
 
 Works from the first release in any host with dictation; a listener of its own is built later.
 
-```mermaid
-sequenceDiagram
-  actor U as You
-  participant D as Dictation (host or system)
-  participant H as Host agent
-  participant S as roj skill
-  U->>D: "Roj, plan this"
-  D->>H: types the words into the chat
-  H->>S: matches the spoken name in the skill description
-  S->>U: the plan, as in flow 1
-```
+![Sequence of a spoken request.](diagrams/spoken-request.svg)
 
 Later, with a listener (`roj-voice`): wake word, speech to text, the user's own agent started with the words, `/roj` runs as in flow 1, a short spoken summary at the end.
 Typing stays better for precise code and commands.

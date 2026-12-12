@@ -1,0 +1,12 @@
+flowchart TD
+  u[roj update superpowers] --> f[fetch new commit]
+  f --> t[trust summary of what changed, including scripts]
+  t --> m{for each skill: edited by you?}
+  m -- no --> w1[take upstream copy]
+  m -- yes --> merge[three-way merge: pristine copy as base, your copy, upstream copy]
+  merge --> c{conflict?}
+  c -- no --> w2[write merged result]
+  c -- yes --> n[write nothing for that skill; name the file]
+  w1 --> l[update lock and pristine copy]
+  w2 --> l
+  l --> s[a changed script withdraws its allow]
