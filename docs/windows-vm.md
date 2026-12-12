@@ -23,7 +23,7 @@ If the owner already has a Windows VM, use that one instead.
 4. Create the machine with 4 virtual CPUs, 8 GiB of memory, a 64 GiB disk, UEFI, a TPM, `host-passthrough` CPU mode so nested virtualisation is exposed, and the VirtIO drivers ISO attached.
 5. Install Windows with a local account; skip the network step.
 6. Turn on WSL: `wsl --install -d Ubuntu`, then restart.
-7. Install Git for Windows, which provides Git Bash and `curl`; install `unzip` in Git Bash if it is missing.
+7. Install Git for Windows, which provides Git Bash and `curl`.
 8. Take a snapshot named `clean` before any Roj file is run, so a test starts from a known state.
 
 ## What is run there

@@ -12,7 +12,7 @@ It works on macOS, Linux, in Git Bash on Windows (the Windows file) and in WSL U
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh
 ```
 
-It needs `curl` and Git, and `unzip` in Git Bash.
+It needs `curl` and Git; the Windows file is a `tar.gz`, so Git Bash needs nothing extra.
 The first releases are unsigned.
 Install Roj where your editor runs: Git Bash for Windows projects, WSL Ubuntu for projects opened in WSL.
 

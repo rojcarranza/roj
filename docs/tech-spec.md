@@ -912,7 +912,7 @@ Piece 3 ends with a first release.
 One shell command works on macOS, Linux, in Git Bash and in WSL Ubuntu.
 It detects the system, downloads the matching release file, checks the checksum and puts `roj` on the path of the shell it ran in.
 In Git Bash the installer sees the MINGW or MSYS shell and downloads the Windows file `roj.exe`; in WSL Ubuntu it downloads the Linux file.
-It needs `curl` and, in Git Bash, `unzip`.
+It needs `curl` and `tar`; the Windows file is a `tar.gz` because Git Bash ships `tar` but not always `unzip`.
 There is no PowerShell installer; `dist` can add one with one setting if other Windows users ask. `cargo install roj` builds from source for anyone with Rust; on Windows outside WSL that needs Microsoft's C++ build tools, so it is not promoted as an install route.
 
 Install Roj where the editor runs.
