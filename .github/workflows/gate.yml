@@ -68,8 +68,17 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install dist
+        if: runner.os != 'Windows'
         run: |
           curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      # Git Bash on the runner has no unzip, which dist's shell installer needs
+      # for the Windows zip. This installs the build tool only, not Roj.
+      - name: Install dist (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          irm https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.ps1 | iex
+          "$HOME\.cargo\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Build the release files and run the one shell installer
         run: scripts/install-smoke.sh
