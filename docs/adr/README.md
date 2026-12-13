@@ -3,7 +3,8 @@
 One decision per record.
 Each says what was decided, what else was considered and what it costs.
 A later record can supersede an earlier one; status says so.
-Records 0001 to 0034 were written on 11 December 2026 with the first documents; each later record carries its own date. All take effect when they merge.
+Records 0001 to 0034 were written on 11 December 2026 with the first documents; each later record carries its own date.
+All take effect when they merge.
 
 | Record | Decision |
 |---|---|

@@ -15,16 +15,21 @@ Two crates share one workspace, so one table can govern both.
 - Rust: `unsafe_code = "forbid"`; `unreachable_pub = "warn"`.
 - Clippy: `pedantic = "warn"` at priority -1, with `must_use_candidate`, `missing_errors_doc` and `missing_panics_doc` allowed, the same short allow list `uv` and `ruff` use.
 - Clippy, one lint each, all `warn`: `print_stdout`, `print_stderr`, `dbg_macro`, `todo`, `unwrap_used`, `expect_used`, and `mod_module_files`, which keeps modules as `name.rs` beside `name/` (the Rust Book's style).
-- `clippy.toml` sets `allow-unwrap-in-tests`, `allow-expect-in-tests` and `allow-print-in-tests`. Fixture helpers in `tests/` are not test functions, so a test file that has them carries one crate-level allow with its reason.
-- Only `crates/roj` prints. Its three printing functions carry an `#[allow]` for the print lints they use (`print_stdout`, `print_stderr`, or both); `roj-core` returns typed results and never prints.
+- `clippy.toml` sets `allow-unwrap-in-tests`, `allow-expect-in-tests` and `allow-print-in-tests`.
+  Fixture helpers in `tests/` are not test functions, so a test file that has them carries one crate-level allow with its reason.
+- Only `crates/roj` prints.
+  Its three printing functions carry an `#[allow]` for the print lints they use (`print_stdout`, `print_stderr`, or both).
+  `roj-core` returns typed results and never prints.
 - A local `#[allow]` carries a one-line reason beside it.
-- Functions stay under clippy's 100-line limit (`too_many_lines`) by naming their steps: resolve, check, apply with rollback, report. The rollback state of `remove` and `update` is one `Rollback` value that a failed step undoes.
+- Functions stay under clippy's 100-line limit (`too_many_lines`) by naming their steps: resolve, check, apply with rollback, report.
+  The rollback state of `remove` and `update` is one `Rollback` value that a failed step undoes.
 - Exit codes are `u8` from the start, so no cast narrows them.
 - Io errors name the path they were about: `roj-core` reads and writes files through `fsx`, which has no `From<std::io::Error>`, so an unnamed io error does not compile.
 
 ## Alternatives considered
 
-A hand-picked list of lints, as `jj` and `codex` keep: fewer findings to fix at first, but each new lint is a decision someone must remember to make. Pedantic with a short allow list gives the same coverage by default and shows every exception in one place.
+A hand-picked list of lints, as `jj` and `codex` keep: fewer findings to fix at first, but each new lint is a decision someone must remember to make.
+Pedantic with a short allow list gives the same coverage by default and shows every exception in one place.
 `name/mod.rs`, as Cargo uses: it groups a module's files in one folder, but every tab is called `mod.rs`.
 Denying the lints instead of warning: the gate already turns warnings into failures, so `warn` keeps the editor's squiggle and the gate's fail.
 
