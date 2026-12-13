@@ -53,7 +53,9 @@ fn is_exec(path: &Path) -> Result<bool> {
 }
 
 /// Windows has no executable bit; every file reads as not executable.
+// Same signature as the Unix version so callers need no cfg.
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
 fn is_exec(_path: &Path) -> Result<bool> {
     Ok(false)
 }
@@ -67,7 +69,9 @@ fn set_exec(path: &Path) -> Result<()> {
     Ok(())
 }
 
+// Same signature as the Unix version so callers need no cfg.
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
 fn set_exec(_path: &Path) -> Result<()> {
     Ok(())
 }

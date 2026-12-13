@@ -151,6 +151,8 @@ pub(crate) fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<u64> 
     )
 }
 
+// Only the Unix executable-bit helper calls it; Windows has no such caller.
+#[cfg(unix)]
 pub(crate) fn set_permissions(path: impl AsRef<Path>, perms: std::fs::Permissions) -> Result<()> {
     at(
         path.as_ref(),
