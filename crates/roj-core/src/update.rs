@@ -136,20 +136,11 @@ pub fn update(
         }
     }
     let groups = groups(&all, args.target.as_deref(), args.scope)?;
-    let scratch = Scratch::new(&ctx.dirs.data, "update")?;
-    let mut fetches = Fetches::new();
-    let mut plan = Plan::default();
+    let mut planner = Planner::new(ctx, args.resolve)?;
     for group in &groups {
-        plan_group(
-            ctx,
-            &all,
-            group,
-            args.resolve,
-            &scratch,
-            &mut fetches,
-            &mut plan,
-        )?;
+        planner.plan_group(&all, group)?;
     }
+    let plan = &planner.plan;
 
     if !plan.conflicts.is_empty() && (args.strict || plan.planned.is_empty()) {
         return Err(conflict_error(
@@ -157,7 +148,7 @@ pub fn update(
             args.strict && !plan.planned.is_empty(),
         ));
     }
-    let summary = trust_summary(&plan);
+    let summary = trust_summary(plan);
     let scripts: Vec<String> = plan
         .planned
         .iter()
@@ -183,7 +174,7 @@ pub fn update(
         let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
         apply(ctx, &scopes, &plan.planned)?;
     }
-    Ok(output(&plan, &summary))
+    Ok(output(plan, &summary))
 }
 
 fn groups(all: &Seen, target: Option<&str>, only: Option<ScopeKind>) -> Result<Vec<Group>> {
@@ -226,179 +217,253 @@ fn groups(all: &Seen, target: Option<&str>, only: Option<ScopeKind>) -> Result<V
     Ok(out)
 }
 
-fn plan_group(
-    ctx: &Ctx,
-    all: &Seen,
-    group: &Group,
+/// The inputs every step of planning shares: where to fetch into, what was fetched, the
+/// `--resolve` choice, and the plan being built.
+struct Planner<'a> {
+    ctx: &'a Ctx,
     resolve: Option<Resolve>,
-    scratch: &Scratch,
-    fetches: &mut Fetches,
-    plan: &mut Plan,
-) -> Result<()> {
-    let (scope, infos) = &all[group.scope];
-    let src = &group.source;
-    let mut names = Vec::new();
-    for info in infos.iter().filter(|i| i.source == src.name) {
-        if group.only.as_ref().is_some_and(|k| *k != info.skill) {
-            continue;
-        }
-        if info.state == State::Unmanaged {
-            plan.skipped.push((info.name.clone(), info.state));
-        } else if src.covers(&info.skill) {
-            names.push(info.skill.clone());
-        }
-    }
-    let rev = src.git_ref.as_deref().map_or(Rev::Default, Rev::Ref);
-    let up = fetch_source(scratch, fetches, &src.repo, rev)?;
-    if group.only.is_none() && src.skills.iter().any(|s| s == "*") {
-        let unmanaged: Vec<&String> = plan.skipped.iter().map(|(n, _)| n).collect();
-        names.extend(
-            up.found
-                .iter()
-                .filter(|f| !unmanaged.contains(&&format!("{}/{}", src.name, f.name)))
-                .map(|f| f.name.clone()),
-        );
-    }
-    names.sort();
-    names.dedup();
-    let lock = Lock::load(&scope.lock)?;
-    let before = plan.planned.len();
-    for name in &names {
-        plan_skill(
-            ctx,
-            group.scope,
-            scope,
-            src,
-            &lock,
-            &up,
-            name,
-            resolve,
-            scratch,
-            fetches,
-            plan,
-        )?;
-    }
-    if plan.planned.len() > before {
-        plan.licences.push((src.name.clone(), up.licence.clone()));
-    }
-    Ok(())
+    scratch: Scratch,
+    fetches: Fetches,
+    plan: Plan,
 }
 
-// Each argument is a separate fact of one planning step; a bundle struct would only rename them.
-#[allow(clippy::too_many_arguments)]
-fn plan_skill(
-    ctx: &Ctx,
-    scope_index: usize,
-    scope: &Scope,
-    src: &Source,
-    lock: &Lock,
-    up: &Fetched,
-    skill_name: &str,
-    resolve: Option<Resolve>,
-    scratch: &Scratch,
-    fetches: &mut Fetches,
-    plan: &mut Plan,
-) -> Result<()> {
-    let store = ctx.store();
-    let name = format!("{}/{skill_name}", src.name);
-    let before = lock.find(&name).cloned();
-    let Some(found) = up.found.iter().find(|f| f.name == skill_name) else {
-        plan.gone.push(name);
-        return Ok(());
-    };
-    let after = Entry {
-        name: name.clone(),
-        repo: src.repo.clone(),
-        git_ref: src.git_ref.clone(),
-        commit: up.commit.clone(),
-        path: found.rel.clone(),
-        hash: skill::hash_dir(&found.dir)?,
-    };
-    let work = store.work(&scope.id, &src.name, skill_name);
-    let has_work = work.is_dir();
-    let meta = store.meta(&scope.id, &src.name, skill_name);
-    if has_work
-        && before.as_ref() == Some(&after)
-        && meta.as_ref().is_some_and(|m| m.commit == after.commit)
-    {
-        plan.current.push(name);
-        return Ok(());
+impl<'a> Planner<'a> {
+    fn new(ctx: &'a Ctx, resolve: Option<Resolve>) -> Result<Self> {
+        Ok(Planner {
+            ctx,
+            resolve,
+            scratch: Scratch::new(&ctx.dirs.data, "update")?,
+            fetches: Fetches::new(),
+            plan: Plan::default(),
+        })
     }
-    // The base is the version the working copy was written from, so an old copy is merged
-    // against its own version and old upstream text never looks like the user's edit.
-    let base_commit = base_commit_of(meta.as_ref(), has_work, before.as_ref());
-    let base = base_tree(
-        ctx,
-        scratch,
-        fetches,
-        src,
-        before.as_ref(),
-        &name,
-        base_commit.as_deref(),
-    )?;
-    let theirs = merge::read_tree(&found.dir)?;
-    // A missing copy has nothing of the user's to keep: it merges as an unedited one.
-    let mine = if has_work {
-        merge::read_tree(&work)?
-    } else {
-        base.clone()
-    };
-    let plans = merge::merge(
-        &base,
-        &mine,
-        &theirs,
-        resolve,
-        &scratch.path().join("merge"),
-    )?;
-    let clashes = clashes_of(&plans);
-    if !clashes.is_empty() {
-        plan.conflicts.push(Conflicted {
-            name,
-            files: clashes,
+
+    fn plan_group(&mut self, all: &Seen, group: &Group) -> Result<()> {
+        let (scope, infos) = &all[group.scope];
+        let src = &group.source;
+        let mut names = Vec::new();
+        for info in infos.iter().filter(|i| i.source == src.name) {
+            if group.only.as_ref().is_some_and(|k| *k != info.skill) {
+                continue;
+            }
+            if info.state == State::Unmanaged {
+                self.plan.skipped.push((info.name.clone(), info.state));
+            } else if src.covers(&info.skill) {
+                names.push(info.skill.clone());
+            }
+        }
+        let rev = src.git_ref.as_deref().map_or(Rev::Default, Rev::Ref);
+        let up = self.fetch_source(&src.repo, rev)?;
+        if group.only.is_none() && src.skills.iter().any(|s| s == "*") {
+            let unmanaged: Vec<&String> = self.plan.skipped.iter().map(|(n, _)| n).collect();
+            names.extend(
+                up.found
+                    .iter()
+                    .filter(|f| !unmanaged.contains(&&format!("{}/{}", src.name, f.name)))
+                    .map(|f| f.name.clone()),
+            );
+        }
+        names.sort();
+        names.dedup();
+        let lock = Lock::load(&scope.lock)?;
+        let before = self.plan.planned.len();
+        for name in &names {
+            self.plan_skill(group.scope, scope, src, &lock, &up, name)?;
+        }
+        if self.plan.planned.len() > before {
+            self.plan
+                .licences
+                .push((src.name.clone(), up.licence.clone()));
+        }
+        Ok(())
+    }
+
+    fn plan_skill(
+        &mut self,
+        scope_index: usize,
+        scope: &Scope,
+        src: &Source,
+        lock: &Lock,
+        up: &Fetched,
+        skill_name: &str,
+    ) -> Result<()> {
+        let store = self.ctx.store();
+        let name = format!("{}/{skill_name}", src.name);
+        let before = lock.find(&name).cloned();
+        let Some(found) = up.found.iter().find(|f| f.name == skill_name) else {
+            self.plan.gone.push(name);
+            return Ok(());
+        };
+        let after = Entry {
+            name: name.clone(),
+            repo: src.repo.clone(),
+            git_ref: src.git_ref.clone(),
+            commit: up.commit.clone(),
+            path: found.rel.clone(),
+            hash: skill::hash_dir(&found.dir)?,
+        };
+        let work = store.work(&scope.id, &src.name, skill_name);
+        let has_work = work.is_dir();
+        let meta = store.meta(&scope.id, &src.name, skill_name);
+        if has_work
+            && before.as_ref() == Some(&after)
+            && meta.as_ref().is_some_and(|m| m.commit == after.commit)
+        {
+            self.plan.current.push(name);
+            return Ok(());
+        }
+        // The base is the version the working copy was written from, so an old copy is merged
+        // against its own version and old upstream text never looks like the user's edit.
+        let base_commit = base_commit_of(meta.as_ref(), has_work, before.as_ref());
+        let base = self.base_tree(src, before.as_ref(), &name, base_commit.as_deref())?;
+        let theirs = merge::read_tree(&found.dir)?;
+        // A missing copy has nothing of the user's to keep: it merges as an unedited one.
+        let mine = if has_work {
+            merge::read_tree(&work)?
+        } else {
+            base.clone()
+        };
+        let plans = merge::merge(
+            &base,
+            &mine,
+            &theirs,
+            self.resolve,
+            &self.scratch.path().join("merge"),
+        )?;
+        let clashes = clashes_of(&plans);
+        if !clashes.is_empty() {
+            self.plan.conflicts.push(Conflicted {
+                name,
+                files: clashes,
+            });
+            return Ok(());
+        }
+        let result = merge::result_tree(&plans);
+        let upstream_changed = merge::changed_paths(&base, &theirs);
+        let outcome = if has_work {
+            edited_outcome(
+                upstream_changed.is_empty(),
+                merge::changed_paths(&base, &mine).is_empty(),
+            )
+        } else if before.is_none() {
+            Outcome::Added
+        } else {
+            Outcome::Updated
+        };
+        let files = if has_work {
+            merge::changed_paths(&mine, &result)
+        } else {
+            result.keys().cloned().collect()
+        };
+        let scripts = upstream_scripts(&upstream_changed, &theirs);
+        let resolved = resolved_paths(&plans);
+        let staged = self.scratch.path().join(format!(
+            "skill-{}",
+            self.plan.planned.len() + self.plan.conflicts.len()
+        ));
+        merge::write_tree(&result, &staged.join("work"))?;
+        let old_commits = old_commits_of(before.as_ref(), base_commit, &after.commit);
+        self.plan.planned.push(Planned {
+            scope: scope_index,
+            source: src.name.clone(),
+            skill: skill_name.to_string(),
+            before,
+            after,
+            outcome,
+            staged,
+            upstream: found.dir.clone(),
+            files,
+            scripts,
+            resolved,
+            old_commits,
+            size: theirs.values().map(|f| f.data.len() as u64).sum(),
         });
-        return Ok(());
+        Ok(())
     }
-    let result = merge::result_tree(&plans);
-    let upstream_changed = merge::changed_paths(&base, &theirs);
-    let outcome = if has_work {
-        edited_outcome(
-            upstream_changed.is_empty(),
-            merge::changed_paths(&base, &mine).is_empty(),
-        )
-    } else if before.is_none() {
-        Outcome::Added
-    } else {
-        Outcome::Updated
-    };
-    let files = if has_work {
-        merge::changed_paths(&mine, &result)
-    } else {
-        result.keys().cloned().collect()
-    };
-    let scripts = upstream_scripts(&upstream_changed, &theirs);
-    let resolved = resolved_paths(&plans);
-    let staged = scratch.path().join(format!(
-        "skill-{}",
-        plan.planned.len() + plan.conflicts.len()
-    ));
-    merge::write_tree(&result, &staged.join("work"))?;
-    let old_commits = old_commits_of(before.as_ref(), base_commit, &after.commit);
-    plan.planned.push(Planned {
-        scope: scope_index,
-        source: src.name.clone(),
-        skill: skill_name.to_string(),
-        before,
-        after,
-        outcome,
-        staged,
-        upstream: found.dir.clone(),
-        files,
-        scripts,
-        resolved,
-        old_commits,
-        size: theirs.values().map(|f| f.data.len() as u64).sum(),
-    });
-    Ok(())
+
+    fn fetch_source(&mut self, repo: &str, rev: Rev) -> Result<Fetched> {
+        let (url, local) = fetch::address(repo);
+        let key = (
+            url.clone(),
+            match rev {
+                Rev::Default => String::new(),
+                Rev::Ref(r) | Rev::Commit(r) => r.to_string(),
+            },
+        );
+        if let Some(f) = self.fetches.get(&key) {
+            return Ok(f.clone());
+        }
+        let root = self
+            .scratch
+            .path()
+            .join(format!("fetch-{}", self.fetches.len()))
+            .join("repo");
+        let commit = fetch::fetch(&url, rev, &root, local)?;
+        let found = skill::scan(&root, local)?;
+        let mut seen = std::collections::HashSet::new();
+        for f in &found {
+            skill::ensure_clean_name(&f.name)?;
+            if !seen.insert(f.name.clone()) {
+                return Err(Error::new(
+                    Kind::Conflict,
+                    format!(
+                        "{repo} has two skills named {} (second at {})",
+                        f.name, f.rel
+                    ),
+                ));
+            }
+        }
+        let result = Fetched {
+            commit,
+            licence: skill::licence(&root),
+            root,
+            found,
+        };
+        self.fetches.insert(key, result.clone());
+        Ok(result)
+    }
+
+    /// The untouched copy of `commit`, fetched again if the store no longer has it.
+    fn base_tree(
+        &mut self,
+        src: &Source,
+        before: Option<&Entry>,
+        name: &str,
+        commit: Option<&str>,
+    ) -> Result<Tree> {
+        let Some(commit) = commit else {
+            return Ok(Tree::new());
+        };
+        let (source, skill_name) = name.split_once('/').unwrap_or((name, ""));
+        let pristine = self.ctx.store().pristine(source, skill_name, commit);
+        if pristine.is_dir() {
+            return merge::read_tree(&pristine);
+        }
+        let missing = || {
+            Error::new(
+                Kind::State,
+                format!(
+                    "{name}: the untouched copy at {} is gone and cannot be fetched again",
+                    short(commit)
+                ),
+            )
+            .next(format!("roj remove {name}, then roj add it again"))
+        };
+        let Some(entry) = before else {
+            return Err(missing());
+        };
+        let repo = if entry.repo.is_empty() {
+            &src.repo
+        } else {
+            &entry.repo
+        };
+        let up = self.fetch_source(repo, Rev::Commit(commit))?;
+        let dir = up.root.join(&entry.path);
+        if !dir.is_dir() {
+            return Err(missing());
+        }
+        merge::read_tree(&dir)
+    }
 }
 
 fn base_commit_of(meta: Option<&Meta>, has_work: bool, before: Option<&Entry>) -> Option<String> {
@@ -452,91 +517,6 @@ fn clashes_of(plans: &[merge::FilePlan]) -> Vec<(String, Clash)> {
         .filter(|p| p.action == Action::Conflict)
         .filter_map(|p| p.clash.map(|c| (p.path.clone(), c)))
         .collect()
-}
-
-fn fetch_source(scratch: &Scratch, fetches: &mut Fetches, repo: &str, rev: Rev) -> Result<Fetched> {
-    let (url, local) = fetch::address(repo);
-    let key = (
-        url.clone(),
-        match rev {
-            Rev::Default => String::new(),
-            Rev::Ref(r) | Rev::Commit(r) => r.to_string(),
-        },
-    );
-    if let Some(f) = fetches.get(&key) {
-        return Ok(f.clone());
-    }
-    let root = scratch
-        .path()
-        .join(format!("fetch-{}", fetches.len()))
-        .join("repo");
-    let commit = fetch::fetch(&url, rev, &root, local)?;
-    let found = skill::scan(&root, local)?;
-    let mut seen = std::collections::HashSet::new();
-    for f in &found {
-        skill::ensure_clean_name(&f.name)?;
-        if !seen.insert(f.name.clone()) {
-            return Err(Error::new(
-                Kind::Conflict,
-                format!(
-                    "{repo} has two skills named {} (second at {})",
-                    f.name, f.rel
-                ),
-            ));
-        }
-    }
-    let result = Fetched {
-        commit,
-        licence: skill::licence(&root),
-        root,
-        found,
-    };
-    fetches.insert(key, result.clone());
-    Ok(result)
-}
-
-/// The untouched copy of `commit`, fetched again if the store no longer has it.
-fn base_tree(
-    ctx: &Ctx,
-    scratch: &Scratch,
-    fetches: &mut Fetches,
-    src: &Source,
-    before: Option<&Entry>,
-    name: &str,
-    commit: Option<&str>,
-) -> Result<Tree> {
-    let Some(commit) = commit else {
-        return Ok(Tree::new());
-    };
-    let (source, skill_name) = name.split_once('/').unwrap_or((name, ""));
-    let pristine = ctx.store().pristine(source, skill_name, commit);
-    if pristine.is_dir() {
-        return merge::read_tree(&pristine);
-    }
-    let missing = || {
-        Error::new(
-            Kind::State,
-            format!(
-                "{name}: the untouched copy at {} is gone and cannot be fetched again",
-                short(commit)
-            ),
-        )
-        .next(format!("roj remove {name}, then roj add it again"))
-    };
-    let Some(entry) = before else {
-        return Err(missing());
-    };
-    let repo = if entry.repo.is_empty() {
-        &src.repo
-    } else {
-        &entry.repo
-    };
-    let up = fetch_source(scratch, fetches, repo, Rev::Commit(commit))?;
-    let dir = up.root.join(&entry.path);
-    if !dir.is_dir() {
-        return Err(missing());
-    }
-    merge::read_tree(&dir)
 }
 
 fn trust_summary(plan: &Plan) -> String {
