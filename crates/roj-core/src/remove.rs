@@ -182,7 +182,8 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
                 }
             }
             for (n, info) in items.iter().enumerate() {
-                let edited = matches!(info.state, State::Edited | State::EditedBehind);
+                // The working-copy fact, not the state: a drifted copy can be edited too.
+                let edited = info.edited;
                 kept_edited |= edited;
                 let slot = record_dir.join("skills").join(n.to_string());
                 std::fs::create_dir_all(&slot)?;
