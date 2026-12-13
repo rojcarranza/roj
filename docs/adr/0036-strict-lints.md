@@ -16,7 +16,7 @@ Two crates share one workspace, so one table can govern both.
 - Clippy: `pedantic = "warn"` at priority -1, with `must_use_candidate`, `missing_errors_doc` and `missing_panics_doc` allowed, the same short allow list `uv` and `ruff` use.
 - Clippy, one lint each, all `warn`: `print_stdout`, `print_stderr`, `dbg_macro`, `todo`, `unwrap_used`, `expect_used`, and `mod_module_files`, which keeps modules as `name.rs` beside `name/` (the Rust Book's style).
 - `clippy.toml` sets `allow-unwrap-in-tests`, `allow-expect-in-tests` and `allow-print-in-tests`. Fixture helpers in `tests/` are not test functions, so a test file that has them carries one crate-level allow with its reason.
-- Only `crates/roj` prints. Its three printing functions carry `#[allow(clippy::print_stdout, clippy::print_stderr)]`; `roj-core` returns typed results and never prints.
+- Only `crates/roj` prints. Its three printing functions carry an `#[allow]` for the print lints they use (`print_stdout`, `print_stderr`, or both); `roj-core` returns typed results and never prints.
 - A local `#[allow]` carries a one-line reason beside it.
 - Functions stay under clippy's 100-line limit (`too_many_lines`) by naming their steps: resolve, check, apply with rollback, report. The rollback state of `remove` and `update` is one `Rollback` value that a failed step undoes.
 - Exit codes are `u8` from the start, so no cast narrows them.

@@ -8,7 +8,7 @@ mod undo;
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
 use crate::fsx;
-use crate::fsx::{Moves, Scratch, batch_id};
+use crate::fsx::{Scratch, batch_id};
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
 use crate::merge::{self, Action, Clash, Resolve, Tree};
@@ -621,50 +621,10 @@ struct Item {
     written_hash: String,
 }
 
-/// What an update has done so far, so a failure part-way can put all of it back.
-#[derive(Default)]
-struct Rollback {
-    moves: Moves,
-    /// Old undo slots wait aside until the whole update has succeeded.
-    parked: Vec<(PathBuf, PathBuf)>,
-    created: Vec<PathBuf>,
-    written: Vec<PathBuf>,
-    /// Each lock as it stood before this update wrote it.
-    saved: Vec<(PathBuf, Option<String>)>,
-}
-
-impl Rollback {
-    fn undo_all(&mut self) {
-        // New files first, so the moves back land where they started.
-        for meta in &self.written {
-            let _ = fsx::remove_file(meta);
-        }
-        self.moves.rollback();
-        for (path, old) in self.saved.iter().rev() {
-            let _ = match old {
-                Some(text) => fsx::write(path, text),
-                None => fsx::remove_file(path),
-            };
-        }
-        for dir in &self.created {
-            let _ = fsx::remove_dir_all(dir);
-        }
-        for (orig, aside) in self.parked.iter().rev() {
-            let _ = fsx::rename(aside, orig);
-        }
-    }
-
-    fn discard_parked(&self) {
-        for (_, aside) in &self.parked {
-            let _ = fsx::remove_dir_all(aside);
-        }
-    }
-}
-
 /// Writes every planned skill and the undo record; on any failure puts everything back.
 fn apply(ctx: &Ctx, scopes: &[&Scope], planned: &[Planned]) -> Result<()> {
     let batch = batch_id();
-    let mut rollback = Rollback::default();
+    let mut rollback = fsx::Rollback::default();
     let mut scope_ids: Vec<usize> = planned.iter().map(|p| p.scope).collect();
     scope_ids.sort_unstable();
     scope_ids.dedup();
@@ -684,7 +644,7 @@ fn apply_scope(
     si: usize,
     planned: &[Planned],
     batch: u128,
-    rollback: &mut Rollback,
+    rollback: &mut fsx::Rollback,
 ) -> Result<()> {
     let store = ctx.store();
     let mut lock = Lock::load(&scope.lock)?;

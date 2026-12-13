@@ -145,51 +145,10 @@ fn check_removable(chosen: &Chosen<'_>, force: bool) -> Result<()> {
     Ok(())
 }
 
-/// What a removal has done so far, so a failure part-way can put all of it back.
-#[derive(Default)]
-struct Rollback {
-    moves: Moves,
-    /// Old undo slots wait aside until the whole removal has succeeded.
-    parked: Vec<(PathBuf, PathBuf)>,
-    /// Only folders this run made may be deleted on failure; an older record that could not
-    /// be parked is the one the last undo needs.
-    created: Vec<PathBuf>,
-    /// Each lock and manifest as it stood before this run wrote it.
-    saved: Vec<(PathBuf, Option<String>)>,
-}
-
-impl Rollback {
-    fn undo_all(&mut self) {
-        self.moves.rollback();
-        for (path, old) in self.saved.iter().rev() {
-            match old {
-                Some(text) => {
-                    let _ = fsx::write(path, text);
-                }
-                None => {
-                    let _ = fsx::remove_file(path);
-                }
-            }
-        }
-        for dir in &self.created {
-            let _ = fsx::remove_dir_all(dir);
-        }
-        for (orig, aside) in self.parked.iter().rev() {
-            let _ = fsx::rename(aside, orig);
-        }
-    }
-
-    fn discard_parked(&self) {
-        for (_, aside) in &self.parked {
-            let _ = fsx::remove_dir_all(aside);
-        }
-    }
-}
-
 /// Removes the chosen skills scope by scope; on any failure everything is put back.
 fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool)> {
     let batch = batch_id();
-    let mut rollback = Rollback::default();
+    let mut rollback = fsx::Rollback::default();
     let mut removed_names = Vec::new();
     let mut kept_edited = false;
     for (scope, items) in group_by_scope(chosen) {
@@ -225,7 +184,7 @@ fn remove_in_scope(
     scope: &Scope,
     items: &[&SkillInfo],
     batch: u128,
-    rollback: &mut Rollback,
+    rollback: &mut fsx::Rollback,
 ) -> Result<(Vec<String>, bool)> {
     let mut manifest = Manifest::load(&scope.manifest)?;
     let mut lock = Lock::load(&scope.lock)?;
@@ -269,7 +228,7 @@ fn remove_in_scope(
         rollback,
     )?;
     for original in touched {
-        update_source(&mut manifest, &lock, items, original);
+        update_source(&mut manifest, &lock, items, original)?;
     }
     let text = serde_json::to_string_pretty(&record)
         .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
@@ -295,7 +254,7 @@ fn take_out_skills(
     record_dir: &std::path::Path,
     lock: &mut Lock,
     record: &mut Record,
-    rollback: &mut Rollback,
+    rollback: &mut fsx::Rollback,
 ) -> Result<bool> {
     let store = ctx.store();
     let mut kept_edited = false;
@@ -335,7 +294,12 @@ fn take_out_skills(
 
 /// Drops a source's manifest line when nothing of it is left, otherwise rewrites it
 /// without the removed skills.
-fn update_source(manifest: &mut Manifest, lock: &Lock, items: &[&SkillInfo], original: Source) {
+fn update_source(
+    manifest: &mut Manifest,
+    lock: &Lock,
+    items: &[&SkillInfo],
+    original: Source,
+) -> Result<()> {
     let src = original.name.clone();
     let gone: Vec<&str> = items
         .iter()
@@ -350,7 +314,7 @@ fn update_source(manifest: &mut Manifest, lock: &Lock, items: &[&SkillInfo], ori
         .cloned()
         .collect();
     if left_in_lock == 0 && explicit_left.is_empty() {
-        manifest.remove_source(&src);
+        manifest.remove_source(&src)
     } else {
         let skills = if original.skills.iter().any(|s| s == "*") {
             lock.entries
@@ -361,7 +325,7 @@ fn update_source(manifest: &mut Manifest, lock: &Lock, items: &[&SkillInfo], ori
         } else {
             explicit_left
         };
-        manifest.put_source(&Source { skills, ..original });
+        manifest.put_source(&Source { skills, ..original })
     }
 }
 
@@ -493,7 +457,7 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
                 repo: original.repo.clone(),
                 git_ref: original.git_ref.clone(),
                 skills,
-            });
+            })?;
         }
         lock.save(&scope.lock)?;
         manifest.save()

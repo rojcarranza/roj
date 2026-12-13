@@ -4,6 +4,7 @@ use crate::error::{Error, Kind, Result};
 use crate::fsx;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -207,6 +208,14 @@ pub(crate) fn rel(dir: &Path, file: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// Lowercase hex of `bytes`.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}
+
 /// Hash of a skill's files: paths and contents, with CRLF read as LF so a copy
 /// checked out on Windows hashes like the same copy on Linux.
 pub fn hash_dir(dir: &Path) -> Result<String> {
@@ -219,7 +228,7 @@ pub fn hash_dir(dir: &Path) -> Result<String> {
         hasher.update([0]);
     }
     let digest = hasher.finalize();
-    Ok(format!("sha256:{}", crate::fsx::hex(&digest)))
+    Ok(format!("sha256:{}", hex(&digest)))
 }
 
 pub(crate) fn normalize_newlines(bytes: &[u8]) -> Vec<u8> {

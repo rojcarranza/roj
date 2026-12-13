@@ -188,6 +188,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
         ctx.machine()
     };
     let mut manifest = Manifest::load(&scope.manifest)?;
+    manifest.check_sources_editable()?;
     let mut lock = Lock::load(&scope.lock)?;
     let existing = manifest.source(&target.name);
     if let Some(e) = &existing {
@@ -257,12 +258,16 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
             }
         }
     }
-    manifest.put_source(&Source {
+    let put = manifest.put_source(&Source {
         name: target.name.clone(),
         repo: target.repo.clone(),
         git_ref,
         skills: skills_list,
     });
+    if let Err(e) = put {
+        remove_installed(&installed);
+        return Err(e);
+    }
     for e in new_entries {
         lock.put(e);
     }

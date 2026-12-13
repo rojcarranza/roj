@@ -1,8 +1,9 @@
-//! File helpers that keep a failed write from leaving half a file.
+//! File io for the whole engine: every read, write and move goes through here so a failure
+//! names the path it was about, plus the helpers that keep a failed write from leaving half
+//! a file and let a failed command put everything back.
 
 use crate::error::{Error, Result};
 use crate::paths::display;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// Writes beside the target and renames over it, so a reader sees the old file or the new one.
@@ -83,17 +84,14 @@ impl Drop for Scratch {
     }
 }
 
-/// Lowercase hex of `bytes`.
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
-}
-
 /// Names the path in an io error, so a failure says which file it was about.
 fn at<T>(path: &Path, result: std::io::Result<T>) -> Result<T> {
     result.map_err(|e| Error::io(display(path), &e))
+}
+
+/// Like `at`, for a move or copy that may fail on either side.
+fn between<T>(from: &Path, to: &Path, result: std::io::Result<T>) -> Result<T> {
+    result.map_err(|e| Error::io(format!("{} -> {}", display(from), display(to)), &e))
 }
 
 pub(crate) fn read(path: impl AsRef<Path>) -> Result<Vec<u8>> {
@@ -126,7 +124,11 @@ pub(crate) fn create_dir_all(path: impl AsRef<Path>) -> Result<()> {
 }
 
 pub(crate) fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
-    at(from.as_ref(), std::fs::rename(from.as_ref(), to.as_ref()))
+    between(
+        from.as_ref(),
+        to.as_ref(),
+        std::fs::rename(from.as_ref(), to.as_ref()),
+    )
 }
 
 pub(crate) fn remove_dir_all(path: impl AsRef<Path>) -> Result<()> {
@@ -142,7 +144,11 @@ pub(crate) fn metadata(path: impl AsRef<Path>) -> Result<std::fs::Metadata> {
 }
 
 pub(crate) fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<u64> {
-    at(from.as_ref(), std::fs::copy(from.as_ref(), to.as_ref()))
+    between(
+        from.as_ref(),
+        to.as_ref(),
+        std::fs::copy(from.as_ref(), to.as_ref()),
+    )
 }
 
 pub(crate) fn set_permissions(path: impl AsRef<Path>, perms: std::fs::Permissions) -> Result<()> {
@@ -154,4 +160,47 @@ pub(crate) fn set_permissions(path: impl AsRef<Path>, perms: std::fs::Permission
 
 pub(crate) fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf> {
     at(path.as_ref(), dunce::canonicalize(path.as_ref()))
+}
+
+/// What a command has done so far, so a failure part-way can put all of it back.
+#[derive(Default)]
+pub(crate) struct Rollback {
+    pub(crate) moves: Moves,
+    /// Old undo slots wait aside until the whole command has succeeded.
+    pub(crate) parked: Vec<(PathBuf, PathBuf)>,
+    /// Only folders this run made may be deleted on failure; an older record that could not
+    /// be parked is the one the last undo needs.
+    pub(crate) created: Vec<PathBuf>,
+    /// Files this run wrote that did not exist before.
+    pub(crate) written: Vec<PathBuf>,
+    /// Each lock and manifest as it stood before this run wrote it.
+    pub(crate) saved: Vec<(PathBuf, Option<String>)>,
+}
+
+impl Rollback {
+    pub(crate) fn undo_all(&mut self) {
+        // New files first, so the moves back land where they started.
+        for file in &self.written {
+            let _ = remove_file(file);
+        }
+        self.moves.rollback();
+        for (path, old) in self.saved.iter().rev() {
+            let _ = match old {
+                Some(text) => write(path, text),
+                None => remove_file(path),
+            };
+        }
+        for dir in &self.created {
+            let _ = remove_dir_all(dir);
+        }
+        for (orig, aside) in self.parked.iter().rev() {
+            let _ = rename(aside, orig);
+        }
+    }
+
+    pub(crate) fn discard_parked(&self) {
+        for (_, aside) in &self.parked {
+            let _ = remove_dir_all(aside);
+        }
+    }
 }

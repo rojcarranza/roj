@@ -585,7 +585,7 @@ fn a_removal_that_fails_part_way_leaves_the_skill_where_it_was() {
     assert!(lock.contains("pack/tdd") && lock.contains("pack/debug"));
 }
 
-/// Source: the strict-lints ask, "make io errors name their path".
+/// Source: the approved plan, "IO errors will name the path they failed on".
 #[test]
 fn an_unreadable_lock_file_names_its_path_in_the_error() {
     let h = Home::new();
@@ -606,4 +606,37 @@ fn an_unreadable_lock_file_names_its_path_in_the_error() {
         message.starts_with(&path_arg(&lock)),
         "message does not start with the lock path: {message}"
     );
+}
+
+/// Source: manifest.rs promises the person's own content survives; a `source` that is not
+/// `[[source]]` tables is theirs and must never be overwritten.
+#[test]
+fn add_refuses_a_manifest_whose_source_is_not_a_list_of_tables_and_changes_nothing() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("debug", "Find the cause.")]);
+    let manifest = h.config().join("roj.toml");
+    write(
+        &h.config(),
+        "roj.toml",
+        "version = 1\nsource = [{ name = \"mine\", repo = \"owner/repo\", skills = [\"*\"] }]\n",
+    );
+    let home = h.dir.path().join("roj-home");
+    let before = snapshot(&home);
+    let out = h
+        .roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let error = json(&out)["error"].clone();
+    assert_eq!(error["kind"], "parse");
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .starts_with(&path_arg(&manifest))
+    );
+    assert_unchanged(&before, &snapshot(&home));
 }
