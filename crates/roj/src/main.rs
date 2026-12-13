@@ -5,9 +5,12 @@ use roj_core::add::{AddArgs, add};
 use roj_core::doctor::{DoctorArgs, doctor};
 use roj_core::list::{ListArgs, list};
 use roj_core::load::{LoadArgs, load};
+use roj_core::merge::Resolve;
+use roj_core::outdated::{OutdatedArgs, outdated};
 use roj_core::paths::ScopeKind;
 use roj_core::remove::{RemoveArgs, remove};
 use roj_core::state::{ALL, State};
+use roj_core::update::{UpdateArgs, update};
 use roj_core::{Ctx, Error, Format, Kind, Output, render_error};
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
@@ -68,6 +71,10 @@ enum Cmd {
     Load(LoadCmd),
     /// Remove skills; --undo restores the last removal
     Remove(RemoveCmd),
+    /// Say what changed upstream, without changing anything
+    Outdated(OutdatedCmd),
+    /// Bring upstream changes in and keep your edits; --undo restores the last update
+    Update(UpdateCmd),
     /// Report problems and their fixes
     Doctor(DoctorCmd),
     /// Print the version, commit and target
@@ -123,6 +130,36 @@ struct RemoveCmd {
 }
 
 #[derive(Args)]
+struct OutdatedCmd {
+    /// Only this source
+    source: Option<String>,
+}
+
+#[derive(Args)]
+struct UpdateCmd {
+    /// A source or one skill (source/skill); default every registered skill
+    target: Option<String>,
+    /// Restore the state saved before the last update
+    #[arg(long, conflicts_with_all = ["target", "strict", "resolve"])]
+    undo: bool,
+    /// Any conflict stops the whole update, so nothing changes
+    #[arg(long)]
+    strict: bool,
+    /// Where both sides changed the same lines of one skill, keep mine or take theirs
+    #[arg(long, value_enum)]
+    resolve: Option<ResolveArg>,
+    /// Accept the trust summary of changed scripts without asking
+    #[arg(long, short)]
+    yes: bool,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ResolveArg {
+    Mine,
+    Theirs,
+}
+
+#[derive(Args)]
 struct LoadCmd {
     /// One or more skills as source/skill
     #[arg(required = true)]
@@ -159,11 +196,12 @@ fn version_output() -> Output {
     )
 }
 
-fn confirm_on_terminal(summary: &str) -> bool {
+/// Asks on the terminal; with no terminal the answer is no, so a script needs `--yes`.
+fn ask_on_terminal(summary: &str, question: &str) -> bool {
     if !std::io::stdin().is_terminal() {
         return false;
     }
-    eprint!("{summary}\nRegister anyway? [y/N] ");
+    eprint!("{summary}\n{question} [y/N] ");
     let _ = std::io::stderr().flush();
     let mut answer = String::new();
     std::io::stdin().read_line(&mut answer).is_ok() && answer.trim().eq_ignore_ascii_case("y")
@@ -191,7 +229,7 @@ fn run(cli: &Cli) -> Result<Output, Error> {
                 skills: a.skills.clone(),
                 yes: a.yes,
             },
-            &mut confirm_on_terminal,
+            &mut |summary| ask_on_terminal(summary, "Register anyway?"),
         ),
         Cmd::List(l) => list(
             &ctx,
@@ -215,6 +253,28 @@ fn run(cli: &Cli) -> Result<Output, Error> {
                 undo: r.undo,
                 scope,
             },
+        ),
+        Cmd::Outdated(o) => outdated(
+            &ctx,
+            &OutdatedArgs {
+                source: o.source.clone(),
+                scope,
+            },
+        ),
+        Cmd::Update(u) => update(
+            &ctx,
+            &UpdateArgs {
+                target: u.target.clone(),
+                undo: u.undo,
+                strict: u.strict,
+                resolve: u.resolve.map(|r| match r {
+                    ResolveArg::Mine => Resolve::Mine,
+                    ResolveArg::Theirs => Resolve::Theirs,
+                }),
+                yes: u.yes,
+                scope,
+            },
+            &mut |summary| ask_on_terminal(summary, "Update anyway?"),
         ),
         Cmd::Doctor(d) => doctor(&ctx, &DoctorArgs { fix: d.fix }),
         Cmd::Version => Ok(version_output()),

@@ -209,16 +209,18 @@ Add from a chat in words ("add the superpowers skills") runs the same command an
 
 ```text
 $ roj outdated
-superpowers  3 commits behind, 4 changed, 1 edited by you
+outdated[1]:
+  superpowers  behind: 3  changed: 4  edited-by-you: 1
 next: roj update superpowers
 ```
 
 ![Flow of an update.](diagrams/update-and-undo.svg)
 
 1. Before changing anything Roj saves the current state for `roj update --undo`.
-2. Unedited skills take the upstream copy; edited skills merge three ways.
-3. A conflict writes nothing for that skill and names the file; the others still update, and `roj update --strict` makes any conflict stop the whole update.
-4. A changed script withdraws its allow, and `roj run` refuses it until `roj tool allow`.
+2. Unedited skills take the upstream copy; edited skills merge three ways with Git's own merge, keeping the line endings of the user's copy.
+3. A conflict writes nothing for that skill and names the file; the others still update, the run exits `4`, and `roj update --strict` makes any conflict stop the whole update.
+   `roj update <source>/<skill> --resolve mine` or `--resolve theirs` merges that skill again, keeping one side's lines where both changed the same lines.
+4. A changed script needs a yes before the update writes it; once the allow list exists (piece 5), it also loses its allow, and `roj run` refuses it until `roj tool allow`.
 5. `roj update --undo` restores the lock, the store and the allow state as they were.
 
 ## 8. Remove

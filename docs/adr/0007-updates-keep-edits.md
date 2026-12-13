@@ -1,6 +1,7 @@
 # ADR-0007: Updates merge three ways against an untouched copy; a conflict writes nothing
 
 Status: written 11 December 2026 with the first documents; in effect once they merge.
+The merge library is superseded by [ADR-0035](0035-merge-with-git-merge-file.md), which merges with `git merge-file`; the rest stands.
 
 ## Context
 
@@ -19,6 +20,7 @@ A clean result is written; a conflict writes nothing for that skill and names th
 ## Consequences
 
 The merge library has not been compared with Git on real skill edits; piece 4 does that before the update ships.
+Piece 4 ran the comparison, and ADR-0035 records the result.
 
 ## Traces to
 

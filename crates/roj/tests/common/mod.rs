@@ -108,3 +108,63 @@ pub fn head(dir: &Path) -> String {
 pub fn path_arg(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/")
 }
+
+/// Every folder and file under `dir`, with each file's bytes, for "nothing changed" checks.
+pub fn snapshot(dir: &Path) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
+    fn walk(
+        root: &Path,
+        dir: &Path,
+        out: &mut std::collections::BTreeMap<String, Option<Vec<u8>>>,
+    ) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            let rel = path_arg(path.strip_prefix(root).unwrap());
+            if path.is_dir() {
+                out.insert(rel, None);
+                walk(root, &path, out);
+            } else {
+                out.insert(rel, Some(std::fs::read(&path).unwrap()));
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+/// Replaces the one place `from` appears in the file, so an edit cannot silently miss.
+pub fn replace(file: &Path, from: &str, to: &str) {
+    let text = std::fs::read_to_string(file).unwrap();
+    assert_eq!(
+        text.matches(from).count(),
+        1,
+        "{from:?} in {}",
+        file.display()
+    );
+    std::fs::write(file, text.replace(from, to)).unwrap();
+}
+
+/// Fails naming each folder or file that appeared, went or changed between two snapshots.
+pub fn assert_unchanged(
+    before: &std::collections::BTreeMap<String, Option<Vec<u8>>>,
+    after: &std::collections::BTreeMap<String, Option<Vec<u8>>>,
+) {
+    let mut diff = Vec::new();
+    for (k, v) in after {
+        match before.get(k) {
+            None => diff.push(format!("added {k}")),
+            Some(old) if old != v => diff.push(format!("changed {k}")),
+            _ => {}
+        }
+    }
+    diff.extend(
+        before
+            .keys()
+            .filter(|k| !after.contains_key(*k))
+            .map(|k| format!("removed {k}")),
+    );
+    assert!(diff.is_empty(), "{}", diff.join("\n"));
+}

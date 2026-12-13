@@ -1,0 +1,2 @@
+# The merge cases are compared byte for byte, so Git must not change their line endings.
+fixtures/** -text

@@ -132,10 +132,10 @@ Nothing third-party is copied into Roj's repository; skills come from their sour
 
 ### Updating
 
-`roj outdated` says what changed upstream. `roj update` takes the untouched copy as the base, the user's edited copy as one side and the new upstream copy as the other, and runs a three-way merge.
+`roj outdated` says what changed upstream. `roj update` takes the untouched copy as the base, the user's edited copy as one side and the new upstream copy as the other, and runs a three-way merge with the installed `git merge-file`.
 A clean result is written.
 A conflict writes nothing and tells the user which file. `roj update --undo` restores the last state.
-See ADR-0007.
+See ADR-0007 and ADR-0035.
 
 ### Skill state
 
@@ -701,7 +701,7 @@ Of the managers read, only skillshare also merges; `npx skills update` reinstall
 
 | Project | Stars | What it is | What Roj takes |
 |---|---|---|---|
-| `openai/codex` | 137,866 | A coding agent rewritten from TypeScript to Rust | The same three libraries: `bm25` for search, `diffy` for patches, `rmcp` for MCP |
+| `openai/codex` | 137,866 | A coding agent rewritten from TypeScript to Rust | Two of the same libraries: `bm25` for search, `rmcp` for MCP |
 | `astral-sh/uv` | 93,167 | A Python package manager | Calls the installed `git`, releases with `dist`, signs its Windows files |
 | `jdx/mise` | 36,942 | A tool version manager | `mise mcp` is a command-line tool with an MCP mode on `rmcp` |
 | `jj-vcs/jj` | 32,850 | A version control tool | A plain release matrix on GitHub's own runners |
