@@ -35,7 +35,7 @@ impl Kind {
         }
     }
 
-    pub fn exit_code(self) -> i32 {
+    pub fn exit_code(self) -> u8 {
         match self {
             Kind::Usage => 2,
             Kind::Refused | Kind::NotRegistered | Kind::State => 3,
@@ -62,6 +62,12 @@ impl Error {
         }
     }
 
+    /// An io failure named by what it was about, such as a path or a program.
+    pub fn io(what: impl fmt::Display, e: &std::io::Error) -> Self {
+        Error::new(Kind::Io, format!("{what}: {e}"))
+    }
+
+    #[must_use]
     pub fn next(mut self, next: impl Into<String>) -> Self {
         self.next = Some(next.into());
         self
@@ -75,11 +81,5 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
-
-impl From<std::io::Error> for Error {
-    fn from(e: std::io::Error) -> Self {
-        Error::new(Kind::Io, e.to_string())
-    }
-}
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -1,6 +1,7 @@
 //! Finding skills in a fetched repository, hashing them, reading their headers.
 
 use crate::error::{Error, Kind, Result};
+use crate::fsx;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -115,7 +116,7 @@ fn skill_roots(dir: &str, skills: &StringList) -> Vec<String> {
 /// The folders a plugin repository says hold its skills; `None` for any other repository.
 fn plugin_roots(root: &Path) -> Option<Vec<String>> {
     let read = |name: &str| -> Option<PluginManifest> {
-        let text = std::fs::read_to_string(root.join(".claude-plugin").join(name)).ok()?;
+        let text = fsx::read_to_string(root.join(".claude-plugin").join(name)).ok()?;
         serde_json::from_str(&text).ok()
     };
     if let Some(m) = read("plugin.json") {
@@ -137,10 +138,7 @@ fn plugin_roots(root: &Path) -> Option<Vec<String>> {
 }
 
 fn walk(root: &Path, dir: &Path, found: &mut Vec<Found>) -> Result<()> {
-    let depth = dir
-        .strip_prefix(root)
-        .map(|p| p.components().count())
-        .unwrap_or(0);
+    let depth = dir.strip_prefix(root).map_or(0, |p| p.components().count());
     if dir.join("SKILL.md").is_file() && dir != root {
         let rel = dir.strip_prefix(root).unwrap_or(dir);
         found.push(Found {
@@ -156,9 +154,9 @@ fn walk(root: &Path, dir: &Path, found: &mut Vec<Found>) -> Result<()> {
     if depth >= MAX_DEPTH {
         return Ok(());
     }
-    let mut children: Vec<PathBuf> = std::fs::read_dir(dir)?
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+    let mut children: Vec<PathBuf> = fsx::read_dir(dir)?
+        .filter_map(std::result::Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
         .map(|e| e.path())
         .filter(|p| {
             !matches!(
@@ -178,10 +176,12 @@ pub(crate) fn files(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        for entry in std::fs::read_dir(&d)? {
-            let entry = entry?;
+        for entry in fsx::read_dir(&d)? {
+            let entry = entry.map_err(|e| Error::io(crate::paths::display(&d), &e))?;
             let path = entry.path();
-            let ty = entry.file_type()?;
+            let ty = entry
+                .file_type()
+                .map_err(|e| Error::io(crate::paths::display(&entry.path()), &e))?;
             if ty.is_dir() {
                 if path.file_name().and_then(|n| n.to_str()) != Some(".git") {
                     stack.push(path);
@@ -212,20 +212,14 @@ pub(crate) fn rel(dir: &Path, file: &Path) -> String {
 pub fn hash_dir(dir: &Path) -> Result<String> {
     let mut hasher = Sha256::new();
     for file in files(dir)? {
-        let bytes = std::fs::read(&file)?;
+        let bytes = fsx::read(&file)?;
         hasher.update(rel(dir, &file).as_bytes());
         hasher.update([0]);
         hasher.update(normalize_newlines(&bytes));
         hasher.update([0]);
     }
     let digest = hasher.finalize();
-    Ok(format!(
-        "sha256:{}",
-        digest
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    ))
+    Ok(format!("sha256:{}", crate::fsx::hex(&digest)))
 }
 
 pub(crate) fn normalize_newlines(bytes: &[u8]) -> Vec<u8> {
@@ -243,13 +237,13 @@ pub(crate) fn normalize_newlines(bytes: &[u8]) -> Vec<u8> {
 }
 
 pub fn copy_dir(from: &Path, to: &Path) -> Result<()> {
-    std::fs::create_dir_all(to)?;
+    fsx::create_dir_all(to)?;
     for file in files(from)? {
         let target = to.join(rel(from, &file));
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
+            fsx::create_dir_all(parent)?;
         }
-        std::fs::copy(&file, &target)?;
+        fsx::copy(&file, &target)?;
     }
     Ok(())
 }
@@ -267,7 +261,7 @@ pub fn size_and_scripts(dir: &Path) -> Result<(u64, usize)> {
     let mut size = 0;
     let mut scripts = 0;
     for file in files(dir)? {
-        size += std::fs::metadata(&file)?.len();
+        size += fsx::metadata(&file)?.len();
         if is_script(&file) {
             scripts += 1;
         }
@@ -283,7 +277,7 @@ struct Header {
 /// The `description` of a skill's YAML header. A skill without a readable header
 /// has no description; it still registers.
 pub fn description(dir: &Path) -> String {
-    let Ok(text) = std::fs::read_to_string(dir.join("SKILL.md")) else {
+    let Ok(text) = fsx::read_to_string(dir.join("SKILL.md")) else {
         return String::new();
     };
     let text = text.replace("\r\n", "\n");
@@ -304,13 +298,13 @@ pub fn description(dir: &Path) -> String {
 
 /// A short licence name from the repository's `LICENSE` file, `none` when absent.
 pub fn licence(repo_root: &Path) -> String {
-    let Ok(entries) = std::fs::read_dir(repo_root) else {
+    let Ok(entries) = fsx::read_dir(repo_root) else {
         return "none".into();
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_lowercase();
         if name.starts_with("license") || name.starts_with("licence") || name == "copying" {
-            let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            let text = fsx::read_to_string(entry.path()).unwrap_or_default();
             let head: String = text.chars().take(600).collect();
             return if head.contains("MIT License") || head.contains("Permission is hereby granted") {
                 "MIT"
@@ -358,15 +352,15 @@ mod tests {
             dir.path().join("edit"),
         );
         for d in [&lf, &crlf, &edit] {
-            std::fs::create_dir_all(d).unwrap();
+            fsx::create_dir_all(d).unwrap();
         }
-        std::fs::write(lf.join("SKILL.md"), "---\ndescription: x\n---\nbody\n").unwrap();
-        std::fs::write(
+        fsx::write(lf.join("SKILL.md"), "---\ndescription: x\n---\nbody\n").unwrap();
+        fsx::write(
             crlf.join("SKILL.md"),
             "---\r\ndescription: x\r\n---\r\nbody\r\n",
         )
         .unwrap();
-        std::fs::write(
+        fsx::write(
             edit.join("SKILL.md"),
             "---\ndescription: x\n---\nbody changed\n",
         )
@@ -378,7 +372,7 @@ mod tests {
     #[test]
     fn the_description_comes_from_the_yaml_header() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
+        fsx::write(
             dir.path().join("SKILL.md"),
             "---\nname: tdd\ndescription: >\n  Write the test\n  first.\n---\nbody\n",
         )

@@ -1,6 +1,7 @@
 //! What is registered in a scope, with each skill's derived state.
 
 use crate::error::{Error, Kind, Result};
+use crate::fsx;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::paths::{Dirs, Scope, ScopeKind, find_project_root};
@@ -20,7 +21,7 @@ impl Ctx {
     pub fn new(root_override: Option<PathBuf>) -> Result<Ctx> {
         Ok(Ctx {
             dirs: Dirs::discover()?,
-            cwd: std::env::current_dir()?,
+            cwd: std::env::current_dir().map_err(|e| Error::io("the current folder", &e))?,
             root_override,
         })
     }
@@ -41,7 +42,7 @@ impl Ctx {
             None => find_project_root(&self.cwd).or_else(|| create.then(|| self.cwd.clone()))?,
         };
         // Canonical, so `--root ..`, a symbolic link or another drive-letter case gives the same scope id.
-        let root = dunce::canonicalize(&root)
+        let root = fsx::canonicalize(&root)
             .or_else(|_| std::path::absolute(&root))
             .unwrap_or(root);
         let scope = Scope::project(&root);
@@ -187,7 +188,7 @@ pub(crate) fn pristine_in_use(
             .scopes()
             .iter()
             .filter(|s| s.id != skip.id)
-            .any(|s| Lock::load(&s.lock).map(|l| names(&l)).unwrap_or(false))
+            .any(|s| Lock::load(&s.lock).is_ok_and(|l| names(&l)))
 }
 
 /// Finds one skill by `source/skill` in the scopes a command may touch.

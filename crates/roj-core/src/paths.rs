@@ -1,6 +1,7 @@
 //! Folders on a machine and the scope a command works in (tech spec, chapter 1).
 
 use crate::error::{Error, Kind, Result};
+use crate::fsx;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -85,7 +86,7 @@ impl Scope {
 
     pub fn project(root: &Path) -> Scope {
         let digest = Sha256::digest(display(root).as_bytes());
-        let id: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
+        let id: String = fsx::hex(&digest[..4]);
         Scope {
             kind: ScopeKind::Project,
             manifest: root.join("roj.toml"),

@@ -7,6 +7,7 @@ mod undo;
 
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
+use crate::fsx;
 use crate::fsx::{Moves, Scratch, batch_id};
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
@@ -20,6 +21,7 @@ use crate::store::Meta;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 pub struct UpdateArgs {
@@ -282,6 +284,7 @@ fn plan_group(
     Ok(())
 }
 
+// Each argument is a separate fact of one planning step; a bundle struct would only rename them.
 #[allow(clippy::too_many_arguments)]
 fn plan_skill(
     ctx: &Ctx,
@@ -323,11 +326,7 @@ fn plan_skill(
     }
     // The base is the version the working copy was written from, so an old copy is merged
     // against its own version and old upstream text never looks like the user's edit.
-    let base_commit = meta
-        .as_ref()
-        .filter(|_| has_work)
-        .map(|m| m.commit.clone())
-        .or_else(|| before.as_ref().map(|e| e.commit.clone()));
+    let base_commit = base_commit_of(meta.as_ref(), has_work, before.as_ref());
     let base = base_tree(
         ctx,
         scratch,
@@ -351,11 +350,7 @@ fn plan_skill(
         resolve,
         &scratch.path().join("merge"),
     )?;
-    let clashes: Vec<(String, Clash)> = plans
-        .iter()
-        .filter(|p| p.action == Action::Conflict)
-        .filter_map(|p| p.clash.map(|c| (p.path.clone(), c)))
-        .collect();
+    let clashes = clashes_of(&plans);
     if !clashes.is_empty() {
         plan.conflicts.push(Conflicted {
             name,
@@ -365,43 +360,29 @@ fn plan_skill(
     }
     let result = merge::result_tree(&plans);
     let upstream_changed = merge::changed_paths(&base, &theirs);
-    let outcome = if !has_work && before.is_none() {
+    let outcome = if has_work {
+        edited_outcome(
+            upstream_changed.is_empty(),
+            merge::changed_paths(&base, &mine).is_empty(),
+        )
+    } else if before.is_none() {
         Outcome::Added
-    } else if !has_work {
-        Outcome::Updated
-    } else if upstream_changed.is_empty() {
-        Outcome::Unchanged
-    } else if merge::changed_paths(&base, &mine).is_empty() {
-        Outcome::Updated
     } else {
-        Outcome::Merged
+        Outcome::Updated
     };
     let files = if has_work {
         merge::changed_paths(&mine, &result)
     } else {
         result.keys().cloned().collect()
     };
-    let scripts = upstream_changed
-        .iter()
-        .filter(|p| theirs.contains_key(*p) && skill::is_script(Path::new(p)))
-        .cloned()
-        .collect();
-    let resolved = plans
-        .iter()
-        .filter(|p| p.action == Action::Resolved)
-        .map(|p| p.path.clone())
-        .collect();
+    let scripts = upstream_scripts(&upstream_changed, &theirs);
+    let resolved = resolved_paths(&plans);
     let staged = scratch.path().join(format!(
         "skill-{}",
         plan.planned.len() + plan.conflicts.len()
     ));
     merge::write_tree(&result, &staged.join("work"))?;
-    let mut old_commits: Vec<String> = [before.as_ref().map(|e| e.commit.clone()), base_commit]
-        .into_iter()
-        .flatten()
-        .filter(|c| *c != after.commit)
-        .collect();
-    old_commits.dedup();
+    let old_commits = old_commits_of(before.as_ref(), base_commit, &after.commit);
     plan.planned.push(Planned {
         scope: scope_index,
         source: src.name.clone(),
@@ -418,6 +399,59 @@ fn plan_skill(
         size: theirs.values().map(|f| f.data.len() as u64).sum(),
     });
     Ok(())
+}
+
+fn base_commit_of(meta: Option<&Meta>, has_work: bool, before: Option<&Entry>) -> Option<String> {
+    meta.filter(|_| has_work)
+        .map(|m| m.commit.clone())
+        .or_else(|| before.map(|e| e.commit.clone()))
+}
+
+/// What an update did to a skill whose working copy exists.
+fn edited_outcome(upstream_unchanged: bool, mine_unchanged: bool) -> Outcome {
+    if upstream_unchanged {
+        Outcome::Unchanged
+    } else if mine_unchanged {
+        Outcome::Updated
+    } else {
+        Outcome::Merged
+    }
+}
+
+fn upstream_scripts(upstream_changed: &[String], theirs: &Tree) -> Vec<String> {
+    upstream_changed
+        .iter()
+        .filter(|p| theirs.contains_key(*p) && skill::is_script(Path::new(p)))
+        .cloned()
+        .collect()
+}
+
+fn resolved_paths(plans: &[merge::FilePlan]) -> Vec<String> {
+    plans
+        .iter()
+        .filter(|p| p.action == Action::Resolved)
+        .map(|p| p.path.clone())
+        .collect()
+}
+
+/// The commits this update replaces, for the undo record.
+fn old_commits_of(before: Option<&Entry>, base_commit: Option<String>, new: &str) -> Vec<String> {
+    let mut old: Vec<String> = [before.map(|e| e.commit.clone()), base_commit]
+        .into_iter()
+        .flatten()
+        .filter(|c| c != new)
+        .collect();
+    old.dedup();
+    old
+}
+
+/// The files where both sides changed the same lines and no `--resolve` settled it.
+fn clashes_of(plans: &[merge::FilePlan]) -> Vec<(String, Clash)> {
+    plans
+        .iter()
+        .filter(|p| p.action == Action::Conflict)
+        .filter_map(|p| p.clash.map(|c| (p.path.clone(), c)))
+        .collect()
 }
 
 fn fetch_source(scratch: &Scratch, fetches: &mut Fetches, repo: &str, rev: Rev) -> Result<Fetched> {
@@ -451,14 +485,14 @@ fn fetch_source(scratch: &Scratch, fetches: &mut Fetches, repo: &str, rev: Rev) 
             ));
         }
     }
-    let fetched = Fetched {
+    let result = Fetched {
         commit,
         licence: skill::licence(&root),
         root,
         found,
     };
-    fetches.insert(key, fetched.clone());
-    Ok(fetched)
+    fetches.insert(key, result.clone());
+    Ok(result)
 }
 
 /// The untouched copy of `commit`, fetched again if the store no longer has it.
@@ -508,7 +542,7 @@ fn base_tree(
 fn trust_summary(plan: &Plan) -> String {
     let mut licences: Vec<&(String, String)> = plan.licences.iter().collect();
     licences.dedup();
-    let one = licences.first().map(|(_, l)| l.as_str()).unwrap_or("none");
+    let one = licences.first().map_or("none", |(_, l)| l.as_str());
     let licence = if licences.iter().all(|(_, l)| l == one) {
         one.to_string()
     } else {
@@ -587,150 +621,151 @@ struct Item {
     written_hash: String,
 }
 
+/// What an update has done so far, so a failure part-way can put all of it back.
+#[derive(Default)]
+struct Rollback {
+    moves: Moves,
+    /// Old undo slots wait aside until the whole update has succeeded.
+    parked: Vec<(PathBuf, PathBuf)>,
+    created: Vec<PathBuf>,
+    written: Vec<PathBuf>,
+    /// Each lock as it stood before this update wrote it.
+    saved: Vec<(PathBuf, Option<String>)>,
+}
+
+impl Rollback {
+    fn undo_all(&mut self) {
+        // New files first, so the moves back land where they started.
+        for meta in &self.written {
+            let _ = fsx::remove_file(meta);
+        }
+        self.moves.rollback();
+        for (path, old) in self.saved.iter().rev() {
+            let _ = match old {
+                Some(text) => fsx::write(path, text),
+                None => fsx::remove_file(path),
+            };
+        }
+        for dir in &self.created {
+            let _ = fsx::remove_dir_all(dir);
+        }
+        for (orig, aside) in self.parked.iter().rev() {
+            let _ = fsx::rename(aside, orig);
+        }
+    }
+
+    fn discard_parked(&self) {
+        for (_, aside) in &self.parked {
+            let _ = fsx::remove_dir_all(aside);
+        }
+    }
+}
+
 /// Writes every planned skill and the undo record; on any failure puts everything back.
 fn apply(ctx: &Ctx, scopes: &[&Scope], planned: &[Planned]) -> Result<()> {
     let batch = batch_id();
-    let store = ctx.store();
-    let mut moves = Moves::default();
-    let mut parked: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let mut created: Vec<PathBuf> = Vec::new();
-    let mut written: Vec<PathBuf> = Vec::new();
-    let mut saved: Vec<(PathBuf, Option<String>)> = Vec::new();
-    let result = (|| -> Result<()> {
-        let mut scope_ids: Vec<usize> = planned.iter().map(|p| p.scope).collect();
-        scope_ids.sort_unstable();
-        scope_ids.dedup();
-        for si in scope_ids {
-            let scope = scopes[si];
-            let mut lock = Lock::load(&scope.lock)?;
-            let record_dir = undo_dir(ctx, scope);
-            if record_dir.exists() {
-                let aside = record_dir.with_extension(format!("old{batch}"));
-                std::fs::rename(&record_dir, &aside)?;
-                parked.push((record_dir.clone(), aside));
-            }
-            created.push(record_dir.clone());
-            let ours: Vec<&Planned> = planned.iter().filter(|p| p.scope == si).collect();
-            let mut items = Vec::new();
-            for (n, p) in ours.iter().enumerate() {
-                let slot = record_dir.join("skills").join(n.to_string());
-                std::fs::create_dir_all(&slot)?;
-                let work = store.work(&scope.id, &p.source, &p.skill);
-                let meta = store.meta_file(&scope.id, &p.source, &p.skill);
-                let had_work = work.is_dir();
-                if had_work {
-                    moves.mv(&work, &slot.join("work"))?;
-                }
-                let had_meta = meta.is_file();
-                if had_meta {
-                    moves.mv(&meta, &slot.join("meta.toml"))?;
-                }
-                moves.mv(&p.staged.join("work"), &work)?;
-                let pristine = store.pristine(&p.source, &p.skill, &p.after.commit);
-                let made_pristine = !pristine.exists();
-                if made_pristine {
-                    let copy = p.staged.join("pristine");
-                    skill::copy_dir(&p.upstream, &copy)?;
-                    moves.mv(&copy, &pristine)?;
-                }
-                written.push(meta);
-                store.write_meta(
-                    &scope.id,
-                    &p.source,
-                    &p.skill,
-                    &Meta {
-                        commit: p.after.commit.clone(),
-                        hash: p.after.hash.clone(),
-                    },
-                )?;
-                lock.put(p.after.clone());
-                items.push(Item {
-                    source: p.source.clone(),
-                    skill: p.skill.clone(),
-                    before: p.before.clone(),
-                    after: p.after.clone(),
-                    had_work,
-                    had_meta,
-                    made_pristine,
-                    kept_pristine: Vec::new(),
-                    written_hash: skill::hash_dir(&work)?,
-                });
-            }
-            // Only the lock with every new line can tell which old copies nothing uses.
-            for (n, p) in ours.iter().enumerate() {
-                for c in &p.old_commits {
-                    let old = store.pristine(&p.source, &p.skill, c);
-                    if old.is_dir() && !pristine_in_use(ctx, scope, &lock, &p.source, &p.skill, c) {
-                        let slot = record_dir.join("skills").join(n.to_string());
-                        moves.mv(&old, &slot.join("pristine").join(c))?;
-                        items[n].kept_pristine.push(c.clone());
-                    }
-                }
-            }
-            let text = serde_json::to_string_pretty(&Record { batch, items })
-                .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
-            crate::fsx::write_atomic(&record_dir.join("record.json"), &text)?;
-            saved.push((
-                scope.lock.clone(),
-                std::fs::read_to_string(&scope.lock).ok(),
-            ));
-            lock.save(&scope.lock)?;
+    let mut rollback = Rollback::default();
+    let mut scope_ids: Vec<usize> = planned.iter().map(|p| p.scope).collect();
+    scope_ids.sort_unstable();
+    scope_ids.dedup();
+    for si in scope_ids {
+        if let Err(e) = apply_scope(ctx, scopes[si], si, planned, batch, &mut rollback) {
+            rollback.undo_all();
+            return Err(e);
         }
-        Ok(())
-    })();
-    if let Err(e) = result {
-        // New files first, so the moves back land where they started.
-        for meta in &written {
-            let _ = std::fs::remove_file(meta);
-        }
-        moves.rollback();
-        for (path, old) in saved.iter().rev() {
-            let _ = match old {
-                Some(text) => std::fs::write(path, text),
-                None => std::fs::remove_file(path),
-            };
-        }
-        for dir in &created {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-        for (orig, aside) in parked.iter().rev() {
-            let _ = std::fs::rename(aside, orig);
-        }
-        return Err(e);
     }
-    for (_, aside) in &parked {
-        let _ = std::fs::remove_dir_all(aside);
-    }
+    rollback.discard_parked();
     Ok(())
 }
 
-fn output(plan: &Plan, summary: &str) -> Output {
-    let of =
-        |o: Outcome| -> Vec<&Planned> { plan.planned.iter().filter(|p| p.outcome == o).collect() };
-    let (updated, merged, unchanged, added) = (
-        of(Outcome::Updated),
-        of(Outcome::Merged),
-        of(Outcome::Unchanged),
-        of(Outcome::Added),
-    );
-    let mut unchanged_names: Vec<String> = plan.current.clone();
-    unchanged_names.extend(unchanged.iter().map(|p| p.name()));
-    unchanged_names.sort();
-    let mut head = format!(
-        "updated: {}  merged: {}  unchanged: {}  conflicts: {}",
-        updated.len(),
-        merged.len(),
-        unchanged_names.len(),
-        plan.conflicts.len()
-    );
-    if !added.is_empty() {
-        head.push_str(&format!("  added: {}", added.len()));
+fn apply_scope(
+    ctx: &Ctx,
+    scope: &Scope,
+    si: usize,
+    planned: &[Planned],
+    batch: u128,
+    rollback: &mut Rollback,
+) -> Result<()> {
+    let store = ctx.store();
+    let mut lock = Lock::load(&scope.lock)?;
+    let record_dir = undo_dir(ctx, scope);
+    if record_dir.exists() {
+        let aside = record_dir.with_extension(format!("old{batch}"));
+        fsx::rename(&record_dir, &aside)?;
+        rollback.parked.push((record_dir.clone(), aside));
     }
-    let mut lines = vec![head];
-    let wrote = !plan.planned.is_empty();
-    if wrote {
-        lines.push(summary.to_string());
+    rollback.created.push(record_dir.clone());
+    let ours: Vec<&Planned> = planned.iter().filter(|p| p.scope == si).collect();
+    let mut items = Vec::new();
+    for (n, p) in ours.iter().enumerate() {
+        let slot = record_dir.join("skills").join(n.to_string());
+        fsx::create_dir_all(&slot)?;
+        let work = store.work(&scope.id, &p.source, &p.skill);
+        let meta = store.meta_file(&scope.id, &p.source, &p.skill);
+        let had_work = work.is_dir();
+        if had_work {
+            rollback.moves.mv(&work, &slot.join("work"))?;
+        }
+        let had_meta = meta.is_file();
+        if had_meta {
+            rollback.moves.mv(&meta, &slot.join("meta.toml"))?;
+        }
+        rollback.moves.mv(&p.staged.join("work"), &work)?;
+        let pristine = store.pristine(&p.source, &p.skill, &p.after.commit);
+        let made_pristine = !pristine.exists();
+        if made_pristine {
+            let copy = p.staged.join("pristine");
+            skill::copy_dir(&p.upstream, &copy)?;
+            rollback.moves.mv(&copy, &pristine)?;
+        }
+        rollback.written.push(meta);
+        store.write_meta(
+            &scope.id,
+            &p.source,
+            &p.skill,
+            &Meta {
+                commit: p.after.commit.clone(),
+                hash: p.after.hash.clone(),
+            },
+        )?;
+        lock.put(p.after.clone());
+        items.push(Item {
+            source: p.source.clone(),
+            skill: p.skill.clone(),
+            before: p.before.clone(),
+            after: p.after.clone(),
+            had_work,
+            had_meta,
+            made_pristine,
+            kept_pristine: Vec::new(),
+            written_hash: skill::hash_dir(&work)?,
+        });
     }
+    // Only the lock with every new line can tell which old copies nothing uses.
+    for (n, p) in ours.iter().enumerate() {
+        for c in &p.old_commits {
+            let old = store.pristine(&p.source, &p.skill, c);
+            if old.is_dir() && !pristine_in_use(ctx, scope, &lock, &p.source, &p.skill, c) {
+                let slot = record_dir.join("skills").join(n.to_string());
+                rollback.moves.mv(&old, &slot.join("pristine").join(c))?;
+                items[n].kept_pristine.push(c.clone());
+            }
+        }
+    }
+    let text = serde_json::to_string_pretty(&Record { batch, items })
+        .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
+    crate::fsx::write_atomic(&record_dir.join("record.json"), &text)?;
+    rollback
+        .saved
+        .push((scope.lock.clone(), fsx::read_to_string(&scope.lock).ok()));
+    lock.save(&scope.lock)?;
+    Ok(())
+}
+
+/// The titled lists of an update: what merged, resolved, was added, conflicted, changed
+/// scripts, vanished upstream or was skipped.
+fn detail_lines(plan: &Plan, merged: &[&Planned], added: &[&Planned]) -> Vec<String> {
+    let mut lines = Vec::new();
     let mut list = |title: &str, rows: Vec<String>| {
         if !rows.is_empty() {
             lines.push(format!("{title}[{}]:", rows.len()));
@@ -785,6 +820,37 @@ fn output(plan: &Plan, summary: &str) -> Output {
             .map(|(n, s)| format!("{n}  {}; way out: {}", s.name(), s.way_out()))
             .collect(),
     );
+    lines
+}
+
+fn output(plan: &Plan, summary: &str) -> Output {
+    let of =
+        |o: Outcome| -> Vec<&Planned> { plan.planned.iter().filter(|p| p.outcome == o).collect() };
+    let (updated, merged, unchanged, added) = (
+        of(Outcome::Updated),
+        of(Outcome::Merged),
+        of(Outcome::Unchanged),
+        of(Outcome::Added),
+    );
+    let mut unchanged_names: Vec<String> = plan.current.clone();
+    unchanged_names.extend(unchanged.iter().map(|p| p.name()));
+    unchanged_names.sort();
+    let mut head = format!(
+        "updated: {}  merged: {}  unchanged: {}  conflicts: {}",
+        updated.len(),
+        merged.len(),
+        unchanged_names.len(),
+        plan.conflicts.len()
+    );
+    if !added.is_empty() {
+        let _ = write!(head, "  added: {}", added.len());
+    }
+    let mut lines = vec![head];
+    let wrote = !plan.planned.is_empty();
+    if wrote {
+        lines.push(summary.to_string());
+    }
+    lines.extend(detail_lines(plan, &merged, &added));
     if wrote {
         lines.push("undo: roj update --undo".into());
     }

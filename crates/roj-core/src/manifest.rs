@@ -2,6 +2,7 @@
 //! user's comments and unknown keys survive (tech spec, chapter 2).
 
 use crate::error::{Error, Kind, Result};
+use crate::fsx;
 use crate::lock::safe_address;
 use crate::paths::display;
 use crate::skill::ensure_clean_name;
@@ -36,11 +37,8 @@ pub struct Manifest {
 impl Manifest {
     /// A missing file is an empty manifest; an unreadable one is a `parse` error with its file.
     pub fn load(path: &Path) -> Result<Manifest> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => "version = 1\n".to_string(),
-            Err(e) => return Err(e.into()),
-        };
+        let text =
+            fsx::read_to_string_if_exists(path)?.unwrap_or_else(|| "version = 1\n".to_string());
         let doc = text
             .parse::<DocumentMut>()
             .map_err(|e| Error::new(Kind::Parse, format!("{}: {e}", display(path))))?;
@@ -138,12 +136,17 @@ impl Manifest {
     }
 
     fn source_tables(&mut self) -> &mut ArrayOfTables {
-        if !self.doc.contains_key("source") {
-            self.doc["source"] = Item::ArrayOfTables(ArrayOfTables::new());
+        let item = self
+            .doc
+            .entry("source")
+            .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()));
+        if !matches!(item, Item::ArrayOfTables(_)) {
+            *item = Item::ArrayOfTables(ArrayOfTables::new());
         }
-        self.doc["source"]
-            .as_array_of_tables_mut()
-            .expect("source is an array of tables")
+        let Item::ArrayOfTables(tables) = item else {
+            unreachable!("the item was just made an array of tables")
+        };
+        tables
     }
 
     /// The skills a `[prefer]` job names, for the remove guard.

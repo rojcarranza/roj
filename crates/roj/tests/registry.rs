@@ -437,7 +437,7 @@ fn version_prints_version_commit_and_target() {
     );
     assert_eq!(out["version"], env!("CARGO_PKG_VERSION"));
     assert!(out["target"].as_str().unwrap().contains('-'));
-    assert!(!out["commit"].as_str().unwrap().is_empty());
+    assert_ne!(out["commit"].as_str().unwrap(), "");
 }
 
 /// Source: spec chapter 6 conventions: agent output is `key: value` lines ending in `next:`.
@@ -583,4 +583,27 @@ fn a_removal_that_fails_part_way_leaves_the_skill_where_it_was() {
     );
     let lock = std::fs::read_to_string(h.config().join("roj.lock")).unwrap();
     assert!(lock.contains("pack/tdd") && lock.contains("pack/debug"));
+}
+
+/// Source: the strict-lints ask, "make io errors name their path".
+#[test]
+fn an_unreadable_lock_file_names_its_path_in_the_error() {
+    let h = Home::new();
+    let lock = h.config().join("roj.lock");
+    std::fs::create_dir_all(&lock).unwrap();
+    let out = h
+        .roj()
+        .arg("list")
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let error = json(&out)["error"].clone();
+    assert_eq!(error["kind"], "io");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.starts_with(&path_arg(&lock)),
+        "message does not start with the lock path: {message}"
+    );
 }

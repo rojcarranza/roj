@@ -21,3 +21,6 @@ tempfile.workspace = true
 
 [package.metadata.dist]
 dist = false
+
+[lints]
+workspace = true

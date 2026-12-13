@@ -2,12 +2,13 @@
 
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
+use crate::fsx;
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
 use crate::output::Output;
 use crate::paths::{Scope, display};
 use crate::registry::{Ctx, short, skills_in};
-use crate::skill;
+use crate::skill::{self, Found};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -76,7 +77,7 @@ fn name_for_repo(repo: &str) -> String {
 fn parse_target(ctx: &Ctx, raw: &str) -> Result<Target> {
     let path = Path::new(raw);
     if path.is_dir() {
-        let abs = dunce::canonicalize(path)?;
+        let abs = fsx::canonicalize(path)?;
         let repo = display(&abs);
         return Ok(Target {
             name: name_for_repo(&repo),
@@ -146,9 +147,9 @@ fn parse_target(ctx: &Ctx, raw: &str) -> Result<Target> {
 fn remove_installed(paths: &[PathBuf]) {
     for p in paths {
         let _ = if p.is_dir() {
-            std::fs::remove_dir_all(p)
+            fsx::remove_dir_all(p)
         } else {
-            std::fs::remove_file(p)
+            fsx::remove_file(p)
         };
     }
 }
@@ -157,21 +158,20 @@ struct Stage(PathBuf);
 
 impl Drop for Stage {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = fsx::remove_dir_all(&self.0);
     }
 }
 
 fn stage_dir(ctx: &Ctx) -> Result<Stage> {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_nanos());
     let dir = ctx
         .dirs
         .data
         .join("tmp")
         .join(format!("add-{}-{nanos}", std::process::id()));
-    std::fs::create_dir_all(&dir)?;
+    fsx::create_dir_all(&dir)?;
     Ok(Stage(dir))
 }
 
@@ -191,23 +191,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
     let mut lock = Lock::load(&scope.lock)?;
     let existing = manifest.source(&target.name);
     if let Some(e) = &existing {
-        if e.repo != target.repo {
-            return Err(Error::new(
-                Kind::Conflict,
-                format!("source {} is already registered as {}", e.name, e.repo),
-            )
-            .next(format!("roj remove {} first", e.name)));
-        }
-        if args.git_ref.is_some() && args.git_ref != e.git_ref {
-            return Err(Error::new(
-                Kind::Conflict,
-                format!("source {} already follows another ref", e.name),
-            )
-            .next(format!(
-                "change the ref of {} in roj.toml, then run roj update {}",
-                e.name, e.name
-            )));
-        }
+        check_same_source(e, &target, args)?;
     }
 
     let locked_commit = lock
@@ -231,7 +215,87 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
     let local = local || target.local;
     let commit = fetch::fetch(&url, rev, &repo_dir, local)?;
 
-    let found = skill::scan(&repo_dir, local)?;
+    let found = scan_clean(&repo_dir, local, &target)?;
+    let mut wanted: Vec<String> = args.skills.clone();
+    wanted.extend(target.skill.clone());
+    let explicit = !wanted.is_empty();
+    check_wanted(&found, &wanted, &target)?;
+    let fresh = pick_fresh(&found, &wanted, existing.as_ref(), &lock, &target.name);
+    check_no_stray_copies(ctx, &scope, &target, &fresh)?;
+
+    let trust = Trust::of(&repo_dir, &fresh)?;
+    if !fresh.is_empty()
+        && (trust.scripts > 0 || trust.licence == "none")
+        && !args.yes
+        && !confirm(&trust.summary)
+    {
+        return Err(Error::new(
+            Kind::Refused,
+            format!("{} needs your yes ({})", target.name, trust.summary),
+        )
+        .next("run it again with --yes after reading the scripts"));
+    }
+
+    let overlaps = overlaps(
+        ctx,
+        &target.name,
+        &fresh.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
+    )?;
+    let (installed, new_entries) =
+        install_copies(ctx, &scope, &target, &fresh, &commit, git_ref.as_deref())?;
+
+    let mut skills_list = match &existing {
+        Some(e) => e.skills.clone(),
+        None => Vec::new(),
+    };
+    if !explicit && existing.is_none() {
+        skills_list = vec!["*".into()];
+    } else if explicit && !skills_list.iter().any(|s| s == "*") {
+        for w in &wanted {
+            if !skills_list.contains(w) {
+                skills_list.push(w.clone());
+            }
+        }
+    }
+    manifest.put_source(&Source {
+        name: target.name.clone(),
+        repo: target.repo.clone(),
+        git_ref,
+        skills: skills_list,
+    });
+    for e in new_entries {
+        lock.put(e);
+    }
+    save_or_undo(&scope, &mut lock, &manifest, &installed)?;
+
+    Ok(report(&target, &fresh, &commit, &trust, &overlaps))
+}
+
+/// An existing source of this name must be the same repository and follow the same ref.
+fn check_same_source(e: &Source, target: &Target, args: &AddArgs) -> Result<()> {
+    if e.repo != target.repo {
+        return Err(Error::new(
+            Kind::Conflict,
+            format!("source {} is already registered as {}", e.name, e.repo),
+        )
+        .next(format!("roj remove {} first", e.name)));
+    }
+    if args.git_ref.is_some() && args.git_ref != e.git_ref {
+        return Err(Error::new(
+            Kind::Conflict,
+            format!("source {} already follows another ref", e.name),
+        )
+        .next(format!(
+            "change the ref of {} in roj.toml, then run roj update {}",
+            e.name, e.name
+        )));
+    }
+    Ok(())
+}
+
+/// The skills in the fetched repository; none, or two with one name, is an error.
+fn scan_clean(repo_dir: &Path, local: bool, target: &Target) -> Result<Vec<Found>> {
+    let found = skill::scan(repo_dir, local)?;
     if found.is_empty() {
         return Err(Error::new(
             Kind::NotFound,
@@ -251,11 +315,11 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
             ));
         }
     }
+    Ok(found)
+}
 
-    let mut wanted: Vec<String> = args.skills.clone();
-    wanted.extend(target.skill.clone());
-    let explicit = !wanted.is_empty();
-    for w in &wanted {
+fn check_wanted(found: &[Found], wanted: &[String], target: &Target) -> Result<()> {
+    for w in wanted {
         if !found.iter().any(|f| &f.name == w) {
             let neighbours: Vec<_> = found.iter().take(8).map(|f| f.name.as_str()).collect();
             return Err(Error::new(
@@ -265,7 +329,19 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
             .next(format!("skills there include: {}", neighbours.join(", "))));
         }
     }
-    let selected: Vec<_> = match (&existing, explicit) {
+    Ok(())
+}
+
+/// The skills this call registers: the ones asked for, else the ones the source already
+/// lists, else all; minus those already in the lock.
+fn pick_fresh<'a>(
+    found: &'a [Found],
+    wanted: &[String],
+    existing: Option<&Source>,
+    lock: &Lock,
+    source: &str,
+) -> Vec<&'a Found> {
+    let selected: Vec<&Found> = match (existing, !wanted.is_empty()) {
         (_, true) => found.iter().filter(|f| wanted.contains(&f.name)).collect(),
         (Some(e), false) if !e.skills.iter().any(|s| s == "*") => found
             .iter()
@@ -273,12 +349,20 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
             .collect(),
         _ => found.iter().collect(),
     };
-    let fresh: Vec<_> = selected
+    selected
         .into_iter()
-        .filter(|f| lock.find(&format!("{}/{}", target.name, f.name)).is_none())
-        .collect();
-    // A working copy with no lock line is an unmanaged skill and may hold edits.
-    for f in &fresh {
+        .filter(|f| lock.find(&format!("{source}/{}", f.name)).is_none())
+        .collect()
+}
+
+/// A working copy with no lock line is an unmanaged skill and may hold edits.
+fn check_no_stray_copies(
+    ctx: &Ctx,
+    scope: &Scope,
+    target: &Target,
+    fresh: &[&Found],
+) -> Result<()> {
+    for f in fresh {
         if ctx.store().work(&scope.id, &target.name, &f.name).exists() {
             return Err(Error::new(
                 Kind::State,
@@ -290,95 +374,109 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
             .next("roj doctor --fix removes it after a backup, then add it again"));
         }
     }
+    Ok(())
+}
 
-    let licence = skill::licence(&repo_dir);
-    let mut size = 0;
-    let mut scripts = 0;
-    for f in &fresh {
-        let (s, c) = skill::size_and_scripts(&f.dir)?;
-        size += s;
-        scripts += c;
-    }
-    let summary = format!(
-        "licence: {licence}  scripts: {scripts}  tools: 0  size: {} KiB",
-        size.div_ceil(1024)
-    );
-    if !fresh.is_empty() && (scripts > 0 || licence == "none") && !args.yes && !confirm(&summary) {
-        return Err(Error::new(
-            Kind::Refused,
-            format!("{} needs your yes ({summary})", target.name),
-        )
-        .next("run it again with --yes after reading the scripts"));
-    }
+/// What the person is asked to trust before the skills are registered.
+struct Trust {
+    licence: String,
+    scripts: usize,
+    size: u64,
+    summary: String,
+}
 
-    let overlaps = overlaps(
-        ctx,
-        &target.name,
-        &fresh.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
-    )?;
+impl Trust {
+    fn of(repo_dir: &Path, fresh: &[&Found]) -> Result<Trust> {
+        let licence = skill::licence(repo_dir);
+        let mut size = 0;
+        let mut scripts = 0;
+        for f in fresh {
+            let (s, c) = skill::size_and_scripts(&f.dir)?;
+            size += s;
+            scripts += c;
+        }
+        let summary = format!(
+            "licence: {licence}  scripts: {scripts}  tools: 0  size: {} KiB",
+            size.div_ceil(1024)
+        );
+        Ok(Trust {
+            licence,
+            scripts,
+            size,
+            summary,
+        })
+    }
+}
+
+/// Copies each fresh skill into the store. Returns every path made, for undoing a later
+/// failure, and the lock entries to write. A failure here undoes its own copies.
+fn install_copies(
+    ctx: &Ctx,
+    scope: &Scope,
+    target: &Target,
+    fresh: &[&Found],
+    commit: &str,
+    git_ref: Option<&str>,
+) -> Result<(Vec<PathBuf>, Vec<Entry>)> {
     let store = ctx.store();
     let mut installed: Vec<PathBuf> = Vec::new();
     let mut new_entries = Vec::new();
-    for f in &fresh {
+    for f in fresh {
         let hash = skill::hash_dir(&f.dir)?;
         // Another scope may already use this untouched copy; a failed add must not delete it.
-        let pristine = store.pristine(&target.name, &f.name, &commit);
+        let pristine = store.pristine(&target.name, &f.name, commit);
         if !pristine.exists() {
             installed.push(pristine);
         }
         installed.push(store.work(&scope.id, &target.name, &f.name));
         installed.push(store.meta_file(&scope.id, &target.name, &f.name));
-        if let Err(e) = store.install(&scope.id, &target.name, &f.name, &f.dir, &commit, &hash) {
+        if let Err(e) = store.install(&scope.id, &target.name, &f.name, &f.dir, commit, &hash) {
             remove_installed(&installed);
             return Err(e);
         }
         new_entries.push(Entry {
             name: format!("{}/{}", target.name, f.name),
             repo: target.repo.clone(),
-            git_ref: git_ref.clone(),
-            commit: commit.clone(),
+            git_ref: git_ref.map(str::to_string),
+            commit: commit.to_string(),
             path: f.rel.clone(),
             hash,
         });
     }
+    Ok((installed, new_entries))
+}
 
-    let mut skills_list = match &existing {
-        Some(e) => e.skills.clone(),
-        None => Vec::new(),
-    };
-    if !explicit && existing.is_none() {
-        skills_list = vec!["*".into()];
-    } else if explicit && !skills_list.iter().any(|s| s == "*") {
-        for w in &wanted {
-            if !skills_list.contains(w) {
-                skills_list.push(w.clone());
-            }
-        }
-    }
-    manifest.put_source(&Source {
-        name: target.name.clone(),
-        repo: target.repo.clone(),
-        git_ref: git_ref.clone(),
-        skills: skills_list,
-    });
-    for e in new_entries {
-        lock.put(e);
-    }
-    let old_lock = std::fs::read_to_string(&scope.lock).ok();
-    let saved = lock.save(&scope.lock).and_then(|_| manifest.save());
+/// Writes the lock, then the manifest; if either fails the copies and the old lock come back.
+fn save_or_undo(
+    scope: &Scope,
+    lock: &mut Lock,
+    manifest: &Manifest,
+    installed: &[PathBuf],
+) -> Result<()> {
+    let old_lock = fsx::read_to_string(&scope.lock).ok();
+    let saved = lock.save(&scope.lock).and_then(|()| manifest.save());
     if let Err(e) = saved {
-        remove_installed(&installed);
+        remove_installed(installed);
         match old_lock {
             Some(text) => {
-                let _ = std::fs::write(&scope.lock, text);
+                let _ = fsx::write(&scope.lock, text);
             }
             None => {
-                let _ = std::fs::remove_file(&scope.lock);
+                let _ = fsx::remove_file(&scope.lock);
             }
         }
         return Err(e);
     }
+    Ok(())
+}
 
+fn report(
+    target: &Target,
+    fresh: &[&Found],
+    commit: &str,
+    trust: &Trust,
+    overlaps: &[(String, String)],
+) -> Output {
     let names: Vec<String> = fresh
         .iter()
         .map(|f| format!("{}/{}", target.name, f.name))
@@ -389,13 +487,13 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
             fresh.len(),
             target.name,
             target.repo,
-            short(&commit)
+            short(commit)
         ),
-        summary.clone(),
+        trust.summary.clone(),
     ];
     if !overlaps.is_empty() {
         lines.push(format!("overlaps[{}]:", overlaps.len()));
-        for (skill, other) in &overlaps {
+        for (skill, other) in overlaps {
             lines.push(format!("  {}/{skill}  also in {other}", target.name));
         }
     }
@@ -404,13 +502,13 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
         "source": target.name,
         "repo": target.repo,
         "commit": commit,
-        "licence": licence,
-        "scripts": scripts,
-        "size_bytes": size,
+        "licence": trust.licence,
+        "scripts": trust.scripts,
+        "size_bytes": trust.size,
         "skills": names,
         "overlaps": overlaps.iter().map(|(s, o)| json!({"skill": s, "also_in": o})).collect::<Vec<_>>(),
     });
-    Ok(Output::new(json, lines).next("roj list"))
+    Output::new(json, lines).next("roj list")
 }
 
 /// Skills of the new source whose name another registered source also ships.

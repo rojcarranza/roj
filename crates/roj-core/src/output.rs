@@ -2,6 +2,7 @@
 
 use crate::error::Error;
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -17,7 +18,7 @@ pub struct Output {
     pub json: Value,
     pub lines: Vec<String>,
     pub next: Option<String>,
-    pub exit: i32,
+    pub exit: u8,
 }
 
 impl Output {
@@ -30,12 +31,14 @@ impl Output {
         }
     }
 
+    #[must_use]
     pub fn next(mut self, next: impl Into<String>) -> Self {
         self.next = Some(next.into());
         self
     }
 
-    pub fn exit(mut self, code: i32) -> Self {
+    #[must_use]
+    pub fn exit(mut self, code: u8) -> Self {
         self.exit = code;
         self
     }
@@ -56,7 +59,7 @@ impl Output {
                     out.push('\n');
                 }
                 if let Some(next) = &self.next {
-                    out.push_str(&format!("next: {next}\n"));
+                    let _ = writeln!(out, "next: {next}");
                 }
                 out
             }
@@ -74,7 +77,7 @@ pub fn render_error(err: &Error, format: Format) -> String {
         Format::Text | Format::Agent => {
             let mut out = format!("error: {}\nmessage: {}\n", err.kind.name(), err.message);
             if let Some(next) = &err.next {
-                out.push_str(&format!("next: {next}\n"));
+                let _ = writeln!(out, "next: {next}");
             }
             out
         }

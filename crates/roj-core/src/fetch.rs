@@ -2,6 +2,7 @@
 //! The machine's own sign-in, proxy and certificates are reused (ADR-0012).
 
 use crate::error::{Error, Kind, Result};
+use crate::fsx;
 use std::path::Path;
 use std::process::Command;
 
@@ -36,7 +37,7 @@ fn run(dir: &Path, args: &[&str]) -> Result<String> {
             Error::new(Kind::Git, "git is not installed or not on the path")
                 .next("install Git, then run the command again")
         } else {
-            Error::from(e)
+            Error::io("git", &e)
         }
     })?;
     if out.status.success() {
@@ -103,7 +104,7 @@ pub fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
             "an address or ref may not start with '-'",
         ));
     }
-    std::fs::create_dir_all(into)?;
+    fsx::create_dir_all(into)?;
     run(into, &["init", "-q"])?;
     let spec = match rev {
         Rev::Default => "HEAD",
@@ -165,7 +166,7 @@ pub fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Result<St
             "an address or ref may not start with '-'",
         ));
     }
-    std::fs::create_dir_all(into)?;
+    fsx::create_dir_all(into)?;
     run(into, &["init", "-q", "--bare"])?;
     // A named remote, because older Git refuses a partial fetch from a bare address.
     run(into, &["remote", "add", "origin", url])?;

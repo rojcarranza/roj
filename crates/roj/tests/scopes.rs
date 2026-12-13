@@ -1,6 +1,8 @@
 //! Intent: the engine core's checks across the machine and a project: undo order, shared
 //! untouched copies, scope ids, `roj load`, and the failure paths the review rounds found.
 //! Layer: end to end, because each fact is about files the real program writes.
+// Fixture helpers are not #[test] functions; a broken fixture should stop the test with a panic.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 use common::*;

@@ -5,14 +5,16 @@
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
 use crate::fsx::Scratch;
+use crate::lock::Entry;
 use crate::lock::Lock;
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, Source};
 use crate::output::Output;
 use crate::paths::ScopeKind;
 use crate::registry::{Ctx, short, skills_in};
 use crate::state::State;
 use serde_json::json;
 use std::collections::BTreeSet;
+use std::path::Path;
 
 pub struct OutdatedArgs {
     pub source: Option<String>,
@@ -55,45 +57,12 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<Output> {
                 .iter()
                 .filter(|i| i.source == src.name && i.state != State::Unmanaged && i.edited)
                 .count();
-            let (url, local) = fetch::address(&src.repo);
             let into = scratch.path().join(format!("fetch-{tried}"));
-            let rev = src.git_ref.as_deref().map_or(Rev::Default, Rev::Ref);
-            let tip = match fetch::fetch_history(&url, rev, &into, local) {
-                Ok(tip) => tip,
-                Err(e) => {
-                    failed.push((src.name.clone(), e));
-                    continue;
-                }
-            };
-            let commits: BTreeSet<&str> = entries.iter().map(|e| e.commit.as_str()).collect();
-            let mut behind = Some(0);
-            let mut changed = BTreeSet::new();
-            for commit in commits {
-                let Some(n) = fetch::commits_between(&into, commit, &tip) else {
-                    behind = None;
-                    continue;
-                };
-                behind = behind.map(|b: u64| b.max(n));
-                let paths: Vec<&str> = entries
-                    .iter()
-                    .filter(|e| e.commit == commit)
-                    .map(|e| e.path.as_str())
-                    .collect();
-                changed
-                    .extend(fetch::changed_files(&into, commit, &tip, &paths).unwrap_or_default());
+            match compare(&src, &entries, &into, scope.kind, edited) {
+                Compared::Failed(e) => failed.push((src.name.clone(), e)),
+                Compared::Current => current.push(src.name.clone()),
+                Compared::Behind(row) => rows.push(row),
             }
-            if behind == Some(0) && changed.is_empty() {
-                current.push(src.name.clone());
-                continue;
-            }
-            rows.push(Row {
-                source: src.name.clone(),
-                scope: scope.kind,
-                upstream: tip,
-                behind,
-                changed: changed.into_iter().collect(),
-                edited,
-            });
         }
     }
     if let Some(name) = &args.source
@@ -115,9 +84,62 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<Output> {
         });
     }
 
+    Ok(report(&rows, &current, &failed))
+}
+
+enum Compared {
+    Failed(Error),
+    Current,
+    Behind(Row),
+}
+
+/// Fetches one source's history and counts how far its locked commits are behind the tip.
+fn compare(
+    src: &Source,
+    entries: &[&Entry],
+    into: &Path,
+    scope: ScopeKind,
+    edited: usize,
+) -> Compared {
+    let (url, local) = fetch::address(&src.repo);
+    let rev = src.git_ref.as_deref().map_or(Rev::Default, Rev::Ref);
+    let tip = match fetch::fetch_history(&url, rev, into, local) {
+        Ok(tip) => tip,
+        Err(e) => return Compared::Failed(e),
+    };
+    let commits: BTreeSet<&str> = entries.iter().map(|e| e.commit.as_str()).collect();
+    let mut behind = Some(0);
+    let mut changed = BTreeSet::new();
+    for commit in commits {
+        let Some(n) = fetch::commits_between(into, commit, &tip) else {
+            behind = None;
+            continue;
+        };
+        behind = behind.map(|b: u64| b.max(n));
+        let paths: Vec<&str> = entries
+            .iter()
+            .filter(|e| e.commit == commit)
+            .map(|e| e.path.as_str())
+            .collect();
+        changed.extend(fetch::changed_files(into, commit, &tip, &paths).unwrap_or_default());
+    }
+    if behind == Some(0) && changed.is_empty() {
+        return Compared::Current;
+    }
+    Compared::Behind(Row {
+        source: src.name.clone(),
+        scope,
+        upstream: tip,
+        behind,
+        changed: changed.into_iter().collect(),
+        edited,
+    })
+}
+
+fn report(rows: &[Row], current: &[String], failed: &[(String, Error)]) -> Output {
     let behind_text = |b: Option<u64>| b.map_or("unknown".to_string(), |n| n.to_string());
     let mut lines = vec![format!("outdated[{}]:", rows.len())];
-    for r in &rows {
+    for r in rows {
         lines.push(format!(
             "  {}  behind: {}  changed: {}  edited-by-you: {}",
             r.source,
@@ -144,9 +166,9 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<Output> {
         "failed": failed.iter().map(|(s, e)| json!({"source": s, "kind": e.kind.name(), "message": e.message})).collect::<Vec<_>>(),
     });
     let out = Output::new(json, lines);
-    Ok(match rows.as_slice() {
+    match rows {
         [] => out,
         [one] => out.next(format!("roj update {}", one.source)),
         _ => out.next("roj update"),
-    })
+    }
 }
