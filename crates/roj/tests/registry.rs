@@ -104,6 +104,51 @@ fn removed_skill_returns_with_its_edits_after_undo() {
     );
 }
 
+/// Source: issue #13, an edited skill whose source moved to another ref lists as drifted,
+/// and `remove` and `remove --undo` said its edit was not there.
+#[test]
+fn removing_an_edited_drifted_skill_says_it_was_edited() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    let first = git(&c, &["branch", "--show-current"]);
+    git(&c, &["branch", "next"]);
+    h.roj()
+        .args(["add", &path_arg(&c), "--ref", &first, "--yes"])
+        .assert()
+        .success();
+    let file = h.work_copy("pack", "tdd").join("SKILL.md");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push_str("\nMy own rule: name the failing assertion.\n");
+    std::fs::write(&file, &text).unwrap();
+    replace(
+        &h.config().join("roj.toml"),
+        &format!("ref = \"{first}\""),
+        "ref = \"next\"",
+    );
+    let listed = json(&h.roj().arg("list").assert().success().get_output().stdout);
+    assert_eq!(listed["skills"][0]["state"], "drifted");
+
+    let removed = json(
+        &h.roj()
+            .args(["remove", "pack/tdd"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    assert_eq!(removed["edited"], true);
+    let restored = json(
+        &h.roj()
+            .args(["remove", "--undo"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    assert_eq!(restored["edited"], true);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+}
+
 /// Source: owner's check; undo with nothing saved is `not-found` (spec, `roj remove`).
 #[test]
 fn undo_with_nothing_removed_says_not_found() {

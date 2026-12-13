@@ -264,7 +264,7 @@ Every command reads this table; a test fails if any state lacks a way out.
 | `edited` | shows `edited` | reads edited copy | three-way merge | keeps edited copy for undo | none needed |
 | `behind` | shows `behind` | reads copy, warns | moves forward from the recorded version, then upstream | removes | `roj doctor --fix` moves it forward after a backup |
 | `edited-behind` | shows `edited-behind` | reads edited copy, warns | merges using the recorded version as base | keeps edited copy for undo | `roj update <skill>` |
-| `drifted` | shows `drifted` | reads the locked version, warns | relocks to the manifest's ref | removes | `roj update <skill>` |
+| `drifted` | shows `drifted` | reads the locked version, warns | relocks to the manifest's ref | removes; keeps an edited copy for undo | `roj update <skill>` |
 | `conflicted` | shows `conflicted` | reads the copy as it was before the merge | refused until resolved | keeps copy for undo | `roj update <skill> --resolve mine` or `--resolve theirs` |
 | `missing` | shows `missing` | refused, names the fix | installs the upstream version, as the locked version moved forward would be | removes the lines | `roj doctor --fix` refetches |
 | `unmanaged` | shows `unmanaged` | refused | skipped and named with its way out | refused, names the fix | `roj add --adopt <path>` or `roj doctor --fix` removes it after a backup |
