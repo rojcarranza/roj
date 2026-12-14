@@ -16,7 +16,10 @@ fn run(h: &Home, args: &[&str], commits: &[(&str, &str)]) -> (i32, Value) {
     let out = h.roj().args(args).output().unwrap();
     let mut text = String::from_utf8(out.stdout).unwrap();
     let home = path_arg(h.dir.path());
+    // On Windows `canonicalize` returns a `\\?\` verbatim path and the program prints the
+    // plain one, so the prefix is dropped to match what is printed.
     let real = path_arg(&h.dir.path().canonicalize().unwrap());
+    let real = real.trim_start_matches("//?/").to_string();
     for (name, sha) in commits {
         text = text.replace(sha, &format!("<{name}>"));
         text = text.replace(&sha[..7], &format!("<{name}:short>"));
