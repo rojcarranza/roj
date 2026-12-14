@@ -77,7 +77,7 @@ pub(crate) fn current(ctx: &Ctx) -> Result<String> {
 
 /// Where `profile` keeps its journal. A project that names the project store keeps every
 /// profile's lines there, each marked with its profile; otherwise the profile's own table
-/// decides, the project's file before the machine's, and `local` is the default.
+/// decides, read from the machine's file only, and `local` is the default.
 pub(crate) fn memory(ctx: &Ctx, profile: &str) -> Result<Memory> {
     check_name(profile)?;
     let scopes = ctx.scopes();
@@ -90,21 +90,22 @@ pub(crate) fn memory(ctx: &Ctx, profile: &str) -> Result<Memory> {
             });
         }
     }
-    for scope in &scopes {
-        let table = Manifest::load(&scope.manifest)?.profile_memory(profile);
-        if let Some(text) = table.memory {
-            let kind = StoreKind::parse(&text).ok_or_else(|| {
-                Error::new(
-                    Kind::Parse,
-                    format!("profile {profile}: memory must be local, sync or project"),
-                )
-            })?;
-            return Ok(Memory {
-                profile: profile.into(),
-                kind,
-                remote: table.remote,
-            });
-        }
+    // Only the machine's own file says where a profile's journal goes. A project's file comes
+    // with a clone, so letting it name a remote would let any repository send a private
+    // journal to an address it chose.
+    let table = Manifest::load(&ctx.machine().manifest)?.profile_memory(profile);
+    if let Some(text) = table.memory {
+        let kind = StoreKind::parse(&text).ok_or_else(|| {
+            Error::new(
+                Kind::Parse,
+                format!("profile {profile}: memory must be local, sync or project"),
+            )
+        })?;
+        return Ok(Memory {
+            profile: profile.into(),
+            kind,
+            remote: table.remote,
+        });
     }
     Ok(Memory {
         profile: profile.into(),

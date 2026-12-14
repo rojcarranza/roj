@@ -9,9 +9,12 @@ use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Raw, git_raw};
 use crate::journal::{self, Journal};
+use crate::paths::display;
 use crate::profile::{Memory, StoreKind};
 use crate::registry::Ctx;
 use serde::Serialize;
+use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 /// The branch every machine pushes. A private memory repository is made for Roj alone.
@@ -107,6 +110,9 @@ fn classify(remote: &str, stderr: &str) -> Error {
 }
 
 struct Repo {
+    /// How many lines of this machine's shard the last commit holds. Set under the journal
+    /// lock, so a line appended while the push runs is not counted as pushed.
+    committed: Cell<usize>,
     remote: String,
     dir: PathBuf,
     /// This machine's shard, relative to the clone.
@@ -119,6 +125,7 @@ impl Repo {
         let dir = journal::sync_dir(ctx, &mem.profile);
         atomic_file::create_dir_all(&dir)?;
         Ok(Repo {
+            committed: Cell::new(0),
             remote,
             dir,
             shard: format!("journal/{}.jsonl", journal::machine_id(ctx)?),
@@ -173,7 +180,7 @@ impl Repo {
     }
 
     fn mark_pushed(&self) -> Result<()> {
-        atomic_file::write(self.marker(), self.own_lines().len().to_string())?;
+        atomic_file::write(self.marker(), self.committed.get().to_string())?;
         atomic_file::write(
             self.dir.join(".git").join("roj-synced"),
             clock::now_secs().to_string(),
@@ -208,6 +215,12 @@ impl Repo {
     /// Commits this machine's shard, if it changed, and puts it on top of the remote's
     /// history. The caller holds the machine's journal lock, since this rewrites files.
     fn commit_and_rebase(&self) -> Result<()> {
+        self.commit_and_rebase_inner()?;
+        self.committed.set(self.own_lines().len());
+        Ok(())
+    }
+
+    fn commit_and_rebase_inner(&self) -> Result<()> {
         if self.dir.join(&self.shard).is_file() {
             self.must(&["add", "--", &self.shard])?;
             let status = self.must(&["status", "--porcelain", "--", &self.shard])?;
@@ -225,6 +238,21 @@ impl Repo {
                     "roj sync",
                 ])?;
             }
+        }
+        // A rebase that fails resets the clone to the remote, which would discard any change
+        // that is not Roj's own shard.
+        if !self
+            .must(&["status", "--porcelain", "--untracked-files=no"])?
+            .is_empty()
+        {
+            return Err(Error::new(
+                Kind::State,
+                format!(
+                    "the sync clone {} holds changes Roj did not make",
+                    display(&self.dir)
+                ),
+            )
+            .next("look at them with git status in that folder, then commit or undo them"));
         }
         if !self.remote_has_branch()? {
             return Ok(());
@@ -400,24 +428,29 @@ pub(crate) fn after_run(ctx: &Ctx, mem: &Memory) -> Option<String> {
 
 /// `roj forget` on a sync profile: removes the matching runs from every machine's shard
 /// in the clone and pushes, holding this machine's journal lock from the first Git call
-/// to the last. Returns how many lines it removed, or the failure with nothing removed.
+/// to the last. `pick` names the runs to remove, from the journal as it stands after the
+/// pull, so runs other machines pushed since the last sync are included. Returns how many
+/// lines and runs it removed, or the failure with nothing removed.
 pub(crate) fn forget_everywhere(
     ctx: &Ctx,
     mem: &Memory,
-    drop_run: &dyn Fn(&str) -> bool,
-) -> Result<usize> {
+    pick: &dyn Fn(&Journal) -> Result<BTreeSet<String>>,
+) -> Result<(usize, usize)> {
     let clone = Repo::open(ctx, mem)?;
-    let journal = Journal::open(ctx, mem)?;
-    let _guard = journal.lock(journal.own_path(), true)?;
+    let held = Journal::open(ctx, mem)?;
+    let _guard = held.lock(held.own_path(), true)?;
     clone.init()?;
-    clone.round(&journal, true)?;
+    clone.round(&held, true)?;
     for attempt in 0..2 {
+        // Opened again each time: the pull may have brought shards of machines not seen before.
+        let journal = Journal::open(ctx, mem)?;
+        let ids = pick(&journal)?;
         let mut removed = 0;
         for shard in journal::shards(&clone.dir.join("journal"))? {
-            removed += journal.rewrite_locked(&shard, drop_run)?;
+            removed += journal.rewrite_locked(&shard, &|id| ids.contains(id))?;
         }
         if removed == 0 {
-            return Ok(0);
+            return Ok((0, 0));
         }
         clone.must(&["add", "-A", "--", "journal"])?;
         clone.must(&[
@@ -432,9 +465,10 @@ pub(crate) fn forget_everywhere(
             "-m",
             "roj forget",
         ])?;
+        clone.committed.set(clone.own_lines().len());
         if !clone.push()? {
             clone.mark_pushed()?;
-            return Ok(removed);
+            return Ok((removed, ids.len()));
         }
         // Everything else was pushed first, so resetting to the remote drops only this removal.
         clone.fetch()?;

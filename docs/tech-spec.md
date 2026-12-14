@@ -414,7 +414,7 @@ Prints `next:` with `roj list`.
 A folder holding a `SKILL.md`, at most four levels below the repository root; the folder is a leaf.
 A repository with `.claude-plugin/plugin.json` or `marketplace.json` registers only the skills under the folders that manifest names (its `skills/` folder when it names none), so work-in-progress folders stay out; this is the old tool's rule, and with it the four named collections come to 69 skills.
 A local repository's installed copies under `.claude/skills` and `.github/skills` are not sources.
-`--adopt` arrives with piece 6.
+`--adopt` is not built yet.
 **Overlaps.**
 A new skill overlaps when another registered source ships a skill of the same name; the shared name is its job unless a `[prefer]` line names one of the two under a job of its own.
 When the job has no preferred skill, `roj add` asks on a terminal which to prefer and writes the pick to `[prefer]`; with no terminal it writes nothing, reports `preferred: none` and prints `next: roj add --prefer <job>=<skill>`.
@@ -738,7 +738,7 @@ Removes whole lines only.
 On a `sync` profile it takes this machine's journal lock and holds it until it finishes, runs `roj sync`'s steps for the profile (commit this machine's shard, pull --rebase, push) and stops with `network` or `git`, removing nothing, if they fail; then it removes the matching runs from every machine's shard in the clone, commits and pushes at once (if the push is rejected, it resets the clone to the remote, which drops only its own removal because everything else was pushed first, runs the removal again and pushes once more); this is the one command that writes other machines' shards.
 Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
 **Built.**
-Times in the journal are UTC (`2026-12-14T09:14:02Z`); `--before` and `--since` take a date or a time with an offset.
+Times in the journal are UTC (`2026-12-14T09:14:02Z`); `--before` and `--since` take a date such as `2026-12-01`, read as midnight UTC.
 `--closed` waits for the ledger piece and prunes nothing yet.
 **Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from every machine's shard and remain in the repository's Git history; needs `--yes` and says so); `network` (offline: one line, nothing removed, exit `1`, because a removal the user asked for did not happen); `git` (authentication, or a push still rejected after the retry: the clone is reset to the remote, which is safe because everything else was pushed first, so nothing is half-removed and no unpushed line is lost); `io` (a file cannot be read or written).
 **Agent output.**

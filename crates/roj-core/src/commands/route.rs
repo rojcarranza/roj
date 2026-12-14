@@ -247,9 +247,14 @@ fn candidate(
         + LIFT_PARTIAL * f64::from(seen.partial)
         + LIFT_OPEN * f64::from(open)
         - LOWER_DROPPED * f64::from(seen.dropped);
+    // Only the line that wins its job counts: a general pick that a project or profile line
+    // overrides is not the preference.
     let preferred_for = prefs
         .iter()
-        .find(|p| p.line.skill == skill.name)
+        .find(|p| {
+            p.line.skill == skill.name
+                && jobs::preferred(prefs, &p.line.job).is_some_and(|w| w.line.skill == skill.name)
+        })
         .map(|p| p.line.job.clone());
     let lift = 1.0
         + history.clamp(-0.6, 1.5)

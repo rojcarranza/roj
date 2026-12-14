@@ -142,3 +142,59 @@ fn the_profile_comes_from_the_flag_then_the_project_then_the_machine() {
     assert_eq!(which(&["--profile", "work"], None), "work");
     assert_eq!(which(&[], Some("ci")), "ci");
 }
+
+/// Source: the captain's brief, preference order "project file, profile, general pick": a general
+/// pick that a profile line overrides is not the preference and gets no lift.
+#[test]
+fn a_general_pick_that_a_profile_line_overrides_is_not_preferred() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    register(
+        &h,
+        &collection(
+            h.dir.path(),
+            "soundboard",
+            &[(
+                "test-driven-development",
+                "Use when implementing any feature or bugfix, before writing implementation code",
+            )],
+        ),
+    );
+    append_machine_config(
+        &h,
+        "[prefer]\ntdd = \"pack/test-driven-development\"\n[profiles.work.prefer]\ntdd = \"soundboard/test-driven-development\"\n",
+    );
+    let dir = project(&h, "app");
+    let need = "implement a feature, write the tests first";
+
+    let work = ok_json(roj_in(&h, &dir, "work").args(["route", need]));
+    assert_eq!(
+        candidate(&work, "pack/test-driven-development")["preferred_for"],
+        Value::Null
+    );
+    assert_eq!(
+        candidate(&work, "soundboard/test-driven-development")["preferred_for"],
+        "tdd"
+    );
+    let personal = ok_json(roj_in(&h, &dir, "personal").args(["route", need]));
+    assert_eq!(
+        candidate(&personal, "pack/test-driven-development")["preferred_for"],
+        "tdd"
+    );
+}
+
+/// Source: the brief, "`setup --profile` sets the machine's profile". Only the flag does: an
+/// agent's environment with `ROJ_PROFILE` set must not rewrite the machine's profile.
+#[test]
+fn setup_changes_the_machines_profile_only_for_the_flag_not_for_the_environment() {
+    let h = Home::new();
+    ok_json(h.roj().args(["setup", "--profile", "personal"]));
+    let out = ok_json(
+        h.roj()
+            .env("ROJ_PROFILE", "ci")
+            .args(["setup", "--memory", "local"]),
+    );
+    assert_eq!(out["profile"], "ci");
+    let plain = ok_json(h.roj().args(["route", "anything"]));
+    assert_eq!(plain["profile"], "personal");
+}

@@ -74,7 +74,7 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         (Some(c), _) => c,
         (None, _) => return Err(Error::new(Kind::Usage, "no command given").next("roj --help")),
     };
-    let ctx = Ctx::new(cli.root.clone(), cli.profile.clone())?;
+    let ctx = Ctx::new(cli.root.clone(), profile_override(cli))?;
     match command {
         Cmd::Add(a) => match &a.source {
             Some(source) => Output::of(&roj_core::add(
@@ -119,6 +119,14 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         },
         Cmd::Version => Output::of(&version::result()),
     }
+}
+
+/// The profile the flag or `ROJ_PROFILE` names. Read here and not by clap so that `roj setup`
+/// can tell the flag from the environment: only the flag changes the machine's profile.
+fn profile_override(cli: &Cli) -> Option<String> {
+    cli.profile
+        .clone()
+        .or_else(|| std::env::var("ROJ_PROFILE").ok().filter(|p| !p.is_empty()))
 }
 
 /// Asks on the terminal. With no terminal every answer is no, so a script passes `--yes` or

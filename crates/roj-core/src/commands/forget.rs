@@ -69,19 +69,11 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
         other => other.map(str::to_string),
     };
 
-    let mut ids: BTreeSet<String> = BTreeSet::new();
-    let mut lines = 0;
     let journal = Journal::open(ctx, &memory)?;
+    let mut ids = BTreeSet::new();
+    let mut lines = 0;
     if project.is_some() || before.is_some() {
-        let read = journal.read()?;
-        for run in &read.runs {
-            let l = &run.latest;
-            let hit = project.as_ref().is_none_or(|p| *p == l.project)
-                && before.is_none_or(|b| clock::parse(&run.started).unwrap_or(i64::MAX) < b);
-            if hit {
-                ids.insert(l.id.clone());
-            }
-        }
+        ids = matching(&journal.read()?, project.as_deref(), before);
         lines = count_lines(&journal, &ids)?;
     }
     let ledgers = if args.closed {
@@ -119,14 +111,19 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
         }
     }
 
-    let drop_run = |id: &str| ids.contains(id);
-    let removed = if ids.is_empty() {
-        0
+    let (removed, runs) = if ids.is_empty() {
+        (0, 0)
     } else if on_sync {
-        sync::forget_everywhere(ctx, &memory, &drop_run)?
+        // The runs are chosen again after the pull, so runs another machine pushed count too.
+        sync::forget_everywhere(ctx, &memory, &|fresh| {
+            Ok(matching(&fresh.read_locked()?, project.as_deref(), before))
+        })?
     } else {
         let _guard = journal.lock(journal.own_path(), true)?;
-        journal.rewrite_locked(journal.own_path(), &drop_run)?
+        (
+            journal.rewrite_locked(journal.own_path(), &|id| ids.contains(id))?,
+            ids.len(),
+        )
     };
     for file in &ledgers {
         atomic_file::remove_file(file)?;
@@ -134,7 +131,7 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
     Ok(result(
         &profile,
         removed,
-        ids.len(),
+        runs,
         project,
         ledgers.len(),
         on_sync,
@@ -157,6 +154,18 @@ fn result(
         ledgers,
         history_kept_in_git: on_sync && lines > 0,
     }
+}
+
+/// The runs of `read` that began before `before` and, when a project is named, belong to it.
+fn matching(read: &journal::Read, project: Option<&str>, before: Option<i64>) -> BTreeSet<String> {
+    read.runs
+        .iter()
+        .filter(|run| {
+            project.is_none_or(|p| p == run.latest.project)
+                && before.is_none_or(|b| clock::parse(&run.started).unwrap_or(i64::MAX) < b)
+        })
+        .map(|run| run.latest.id.clone())
+        .collect()
 }
 
 /// How many lines of the runs `ids` the journal's files hold now (a run has one line per

@@ -45,6 +45,12 @@ fn fixed_real_needs_return_the_playbook_and_skill_that_do_the_job() {
             "pack/test-driven-development",
         ),
         (
+            "add a feature to export reports",
+            "feature",
+            "tdd",
+            "pack/test-driven-development",
+        ),
+        (
             "review my changes before I merge",
             "review",
             "review",
@@ -84,9 +90,29 @@ fn an_unrelated_need_fits_nothing_and_says_so() {
     );
 }
 
+/// Source: the captain's brief, "fixed real needs return the expected job", for a tool.
+#[test]
+fn a_registered_tool_that_fits_the_need_is_offered_with_it() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    ok_json(h.roj().args([
+        "tool",
+        "add",
+        "lavish-axi",
+        "--use",
+        "open an HTML page for the person to review",
+    ]));
+    let dir = project(&h, "app");
+    let out = route(&h, &dir, "show the person an HTML page to review");
+    assert_eq!(out["tools"][0]["name"], "lavish-axi");
+    assert_eq!(out["none_fits"], false);
+}
+
 /// Source: the captain's brief, "routing makes no network call". A `git` that records every
 /// start stands where the real one is, and the source folder is gone, so a fetch would fail
 /// as well as be seen. Reading the project's own Git setting is allowed: it is local.
+// The recording `git` is a shell script.
+#[cfg(unix)]
 #[test]
 fn routing_runs_only_local_git_reads() {
     let h = Home::new();
@@ -97,7 +123,6 @@ fn routing_runs_only_local_git_reads() {
 
     let bin = h.dir.path().join("spy-bin");
     std::fs::create_dir_all(&bin).unwrap();
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let spy = bin.join("git");

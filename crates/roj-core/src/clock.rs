@@ -106,11 +106,14 @@ const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /// A 26-character id that sorts by creation time: 48 bits of milliseconds, then 80 random
 /// bits. Ids made in the same millisecond are told apart by the random part.
 pub(crate) fn new_id() -> String {
-    let ms = u128::from(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0)),
-    );
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0));
+    id_at(ms)
+}
+
+fn id_at(ms: u64) -> String {
+    let ms = u128::from(ms);
     let random = (u128::from(random_u64()) << 16) | u128::from(random_u64() & 0xffff);
     let mut bits = (ms << 80) | random;
     let mut out = [b'0'; 26];
@@ -149,9 +152,12 @@ mod tests {
 
     #[test]
     fn ids_are_26_characters_and_sort_by_time() {
-        let a = new_id();
+        // The first ten characters are the millisecond count in Crockford base32, worked out
+        // by hand from 1_796_980_442_000.
+        let a = id_at(1_796_980_442_000);
         assert_eq!(a.len(), 26);
-        std::thread::sleep(std::time::Duration::from_millis(3));
-        assert!(a < new_id());
+        assert!(a.starts_with("01M9J630WG"), "{a}");
+        assert!(id_at(1_796_980_442_001).starts_with("01M9J630WH"));
+        assert!(a < id_at(1_796_980_442_001));
     }
 }

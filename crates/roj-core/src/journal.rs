@@ -113,10 +113,24 @@ impl Journal {
 
     /// Every run of this profile, each at its latest snapshot.
     pub(crate) fn read(&self) -> Result<Read> {
+        self.read_files(true)
+    }
+
+    /// `read` for a caller that already holds this machine's lock: asking for the shared
+    /// lock of the same file from the same process would wait forever.
+    pub(crate) fn read_locked(&self) -> Result<Read> {
+        self.read_files(false)
+    }
+
+    fn read_files(&self, take_locks: bool) -> Result<Read> {
         let mut lines: Vec<Line> = Vec::new();
         let mut bad = Vec::new();
         for file in &self.readable {
-            let _guard = self.lock(file, false)?;
+            let _guard = if take_locks {
+                Some(self.lock(file, false)?)
+            } else {
+                None
+            };
             let Some(text) = atomic_file::read_to_string_if_exists(file)? else {
                 continue;
             };
