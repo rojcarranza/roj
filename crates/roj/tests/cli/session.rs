@@ -466,15 +466,19 @@ fn kun_is_registered_at_a_pinned_commit_and_read_by_path() {
     let lock = std::fs::read_to_string(h.config().join("roj.lock")).unwrap();
     assert!(lock.contains(&format!("commit = \"{pinned}\"")), "{lock}");
     let dir = project(&h, "app");
-    let loaded = ok_json(roj_in(&h, &dir, "work").args(["load", "kun/kun"]));
+    // The skill reads Kun's notes with `roj show kun/kun --files`, which opens no run.
+    let shown = ok_json(roj_in(&h, &dir, "work").args(["show", "kun/kun", "--files"]));
+    assert_eq!(shown["commit"], pinned.as_str());
+    let copied = shown["copied"].as_str().unwrap();
+    assert_eq!(copied.len(), 10, "the day of the copy: {copied}");
     assert!(
-        loaded["loaded"][0]["files"]
+        shown["files"]
             .as_array()
             .unwrap()
             .iter()
             .any(|f| f == "OPINIONS.md")
     );
-    let path = loaded["loaded"][0]["path"].as_str().unwrap();
+    let path = shown["path"].as_str().unwrap();
     assert!(
         std::fs::read_to_string(Path::new(path).join("OPINIONS.md"))
             .unwrap()

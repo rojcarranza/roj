@@ -597,6 +597,35 @@ fn a_step_added_after_the_yes_waits_for_a_yes_to_the_new_plan() {
     );
 }
 
+/// Source: the same choice, before the run starts: a plan revised after the yes but while the
+/// run is only approved gets its new yes at the next approve, not a second one later.
+#[test]
+fn a_plan_revised_before_the_run_starts_renews_its_yes_at_approve() {
+    let (h, dir) = setup();
+    let one = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"}]}"#;
+    let id = ledger_new(&h, &dir, "bug", "n", one)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ledger(&h, &dir, &["approve", &id]);
+    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"}]}"#;
+    ok_json(
+        roj_in(&h, &dir, "work")
+            .args(["ledger", "revise", &id])
+            .write_stdin(two),
+    );
+    let renewed = ledger(&h, &dir, &["approve", &id]);
+    assert_eq!(renewed["changed"], true, "the revised plan got a new yes");
+    assert_eq!(renewed["state"], "approved");
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "done"]);
+    assert_eq!(
+        ledger(&h, &dir, &["step", &id, "2", "--state", "running"])["steps"][1]["state"],
+        "running"
+    );
+}
+
 /// Source: the same choice with `[safety] approve = "tty"`: the renewed yes asks on the
 /// terminal too, so with none it is refused and the new step never starts.
 #[test]

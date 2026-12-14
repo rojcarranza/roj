@@ -688,7 +688,7 @@ Optional names from `[checks]` (default all in order; with `--run`, the step's o
 **Output.**
 Runs each check as a command in the project root, with no shell beyond what the command string itself names (a check is a command line split by the platform's rules; use a script for anything more).
 Prints each check's name, pass or fail, exit code and the last 40 lines of output; saves capped output to the ledger step as proof.
-Stops at the first failure unless `--keep-going`. Each check runs in its own process group; a timeout, or an interrupt or hang-up sent to Roj, stops the whole group, and the check counts as failed.
+Stops at the first failure unless `--keep-going`. Each check runs in its own process group; a timeout stops the whole group and the check counts as failed. An interrupt, terminate or hang-up sent to Roj stops the group too, keeps the output as proof and records an `interrupted` event; the result is `interrupted` with a non-zero exit, and the step and run keep their states.
 **Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them); `refused` (a check fails; exit `3`: the step is marked failed and the run is `stopped` with the check named as the reason); a check that cannot start, or that runs past the timeout, counts as a failed check.
 **Agent output.**
 ```text

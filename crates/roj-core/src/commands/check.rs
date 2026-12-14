@@ -64,12 +64,17 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     let mut proof = String::new();
     let mut failed: Option<String> = None;
     let mut passed_names: Vec<&str> = Vec::new();
+    let mut interrupted = false;
+    // Watched from before the first spawn to the end of the command: a signal that arrives
+    // between spawn and registration would be lost, and unregistering leaves it ignored.
+    let signals = StopSignals::watch();
     for (i, (name, command)) in chosen.iter().enumerate() {
         if failed.is_some() && !args.keep_going {
             rows.push(CheckRow::skipped(name, command));
             continue;
         }
         let ran = run_one(
+            &signals,
             &root,
             command,
             Duration::from_secs(args.timeout_secs),
@@ -91,6 +96,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         rows.push(CheckRow::of(name, command, &ran));
         if ran.interrupted {
             // Roj was told to stop: keep what ran as proof, and start nothing else.
+            interrupted = true;
             for (later, cmd) in &chosen[i + 1..] {
                 rows.push(CheckRow::skipped(later, cmd));
             }
@@ -107,10 +113,17 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             failed.as_deref(),
             &step_checks,
             &passed_names,
+            interrupted,
         )?;
     }
     Ok(CheckResult {
-        result: if failed.is_some() { "failed" } else { "passed" },
+        result: if interrupted {
+            "interrupted"
+        } else if failed.is_some() {
+            "failed"
+        } else {
+            "passed"
+        },
         failed_check: failed,
         checks: rows,
         run: args.run.clone(),
@@ -119,7 +132,6 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     })
 }
 
-/// The named checks in the order named; none named means all of them.
 /// Writes a step's proof and outcome to its ledger; returns the run's id when it stopped the run.
 fn record(
     led: &mut Ledger,
@@ -128,9 +140,20 @@ fn record(
     failed: Option<&str>,
     step_checks: &[String],
     passed_names: &[&str],
+    interrupted: bool,
 ) -> Result<Option<String>> {
     let mut stopped_run = None;
     led.set_proof(step, proof);
+    if interrupted {
+        // A cancelled command is not a failed check: the step and run keep their states so
+        // the same plan can run the check again.
+        led.push_event(
+            &format!("step {step} interrupted"),
+            Some("roj was told to stop while a check ran"),
+        );
+        led.save()?;
+        return Ok(None);
+    }
     let n = led.steps[step - 1].job.clone();
     if let Some(name) = failed {
         led.steps[step - 1].state = StepState::Failed;
@@ -162,6 +185,7 @@ fn record(
     Ok(stopped_run)
 }
 
+/// The named checks in the order named; none named means all of them.
 fn choose(all: Vec<(String, String)>, wanted: &[String]) -> Result<Vec<(String, String)>> {
     if wanted.is_empty() {
         return Ok(all);
@@ -261,7 +285,7 @@ impl Ran {
     }
 }
 
-fn run_one(root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
+fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
     let failed = |why: String| Ran {
         code: None,
         output: String::new(),
@@ -298,7 +322,6 @@ fn run_one(root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
         Err(e) => return failed(e.to_string()),
     };
     let started = Instant::now();
-    let stop = StopSignals::watch();
     let mut interrupted = false;
     let (code, timed_out) = loop {
         match child.try_wait() {
@@ -512,6 +535,11 @@ impl Report for CheckResult {
             }
         }
         match &self.failed_check {
+            Some(name) if self.result == "interrupted" => {
+                lines.push(format!(
+                    "result: interrupted in {name}  next: run roj check {name} again"
+                ));
+            }
             Some(name) => {
                 lines.push(format!(
                     "result: failed  next: fix {name}, then roj check {name}"
