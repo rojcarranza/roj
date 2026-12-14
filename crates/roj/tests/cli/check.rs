@@ -266,8 +266,10 @@ fn a_timed_out_check_takes_what_it_started_with_it() {
 #[test]
 fn a_terminated_roj_stops_the_check_it_was_running_and_leaves_the_run_as_it_was() {
     let h = Home::new();
-    // The check reports its pid through a named pipe, so the read below returns only once the
-    // check is running and needs no sleep.
+    // The check reports its pid through a named pipe, so the read returns only once the check
+    // is running and needs no sleep. A helper thread does the read, because opening a pipe
+    // blocks until a writer opens it: if roj refuses before starting the check, the test must
+    // fail with roj's exit status instead of waiting for a writer that never comes.
     let pid_file = h.dir.path().join("child.pid");
     assert!(
         std::process::Command::new("mkfifo")
@@ -300,10 +302,17 @@ fn a_terminated_roj_stops_the_check_it_was_running_and_leaves_the_run_as_it_was(
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    let pid = std::fs::read_to_string(&pid_file)
-        .unwrap()
-        .trim()
-        .to_string();
+    let (sent, received) = std::sync::mpsc::channel();
+    let reader_file = pid_file.clone();
+    std::thread::spawn(move || {
+        let _ = sent.send(std::fs::read_to_string(reader_file));
+    });
+    let Ok(read) = received.recv_timeout(std::time::Duration::from_secs(30)) else {
+        let _ = child.kill();
+        let status = child.wait().unwrap();
+        panic!("the check never started; roj check ended with {status}");
+    };
+    let pid = read.unwrap().trim().to_string();
     let _ = std::process::Command::new("kill")
         .args(["-TERM", &child.id().to_string()])
         .status();
