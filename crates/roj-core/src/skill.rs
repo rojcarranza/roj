@@ -15,9 +15,6 @@ pub(crate) struct Found {
     pub dir: PathBuf,
 }
 
-/// How deep below the repository root a skill folder may sit (the old tool's limit).
-const MAX_DEPTH: usize = 4;
-
 /// The skills a repository offers. A Claude plugin repository names its skill
 /// folders in `.claude-plugin/`; only those register, so work-in-progress
 /// folders of such a repository stay out (the old tool's behaviour, kept as the
@@ -48,6 +45,177 @@ pub(crate) fn scan(root: &Path, local: bool) -> Result<Vec<Found>> {
     }
     Ok(found)
 }
+
+pub(crate) fn files(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in atomic_file::read_dir(&d)? {
+            let entry = entry.map_err(|e| Error::io(crate::paths::display(&d), &e))?;
+            let path = entry.path();
+            let ty = entry
+                .file_type()
+                .map_err(|e| Error::io(crate::paths::display(&entry.path()), &e))?;
+            if ty.is_dir() {
+                if path.file_name().and_then(|n| n.to_str()) != Some(".git") {
+                    stack.push(path);
+                }
+            } else if ty.is_file() {
+                out.push(path);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// The files of a skill as paths below it, with forward slashes, for `roj load`.
+pub(crate) fn file_list(dir: &Path) -> Result<Vec<String>> {
+    Ok(files(dir)?.iter().map(|f| rel(dir, f)).collect())
+}
+
+pub(crate) fn rel(dir: &Path, file: &Path) -> String {
+    file.strip_prefix(dir)
+        .unwrap_or(file)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// Lowercase hex of `bytes`.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}
+
+/// Hash of a skill's files: paths and contents, with CRLF read as LF so a copy
+/// checked out on Windows hashes like the same copy on Linux.
+pub(crate) fn hash_dir(dir: &Path) -> Result<String> {
+    let mut hasher = Sha256::new();
+    for file in files(dir)? {
+        let bytes = atomic_file::read(&file)?;
+        hasher.update(rel(dir, &file).as_bytes());
+        hasher.update([0]);
+        hasher.update(normalize_newlines(&bytes));
+        hasher.update([0]);
+    }
+    let digest = hasher.finalize();
+    Ok(format!("sha256:{}", hex(&digest)))
+}
+
+pub(crate) fn normalize_newlines(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    out
+}
+
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    atomic_file::create_dir_all(to)?;
+    for file in files(from)? {
+        let target = to.join(rel(from, &file));
+        if let Some(parent) = target.parent() {
+            atomic_file::create_dir_all(parent)?;
+        }
+        atomic_file::copy(&file, &target)?;
+    }
+    Ok(())
+}
+
+/// A file the trust summary counts as a script, by its extension.
+pub(crate) fn is_script(path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    matches!(
+        ext,
+        "sh" | "bash" | "ps1" | "bat" | "cmd" | "py" | "js" | "mjs" | "ts"
+    )
+}
+
+pub(crate) fn size_and_scripts(dir: &Path) -> Result<(u64, usize)> {
+    let mut size = 0;
+    let mut scripts = 0;
+    for file in files(dir)? {
+        size += atomic_file::metadata(&file)?.len();
+        if is_script(&file) {
+            scripts += 1;
+        }
+    }
+    Ok((size, scripts))
+}
+
+/// The `description` of a skill's YAML header. A skill without a readable header
+/// has no description; it still registers.
+pub(crate) fn description(dir: &Path) -> String {
+    let Ok(text) = atomic_file::read_to_string(dir.join("SKILL.md")) else {
+        return String::new();
+    };
+    let text = text.replace("\r\n", "\n");
+    let Some(rest) = text.strip_prefix("---\n") else {
+        return String::new();
+    };
+    let Some((yaml, _)) = rest.split_once("\n---") else {
+        return String::new();
+    };
+    match serde_saphyr::from_str::<Header>(yaml) {
+        Ok(h) => h
+            .description
+            .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
+            .unwrap_or_default(),
+        Err(_) => String::new(),
+    }
+}
+
+/// A short licence name from the repository's `LICENSE` file, `none` when absent.
+pub(crate) fn licence(repo_root: &Path) -> String {
+    let Ok(entries) = atomic_file::read_dir(repo_root) else {
+        return "none".into();
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if name.starts_with("license") || name.starts_with("licence") || name == "copying" {
+            let text = atomic_file::read_to_string(entry.path()).unwrap_or_default();
+            let head: String = text.chars().take(600).collect();
+            return if head.contains("MIT License") || head.contains("Permission is hereby granted") {
+                "MIT"
+            } else if head.contains("Apache License") {
+                "Apache-2.0"
+            } else if head.contains("GNU GENERAL PUBLIC") {
+                "GPL"
+            } else if head.contains("BSD") || head.contains("Redistribution and use") {
+                "BSD"
+            } else if head.contains("Mozilla Public") {
+                "MPL-2.0"
+            } else {
+                "other"
+            }
+            .into();
+        }
+    }
+    "none".into()
+}
+
+pub(crate) fn ensure_clean_name(name: &str) -> Result<()> {
+    if name.is_empty()
+        || name.contains(['/', '\\', ':'])
+        || name.starts_with('-')
+        || name == "."
+        || name == ".."
+    {
+        return Err(Error::new(Kind::Usage, format!("not a safe name: {name}")));
+    }
+    Ok(())
+}
+
+/// How deep below the repository root a skill folder may sit (the old tool's limit).
+const MAX_DEPTH: usize = 4;
 
 #[derive(Deserialize, Default)]
 struct PluginManifest {
@@ -173,177 +341,9 @@ fn walk(root: &Path, dir: &Path, found: &mut Vec<Found>) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn files(dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for entry in atomic_file::read_dir(&d)? {
-            let entry = entry.map_err(|e| Error::io(crate::paths::display(&d), &e))?;
-            let path = entry.path();
-            let ty = entry
-                .file_type()
-                .map_err(|e| Error::io(crate::paths::display(&entry.path()), &e))?;
-            if ty.is_dir() {
-                if path.file_name().and_then(|n| n.to_str()) != Some(".git") {
-                    stack.push(path);
-                }
-            } else if ty.is_file() {
-                out.push(path);
-            }
-        }
-    }
-    out.sort();
-    Ok(out)
-}
-
-/// The files of a skill as paths below it, with forward slashes, for `roj load`.
-pub(crate) fn file_list(dir: &Path) -> Result<Vec<String>> {
-    Ok(files(dir)?.iter().map(|f| rel(dir, f)).collect())
-}
-
-pub(crate) fn rel(dir: &Path, file: &Path) -> String {
-    file.strip_prefix(dir)
-        .unwrap_or(file)
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
-/// Lowercase hex of `bytes`.
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
-}
-
-/// Hash of a skill's files: paths and contents, with CRLF read as LF so a copy
-/// checked out on Windows hashes like the same copy on Linux.
-pub(crate) fn hash_dir(dir: &Path) -> Result<String> {
-    let mut hasher = Sha256::new();
-    for file in files(dir)? {
-        let bytes = atomic_file::read(&file)?;
-        hasher.update(rel(dir, &file).as_bytes());
-        hasher.update([0]);
-        hasher.update(normalize_newlines(&bytes));
-        hasher.update([0]);
-    }
-    let digest = hasher.finalize();
-    Ok(format!("sha256:{}", hex(&digest)))
-}
-
-pub(crate) fn normalize_newlines(bytes: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
-            i += 1;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    out
-}
-
-pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<()> {
-    atomic_file::create_dir_all(to)?;
-    for file in files(from)? {
-        let target = to.join(rel(from, &file));
-        if let Some(parent) = target.parent() {
-            atomic_file::create_dir_all(parent)?;
-        }
-        atomic_file::copy(&file, &target)?;
-    }
-    Ok(())
-}
-
-/// A file the trust summary counts as a script, by its extension.
-pub(crate) fn is_script(path: &Path) -> bool {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    matches!(
-        ext,
-        "sh" | "bash" | "ps1" | "bat" | "cmd" | "py" | "js" | "mjs" | "ts"
-    )
-}
-
-pub(crate) fn size_and_scripts(dir: &Path) -> Result<(u64, usize)> {
-    let mut size = 0;
-    let mut scripts = 0;
-    for file in files(dir)? {
-        size += atomic_file::metadata(&file)?.len();
-        if is_script(&file) {
-            scripts += 1;
-        }
-    }
-    Ok((size, scripts))
-}
-
 #[derive(Debug, Default, Deserialize)]
 struct Header {
     description: Option<String>,
-}
-
-/// The `description` of a skill's YAML header. A skill without a readable header
-/// has no description; it still registers.
-pub(crate) fn description(dir: &Path) -> String {
-    let Ok(text) = atomic_file::read_to_string(dir.join("SKILL.md")) else {
-        return String::new();
-    };
-    let text = text.replace("\r\n", "\n");
-    let Some(rest) = text.strip_prefix("---\n") else {
-        return String::new();
-    };
-    let Some((yaml, _)) = rest.split_once("\n---") else {
-        return String::new();
-    };
-    match serde_saphyr::from_str::<Header>(yaml) {
-        Ok(h) => h
-            .description
-            .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
-            .unwrap_or_default(),
-        Err(_) => String::new(),
-    }
-}
-
-/// A short licence name from the repository's `LICENSE` file, `none` when absent.
-pub(crate) fn licence(repo_root: &Path) -> String {
-    let Ok(entries) = atomic_file::read_dir(repo_root) else {
-        return "none".into();
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().to_lowercase();
-        if name.starts_with("license") || name.starts_with("licence") || name == "copying" {
-            let text = atomic_file::read_to_string(entry.path()).unwrap_or_default();
-            let head: String = text.chars().take(600).collect();
-            return if head.contains("MIT License") || head.contains("Permission is hereby granted") {
-                "MIT"
-            } else if head.contains("Apache License") {
-                "Apache-2.0"
-            } else if head.contains("GNU GENERAL PUBLIC") {
-                "GPL"
-            } else if head.contains("BSD") || head.contains("Redistribution and use") {
-                "BSD"
-            } else if head.contains("Mozilla Public") {
-                "MPL-2.0"
-            } else {
-                "other"
-            }
-            .into();
-        }
-    }
-    "none".into()
-}
-
-pub(crate) fn ensure_clean_name(name: &str) -> Result<()> {
-    if name.is_empty()
-        || name.contains(['/', '\\', ':'])
-        || name.starts_with('-')
-        || name == "."
-        || name == ".."
-    {
-        return Err(Error::new(Kind::Usage, format!("not a safe name: {name}")));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

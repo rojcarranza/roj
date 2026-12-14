@@ -18,11 +18,6 @@ pub(crate) struct Source {
     pub skills: Vec<String>,
 }
 
-const KNOWN_KEYS: &[&str] = &[
-    "version", "ask", "profile", "source", "tool", "prefer", "profiles", "memory", "plan",
-    "checks", "advise", "safety",
-];
-
 impl Source {
     pub(crate) fn covers(&self, skill: &str) -> bool {
         self.skills.iter().any(|s| s == "*" || s == skill)
@@ -212,3 +207,8 @@ fn read_source(t: &Table) -> Option<Source> {
         skills,
     })
 }
+
+const KNOWN_KEYS: &[&str] = &[
+    "version", "ask", "profile", "source", "tool", "prefer", "profiles", "memory", "plan",
+    "checks", "advise", "safety",
+];

@@ -12,11 +12,6 @@ use crate::skill;
 use serde_json::json;
 use std::path::PathBuf;
 
-fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
-    let text = atomic_file::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
-    serde_json::from_str(&text).ok()
-}
-
 pub(super) fn undo(ctx: &Ctx, only: Option<ScopeKind>) -> Result<Output> {
     let candidates: Vec<(Scope, Record)> = ctx
         .scopes()
@@ -157,4 +152,9 @@ fn kept_dir(ctx: &Ctx, scope: &Scope, record: &Record, item: &Item) -> PathBuf {
         .join(format!("kept-{}-{}", scope.id, record.batch))
         .join(&item.source)
         .join(&item.skill)
+}
+
+fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
+    let text = atomic_file::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
+    serde_json::from_str(&text).ok()
 }
