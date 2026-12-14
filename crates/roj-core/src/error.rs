@@ -1,9 +1,11 @@
 //! One error type for every command. The kind decides the exit code and the
 //! `kind` field of `--format json` errors (tech spec, chapter 6).
 
+use serde::Serialize;
 use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Kind {
     Usage,
     NotRegistered,

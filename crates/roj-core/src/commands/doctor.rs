@@ -6,19 +6,19 @@ use crate::error::Result;
 use crate::fetch::{self, Rev};
 use crate::lock::Lock;
 use crate::manifest::Manifest;
-use crate::output::Output;
+use crate::output::Report;
 use crate::paths::{Scope, display};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
 use crate::state::State;
-use serde_json::json;
+use serde::Serialize;
 use std::path::PathBuf;
 
 pub struct DoctorArgs {
     pub fix: bool,
 }
 
-pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<Output> {
+pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
     let mut errors: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     let mut fixed: Vec<String> = Vec::new();
@@ -65,54 +65,67 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<Output> {
         }
     }
 
-    let hosts = host_folders();
-    let system = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-    let mut lines = vec![format!(
-        "system: {system}  hosts[{}]: {}",
-        hosts.len(),
-        hosts
+    Ok(DoctorResult {
+        system: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+        git,
+        hosts: host_folders().iter().map(|h| display(h)).collect(),
+        config: display(&ctx.dirs.config),
+        data: display(&ctx.dirs.data),
+        errors,
+        warnings,
+        fixed,
+        fixing: args.fix,
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct DoctorResult {
+    pub system: String,
+    /// The installed Git's version line, `None` when Git is not found.
+    pub git: Option<String>,
+    pub hosts: Vec<String>,
+    pub config: String,
+    pub data: String,
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+    pub fixed: Vec<String>,
+    /// `--fix` ran, so the way out for a warning is not `--fix` again. Not part of the JSON.
+    #[serde(skip)]
+    fixing: bool,
+}
+
+impl Report for DoctorResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "system: {}  hosts[{}]: {}",
+            self.system,
+            self.hosts.len(),
+            self.hosts.join(", ")
+        )];
+        lines.push(format!("git: {}", self.git.as_deref().unwrap_or("missing")));
+        lines.push(format!("config: {}  data: {}", self.config, self.data));
+        if !self.fixed.is_empty() {
+            lines.push(format!("fixed[{}]:", self.fixed.len()));
+            lines.extend(self.fixed.iter().map(|f| format!("  {f}")));
+        }
+        let problems: Vec<String> = self
+            .errors
             .iter()
-            .map(|h| display(h))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )];
-    lines.push(format!("git: {}", git.as_deref().unwrap_or("missing")));
-    lines.push(format!(
-        "config: {}  data: {}",
-        display(&ctx.dirs.config),
-        display(&ctx.dirs.data)
-    ));
-    if !fixed.is_empty() {
-        lines.push(format!("fixed[{}]:", fixed.len()));
-        lines.extend(fixed.iter().map(|f| format!("  {f}")));
-    }
-    let problems: Vec<String> = errors
-        .iter()
-        .map(|e| format!("error: {e}"))
-        .chain(warnings.iter().cloned())
-        .collect();
-    if problems.is_empty() {
-        lines.push("problems[0]:".into());
-    } else {
+            .map(|e| format!("error: {e}"))
+            .chain(self.warnings.iter().cloned())
+            .collect();
         lines.push(format!("problems[{}]:", problems.len()));
         lines.extend(problems.iter().map(|p| format!("  {p}")));
+        lines
     }
-    let json = json!({
-        "system": system,
-        "git": git,
-        "hosts": hosts.iter().map(|h| display(h)).collect::<Vec<_>>(),
-        "config": display(&ctx.dirs.config),
-        "data": display(&ctx.dirs.data),
-        "errors": errors,
-        "warnings": warnings,
-        "fixed": fixed,
-    });
-    let out = Output::new(json, lines).exit(u8::from(!errors.is_empty()));
-    Ok(if !warnings.is_empty() && !args.fix {
-        out.next("roj doctor --fix")
-    } else {
-        out
-    })
+
+    fn next(&self) -> Option<String> {
+        (!self.warnings.is_empty() && !self.fixing).then(|| "roj doctor --fix".into())
+    }
+
+    fn exit(&self) -> u8 {
+        u8::from(!self.errors.is_empty())
+    }
 }
 
 fn host_folders() -> Vec<PathBuf> {

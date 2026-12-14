@@ -5,14 +5,14 @@ use super::{Item, Record, undo_dir};
 use crate::atomic_file::{self, Moves};
 use crate::error::{Error, Kind, Result};
 use crate::lock::Lock;
-use crate::output::Output;
+use crate::output::Report;
 use crate::paths::{Scope, ScopeKind, display};
 use crate::registry::{Ctx, pristine_in_use};
 use crate::skill;
-use serde_json::json;
+use serde::Serialize;
 use std::path::PathBuf;
 
-pub(super) fn undo(ctx: &Ctx, only: Option<ScopeKind>) -> Result<Output> {
+pub fn update_undo(ctx: &Ctx, only: Option<ScopeKind>) -> Result<UpdateUndoResult> {
     let candidates: Vec<(Scope, Record)> = ctx
         .scopes()
         .into_iter()
@@ -49,23 +49,50 @@ pub(super) fn undo(ctx: &Ctx, only: Option<ScopeKind>) -> Result<Output> {
         names.extend(n);
         kept.extend(k);
     }
-    let mut lines = vec![format!(
-        "restored: {}  skill: {}",
-        names.len(),
-        names.join(", ")
-    )];
-    if !kept.is_empty() {
-        lines.push(format!("kept[{}]:", kept.len()));
-        lines.extend(
-            kept.iter()
-                .map(|(n, p)| format!("  {n}  edited after the update; that copy is at {p}")),
-        );
+    Ok(UpdateUndoResult {
+        restored: names,
+        kept: kept
+            .into_iter()
+            .map(|(skill, path)| KeptCopy { skill, path })
+            .collect(),
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct UpdateUndoResult {
+    pub restored: Vec<String>,
+    /// Copies edited after the update, set aside instead of overwritten.
+    pub kept: Vec<KeptCopy>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct KeptCopy {
+    pub skill: String,
+    pub path: String,
+}
+
+impl Report for UpdateUndoResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "restored: {}  skill: {}",
+            self.restored.len(),
+            self.restored.join(", ")
+        )];
+        if !self.kept.is_empty() {
+            lines.push(format!("kept[{}]:", self.kept.len()));
+            lines.extend(self.kept.iter().map(|k| {
+                format!(
+                    "  {}  edited after the update; that copy is at {}",
+                    k.skill, k.path
+                )
+            }));
+        }
+        lines
     }
-    let json = json!({
-        "restored": names,
-        "kept": kept.iter().map(|(n, p)| json!({"skill": n, "path": p})).collect::<Vec<_>>(),
-    });
-    Ok(Output::new(json, lines).next("roj list"))
+
+    fn next(&self) -> Option<String> {
+        Some("roj list".into())
+    }
 }
 
 type Restored = (Vec<String>, Vec<(String, String)>);

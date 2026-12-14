@@ -82,6 +82,14 @@ pub(crate) fn rel(dir: &Path, file: &Path) -> String {
 }
 
 /// Lowercase hex of `bytes`.
+/// The line a person reads before trusting skills: licence, scripts and size.
+pub(crate) fn trust_line(licence: &str, scripts: usize, size: u64) -> String {
+    format!(
+        "licence: {licence}  scripts: {scripts}  tools: 0  size: {} KiB",
+        size.div_ceil(1024)
+    )
+}
+
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut out, b| {
         let _ = write!(out, "{b:02x}");

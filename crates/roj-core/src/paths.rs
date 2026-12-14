@@ -1,6 +1,7 @@
 //! Folders on a machine and the scope a command works in (tech spec, chapter 1).
 
 use crate::error::{Error, Kind, Result};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -41,7 +42,8 @@ pub(crate) fn display(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum ScopeKind {
     Machine,
     Project,

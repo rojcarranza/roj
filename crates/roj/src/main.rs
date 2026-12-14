@@ -73,10 +73,10 @@ fn main() -> ExitCode {
     let format = pick_format(cli.agent, flag);
     match commands::run(&cli) {
         Ok(out) => {
-            if !cli.quiet || out.exit != 0 {
+            if !cli.quiet || out.exit_code() != 0 {
                 print!("{}", out.render(format));
             }
-            ExitCode::from(out.exit)
+            ExitCode::from(out.exit_code())
         }
         Err(err) => {
             // JSON is read from standard output, errors included (spec chapter 6).

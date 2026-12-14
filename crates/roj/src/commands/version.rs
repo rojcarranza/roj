@@ -1,13 +1,11 @@
 //! `roj version`: the version, commit and target this program was built with.
 
-use roj_core::Output;
+use roj_core::VersionResult;
 
-pub(crate) fn output() -> Output {
-    let commit = option_env!("ROJ_COMMIT").unwrap_or("unknown");
-    let target = env!("ROJ_TARGET");
-    let version = env!("CARGO_PKG_VERSION");
-    Output::new(
-        serde_json::json!({"version": version, "commit": commit, "target": target}),
-        vec![format!("roj {version}  commit: {commit}  target: {target}")],
+pub(crate) fn result() -> VersionResult {
+    roj_core::version(
+        env!("CARGO_PKG_VERSION"),
+        option_env!("ROJ_COMMIT").unwrap_or("unknown"),
+        env!("ROJ_TARGET"),
     )
 }

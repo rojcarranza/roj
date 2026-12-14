@@ -5,11 +5,11 @@ use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
-use crate::output::Output;
+use crate::output::Report;
 use crate::paths::{Scope, display};
 use crate::registry::{Ctx, short, skills_in};
 use crate::skill::{self, Found};
-use serde_json::json;
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 pub struct AddArgs {
@@ -20,7 +20,7 @@ pub struct AddArgs {
     pub yes: bool,
 }
 
-pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> Result<Output> {
+pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> Result<AddResult> {
     let target = parse_target(ctx, &args.target)?;
     skill::ensure_clean_name(&target.name)?;
     if !crate::lock::safe_address(&target.repo) {
@@ -73,11 +73,11 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
     if !fresh.is_empty()
         && (trust.scripts > 0 || trust.licence == "none")
         && !args.yes
-        && !confirm(&trust.summary)
+        && !confirm(&trust.summary())
     {
         return Err(Error::new(
             Kind::Refused,
-            format!("{} needs your yes ({})", target.name, trust.summary),
+            format!("{} needs your yes ({})", target.name, trust.summary()),
         )
         .next("run it again with --yes after reading the scripts"));
     }
@@ -118,7 +118,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
     }
     save_or_undo(&scope, &mut lock, &manifest, &installed)?;
 
-    Ok(report(&target, &fresh, &commit, &trust, &overlaps))
+    Ok(report(&target, &fresh, &commit, &trust, overlaps))
 }
 
 /// Short names of the built-in index and the repository each one means.
@@ -387,7 +387,6 @@ struct Trust {
     licence: String,
     scripts: usize,
     size: u64,
-    summary: String,
 }
 
 impl Trust {
@@ -400,16 +399,15 @@ impl Trust {
             size += s;
             scripts += c;
         }
-        let summary = format!(
-            "licence: {licence}  scripts: {scripts}  tools: 0  size: {} KiB",
-            size.div_ceil(1024)
-        );
         Ok(Trust {
             licence,
             scripts,
             size,
-            summary,
         })
+    }
+
+    fn summary(&self) -> String {
+        skill::trust_line(&self.licence, self.scripts, self.size)
     }
 }
 
@@ -480,49 +478,83 @@ fn report(
     fresh: &[&Found],
     commit: &str,
     trust: &Trust,
-    overlaps: &[(String, String)],
-) -> Output {
-    let names: Vec<String> = fresh
-        .iter()
-        .map(|f| format!("{}/{}", target.name, f.name))
-        .collect();
-    let mut lines = vec![
-        format!(
-            "registered: {} skills  source: {}  repo: {}  commit: {}",
-            fresh.len(),
-            target.name,
-            target.repo,
-            short(commit)
-        ),
-        trust.summary.clone(),
-    ];
-    if !overlaps.is_empty() {
-        lines.push(format!("overlaps[{}]:", overlaps.len()));
-        for (skill, other) in overlaps {
-            lines.push(format!("  {}/{skill}  also in {other}", target.name));
-        }
+    overlaps: Vec<Overlap>,
+) -> AddResult {
+    AddResult {
+        registered: fresh.len(),
+        source: target.name.clone(),
+        repo: target.repo.clone(),
+        commit: commit.to_string(),
+        licence: trust.licence.clone(),
+        scripts: trust.scripts,
+        size_bytes: trust.size,
+        skills: fresh
+            .iter()
+            .map(|f| format!("{}/{}", target.name, f.name))
+            .collect(),
+        overlaps,
     }
-    let json = json!({
-        "registered": fresh.len(),
-        "source": target.name,
-        "repo": target.repo,
-        "commit": commit,
-        "licence": trust.licence,
-        "scripts": trust.scripts,
-        "size_bytes": trust.size,
-        "skills": names,
-        "overlaps": overlaps.iter().map(|(s, o)| json!({"skill": s, "also_in": o})).collect::<Vec<_>>(),
-    });
-    Output::new(json, lines).next("roj list")
+}
+
+#[derive(Debug, Serialize)]
+pub struct AddResult {
+    pub registered: usize,
+    pub source: String,
+    pub repo: String,
+    pub commit: String,
+    pub licence: String,
+    pub scripts: usize,
+    pub size_bytes: u64,
+    pub skills: Vec<String>,
+    pub overlaps: Vec<Overlap>,
+}
+
+/// A new skill whose name another registered source also ships.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Overlap {
+    pub skill: String,
+    pub also_in: String,
+}
+
+impl Report for AddResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![
+            format!(
+                "registered: {} skills  source: {}  repo: {}  commit: {}",
+                self.registered,
+                self.source,
+                self.repo,
+                short(&self.commit)
+            ),
+            skill::trust_line(&self.licence, self.scripts, self.size_bytes),
+        ];
+        if !self.overlaps.is_empty() {
+            lines.push(format!("overlaps[{}]:", self.overlaps.len()));
+            for o in &self.overlaps {
+                lines.push(format!(
+                    "  {}/{}  also in {}",
+                    self.source, o.skill, o.also_in
+                ));
+            }
+        }
+        lines
+    }
+
+    fn next(&self) -> Option<String> {
+        Some("roj list".into())
+    }
 }
 
 /// Skills of the new source whose name another registered source also ships.
-fn overlaps(ctx: &Ctx, source: &str, added: &[String]) -> Result<Vec<(String, String)>> {
+fn overlaps(ctx: &Ctx, source: &str, added: &[String]) -> Result<Vec<Overlap>> {
     let mut out = Vec::new();
     for scope in ctx.scopes() {
         for info in skills_in(ctx, &scope)? {
             if info.source != source && added.contains(&info.skill) {
-                out.push((info.skill.clone(), info.name.clone()));
+                out.push(Overlap {
+                    skill: info.skill.clone(),
+                    also_in: info.name.clone(),
+                });
             }
         }
     }
