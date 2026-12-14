@@ -266,7 +266,16 @@ fn a_timed_out_check_takes_what_it_started_with_it() {
 #[test]
 fn a_terminated_roj_stops_the_check_it_was_running_and_leaves_the_run_as_it_was() {
     let h = Home::new();
+    // The check reports its pid through a named pipe, so the read below returns only once the
+    // check is running and needs no sleep.
     let pid_file = h.dir.path().join("child.pid");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&pid_file)
+            .status()
+            .unwrap()
+            .success()
+    );
     let command = format!("sh -c 'echo $$ > {}; sleep 60'", pid_file.display());
     let dir = project_with_checks(&h, "app", &[("slow", &command)]);
     let plan = r#"{"steps":[{"job":"verify","checks":["slow"]}]}"#;
@@ -291,12 +300,6 @@ fn a_terminated_roj_stops_the_check_it_was_running_and_leaves_the_run_as_it_was(
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    for _ in 0..200 {
-        if std::fs::read_to_string(&pid_file).is_ok_and(|t| !t.trim().is_empty()) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
     let pid = std::fs::read_to_string(&pid_file)
         .unwrap()
         .trim()
