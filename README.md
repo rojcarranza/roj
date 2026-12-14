@@ -20,7 +20,10 @@ Install Roj where your editor runs: Git Bash for Windows projects, WSL Ubuntu fo
 
 ```sh
 roj add superpowers      # register a collection by its short name, or owner/repo, a Git address or a folder
-roj list                 # every skill as source/skill, with its commit and state
+roj try matt/grill-me    # fetch one skill to use once; nothing is registered
+roj search "test first"  # registered skills by text; --known adds the built-in collections and tools
+roj show superpowers/test-driven-development   # source, commit, licence, scripts, job and what names it
+roj list                 # every skill as source/skill, with its commit and state; --tools adds tools
 roj load <source/skill>  # where the skill's files are, ready to read; the project's copy wins inside a project
 roj remove superpowers/brainstorming
 roj remove --undo        # put the last removal back, edits included
@@ -28,23 +31,35 @@ roj doctor               # what is wrong and the way out; --fix repairs what has
 roj outdated             # per source: commits behind, files changed, skills you edited
 roj update               # bring upstream changes in and keep your edits
 roj update --undo        # put the last update back
+roj add --prefer tdd=superpowers/test-driven-development   # which skill does a job two skills can do
+roj tool add chrome-devtools-axi --use "drive a browser: open a page, click, fill a form"
+roj tool list            # each tool, found or missing; roj tool allow <name> allows one script version
 ```
+
+The short names are `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic` and `awesome-copilot`.
 
 Skill names carry their source, so two collections with a skill of the same name register side by side.
 Roj fetches with your installed Git at one pinned commit and keeps an untouched copy of each skill beside the copy you edit.
 An update merges upstream's changes into your edited copy with Git's own merge; a conflict writes nothing, names the file and offers `--resolve mine` or `--resolve theirs`.
+When a new skill can do a job another registered skill already does, `roj add` names the overlap and asks which to prefer; `roj doctor` lists any job still without a preference.
+`roj remove` stops and names the file when a preference or a playbook names the skill, unless `--force`.
+
+A tool is a program on your path or a script a collection brings in `tools/<name>.toml`.
+Roj never installs a program, and adding or updating a collection runs none of its scripts.
+A script is stored at the collection's commit; `roj tool allow` allows that one version, and a changed script loses its allow until you read it and allow it again.
 Add `--format json` for stable keys or `--agent` for compact lines; Roj prints paths with forward slashes on Windows.
 
 ## Files
 
 - `roj.toml` is what you asked for, in the machine's config folder or in a project's root.
-- `roj.lock` holds the exact commit and hash of each skill.
+- `roj.lock` holds the exact commit and hash of each skill and each collection tool.
+- `allow.toml` in the data folder holds each allowed script version.
 - The store (`~/.local/share/roj` on Linux and macOS, `%LOCALAPPDATA%/roj` on Windows) holds both copies of each skill.
 - `ROJ_HOME` replaces both folders, which tests use for a scratch home.
 
 ## Status
 
-This is the engine core and updates: `add`, `list`, `load`, `remove` with `--undo`, `doctor`, `outdated`, `update` with `--undo`, and `version`.
+This is the engine core, updates and lookup: `add` with `--prefer`, `try`, `search`, `show`, `list`, `load`, `remove` with `--undo`, `doctor`, `outdated`, `update` with `--undo`, `tool` and `version`.
 Routing, the journal and the `/roj` skill follow in later pieces; see [docs/](docs/tech-spec.md) for the plan.
 
 ## Build and test

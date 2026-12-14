@@ -4,6 +4,7 @@
 //! `roj update --undo` takes it back.
 
 pub(crate) mod result;
+pub(crate) mod tools;
 pub(crate) mod undo;
 
 use crate::atomic_file;
@@ -64,11 +65,18 @@ pub fn update(
         ));
     }
     let summary = trust_summary(plan);
-    let scripts: Vec<String> = plan
+    let mut scripts: Vec<String> = plan
         .planned
         .iter()
         .flat_map(|p| p.scripts.iter().map(move |s| format!("{} {s}", p.name())))
         .collect();
+    scripts.extend(
+        plan.tools
+            .iter()
+            .flat_map(|t| &t.changes)
+            .filter(|c| c.needs_yes())
+            .map(|c| format!("{} {}", c.tool, c.script.as_deref().unwrap_or_default())),
+    );
     if !scripts.is_empty()
         && !args.yes
         && !confirm(&format!(
@@ -85,9 +93,9 @@ pub fn update(
         )
         .next("read the changed scripts, then run it again with --yes"));
     }
-    if !plan.planned.is_empty() {
+    if !plan.planned.is_empty() || !plan.tools.is_empty() {
         let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
-        apply(ctx, &scopes, &plan.planned)?;
+        apply(ctx, &scopes, plan)?;
     }
     Ok(result::from_plan(plan, &summary))
 }
@@ -120,6 +128,10 @@ struct Planned {
     files: Vec<String>,
     /// Scripts upstream added or changed.
     scripts: Vec<String>,
+    /// Files upstream changed since the version the copy was written from.
+    upstream_files: Vec<String>,
+    /// The licence of the repository at the new commit.
+    licence: String,
     /// Files where `--resolve` picked a side.
     resolved: Vec<String>,
     /// The commits whose untouched copies the skill used before: its lock line's and
@@ -149,6 +161,7 @@ struct Plan {
     gone: Vec<String>,
     skipped: Vec<(String, State)>,
     licences: Vec<(String, String)>,
+    tools: Vec<tools::ToolPlan>,
 }
 
 /// A repository fetched at one revision into the scratch folder.
@@ -265,7 +278,16 @@ impl<'a> Planner<'a> {
         for name in &names {
             self.plan_skill(group.scope, scope, src, &lock, &up, name)?;
         }
-        if self.plan.planned.len() > before {
+        let tools_before = self.plan.tools.len();
+        if group.only.is_none() && src.whole() {
+            let staged = self
+                .scratch
+                .path()
+                .join(format!("tools-{}", self.plan.tools.len()));
+            let planned = tools::plan(self.ctx, group.scope, scope, src, &lock, &up, staged)?;
+            self.plan.tools.extend(planned);
+        }
+        if self.plan.planned.len() > before || self.plan.tools.len() > tools_before {
             self.plan
                 .licences
                 .push((src.name.clone(), up.licence.clone()));
@@ -351,6 +373,11 @@ impl<'a> Planner<'a> {
             result.keys().cloned().collect()
         };
         let scripts = upstream_scripts(&upstream_changed, &theirs);
+        let upstream_files = if has_work || before.is_some() {
+            upstream_changed.clone()
+        } else {
+            Vec::new()
+        };
         let resolved = resolved_paths(&plans);
         let staged = self.scratch.path().join(format!(
             "skill-{}",
@@ -369,6 +396,8 @@ impl<'a> Planner<'a> {
             upstream: found.dir.clone(),
             files,
             scripts,
+            upstream_files,
+            licence: up.licence.clone(),
             resolved,
             old_commits,
             size: theirs.values().map(|f| f.data.len() as u64).sum(),
@@ -527,9 +556,16 @@ fn trust_summary(plan: &Plan) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let scripts: usize = plan.planned.iter().map(|p| p.scripts.len()).sum();
+    let changed_tools: Vec<&tools::ToolChange> = plan
+        .tools
+        .iter()
+        .flat_map(|t| &t.changes)
+        .filter(|c| c.change != "gone")
+        .collect();
+    let scripts: usize = plan.planned.iter().map(|p| p.scripts.len()).sum::<usize>()
+        + changed_tools.iter().filter(|c| c.needs_yes()).count();
     let size: u64 = plan.planned.iter().map(|p| p.size).sum();
-    skill::trust_line(&licence, scripts, size)
+    skill::trust_line(&licence, scripts, changed_tools.len(), size)
 }
 
 fn conflict_error(conflicts: &[Conflicted], stopped: bool) -> Error {
@@ -577,6 +613,8 @@ struct Record {
     /// Shared by the records of one update, so one undo restores every scope it touched.
     batch: u128,
     items: Vec<Item>,
+    #[serde(default)]
+    tools: Vec<tools::ToolItem>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -596,14 +634,15 @@ struct Item {
 }
 
 /// Writes every planned skill and the undo record; on any failure puts everything back.
-fn apply(ctx: &Ctx, scopes: &[&Scope], planned: &[Planned]) -> Result<()> {
+fn apply(ctx: &Ctx, scopes: &[&Scope], plan: &Plan) -> Result<()> {
     let batch = batch_id();
     let mut rollback = atomic_file::Rollback::default();
-    let mut scope_ids: Vec<usize> = planned.iter().map(|p| p.scope).collect();
+    let mut scope_ids: Vec<usize> = plan.planned.iter().map(|p| p.scope).collect();
+    scope_ids.extend(plan.tools.iter().map(|t| t.scope));
     scope_ids.sort_unstable();
     scope_ids.dedup();
     for si in scope_ids {
-        if let Err(e) = apply_scope(ctx, scopes[si], si, planned, batch, &mut rollback) {
+        if let Err(e) = apply_scope(ctx, scopes[si], si, plan, batch, &mut rollback) {
             rollback.undo_all();
             return Err(e);
         }
@@ -616,7 +655,7 @@ fn apply_scope(
     ctx: &Ctx,
     scope: &Scope,
     si: usize,
-    planned: &[Planned],
+    plan: &Plan,
     batch: u128,
     rollback: &mut atomic_file::Rollback,
 ) -> Result<()> {
@@ -629,7 +668,7 @@ fn apply_scope(
         rollback.parked.push((record_dir.clone(), aside));
     }
     rollback.created.push(record_dir.clone());
-    let ours: Vec<&Planned> = planned.iter().filter(|p| p.scope == si).collect();
+    let ours: Vec<&Planned> = plan.planned.iter().filter(|p| p.scope == si).collect();
     let mut items = Vec::new();
     for (n, p) in ours.iter().enumerate() {
         let slot = record_dir.join("skills").join(n.to_string());
@@ -660,6 +699,7 @@ fn apply_scope(
             &Meta {
                 commit: p.after.commit.clone(),
                 hash: p.after.hash.clone(),
+                licence: Some(p.licence.clone()),
             },
         )?;
         lock.put(p.after.clone());
@@ -686,8 +726,23 @@ fn apply_scope(
             }
         }
     }
-    let text = serde_json::to_string_pretty(&Record { batch, items })
-        .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
+    let mut tool_items = Vec::new();
+    for t in plan.tools.iter().filter(|t| t.scope == si) {
+        tool_items.push(tools::apply(
+            ctx,
+            scope,
+            t,
+            &record_dir,
+            &mut lock,
+            rollback,
+        )?);
+    }
+    let text = serde_json::to_string_pretty(&Record {
+        batch,
+        items,
+        tools: tool_items,
+    })
+    .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
     crate::atomic_file::write_atomic(&record_dir.join("record.json"), &text)?;
     rollback.saved.push((
         scope.lock.clone(),

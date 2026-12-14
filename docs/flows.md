@@ -199,11 +199,12 @@ note: 1 name also exists in superpowers
 4. Write the manifest line (what was asked), the lock line (commit and content hash) and the store (files, plus an untouched copy of each).
 5. Report overlaps.
    A name that exists in another collection registers anyway, because names carry their source.
+   When no `[prefer]` line names the job, Roj asks on a terminal which skill to prefer and writes the pick; elsewhere it prints `next: roj add --prefer <job>=<skill>`, and `roj doctor` lists the job until a line exists.
 
 Scope: `roj add` registers on this machine; `roj add --project` writes the project's own `roj.toml`.
 Add from a chat in words ("add the superpowers skills") runs the same command and shows the trust summary first.
 
-**Try once.** `roj try matt/grill-me` fetches into a scratch folder, prints the path to read, and records nothing.
+**Try once.** `roj try matt/grill-me` fetches into a folder under the data folder's `try/`, prints the path to read, and records nothing; the folder goes 24 hours later.
 
 ## 7. Update and undo
 
@@ -220,7 +221,7 @@ next: roj update superpowers
 2. Unedited skills take the upstream copy; edited skills merge three ways with Git's own merge, keeping the line endings of the user's copy.
 3. A conflict writes nothing for that skill and names the file; the others still update, the run exits `4`, and `roj update --strict` makes any conflict stop the whole update.
    `roj update <source>/<skill> --resolve mine` or `--resolve theirs` merges that skill again, keeping one side's lines where both changed the same lines.
-4. A changed script needs a yes before the update writes it; once the allow list exists (piece 5), it also loses its allow, and `roj run` refuses it until `roj tool allow`.
+4. A changed script needs a yes before the update writes it; the update lists each skill with the files upstream changed, shows a changed tool script's lines, and a script that was allowed loses its allow, so `roj run` refuses it until `roj tool allow`.
 5. `roj update --undo` restores the lock, the store and the allow state as they were.
 
 ## 8. Remove
@@ -229,6 +230,7 @@ next: roj update superpowers
 
 - `roj remove --unused` lists skills with no use in 60 days, asks, then removes the ones the user confirms.
 - `roj remove --undo` restores the last removal at the same commit with the user's edits.
+- A skill a `[prefer]` line or a playbook names is not removed: Roj names the file and the line, and `--force` removes it anyway.
 - With `--force`, routing offers the next candidate for the job the skill filled.
 
 ## 9. Memory: the journal, profiles and sync

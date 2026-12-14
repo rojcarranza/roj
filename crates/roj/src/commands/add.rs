@@ -1,33 +1,49 @@
 //! `roj add` flags and their conversion into the core's arguments.
 
-use roj_core::{AddArgs, ScopeKind};
+use roj_core::{AddArgs, PreferArgs, ScopeKind};
 
 #[derive(clap::Args)]
 pub(crate) struct Args {
-    /// A known name, owner/repo, a Git address, a folder, or <source>/<skill>
-    source: String,
+    /// A known name, owner/repo, a Git address, a folder, or <source>/<skill>; leave it out
+    /// to record only --prefer lines
+    pub(crate) source: Option<String>,
     /// Write the project's roj.toml instead of the machine's
     #[arg(long)]
     project: bool,
     /// Branch, tag or commit to follow
-    #[arg(long = "ref")]
+    #[arg(long = "ref", requires = "source")]
     git_ref: Option<String>,
     /// Register only these skills
-    #[arg(long = "skill")]
+    #[arg(long = "skill", requires = "source")]
     skills: Vec<String>,
+    /// Record which skill does a job, as <job>=<source>/<skill>
+    #[arg(long, value_name = "JOB=SKILL")]
+    prefer: Vec<String>,
     /// Accept the trust summary without asking
-    #[arg(long, short)]
+    #[arg(long, short, requires = "source")]
     yes: bool,
 }
 
 impl Args {
-    pub(crate) fn to_core(&self, scope: Option<ScopeKind>) -> AddArgs {
+    pub(crate) fn to_core(&self, source: &str, scope: Option<ScopeKind>) -> AddArgs {
         AddArgs {
-            target: self.source.clone(),
-            project: self.project || scope == Some(ScopeKind::Project),
+            target: source.to_string(),
+            project: self.project(scope),
             git_ref: self.git_ref.clone(),
             skills: self.skills.clone(),
+            prefer: self.prefer.clone(),
             yes: self.yes,
         }
+    }
+
+    pub(crate) fn to_prefer(&self, scope: Option<ScopeKind>) -> PreferArgs {
+        PreferArgs {
+            prefer: self.prefer.clone(),
+            project: self.project(scope),
+        }
+    }
+
+    fn project(&self, scope: Option<ScopeKind>) -> bool {
+        self.project || scope == Some(ScopeKind::Project)
     }
 }

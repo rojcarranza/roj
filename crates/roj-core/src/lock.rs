@@ -57,9 +57,62 @@ impl Entry {
     }
 }
 
+/// A tool a registered collection brings, from its `tools/<name>.toml` (tech spec, tool entries).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ToolEntry {
+    /// `source/tool`
+    pub name: String,
+    pub repo: String,
+    #[serde(rename = "ref", default, skip_serializing_if = "Option::is_none")]
+    pub git_ref: Option<String>,
+    /// 40 hex characters: the commit the tool's files were read at.
+    pub commit: String,
+    /// The tool's entry inside the repository, such as `tools/pr-checks.toml`.
+    pub path: String,
+    /// The script the tool runs, inside the repository; none for a program the collection
+    /// asks for, which is started by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
+    /// `sha256:` of the entry and the script it runs, line endings made equal: the version
+    /// an allow is given to.
+    pub hash: String,
+}
+
+impl ToolEntry {
+    pub(crate) fn validate(&self) -> std::result::Result<(), String> {
+        let bad = |what: &str| Err(format!("tool {}: {what} is not safe", self.name));
+        let Some((source, tool)) = self.name.split_once('/') else {
+            return bad("name");
+        };
+        if ensure_clean_name(source).is_err() || ensure_clean_name(tool).is_err() {
+            return bad("name");
+        }
+        if !is_full_commit(&self.commit) {
+            return bad("commit");
+        }
+        if !safe_address(&self.repo) || self.git_ref.as_deref().is_some_and(|r| r.starts_with('-'))
+        {
+            return bad("repo or ref");
+        }
+        if !safe_rel_path(&self.path) || self.script.as_deref().is_some_and(|s| !safe_rel_path(s)) {
+            return bad("path");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn source(&self) -> &str {
+        self.name.split_once('/').map_or(&self.name, |(s, _)| s)
+    }
+
+    pub(crate) fn tool(&self) -> &str {
+        self.name.split_once('/').map_or("", |(_, t)| t)
+    }
+}
+
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Lock {
     pub entries: Vec<Entry>,
+    pub tools: Vec<ToolEntry>,
 }
 
 impl Lock {
@@ -69,20 +122,26 @@ impl Lock {
         };
         let file: File = toml::from_str(&text)
             .map_err(|e| Error::new(Kind::Parse, format!("{}: {e}", display(path))))?;
+        let parse = |m: String| Error::new(Kind::Parse, format!("{}: {m}", display(path)));
         for e in &file.skills {
-            e.validate()
-                .map_err(|m| Error::new(Kind::Parse, format!("{}: {m}", display(path))))?;
+            e.validate().map_err(parse)?;
+        }
+        for t in &file.tools {
+            t.validate().map_err(parse)?;
         }
         Ok(Lock {
             entries: file.skills,
+            tools: file.tools,
         })
     }
 
     pub(crate) fn save(&mut self, path: &Path) -> Result<()> {
         self.entries.sort_by(|a, b| a.name.cmp(&b.name));
+        self.tools.sort_by(|a, b| a.name.cmp(&b.name));
         let file = File {
             version: 1,
             skills: self.entries.clone(),
+            tools: self.tools.clone(),
         };
         let text =
             toml::to_string(&file).map_err(|e| Error::new(Kind::Internal, format!("lock: {e}")))?;
@@ -102,6 +161,21 @@ impl Lock {
         self.remove(&entry.name);
         self.entries.push(entry);
     }
+
+    /// The tool lines of one source.
+    pub(crate) fn tools_of(&self, source: &str) -> Vec<ToolEntry> {
+        self.tools
+            .iter()
+            .filter(|t| t.source() == source)
+            .cloned()
+            .collect()
+    }
+
+    /// Replaces every tool line of `source` with `tools`.
+    pub(crate) fn set_tools(&mut self, source: &str, tools: Vec<ToolEntry>) {
+        self.tools.retain(|t| t.source() != source);
+        self.tools.extend(tools);
+    }
 }
 
 /// A repository address that cannot be read by `git` as an option.
@@ -110,7 +184,7 @@ pub(crate) fn safe_address(repo: &str) -> bool {
 }
 
 /// A folder inside a repository: forward slashes, nothing absolute, no `..`.
-fn safe_rel_path(path: &str) -> bool {
+pub(crate) fn safe_rel_path(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
         && !path.contains(['\\', ':'])
@@ -124,4 +198,6 @@ struct File {
     version: u32,
     #[serde(default, rename = "skill")]
     skills: Vec<Entry>,
+    #[serde(default, rename = "tool", skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<ToolEntry>,
 }

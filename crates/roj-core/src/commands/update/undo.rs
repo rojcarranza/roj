@@ -1,7 +1,7 @@
 //! `roj update --undo`: puts back what the last update changed, in every scope it touched.
 //! A working copy edited after the update is kept aside, never deleted.
 
-use super::{Item, Record, undo_dir};
+use super::{Item, Record, tools, undo_dir};
 use crate::atomic_file::{self, Moves};
 use crate::error::{Error, Kind, Result};
 use crate::lock::Lock;
@@ -41,16 +41,31 @@ pub fn update_undo(ctx: &Ctx, only: Option<ScopeKind>) -> Result<UpdateUndoResul
                 .next("roj list"));
             }
         }
+        for item in &record.tools {
+            if lock.tools_of(&item.source) != item.after {
+                return Err(Error::new(
+                    Kind::Conflict,
+                    format!(
+                        "the tools of {} changed after the update, so the update cannot be undone",
+                        item.source
+                    ),
+                )
+                .next("roj tool list"));
+            }
+        }
     }
     let mut names = Vec::new();
     let mut kept = Vec::new();
+    let mut restored_tools = Vec::new();
     for (scope, record) in &last {
         let (n, k) = undo_scope(ctx, scope, record)?;
         names.extend(n);
         kept.extend(k);
+        restored_tools.extend(record.tools.iter().map(|t| t.source.clone()));
     }
     Ok(UpdateUndoResult {
         restored: names,
+        tools_of: restored_tools,
         kept: kept
             .into_iter()
             .map(|(skill, path)| KeptCopy { skill, path })
@@ -61,6 +76,8 @@ pub fn update_undo(ctx: &Ctx, only: Option<ScopeKind>) -> Result<UpdateUndoResul
 #[derive(Debug, Serialize)]
 pub struct UpdateUndoResult {
     pub restored: Vec<String>,
+    /// Sources whose tools went back to their versions before the update.
+    pub tools_of: Vec<String>,
     /// Copies edited after the update, set aside instead of overwritten.
     pub kept: Vec<KeptCopy>,
 }
@@ -78,6 +95,9 @@ impl Report for UpdateUndoResult {
             self.restored.len(),
             self.restored.join(", ")
         )];
+        if !self.tools_of.is_empty() {
+            lines.push(format!("tools restored: {}", self.tools_of.join(", ")));
+        }
         if !self.kept.is_empty() {
             lines.push(format!("kept[{}]:", self.kept.len()));
             lines.extend(self.kept.iter().map(|k| {
@@ -151,6 +171,9 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<Restored> {
                 let slot = dir.join("skills").join(n.to_string());
                 moves.mv(&pristine, &slot.join("after-pristine"))?;
             }
+        }
+        for item in &record.tools {
+            tools::undo(ctx, scope, item, &dir, &mut lock, &mut moves)?;
         }
         lock.save(&scope.lock)
     })();

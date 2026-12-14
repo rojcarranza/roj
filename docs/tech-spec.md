@@ -40,8 +40,8 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `output` and `error`; and one module per command in `commands/`: `add`, `list`, `load`, `remove`, `doctor`, `outdated`, `update` (with its undo) and `version`.
-`lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, plus the `State`, `ScopeKind` and `Resolve` values the arguments and results carry.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `remove`, `doctor`, `outdated`, `update` (with its undo and its tools), `tool` and `version`.
+`lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 The rest are later pieces.
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
@@ -65,7 +65,9 @@ data/
   journal/<profile>.jsonl                     store = local
   sync/<profile>/                             clone of the private repository
   ledgers/<project-id>/<run-id>.md            run ledgers
+  store/tools/<scope>/<source>/               a collection's tool entries and scripts at the locked commit
   allow.toml                                  scripts the user allowed, by version
+  try/<time>-<id>/<skill>/                    a skill fetched by roj try, removed after 24 hours
   undo/                                       state saved for update --undo and remove --undo
   tmp/                                        a command's scratch folders, removed when it ends
 ```
@@ -144,6 +146,18 @@ commit = "22f0b46c5d0e0a3f7e1b9c0d8a4f2b6c1e3d5a79"   # 40 hex
 path   = "skills/test-driven-development"
 hash   = "sha256:9a1f..."                              # of the skill's files, line endings made equal
 ref    = "main"                                        # optional: what the source followed when locked
+```
+
+A collection registered whole adds one line per tool it brings:
+
+```toml
+[[tool]]
+name   = "superpowers/pr-checks"
+repo   = "obra/superpowers"
+commit = "22f0b46c5d0e0a3f7e1b9c0d8a4f2b6c1e3d5a79"
+path   = "tools/pr-checks.toml"
+script = "scripts/pr-checks.sh"                        # none for a program it asks for
+hash   = "sha256:4c2e..."                              # of the entry and its script: the version an allow names
 ```
 
 One lock file per scope, next to its manifest.
@@ -231,12 +245,17 @@ outside = true
 ```
 
 A program tool has no `run`; it is started by name.
-A script's identity for the allow list is the content hash of the file plus the commit.
+`name` defaults to the file's name; the interpreter is a program name and the script a path inside the repository.
+Roj reads no tool entry or script through a symbolic link, since a link can point at any file on the machine: a collection with one is a `parse` error naming the file, on `add` and on `update`, where `roj update <source>/<skill>` still updates the source's skills and leaves its tools as they are.
+A collection's tools come with it only when it is registered whole; one skill brings none.
+Adding or updating a collection runs none of its scripts: the entry and its script are stored at the locked commit under `store/tools/`, and the add or update names them in its trust summary.
+A script's identity for the allow list is the hash of the entry and the script, line endings made equal, beside the commit it was read at.
 
 ### The allow list
 
 `allow.toml` in the data folder, one entry per allowed script: name, commit, hash, time.
 A changed hash has no entry, so it is refused until allowed again.
+`roj tool list` and `roj show` say `allowed`, `not-allowed` (never allowed) or `changed` (another version was allowed); a stored copy edited by hand no longer matches the lock's hash, so it cannot be allowed until it is stored again.
 
 ## 3. Skill state: one function, one table
 
@@ -395,7 +414,13 @@ Prints `next:` with `roj list`.
 A folder holding a `SKILL.md`, at most four levels below the repository root; the folder is a leaf.
 A repository with `.claude-plugin/plugin.json` or `marketplace.json` registers only the skills under the folders that manifest names (its `skills/` folder when it names none), so work-in-progress folders stay out; this is the old tool's rule, and with it the four named collections come to 69 skills.
 A local repository's installed copies under `.claude/skills` and `.github/skills` are not sources.
-`--prefer` and `--adopt` arrive with the pieces that use them (4 and 6); piece 3 reports overlaps and records no preference.
+`--adopt` arrives with piece 6.
+**Overlaps.**
+A new skill overlaps when another registered source ships a skill of the same name; the shared name is its job unless a `[prefer]` line names one of the two under a job of its own.
+When the job has no preferred skill, `roj add` asks on a terminal which to prefer and writes the pick to `[prefer]`; with no terminal it writes nothing, reports `preferred: none` and prints `next: roj add --prefer <job>=<skill>`.
+`--prefer` beside a source records the lines with the registration; `roj add --prefer <job>=<skill>` with no source records only the lines.
+A `--prefer` line may name only a registered skill or one this call registers (`refused` otherwise, and nothing is written).
+A collection registered whole also brings its tools (see [tool entries](#tool-entries)).
 The forbidden-names check of the gate (PRD DST-6) also waits for the list the author keeps outside the repository.
 **Failures.** `usage` (no source, an unknown short name: lists the known ones); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository); `io` (store not writable).
 A failure writes nothing.
@@ -403,9 +428,11 @@ A failure writes nothing.
 ```text
 registered: 15 skills  source: superpowers  repo: obra/superpowers  commit: 22f0b46
 licence: MIT  scripts: 2  tools: 0  size: 312 KiB
+tools[1]:
+  superpowers/pr-checks  script scripts/pr-checks.sh  outside: no  not run
 overlaps[1]:
-  addy/test-driven-development  also in superpowers  preferred for tdd: superpowers/test-driven-development
-next: roj list
+  superpowers/test-driven-development  also in addy/test-driven-development  job: tdd  preferred: none
+next: roj add --prefer tdd=superpowers/test-driven-development
 ```
 
 ### `roj try`
@@ -415,15 +442,16 @@ next: roj list
 **Inputs.**
 One skill's source-qualified name or `owner/repo/skill`.
 **Output.**
-Fetches into a scratch folder and prints the path to read and the skill's description.
-Records nothing in the manifest, the lock or the journal; the scratch folder is removed after 24 hours by the next command.
+Fetches into a folder of its own under the data folder's `try/` and prints the path to read, the commit, the files and the skill's description.
+Records nothing in the manifest, the lock, the store or the journal; the folder is removed by the first command run 24 hours later, and a failed try leaves none.
 **Failures.** `not-found` (no such skill in the source; lists the neighbours); `git`; `usage`.
 **Agent output.**
 ```text
-try: matt/grill-me  path: /tmp/roj-try/ab12/grill-me
+try: matt/grill-me  commit: 9c1e2f4  path: ~/.local/share/roj/try/1797250000-ab12/grill-me
 description: One question at a time until the plan is clear.
+files: SKILL.md
 recorded: nothing
-next: read the files at path
+next: read the files at path; roj add matt/grill-me keeps it
 ```
 
 ### `roj remove`
@@ -434,7 +462,9 @@ next: read the files at path
 **Output.**
 The skills removed, with their manifest line, lock line and stored copy; says when an edited copy is kept for `--undo`; says the journal lines stay.
 For `--unused` it lists first and asks.
-**Failures.** `refused` when a playbook or preference names the skill (says where; `--force` overrides; routing then offers the next candidate); `not-found`; `state` for an `unmanaged` skill (names `roj add --adopt`); `conflict` is not used. `--undo` with nothing to undo: `not-found`.
+A preference is a `[prefer]` line of any profile in the machine's or the project's `roj.toml`; a playbook names the skill when any text value in a `playbooks/*.toml` file of the config folder or the project root is its name.
+Removing a source whole takes the tools it brought, and `--undo` puts them back.
+**Failures.** `refused` when a playbook or preference names the skill (names each file and the line or playbook; `--force` overrides; routing then offers the next candidate); `not-found`; `state` for an `unmanaged` skill (names `roj add --adopt`); `conflict` is not used. `--undo` with nothing to undo: `not-found`.
 A failure removes nothing.
 **Agent output.**
 ```text
@@ -451,16 +481,19 @@ undo: roj remove --undo
 Scope (default `all`), an optional state filter, `--tools` to list tools.
 **Output.**
 Each registered skill: source-qualified name, source, commit, scope, state and description.
-Machine and project scopes are shown separately.
+Machine and project scopes are shown separately, the project's first.
+A skill registered in both scopes at different commits names the other scope's commit on each of its rows (`held_elsewhere`).
+`--tools` adds each tool as `roj tool list` shows it.
 In `json` this is what an agent reads instead of a catalog file.
 **Failures.** `parse` (an invalid manifest, with file and line); `io`.
 **Agent output.**
 ```text
-skills[2]:
-  superpowers/test-driven-development  machine  22f0b46  current   Write the test first.
-  superpowers/systematic-debugging     project  1a2b3c4  edited    Four-phase root cause.
+skills[3]:
+  superpowers/systematic-debugging  project  1a2b3c4  edited  machine holds 22f0b46  Four-phase root cause.
+  superpowers/systematic-debugging  machine  22f0b46  current  project holds 1a2b3c4  Four-phase root cause.
+  superpowers/test-driven-development  machine  22f0b46  current  Write the test first.
 tools[1]:
-  lavish-axi  installed
+  lavish-axi  program  machine  found  outside: no  review a plan or a design on a page
 ```
 
 ### `roj search`
@@ -468,16 +501,19 @@ tools[1]:
 `roj search <text> [--known] [--tools] [--limit <n>]`
 
 **Inputs.**
-Text; `--known` also searches the built-in index and registered tools' use lines.
+Text; `--known` also searches the built-in index and registered tools' use lines; `--tools` adds only the tools.
 **Output.**
-Up to `--limit` (default 10) matches ranked by text match, with source, registered or not, and state.
+Up to `--limit` (default 10) matches ranked by text match, with kind (`skill`, `collection` or `tool`), source, registered or not, and state.
+Each word of the text scores 1 when a word of the name starts with it and 0.6 when a word of the description does (a known collection's repository and summary, a tool's use line); a match's score is the mean over the words, to two decimals, and ties sort by name.
+Reads no network; routing's ranking arrives with `roj route`.
 **Failures.** `usage` (empty text).
 No match is success with an empty list and a `next:` of `roj add`.
 **Agent output.**
 ```text
 matches[2]:
-  superpowers/test-driven-development  registered  0.84
-  addy/test-driven-development         registered  0.79
+  superpowers/test-driven-development  registered  0.80  Write the test first.
+  addy  not registered  0.60  collection  engineering skills: specs, tests first, code review and quality, documents and decision records, git workflow
+next: roj show superpowers/test-driven-development
 ```
 
 ### `roj show`
@@ -487,13 +523,16 @@ matches[2]:
 **Inputs.**
 A skill or tool name. `--files` lists the files.
 **Output.**
-Source, commit, licence, scripts, tools it asks for, `requires` (skills it names), state, the job it fills, whether a playbook or preference names it, and a flag when the skill relies on a host's own skill loader.
+Source, commit, licence, scripts, tools its collection brings, `requires` (other registered skills its files name as `source/skill` or `source:skill`), state, the job it fills, the preference lines and playbooks that name it, and a flag when its text tells the agent to use the host's own skill tool.
+For a tool: kind, use line, the program or a script's interpreter and where it is found, the install hint, and for a script its stored text, whether the stored copy matches the lock, and whether this version is allowed.
+The licence is the one recorded when the skill was stored; a copy stored before Roj recorded it says `unknown`.
 **Failures.** `not-found` (lists neighbours); `parse` (an unreadable skill header).
 **Agent output.**
 ```text
-name: superpowers/test-driven-development  commit: 22f0b46  state: current
-licence: MIT  scripts: 0  job: tdd  named-by: playbook bug, prefer
-host-loader: no
+name: superpowers/test-driven-development  scope: machine  commit: 22f0b46  state: current
+source: superpowers  repo: obra/superpowers  licence: MIT
+scripts: 0  tools: 0  job: tdd  named-by: ~/.config/roj/roj.toml ([prefer] tdd)
+requires: none  host-loader: no
 ```
 
 ### `roj outdated`
@@ -521,7 +560,9 @@ next: roj update superpowers
 Optional source or skill (default all). `--undo`: restore the state saved before the last update. `--strict`: any conflict stops the whole update. `--resolve`: for one `<source>/<skill>`, merge again and keep your lines (`mine`) or upstream's (`theirs`) where both changed the same lines; the other changes of both sides still arrive. `--yes`: accept the trust summary of changed scripts.
 **Output.**
 The trust summary of what changed (licence, scripts, tools, size).
-Unedited skills take upstream; edited skills merge three ways with the untouched copy of the version they were written from as base; the lock and the untouched copy move forward; changed scripts are named (the allow list of piece 5 keys an allow to the script's hash, so a changed script loses its allow).
+Unedited skills take upstream; edited skills merge three ways with the untouched copy of the version they were written from as base; the lock and the untouched copy move forward; changed scripts are named.
+Each skill it wrote is listed with the files upstream changed (`changed_upstream`), whatever the copy's edits.
+The tools of a collection registered whole are compared too: each added, changed or gone tool is listed with the changed lines of its entry and script, a new or changed script needs the same yes, none runs, and a changed script that was allowed is named as having lost its allow (the allow names the old hash).
 Line endings are made equal before the merge, and a merged file keeps the line endings of the user's copy.
 Skills the source no longer has are listed as gone and keep their lock line; new skills of a source registered whole are added.
 State is saved first for `--undo`, which refuses with `conflict` if a skill changed since the update, and keeps a copy edited after the update aside instead of deleting it.
@@ -534,6 +575,12 @@ merged[1]:
   superpowers/brainstorming  files: SKILL.md
 scripts-changed[1]:
   superpowers/hooks-check  check.sh
+tools-changed[1]:
+  superpowers/pr-checks  changed  script: scripts/pr-checks.sh  allow withdrawn; read it, then roj tool allow again
+    scripts/pr-checks.sh:
+    @@ -3 +3 @@
+    -gh pr checks "$1"
+    +gh pr checks "$1" --watch
 undo: roj update --undo
 next: roj list
 ```
@@ -725,29 +772,31 @@ checks-proposed[3]: format, lint, test  confirm with --yes
 
 **Inputs.** `--fix` repairs what has one safe fix: a `behind` copy moved forward, a `missing` copy refetched, an `unmanaged` copy removed, each after a backup.
 **Output.**
-The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open.
+The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open.
+Tools and jobs are checked once every scope's files read; an unreadable one is reported first.
 **Failures.** `parse`; `io`; exit `0` when only warnings, `1` when any error is found.
 **Agent output.**
 ```text
 system: linux  hosts[1]: claude-code ~/.claude/skills
 problems[2]:
   tool lavish-axi missing  install: npm install -g lavish-axi
-  job tdd has 2 candidates and no preference
+  job tdd has 2 candidates and no preference: addy/test-driven-development, superpowers/test-driven-development
 memory[2]: personal sync last-synced 2 minutes ago, work local
 next: roj add --prefer tdd=superpowers/test-driven-development
 ```
 
 ### `roj tool`
 
-`roj tool add <name> --use "<text>" [--install "<hint>"] [--outside] ; roj tool list ; roj tool remove <name> ; roj tool allow <name>`
+`roj tool add <name> --use "<text>" [--install "<hint>"] [--outside] [--project] ; roj tool list ; roj tool remove <name> ; roj tool allow <name>`
 
-**Inputs.** `add`: a program name, its use line, an optional install hint and whether it acts outside the machine. `allow`: a script from a collection, at its current version.
-**Output.** `add` prints `registered tool` and whether it is found on the path; it never installs. `list` shows each tool, found or missing, outside or not. `allow` prints the script name and the version allowed and shows what the script is first (`roj show`).
-**Failures.** `usage`; `refused` (`allow` of something that is not a script); `not-found` (a name not registered); `conflict` (a tool name already registered with different details).
+**Inputs.** `add`: a program name as it is started, its use line, an optional install hint, whether it acts outside the machine, and `--project` for the project's `roj.toml`. `remove`: a program registered with `add`; a collection's tool goes with its collection. `allow`: a script from a collection, at its current stored version; a tool may be named by its own part (`pr-checks`) when only one has it.
+**Output.** `add` writes a `[[tool]]` line and prints `registered tool` and whether it is found on the path; it never installs and never runs the hint, and adding the same entry again changes nothing. `list` shows each tool sorted by name: kind, scope, found or missing (a script's interpreter must be found), outside or not, and for a script whether this version is allowed. `allow` writes the version to `allow.toml` and prints the script's text with the commit and version allowed; read it first with `roj show`.
+**Failures.** `usage`; `refused` (`allow` of a program, or `remove` of a collection's tool, which names `roj remove <source>`); `state` (`allow` of a script whose stored copy is missing or differs from the lock); `not-found` (a name not registered); `conflict` (a tool name already registered with different details).
 **Agent output.**
 ```text
-registered tool: chrome-devtools-axi  found: yes  outside: yes
+registered tool: chrome-devtools-axi  scope: machine  found: yes  outside: yes
 help: chrome-devtools-axi --help
+next: chrome-devtools-axi --help
 ```
 
 ### `roj run`
@@ -986,7 +1035,8 @@ The whole suite runs before release.
 **Tests.**
 Each test names the stated intent it checks (the user's ask, a standing ruling or a bug).
 Expected values are typed or read from the constant another test owns, never computed by the code under test.
-Tests run the real program in a scratch `ROJ_HOME`; they use real skill files and the old tool's approved cases as fixtures.
+Tests run the real program in a scratch `ROJ_HOME` and `HOME`, and Git in them reads no system or personal settings, so no developer's setup changes a result; they use real skill files and the old tool's approved cases as fixtures.
+GitHub addresses are sent to local repositories with Git's `url.<base>.insteadOf`, so the short names are checked without the network; the real fetch is a live probe.
 One test owns each fact.
 
 **Old-tool fixtures** (from the old tool's tests): an edited skill survives an update; a conflict leaves every file as it was; Windows line endings pass; two homes with the lock moved without the folder; an unmanaged folder is adopted.

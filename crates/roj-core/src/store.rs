@@ -13,6 +13,10 @@ use std::path::{Path, PathBuf};
 pub(crate) struct Meta {
     pub commit: String,
     pub hash: String,
+    /// The licence of the repository at `commit`, for `roj show`; none for a copy written
+    /// before Roj recorded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<String>,
 }
 
 pub(crate) struct Store {
@@ -35,6 +39,13 @@ impl Store {
 
     pub(crate) fn work(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
         self.root.join("work").join(scope).join(source).join(skill)
+    }
+
+    /// A collection's tool entries and the scripts they run, at the commit the scope's lock
+    /// names, laid out as in the repository. One per scope, so removing a source from one
+    /// scope never touches a copy another scope uses.
+    pub(crate) fn tools(&self, scope: &str, source: &str) -> PathBuf {
+        self.root.join("tools").join(scope).join(source)
     }
 
     fn meta_path(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
@@ -76,25 +87,16 @@ impl Store {
         source: &str,
         name: &str,
         from: &Path,
-        commit: &str,
-        hash: &str,
+        meta: &Meta,
     ) -> Result<()> {
-        let pristine = self.pristine(source, name, commit);
+        let pristine = self.pristine(source, name, &meta.commit);
         let work = self.work(scope, source, name);
         // A repair copies from the untouched copy itself; replacing it first would empty both.
         if from != pristine {
             replace_dir(from, &pristine)?;
         }
         replace_dir(from, &work)?;
-        self.write_meta(
-            scope,
-            source,
-            name,
-            &Meta {
-                commit: commit.into(),
-                hash: hash.into(),
-            },
-        )
+        self.write_meta(scope, source, name, meta)
     }
 
     /// Names of the working copies in a scope as `source/skill`.

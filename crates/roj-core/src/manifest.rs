@@ -22,6 +22,32 @@ impl Source {
     pub(crate) fn covers(&self, skill: &str) -> bool {
         self.skills.iter().any(|s| s == "*" || s == skill)
     }
+
+    pub(crate) fn whole(&self) -> bool {
+        self.skills.iter().any(|s| s == "*")
+    }
+}
+
+/// A `[[tool]]` entry: a program already on the machine, which Roj never installs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ToolLine {
+    /// The program's name, as it is started.
+    pub name: String,
+    /// What it does, in the person's words.
+    pub use_line: String,
+    /// A hint `roj doctor` prints when the program is missing; Roj never runs it.
+    pub install: Option<String>,
+    /// It acts outside the machine, so a run waits for a yes.
+    pub outside: bool,
+}
+
+/// One line of a `[prefer]` table: the skill that does a job.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PreferLine {
+    /// `[prefer]` or `[profiles.<name>.prefer]`.
+    pub table: String,
+    pub job: String,
+    pub skill: String,
 }
 
 pub(crate) struct Manifest {
@@ -61,6 +87,12 @@ impl Manifest {
                 .any(|k| k != "*" && ensure_clean_name(k).is_err())
             {
                 return Err(format!("source {}: a skill name is not safe", s.name));
+            }
+        }
+        // A tool's name is the program that is started, so it may not be a path or an option.
+        for t in self.tools() {
+            if ensure_clean_name(&t.name).is_err() {
+                return Err(format!("tool name {} is not safe", t.name));
             }
         }
         Ok(())
@@ -156,17 +188,91 @@ impl Manifest {
         }
     }
 
-    /// The skills a `[prefer]` job names, for the remove guard.
-    pub(crate) fn preferred_jobs_naming(&self, skill: &str) -> Vec<String> {
-        let mut jobs = Vec::new();
-        collect_prefer(self.doc.get("prefer"), skill, "[prefer]", &mut jobs);
+    /// This machine's profile, from the top-level `profile` key.
+    pub(crate) fn profile(&self) -> Option<String> {
+        self.doc
+            .get("profile")
+            .and_then(Item::as_str)
+            .map(str::to_string)
+    }
+
+    /// Every preference line: `[prefer]`, then each `[profiles.<name>.prefer]`.
+    pub(crate) fn preferences(&self) -> Vec<PreferLine> {
+        let mut lines = Vec::new();
+        collect_prefer(self.doc.get("prefer"), "[prefer]", &mut lines);
         if let Some(profiles) = self.doc.get("profiles").and_then(Item::as_table_like) {
             for (profile, item) in profiles.iter() {
                 let label = format!("[profiles.{profile}.prefer]");
-                collect_prefer(item.get("prefer"), skill, &label, &mut jobs);
+                collect_prefer(item.get("prefer"), &label, &mut lines);
             }
         }
-        jobs
+        lines
+    }
+
+    /// Records `job = "skill"` in `[prefer]`. A `prefer` that is not a table is the person's
+    /// own and is never overwritten.
+    pub(crate) fn put_prefer(&mut self, job: &str, skill: &str) -> Result<()> {
+        let path = display(&self.path);
+        let table = self
+            .doc
+            .entry("prefer")
+            .or_insert_with(|| Item::Table(Table::new()));
+        let Some(table) = table.as_table_like_mut() else {
+            return Err(
+                Error::new(Kind::Parse, format!("{path}: prefer is not a table"))
+                    .next("write it as a [prefer] table of job = \"source/skill\" lines"),
+            );
+        };
+        table.insert(job, value(skill));
+        Ok(())
+    }
+
+    pub(crate) fn tools(&self) -> Vec<ToolLine> {
+        let Some(tables) = self.doc.get("tool").and_then(Item::as_array_of_tables) else {
+            return Vec::new();
+        };
+        tables.iter().filter_map(read_tool).collect()
+    }
+
+    pub(crate) fn tool(&self, name: &str) -> Option<ToolLine> {
+        self.tools().into_iter().find(|t| t.name == name)
+    }
+
+    pub(crate) fn put_tool(&mut self, tool: &ToolLine) -> Result<()> {
+        let mut table = Table::new();
+        table["name"] = value(tool.name.clone());
+        table["use"] = value(tool.use_line.clone());
+        if let Some(i) = &tool.install {
+            table["install"] = value(i.clone());
+        }
+        table["outside"] = value(tool.outside);
+        self.tool_tables()?.push(table);
+        Ok(())
+    }
+
+    pub(crate) fn remove_tool(&mut self, name: &str) -> Result<()> {
+        let tables = self.tool_tables()?;
+        tables.retain(|t| t.get("name").and_then(Item::as_str) != Some(name));
+        if tables.is_empty() {
+            self.doc.remove("tool");
+        }
+        Ok(())
+    }
+
+    fn tool_tables(&mut self) -> Result<&mut ArrayOfTables> {
+        let path = display(&self.path);
+        match self
+            .doc
+            .entry("tool")
+            .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
+        {
+            Item::ArrayOfTables(tables) => Ok(tables),
+            _ => Err(Error::new(
+                Kind::Parse,
+                format!("{path}: tool is not a list of [[tool]] tables"),
+            )
+            .next("write each tool as a [[tool]] table")),
+        }
     }
 
     pub(crate) fn unknown_keys(&self) -> Vec<String> {
@@ -178,15 +284,32 @@ impl Manifest {
     }
 }
 
-fn collect_prefer(item: Option<&Item>, skill: &str, label: &str, out: &mut Vec<String>) {
+fn collect_prefer(item: Option<&Item>, label: &str, out: &mut Vec<PreferLine>) {
     let Some(table) = item.and_then(Item::as_table_like) else {
         return;
     };
     for (job, v) in table.iter() {
-        if v.as_str() == Some(skill) {
-            out.push(format!("{label} {job}"));
+        if let Some(skill) = v.as_str() {
+            out.push(PreferLine {
+                table: label.to_string(),
+                job: job.to_string(),
+                skill: skill.to_string(),
+            });
         }
     }
+}
+
+fn read_tool(t: &Table) -> Option<ToolLine> {
+    Some(ToolLine {
+        name: t.get("name")?.as_str()?.to_string(),
+        use_line: t
+            .get("use")
+            .and_then(Item::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        install: t.get("install").and_then(Item::as_str).map(str::to_string),
+        outside: t.get("outside").and_then(Item::as_bool).unwrap_or_default(),
+    })
 }
 
 fn read_source(t: &Table) -> Option<Source> {
