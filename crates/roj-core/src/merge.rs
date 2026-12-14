@@ -5,6 +5,7 @@
 //! the line endings of the user's copy. A conflict is reported and never written.
 
 use crate::error::{Error, Kind, Result};
+use crate::fsx;
 use crate::skill::{files, normalize_newlines, rel};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -23,7 +24,7 @@ pub type Tree = BTreeMap<String, File>;
 pub fn read_tree(dir: &Path) -> Result<Tree> {
     let mut tree = Tree::new();
     for path in files(dir)? {
-        let data = std::fs::read(&path)?;
+        let data = fsx::read(&path)?;
         let exec = is_exec(&path)?;
         tree.insert(rel(dir, &path), File { data, exec });
     }
@@ -31,13 +32,13 @@ pub fn read_tree(dir: &Path) -> Result<Tree> {
 }
 
 pub fn write_tree(tree: &Tree, dir: &Path) -> Result<()> {
-    std::fs::create_dir_all(dir)?;
+    fsx::create_dir_all(dir)?;
     for (path, file) in tree {
         let target = dir.join(path);
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
+            fsx::create_dir_all(parent)?;
         }
-        std::fs::write(&target, &file.data)?;
+        fsx::write(&target, &file.data)?;
         if file.exec {
             set_exec(&target)?;
         }
@@ -48,11 +49,13 @@ pub fn write_tree(tree: &Tree, dir: &Path) -> Result<()> {
 #[cfg(unix)]
 fn is_exec(path: &Path) -> Result<bool> {
     use std::os::unix::fs::PermissionsExt;
-    Ok(std::fs::metadata(path)?.permissions().mode() & 0o111 != 0)
+    Ok(fsx::metadata(path)?.permissions().mode() & 0o111 != 0)
 }
 
 /// Windows has no executable bit; every file reads as not executable.
+// Same signature as the Unix version so callers need no cfg.
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
 fn is_exec(_path: &Path) -> Result<bool> {
     Ok(false)
 }
@@ -60,13 +63,15 @@ fn is_exec(_path: &Path) -> Result<bool> {
 #[cfg(unix)]
 fn set_exec(path: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let mut perms = std::fs::metadata(path)?.permissions();
+    let mut perms = fsx::metadata(path)?.permissions();
     perms.set_mode(perms.mode() | 0o111);
-    std::fs::set_permissions(path, perms)?;
+    fsx::set_permissions(path, perms)?;
     Ok(())
 }
 
+// Same signature as the Unix version so callers need no cfg.
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
 fn set_exec(_path: &Path) -> Result<()> {
     Ok(())
 }
@@ -291,6 +296,8 @@ fn is_text(data: &[u8]) -> bool {
 /// Re-encodes LF text with the line endings of `reference`: CRLF when it has more CRLF
 /// than lone LF line endings.
 pub fn encode_like(reference: &[u8], lf: Vec<u8>) -> Vec<u8> {
+    // The bytecount crate would count faster; a new crate is not worth it for line endings.
+    #[allow(clippy::naive_bytecount)]
     let all = reference.iter().filter(|&&b| b == b'\n').count();
     let crlf = reference.windows(2).filter(|w| w == b"\r\n").count();
     if crlf > all - crlf {
@@ -351,9 +358,9 @@ fn merge_text(
     favour: Option<Resolve>,
 ) -> Result<(usize, Vec<u8>)> {
     let dir = scratch.join("merge-file");
-    std::fs::create_dir_all(&dir)?;
+    fsx::create_dir_all(&dir)?;
     for (name, data) in [("mine", mine), ("base", base), ("theirs", theirs)] {
-        std::fs::write(dir.join(name), normalize_newlines(data))?;
+        fsx::write(dir.join(name), normalize_newlines(data))?;
     }
     let mut cmd = Command::new("git");
     cmd.current_dir(&dir);
@@ -385,12 +392,12 @@ fn merge_text(
             Error::new(Kind::Git, "git is not installed or not on the path")
                 .next("install Git, then run the command again")
         } else {
-            Error::from(e)
+            Error::io("git", &e)
         }
     })?;
     // Git exits with the number of conflicting places, at most 127, or above that on failure.
-    match out.status.code() {
-        Some(n @ 0..=127) => Ok((n as usize, out.stdout)),
+    match out.status.code().map(usize::try_from) {
+        Some(Ok(n)) if n <= 127 => Ok((n, out.stdout)),
         _ => Err(Error::new(
             Kind::Git,
             format!(
@@ -404,8 +411,8 @@ fn merge_text(
 #[cfg(test)]
 mod tests {
     //! Intent: ROJ's update brief, "the old tool's merge cases pass as fixtures"; the cases
-    //! and expected results are the old tool's merge plan tests (internal/merge/plan_test.go
-    //! and the pre-resolve cases of classify_test.go), with Roj's names for the actions.
+    //! and expected results are the old tool's merge plan tests (`internal/merge/plan_test.go`
+    //! and the pre-resolve cases of `classify_test.go`), with Roj's names for the actions.
     //! Layer: unit, against the installed git, because the decision per file is the fact.
     use super::*;
 

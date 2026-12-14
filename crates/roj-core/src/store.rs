@@ -2,6 +2,7 @@
 //! working copy that is read and edited (tech spec, chapter 1).
 
 use crate::error::Result;
+use crate::fsx;
 use crate::paths::Dirs;
 use crate::skill;
 use serde::{Deserialize, Serialize};
@@ -46,19 +47,19 @@ impl Store {
     }
 
     pub fn meta(&self, scope: &str, source: &str, skill: &str) -> Option<Meta> {
-        let text = std::fs::read_to_string(self.meta_path(scope, source, skill)).ok()?;
+        let text = fsx::read_to_string(self.meta_path(scope, source, skill)).ok()?;
         toml::from_str(&text).ok()
     }
 
     pub fn write_meta(&self, scope: &str, source: &str, skill: &str, meta: &Meta) -> Result<()> {
         let path = self.meta_path(scope, source, skill);
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+            fsx::create_dir_all(parent)?;
         }
         let text = toml::to_string(meta).map_err(|e| {
             crate::error::Error::new(crate::error::Kind::Internal, format!("meta: {e}"))
         })?;
-        std::fs::write(path, text)?;
+        fsx::write(path, text)?;
         Ok(())
     }
 
@@ -94,12 +95,12 @@ impl Store {
     pub fn working_copies(&self, scope: &str) -> Vec<String> {
         let base = self.root.join("work").join(scope);
         let mut out = Vec::new();
-        let Ok(sources) = std::fs::read_dir(&base) else {
+        let Ok(sources) = fsx::read_dir(&base) else {
             return out;
         };
         for source in sources.flatten() {
             let sname = source.file_name().to_string_lossy().into_owned();
-            let Ok(skills) = std::fs::read_dir(source.path()) else {
+            let Ok(skills) = fsx::read_dir(source.path()) else {
                 continue;
             };
             for sk in skills.flatten() {
@@ -117,7 +118,7 @@ impl Store {
     /// A scope's lock may be in a project this computer no longer opens, so the store's own
     /// records are the only list of every user of a copy.
     pub fn used_outside(&self, skip: &str, source: &str, skill: &str, commit: &str) -> bool {
-        let Ok(scopes) = std::fs::read_dir(self.root.join("work")) else {
+        let Ok(scopes) = fsx::read_dir(self.root.join("work")) else {
             return false;
         };
         scopes.flatten().any(|d| {
@@ -130,7 +131,7 @@ impl Store {
     }
 
     pub fn remove_meta(&self, scope: &str, source: &str, skill: &str) {
-        let _ = std::fs::remove_file(self.meta_path(scope, source, skill));
+        let _ = fsx::remove_file(self.meta_path(scope, source, skill));
     }
 
     pub fn meta_file(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
@@ -143,7 +144,7 @@ pub fn replace_dir(from: &Path, to: &Path) -> Result<()> {
         return Ok(());
     }
     if to.exists() {
-        std::fs::remove_dir_all(to)?;
+        fsx::remove_dir_all(to)?;
     }
     skill::copy_dir(from, to)
 }

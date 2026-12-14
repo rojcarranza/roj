@@ -9,13 +9,15 @@ use roj_core::merge::Resolve;
 use roj_core::outdated::{OutdatedArgs, outdated};
 use roj_core::paths::ScopeKind;
 use roj_core::remove::{RemoveArgs, remove};
-use roj_core::state::{ALL, State};
+use roj_core::state::State;
 use roj_core::update::{UpdateArgs, update};
 use roj_core::{Ctx, Error, Format, Kind, Output, render_error};
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+// Each bool is its own command-line flag; clap needs them as separate fields.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Parser)]
 #[command(name = "roj", about = "Find, load and keep track of the skills your AI coding agents use", version = env!("CARGO_PKG_VERSION"), disable_version_flag = true)]
 struct Cli {
@@ -174,16 +176,16 @@ struct DoctorCmd {
 }
 
 fn state_of(a: StateArg) -> State {
-    ALL[match a {
-        StateArg::Current => 0,
-        StateArg::Edited => 1,
-        StateArg::Behind => 2,
-        StateArg::EditedBehind => 3,
-        StateArg::Drifted => 4,
-        StateArg::Conflicted => 5,
-        StateArg::Missing => 6,
-        StateArg::Unmanaged => 7,
-    }]
+    match a {
+        StateArg::Current => State::Current,
+        StateArg::Edited => State::Edited,
+        StateArg::Behind => State::Behind,
+        StateArg::EditedBehind => State::EditedBehind,
+        StateArg::Drifted => State::Drifted,
+        StateArg::Conflicted => State::Conflicted,
+        StateArg::Missing => State::Missing,
+        StateArg::Unmanaged => State::Unmanaged,
+    }
 }
 
 fn version_output() -> Output {
@@ -197,6 +199,7 @@ fn version_output() -> Output {
 }
 
 /// Asks on the terminal; with no terminal the answer is no, so a script needs `--yes`.
+#[allow(clippy::print_stderr)] // the prompt is the program's own terminal output
 fn ask_on_terminal(summary: &str, question: &str) -> bool {
     if !std::io::stdin().is_terminal() {
         return false;
@@ -297,6 +300,7 @@ fn pick_format(agent: bool, flag: Option<&str>) -> Format {
 
 /// Prints an argument error in the format asked for, read from the raw arguments because
 /// parsing failed before the flags were understood.
+#[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own errors
 fn usage_error(e: &clap::Error) -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let from_args = args.iter().enumerate().find_map(|(n, a)| {
@@ -321,9 +325,10 @@ fn usage_error(e: &clap::Error) -> ExitCode {
         Format::Agent => eprint!("{}", render_error(&err, format)),
         Format::Text => eprint!("{message}"),
     }
-    ExitCode::from(err.kind.exit_code() as u8)
+    ExitCode::from(err.kind.exit_code())
 }
 
+#[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own results
 fn main() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -346,7 +351,7 @@ fn main() -> ExitCode {
             if !cli.quiet || out.exit != 0 {
                 print!("{}", out.render(format));
             }
-            ExitCode::from(out.exit as u8)
+            ExitCode::from(out.exit)
         }
         Err(err) => {
             // JSON is read from standard output, errors included (spec chapter 6).
@@ -355,7 +360,7 @@ fn main() -> ExitCode {
             } else {
                 eprint!("{}", render_error(&err, format));
             }
-            ExitCode::from(err.kind.exit_code() as u8)
+            ExitCode::from(err.kind.exit_code())
         }
     }
 }

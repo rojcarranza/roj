@@ -4,6 +4,8 @@
 //! the working copy and commits the other upstream, runs `roj update`, and compares the
 //! working copy with what `git merge-file` itself gives for the same three files.
 //! Layer: end to end, because the claim is about the file the real program writes.
+// Fixture helpers are not #[test] functions; a broken fixture should stop the test with a panic.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 use common::*;
@@ -74,22 +76,19 @@ fn update_merges_real_skill_edits_exactly_as_git_merge_file_does() {
         git(&c, &["commit", "-qam", "theirs"]);
 
         let name = case.file_name().unwrap().to_string_lossy().into_owned();
-        match expected {
-            Some(merged) => {
-                h.roj().arg("update").assert().success();
-                assert!(
-                    std::fs::read(&work).unwrap() == merged,
-                    "case {name}: roj's merge differs from git merge-file"
-                );
-            }
-            None => {
-                conflicts += 1;
-                h.roj().arg("update").assert().code(4);
-                assert!(
-                    std::fs::read(&work).unwrap() == std::fs::read(&mine).unwrap(),
-                    "case {name}: a conflict must leave the working copy as it was"
-                );
-            }
+        if let Some(merged) = expected {
+            h.roj().arg("update").assert().success();
+            assert!(
+                std::fs::read(&work).unwrap() == merged,
+                "case {name}: roj's merge differs from git merge-file"
+            );
+        } else {
+            conflicts += 1;
+            h.roj().arg("update").assert().code(4);
+            assert!(
+                std::fs::read(&work).unwrap() == std::fs::read(&mine).unwrap(),
+                "case {name}: a conflict must leave the working copy as it was"
+            );
         }
     }
     assert_eq!(conflicts, 1, "case 01 is the one real conflict");

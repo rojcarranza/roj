@@ -105,8 +105,7 @@ pub fn derive(f: &Facts) -> Option<State> {
     }
     let ref_differs = match (&manifest.git_ref, &lock.git_ref) {
         (Some(m), Some(l)) => m != l,
-        (Some(_), None) | (None, Some(_)) => false,
-        (None, None) => false,
+        _ => false,
     };
     if manifest.repo != lock.repo || ref_differs {
         return Some(State::Drifted);

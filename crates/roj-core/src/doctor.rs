@@ -3,6 +3,7 @@
 
 use crate::error::Result;
 use crate::fetch::{self, Rev};
+use crate::fsx;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Output;
@@ -118,7 +119,7 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<Output> {
         "warnings": warnings,
         "fixed": fixed,
     });
-    let out = Output::new(json, lines).exit(if errors.is_empty() { 0 } else { 1 });
+    let out = Output::new(json, lines).exit(u8::from(!errors.is_empty()));
     Ok(if !warnings.is_empty() && !args.fix {
         out.next("roj doctor --fix")
     } else {
@@ -137,12 +138,12 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
                 info.name.replace('/', "-")
             ));
             if backup.exists() {
-                std::fs::remove_dir_all(&backup)?;
+                fsx::remove_dir_all(&backup)?;
             }
             if let Some(p) = backup.parent() {
-                std::fs::create_dir_all(p)?;
+                fsx::create_dir_all(p)?;
             }
-            std::fs::rename(&info.work_dir, &backup)?;
+            fsx::rename(&info.work_dir, &backup)?;
             store.remove_meta(&scope.id, &info.source, &info.skill);
             drop_lock_line(scope, &info.name)?;
             fixed.push(format!(
@@ -171,17 +172,17 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
                 return Ok(false);
             };
             let pristine = store.pristine(&info.source, &info.skill, &entry.commit);
-            let (from, _guard);
+            let (from, tmp_dir);
             if pristine.is_dir() {
                 from = pristine;
-                _guard = None;
+                tmp_dir = None;
             } else {
                 let tmp = ctx
                     .dirs
                     .data
                     .join("tmp")
                     .join(format!("fix-{}", std::process::id()));
-                let _ = std::fs::remove_dir_all(&tmp);
+                let _ = fsx::remove_dir_all(&tmp);
                 let url = if entry.repo.contains("://")
                     || entry.repo.starts_with("git@")
                     || std::path::Path::new(&entry.repo).is_dir()
@@ -193,11 +194,11 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
                 let local = std::path::Path::new(&entry.repo).is_dir();
                 fetch::fetch(&url, Rev::Commit(&entry.commit), &tmp.join("repo"), local)?;
                 from = tmp.join("repo").join(&entry.path);
-                _guard = Some(tmp);
+                tmp_dir = Some(tmp);
             }
             let hash = skill::hash_dir(&from)?;
             if info.work_dir.is_dir() {
-                std::fs::remove_dir_all(&info.work_dir)?;
+                fsx::remove_dir_all(&info.work_dir)?;
             }
             store.install(
                 &scope.id,
@@ -207,8 +208,8 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
                 &entry.commit,
                 &hash,
             )?;
-            if let Some(t) = _guard {
-                let _ = std::fs::remove_dir_all(t);
+            if let Some(t) = tmp_dir {
+                let _ = fsx::remove_dir_all(t);
             }
             fixed.push(format!(
                 "{} restored at {}",

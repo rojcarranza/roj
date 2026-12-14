@@ -2,6 +2,7 @@
 
 use crate::error::{Error, Kind, Result};
 use crate::fetch::is_full_commit;
+use crate::fsx;
 use crate::paths::display;
 use crate::skill::ensure_clean_name;
 use serde::{Deserialize, Serialize};
@@ -70,10 +71,8 @@ pub struct Lock {
 
 impl Lock {
     pub fn load(path: &Path) -> Result<Lock> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Lock::default()),
-            Err(e) => return Err(e.into()),
+        let Some(text) = fsx::read_to_string_if_exists(path)? else {
+            return Ok(Lock::default());
         };
         let file: File = toml::from_str(&text)
             .map_err(|e| Error::new(Kind::Parse, format!("{}: {e}", display(path))))?;

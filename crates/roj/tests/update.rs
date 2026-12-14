@@ -3,6 +3,8 @@
 //! plus `--strict`, `--resolve`, changed scripts, `--undo`, `outdated` and the state table's
 //! update column (tech spec, `roj update` and `roj outdated`). Each test names its source.
 //! Layer: end to end, because each fact is about files the real program writes.
+// Fixture helpers are not #[test] functions; a broken fixture should stop the test with a panic.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 use common::*;
@@ -254,6 +256,8 @@ fn a_whole_collection_gains_new_skills_and_names_removed_ones() {
     assert!(read(&h.config().join("roj.lock")).contains("name = \"pack/debug\""));
 }
 
+type Snap = std::collections::BTreeMap<String, Option<Vec<u8>>>;
+
 /// Source: tech spec `roj update --undo`: restore the state saved before the last update.
 #[test]
 fn undo_puts_back_every_lock_line_copy_and_version_from_before_the_update() {
@@ -265,7 +269,6 @@ fn undo_puts_back_every_lock_line_copy_and_version_from_before_the_update() {
     commit(&c, "upstream moves");
     let home = h.dir.path().join("roj-home");
     // The undo folder itself may stay behind, empty.
-    type Snap = std::collections::BTreeMap<String, Option<Vec<u8>>>;
     let without_undo = |s: Snap| -> Snap {
         s.into_iter()
             .filter(|(k, _)| !k.starts_with("data/undo"))

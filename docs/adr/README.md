@@ -3,7 +3,8 @@
 One decision per record.
 Each says what was decided, what else was considered and what it costs.
 A later record can supersede an earlier one; status says so.
-All were written on 11 December 2026 with the first documents and take effect when they merge.
+Records 0001 to 0034 were written on 11 December 2026 with the first documents; each later record carries its own date.
+All take effect when they merge.
 
 | Record | Decision |
 |---|---|
@@ -42,7 +43,8 @@ All were written on 11 December 2026 with the first documents and take effect wh
 | [ADR-0033](0033-starter-pack.md) | A starter pack of nineteen skills, one per job |
 | [ADR-0034](0034-engine-core-dependencies.md) | The engine core keeps its dependencies few |
 | [ADR-0035](0035-merge-with-git-merge-file.md) | Updates merge with the installed `git merge-file` |
+| [ADR-0036](0036-strict-lints.md) | Strict lints are set once for the workspace; only the program prints |
 
-The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging) and 0028 (language baseline).
+The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline) and 0036 (lints).
 
 The research behind them was read on 10 December 2026 from each crate's registry page and repository; no measurement was run and nothing was built.

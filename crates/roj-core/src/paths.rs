@@ -85,7 +85,7 @@ impl Scope {
 
     pub fn project(root: &Path) -> Scope {
         let digest = Sha256::digest(display(root).as_bytes());
-        let id: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
+        let id: String = crate::skill::hex(&digest[..4]);
         Scope {
             kind: ScopeKind::Project,
             manifest: root.join("roj.toml"),
