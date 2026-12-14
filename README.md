@@ -59,8 +59,10 @@ Add `--format json` for stable keys or `--agent` for compact lines; Roj prints p
 
 ## Status
 
-This is the engine core, updates and lookup: `add` with `--prefer`, `try`, `search`, `show`, `list`, `load`, `remove` with `--undo`, `doctor`, `outdated`, `update` with `--undo`, `tool` and `version`.
-Routing, the journal and the `/roj` skill follow in later pieces; see [docs/](docs/tech-spec.md) for the plan.
+This is the engine core, updates, lookup, routing and the journal: `add` with `--prefer`, `try`, `search`, `show`, `list`, `route`, `load`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` with `--undo` and `--unused`, `doctor`, `outdated`, `update` with `--undo`, `tool` and `version`.
+`roj route "<need>"` ranks your registered skills offline, with no model, and lifts the ones you used and finished here.
+Each profile (work, personal, ...) keeps its own journal: on this machine only, in a private Git repository you name (`roj setup --profile personal --memory sync --remote github.com/you/roj-memory`), or in the project.
+Playbooks, ledgers, the `/roj` skill and host setup follow in later pieces; see [docs/](docs/tech-spec.md) for the plan.
 
 ## Build and test
 
