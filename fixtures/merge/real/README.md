@@ -3,7 +3,7 @@
 Each numbered folder holds one skill file as two people edited it apart, taken from a merge commit in the public skills repository [rojcarranza/agent-skills-work](https://github.com/rojcarranza/agent-skills-work).
 `base` is the file at the merge base, `mine` at the first parent and `theirs` at the second parent; `path` names the file inside its skill folder.
 The files keep no extension so documentation checks leave their text as it was.
-`crates/roj/tests/merge_oracle.rs` registers `base`, puts `mine` in the working copy, commits `theirs` upstream, and checks that `roj update` writes exactly what `git merge-file` gives for the same three files.
+`crates/roj/tests/cli/merge_oracle.rs` registers `base`, puts `mine` in the working copy, commits `theirs` upstream, and checks that `roj update` writes exactly what `git merge-file` gives for the same three files.
 Case 01 is a real conflict, so the check is that the update writes nothing.
 
 | Case | File | Base | Mine | Theirs | Merge |

@@ -1,8 +1,8 @@
 //! `roj add`: register a source, a collection or one skill (tech spec, `roj add`).
 
+use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
-use crate::fsx;
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
 use crate::output::Output;
@@ -12,167 +12,12 @@ use crate::skill::{self, Found};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-/// Short names of the built-in index and the repository each one means.
-pub const INDEX: &[(&str, &str)] = &[
-    ("superpowers", "obra/superpowers"),
-    ("addy", "addyosmani/agent-skills"),
-    ("matt", "mattpocock/skills"),
-    ("kun", "kunchenguid/kun"),
-    ("ponytail", "DietrichGebert/ponytail"),
-    ("anthropic", "anthropics/skills"),
-    ("awesome-copilot", "github/awesome-copilot"),
-];
-
 pub struct AddArgs {
     pub target: String,
     pub project: bool,
     pub git_ref: Option<String>,
     pub skills: Vec<String>,
     pub yes: bool,
-}
-
-struct Target {
-    name: String,
-    repo: String,
-    local: bool,
-    skill: Option<String>,
-}
-
-fn known_names(ctx: &Ctx) -> Vec<String> {
-    let mut names: Vec<String> = INDEX.iter().map(|(n, _)| n.to_string()).collect();
-    for scope in ctx.scopes() {
-        if let Ok(m) = Manifest::load(&scope.manifest) {
-            names.extend(m.sources().into_iter().map(|s| s.name));
-        }
-    }
-    names.sort();
-    names.dedup();
-    names
-}
-
-fn repo_of_short(ctx: &Ctx, name: &str) -> Option<String> {
-    if let Some((_, repo)) = INDEX.iter().find(|(n, _)| *n == name) {
-        return Some(repo.to_string());
-    }
-    ctx.scopes().iter().find_map(|s| {
-        Manifest::load(&s.manifest)
-            .ok()?
-            .source(name)
-            .map(|src| src.repo)
-    })
-}
-
-fn name_for_repo(repo: &str) -> String {
-    if let Some((n, _)) = INDEX.iter().find(|(_, r)| r.eq_ignore_ascii_case(repo)) {
-        return n.to_string();
-    }
-    repo.trim_end_matches('/')
-        .trim_end_matches(".git")
-        .rsplit(['/', ':'])
-        .next()
-        .unwrap_or(repo)
-        .to_string()
-}
-
-fn parse_target(ctx: &Ctx, raw: &str) -> Result<Target> {
-    let path = Path::new(raw);
-    if path.is_dir() {
-        let abs = fsx::canonicalize(path)?;
-        let repo = display(&abs);
-        return Ok(Target {
-            name: name_for_repo(&repo),
-            repo,
-            local: true,
-            skill: None,
-        });
-    }
-    if raw.contains("://") || raw.starts_with("git@") {
-        return Ok(Target {
-            name: name_for_repo(raw),
-            repo: raw.into(),
-            local: false,
-            skill: None,
-        });
-    }
-    let parts: Vec<&str> = raw.split('/').collect();
-    let usage = || {
-        Error::new(Kind::Usage, format!("cannot tell what {raw} is")).next(format!(
-            "use a known name ({}), owner/repo, a Git address or a folder",
-            known_names(ctx).join(", ")
-        ))
-    };
-    match parts.as_slice() {
-        [short] => {
-            let repo = repo_of_short(ctx, short).ok_or_else(usage)?;
-            Ok(Target {
-                name: short.to_string(),
-                repo,
-                local: false,
-                skill: None,
-            })
-        }
-        [a, b] => {
-            if let Some(repo) = repo_of_short(ctx, a) {
-                skill::ensure_clean_name(b)?;
-                Ok(Target {
-                    name: a.to_string(),
-                    repo,
-                    local: false,
-                    skill: Some(b.to_string()),
-                })
-            } else {
-                let repo = format!("{a}/{b}");
-                Ok(Target {
-                    name: name_for_repo(&repo),
-                    repo,
-                    local: false,
-                    skill: None,
-                })
-            }
-        }
-        [a, b, c] => {
-            let repo = format!("{a}/{b}");
-            Ok(Target {
-                name: name_for_repo(&repo),
-                repo,
-                local: false,
-                skill: Some(c.to_string()),
-            })
-        }
-        _ => Err(usage()),
-    }
-}
-
-/// Undoes the copies of a failed add, so a failure writes nothing.
-fn remove_installed(paths: &[PathBuf]) {
-    for p in paths {
-        let _ = if p.is_dir() {
-            fsx::remove_dir_all(p)
-        } else {
-            fsx::remove_file(p)
-        };
-    }
-}
-
-struct Stage(PathBuf);
-
-impl Drop for Stage {
-    fn drop(&mut self) {
-        let _ = fsx::remove_dir_all(&self.0);
-    }
-}
-
-fn stage_dir(ctx: &Ctx) -> Result<Stage> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let dir = ctx
-        .dirs
-        .data
-        .join("tmp")
-        .join(format!("add-{}-{nanos}", std::process::id()));
-    fsx::create_dir_all(&dir)?;
-    Ok(Stage(dir))
 }
 
 pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> Result<Output> {
@@ -274,6 +119,161 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
     save_or_undo(&scope, &mut lock, &manifest, &installed)?;
 
     Ok(report(&target, &fresh, &commit, &trust, &overlaps))
+}
+
+/// Short names of the built-in index and the repository each one means.
+const INDEX: &[(&str, &str)] = &[
+    ("superpowers", "obra/superpowers"),
+    ("addy", "addyosmani/agent-skills"),
+    ("matt", "mattpocock/skills"),
+    ("kun", "kunchenguid/kun"),
+    ("ponytail", "DietrichGebert/ponytail"),
+    ("anthropic", "anthropics/skills"),
+    ("awesome-copilot", "github/awesome-copilot"),
+];
+
+struct Target {
+    name: String,
+    repo: String,
+    local: bool,
+    skill: Option<String>,
+}
+
+fn known_names(ctx: &Ctx) -> Vec<String> {
+    let mut names: Vec<String> = INDEX.iter().map(|(n, _)| n.to_string()).collect();
+    for scope in ctx.scopes() {
+        if let Ok(m) = Manifest::load(&scope.manifest) {
+            names.extend(m.sources().into_iter().map(|s| s.name));
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn repo_of_short(ctx: &Ctx, name: &str) -> Option<String> {
+    if let Some((_, repo)) = INDEX.iter().find(|(n, _)| *n == name) {
+        return Some(repo.to_string());
+    }
+    ctx.scopes().iter().find_map(|s| {
+        Manifest::load(&s.manifest)
+            .ok()?
+            .source(name)
+            .map(|src| src.repo)
+    })
+}
+
+fn name_for_repo(repo: &str) -> String {
+    if let Some((n, _)) = INDEX.iter().find(|(_, r)| r.eq_ignore_ascii_case(repo)) {
+        return n.to_string();
+    }
+    repo.trim_end_matches('/')
+        .trim_end_matches(".git")
+        .rsplit(['/', ':'])
+        .next()
+        .unwrap_or(repo)
+        .to_string()
+}
+
+fn parse_target(ctx: &Ctx, raw: &str) -> Result<Target> {
+    let path = Path::new(raw);
+    if path.is_dir() {
+        let abs = atomic_file::canonicalize(path)?;
+        let repo = display(&abs);
+        return Ok(Target {
+            name: name_for_repo(&repo),
+            repo,
+            local: true,
+            skill: None,
+        });
+    }
+    if raw.contains("://") || raw.starts_with("git@") {
+        return Ok(Target {
+            name: name_for_repo(raw),
+            repo: raw.into(),
+            local: false,
+            skill: None,
+        });
+    }
+    let parts: Vec<&str> = raw.split('/').collect();
+    let usage = || {
+        Error::new(Kind::Usage, format!("cannot tell what {raw} is")).next(format!(
+            "use a known name ({}), owner/repo, a Git address or a folder",
+            known_names(ctx).join(", ")
+        ))
+    };
+    match parts.as_slice() {
+        [short] => {
+            let repo = repo_of_short(ctx, short).ok_or_else(usage)?;
+            Ok(Target {
+                name: short.to_string(),
+                repo,
+                local: false,
+                skill: None,
+            })
+        }
+        [a, b] => {
+            if let Some(repo) = repo_of_short(ctx, a) {
+                skill::ensure_clean_name(b)?;
+                Ok(Target {
+                    name: a.to_string(),
+                    repo,
+                    local: false,
+                    skill: Some(b.to_string()),
+                })
+            } else {
+                let repo = format!("{a}/{b}");
+                Ok(Target {
+                    name: name_for_repo(&repo),
+                    repo,
+                    local: false,
+                    skill: None,
+                })
+            }
+        }
+        [a, b, c] => {
+            let repo = format!("{a}/{b}");
+            Ok(Target {
+                name: name_for_repo(&repo),
+                repo,
+                local: false,
+                skill: Some(c.to_string()),
+            })
+        }
+        _ => Err(usage()),
+    }
+}
+
+/// Undoes the copies of a failed add, so a failure writes nothing.
+fn remove_installed(paths: &[PathBuf]) {
+    for p in paths {
+        let _ = if p.is_dir() {
+            atomic_file::remove_dir_all(p)
+        } else {
+            atomic_file::remove_file(p)
+        };
+    }
+}
+
+struct Stage(PathBuf);
+
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let _ = atomic_file::remove_dir_all(&self.0);
+    }
+}
+
+fn stage_dir(ctx: &Ctx) -> Result<Stage> {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let dir = ctx
+        .dirs
+        .data
+        .join("tmp")
+        .join(format!("add-{}-{nanos}", std::process::id()));
+    atomic_file::create_dir_all(&dir)?;
+    Ok(Stage(dir))
 }
 
 /// An existing source of this name must be the same repository and follow the same ref.
@@ -458,16 +458,16 @@ fn save_or_undo(
     manifest: &Manifest,
     installed: &[PathBuf],
 ) -> Result<()> {
-    let old_lock = fsx::read_to_string(&scope.lock).ok();
+    let old_lock = atomic_file::read_to_string(&scope.lock).ok();
     let saved = lock.save(&scope.lock).and_then(|()| manifest.save());
     if let Err(e) = saved {
         remove_installed(installed);
         match old_lock {
             Some(text) => {
-                let _ = fsx::write(&scope.lock, text);
+                let _ = atomic_file::write(&scope.lock, text);
             }
             None => {
-                let _ = fsx::remove_file(&scope.lock);
+                let _ = atomic_file::remove_file(&scope.lock);
             }
         }
         return Err(e);

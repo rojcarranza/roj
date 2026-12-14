@@ -1,9 +1,9 @@
 //! `roj doctor`: reports what is wrong and the way out; `--fix` repairs what
 //! has one safe fix, after a backup.
 
+use crate::atomic_file;
 use crate::error::Result;
 use crate::fetch::{self, Rev};
-use crate::fsx;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Output;
@@ -16,18 +16,6 @@ use std::path::PathBuf;
 
 pub struct DoctorArgs {
     pub fix: bool,
-}
-
-fn host_folders() -> Vec<PathBuf> {
-    let Some(home) = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }) else {
-        return Vec::new();
-    };
-    let home = PathBuf::from(home);
-    [".claude/skills", ".agents/skills"]
-        .iter()
-        .map(|p| home.join(p))
-        .filter(|p| p.is_dir())
-        .collect()
 }
 
 pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<Output> {
@@ -127,6 +115,18 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<Output> {
     })
 }
 
+fn host_folders() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }) else {
+        return Vec::new();
+    };
+    let home = PathBuf::from(home);
+    [".claude/skills", ".agents/skills"]
+        .iter()
+        .map(|p| home.join(p))
+        .filter(|p| p.is_dir())
+        .collect()
+}
+
 /// Returns whether the state had a safe fix that ran.
 fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) -> Result<bool> {
     let store = ctx.store();
@@ -138,12 +138,12 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
                 info.name.replace('/', "-")
             ));
             if backup.exists() {
-                fsx::remove_dir_all(&backup)?;
+                atomic_file::remove_dir_all(&backup)?;
             }
             if let Some(p) = backup.parent() {
-                fsx::create_dir_all(p)?;
+                atomic_file::create_dir_all(p)?;
             }
-            fsx::rename(&info.work_dir, &backup)?;
+            atomic_file::rename(&info.work_dir, &backup)?;
             store.remove_meta(&scope.id, &info.source, &info.skill);
             drop_lock_line(scope, &info.name)?;
             fixed.push(format!(
@@ -182,7 +182,7 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
                     .data
                     .join("tmp")
                     .join(format!("fix-{}", std::process::id()));
-                let _ = fsx::remove_dir_all(&tmp);
+                let _ = atomic_file::remove_dir_all(&tmp);
                 let url = if entry.repo.contains("://")
                     || entry.repo.starts_with("git@")
                     || std::path::Path::new(&entry.repo).is_dir()
@@ -198,7 +198,7 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
             }
             let hash = skill::hash_dir(&from)?;
             if info.work_dir.is_dir() {
-                fsx::remove_dir_all(&info.work_dir)?;
+                atomic_file::remove_dir_all(&info.work_dir)?;
             }
             store.install(
                 &scope.id,
@@ -209,7 +209,7 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
                 &hash,
             )?;
             if let Some(t) = tmp_dir {
-                let _ = fsx::remove_dir_all(t);
+                let _ = atomic_file::remove_dir_all(t);
             }
             fixed.push(format!(
                 "{} restored at {}",

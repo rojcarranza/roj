@@ -24,7 +24,7 @@ Two crates share one workspace, so one table can govern both.
 - Functions stay under clippy's 100-line limit (`too_many_lines`) by naming their steps: resolve, check, apply with rollback, report.
   The rollback state of `remove` and `update` is one `Rollback` value that a failed step undoes.
 - Exit codes are `u8` from the start, so no cast narrows them.
-- Io errors name the path they were about: `roj-core` reads and writes files through `fsx`, which has no `From<std::io::Error>`, so an unnamed io error does not compile.
+- Io errors name the path they were about: `roj-core` reads and writes files through `atomic_file`, which has no `From<std::io::Error>`, so an unnamed io error does not compile.
 
 ## Alternatives considered
 

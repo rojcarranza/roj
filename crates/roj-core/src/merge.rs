@@ -4,8 +4,8 @@
 //! Line endings are made equal before any comparison or merge, and a merged file keeps
 //! the line endings of the user's copy. A conflict is reported and never written.
 
+use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
-use crate::fsx;
 use crate::skill::{files, normalize_newlines, rel};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -13,66 +13,36 @@ use std::process::Command;
 
 /// One file of a skill folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct File {
+pub(crate) struct File {
     pub data: Vec<u8>,
     pub exec: bool,
 }
 
 /// A skill folder's files by their path below it, with forward slashes.
-pub type Tree = BTreeMap<String, File>;
+pub(crate) type Tree = BTreeMap<String, File>;
 
-pub fn read_tree(dir: &Path) -> Result<Tree> {
+pub(crate) fn read_tree(dir: &Path) -> Result<Tree> {
     let mut tree = Tree::new();
     for path in files(dir)? {
-        let data = fsx::read(&path)?;
+        let data = atomic_file::read(&path)?;
         let exec = is_exec(&path)?;
         tree.insert(rel(dir, &path), File { data, exec });
     }
     Ok(tree)
 }
 
-pub fn write_tree(tree: &Tree, dir: &Path) -> Result<()> {
-    fsx::create_dir_all(dir)?;
+pub(crate) fn write_tree(tree: &Tree, dir: &Path) -> Result<()> {
+    atomic_file::create_dir_all(dir)?;
     for (path, file) in tree {
         let target = dir.join(path);
         if let Some(parent) = target.parent() {
-            fsx::create_dir_all(parent)?;
+            atomic_file::create_dir_all(parent)?;
         }
-        fsx::write(&target, &file.data)?;
+        atomic_file::write(&target, &file.data)?;
         if file.exec {
             set_exec(&target)?;
         }
     }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn is_exec(path: &Path) -> Result<bool> {
-    use std::os::unix::fs::PermissionsExt;
-    Ok(fsx::metadata(path)?.permissions().mode() & 0o111 != 0)
-}
-
-/// Windows has no executable bit; every file reads as not executable.
-// Same signature as the Unix version so callers need no cfg.
-#[cfg(not(unix))]
-#[allow(clippy::unnecessary_wraps)]
-fn is_exec(_path: &Path) -> Result<bool> {
-    Ok(false)
-}
-
-#[cfg(unix)]
-fn set_exec(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut perms = fsx::metadata(path)?.permissions();
-    perms.set_mode(perms.mode() | 0o111);
-    fsx::set_permissions(path, perms)?;
-    Ok(())
-}
-
-// Same signature as the Unix version so callers need no cfg.
-#[cfg(not(unix))]
-#[allow(clippy::unnecessary_wraps)]
-fn set_exec(_path: &Path) -> Result<()> {
     Ok(())
 }
 
@@ -84,7 +54,7 @@ pub enum Resolve {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
+pub(crate) enum Action {
     /// The user's copy stands: upstream left the file alone or made the same change.
     KeepMine,
     /// Upstream's copy is taken: the user left the file alone.
@@ -99,7 +69,7 @@ pub enum Action {
 
 /// Why both sides' changes to a file could not merge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Clash {
+pub(crate) enum Clash {
     /// Text changed in the same place on both sides, in this many places.
     Text(usize),
     /// A file that is not text, changed on both sides.
@@ -109,7 +79,7 @@ pub enum Clash {
 }
 
 impl Clash {
-    pub fn describe(self) -> String {
+    pub(crate) fn describe(self) -> String {
         match self {
             Clash::Text(1) => "both sides changed the same lines".into(),
             Clash::Text(n) => format!("both sides changed the same lines in {n} places"),
@@ -120,7 +90,7 @@ impl Clash {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FilePlan {
+pub(crate) struct FilePlan {
     pub path: String,
     pub action: Action,
     /// The file as it will be written; `None` when it is deleted or in conflict.
@@ -130,7 +100,7 @@ pub struct FilePlan {
 
 /// Plans every path of the three folders, sorted by path. `scratch` is an empty folder
 /// the merge may write its working files into.
-pub fn merge(
+pub(crate) fn merge(
     base: &Tree,
     mine: &Tree,
     theirs: &Tree,
@@ -151,7 +121,7 @@ pub fn merge(
 }
 
 /// The folder a plan writes: every file that has a result.
-pub fn result_tree(plans: &[FilePlan]) -> Tree {
+pub(crate) fn result_tree(plans: &[FilePlan]) -> Tree {
     plans
         .iter()
         .filter_map(|p| p.result.clone().map(|f| (p.path.clone(), f)))
@@ -159,13 +129,43 @@ pub fn result_tree(plans: &[FilePlan]) -> Tree {
 }
 
 /// Paths whose file differs between two folders once line endings are made equal.
-pub fn changed_paths(a: &Tree, b: &Tree) -> Vec<String> {
+pub(crate) fn changed_paths(a: &Tree, b: &Tree) -> Vec<String> {
     let paths: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
     paths
         .into_iter()
         .filter(|p| !same(a.get(*p), b.get(*p)))
         .cloned()
         .collect()
+}
+
+#[cfg(unix)]
+fn is_exec(path: &Path) -> Result<bool> {
+    use std::os::unix::fs::PermissionsExt;
+    Ok(atomic_file::metadata(path)?.permissions().mode() & 0o111 != 0)
+}
+
+/// Windows has no executable bit; every file reads as not executable.
+// Same signature as the Unix version so callers need no cfg.
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn is_exec(_path: &Path) -> Result<bool> {
+    Ok(false)
+}
+
+#[cfg(unix)]
+fn set_exec(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut perms = atomic_file::metadata(path)?.permissions();
+    perms.set_mode(perms.mode() | 0o111);
+    atomic_file::set_permissions(path, perms)?;
+    Ok(())
+}
+
+// Same signature as the Unix version so callers need no cfg.
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn set_exec(_path: &Path) -> Result<()> {
+    Ok(())
 }
 
 type Sides<'a> = (Option<&'a File>, Option<&'a File>, Option<&'a File>);
@@ -295,7 +295,7 @@ fn is_text(data: &[u8]) -> bool {
 
 /// Re-encodes LF text with the line endings of `reference`: CRLF when it has more CRLF
 /// than lone LF line endings.
-pub fn encode_like(reference: &[u8], lf: Vec<u8>) -> Vec<u8> {
+fn encode_like(reference: &[u8], lf: Vec<u8>) -> Vec<u8> {
     // The bytecount crate would count faster; a new crate is not worth it for line endings.
     #[allow(clippy::naive_bytecount)]
     let all = reference.iter().filter(|&&b| b == b'\n').count();
@@ -358,9 +358,9 @@ fn merge_text(
     favour: Option<Resolve>,
 ) -> Result<(usize, Vec<u8>)> {
     let dir = scratch.join("merge-file");
-    fsx::create_dir_all(&dir)?;
+    atomic_file::create_dir_all(&dir)?;
     for (name, data) in [("mine", mine), ("base", base), ("theirs", theirs)] {
-        fsx::write(dir.join(name), normalize_newlines(data))?;
+        atomic_file::write(dir.join(name), normalize_newlines(data))?;
     }
     let mut cmd = Command::new("git");
     cmd.current_dir(&dir);

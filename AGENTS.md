@@ -2,8 +2,9 @@
 Roj is a command-line companion that helps AI coding agents find, load and keep track of the skills they use.
 It is written in Rust and calls no model itself.
 ## Layout
-- `crates/roj`: the thin program. `crates/roj-core`: every rule, one typed result per command.
-- `crates/roj/tests`: end-to-end tests that run the real program in a scratch `ROJ_HOME`.
+- `crates/roj`: the thin program: `main.rs`, `cli.rs`, and flags per command in `commands/<name>.rs`.
+- `crates/roj-core`: every rule, one typed result per command, in `commands/<name>.rs`, with shared domain modules beside it in `src/`; it never prints.
+- `crates/roj/tests/cli/`: end-to-end tests (one binary) that run the real program in a scratch `ROJ_HOME`.
 - `docs/`: PRD, architecture, tech spec, flows and decision records. `scripts/`: gate helpers.
 ## Run and test
 - Needs Rust (pinned in `rust-toolchain.toml`), `cargo-nextest`, `cargo-deny` and installed Git.

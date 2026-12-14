@@ -15,17 +15,6 @@ pub enum State {
     Unmanaged,
 }
 
-pub const ALL: [State; 8] = [
-    State::Current,
-    State::Edited,
-    State::Behind,
-    State::EditedBehind,
-    State::Drifted,
-    State::Conflicted,
-    State::Missing,
-    State::Unmanaged,
-];
-
 impl State {
     pub fn name(self) -> &'static str {
         match self {
@@ -61,20 +50,20 @@ impl State {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct ManifestFact {
+pub(crate) struct ManifestFact {
     pub repo: String,
     pub git_ref: Option<String>,
 }
 
 #[derive(Debug, Clone)]
-pub struct LockFact {
+pub(crate) struct LockFact {
     pub repo: String,
     pub git_ref: Option<String>,
     pub commit: String,
 }
 
 #[derive(Debug, Clone)]
-pub struct WorkFact {
+pub(crate) struct WorkFact {
     /// The commit the working copy was written from.
     pub from_commit: String,
     /// The working copy differs from the stored copy of that commit.
@@ -82,7 +71,7 @@ pub struct WorkFact {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Facts {
+pub(crate) struct Facts {
     pub manifest: Option<ManifestFact>,
     pub lock: Option<LockFact>,
     pub work: Option<WorkFact>,
@@ -90,7 +79,7 @@ pub struct Facts {
 }
 
 /// `None` when no fact exists at all.
-pub fn derive(f: &Facts) -> Option<State> {
+pub(crate) fn derive(f: &Facts) -> Option<State> {
     let Some(work) = &f.work else {
         return (f.manifest.is_some() || f.lock.is_some()).then_some(State::Missing);
     };
@@ -124,6 +113,17 @@ mod tests {
     //! Intent: issue #85 of the old tool, "one state and one table for every command":
     //! every state is reachable from facts and has a way out. Layer: unit, no files.
     use super::*;
+
+    const ALL: [State; 8] = [
+        State::Current,
+        State::Edited,
+        State::Behind,
+        State::EditedBehind,
+        State::Drifted,
+        State::Conflicted,
+        State::Missing,
+        State::Unmanaged,
+    ];
 
     fn facts(lock_commit: &str, from: &str, edited: bool) -> Facts {
         Facts {
