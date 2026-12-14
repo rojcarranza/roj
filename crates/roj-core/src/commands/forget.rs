@@ -81,11 +81,13 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
     } else {
         Vec::new()
     };
-    if ids.is_empty() && ledgers.is_empty() {
+    // On a sync profile the runs to remove are chosen after the pull, so a filter goes to the
+    // repository even when this machine's clone holds no match.
+    let on_sync = memory.kind == StoreKind::Sync && (project.is_some() || before.is_some());
+    if ids.is_empty() && ledgers.is_empty() && !on_sync {
         return Ok(result(&profile, 0, 0, project, 0, false));
     }
 
-    let on_sync = memory.kind == StoreKind::Sync && !ids.is_empty();
     let summary = format!(
         "Remove {lines} journal lines of {} runs from profile {profile}{} and {} closed ledgers?",
         ids.len(),
@@ -111,13 +113,13 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
         }
     }
 
-    let (removed, runs) = if ids.is_empty() {
-        (0, 0)
-    } else if on_sync {
+    let (removed, runs) = if on_sync {
         // The runs are chosen again after the pull, so runs another machine pushed count too.
         sync::forget_everywhere(ctx, &memory, &|fresh| {
             Ok(matching(&fresh.read_locked()?, project.as_deref(), before))
         })?
+    } else if ids.is_empty() {
+        (0, 0)
     } else {
         let _guard = journal.lock(journal.own_path(), true)?;
         (

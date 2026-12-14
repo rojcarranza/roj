@@ -758,7 +758,7 @@ For each synced profile: lines pulled from other machines, lines pushed, or `loc
 Each profile's shard is `data/sync/<profile>/journal/<machine-id>.jsonl` in a clone of the repository on branch `main`; a run appends its own line and syncs afterwards, unless it is offline.
 A remote that refuses the connection counts as offline; one that answers "not found" is not offline and gets the `not-found` failure.
 `github.com/<you>/<repo>` and `owner/repo` mean GitHub over the machine's own Git sign-in; any other address goes to Git as written.
-The rebase conflict path aborts, resets to the remote and appends again every line past the marker `.git/roj-pushed-lines`.
+The rebase conflict path aborts, resets to the remote and appends again every line of this machine's shard that the commit both sides share does not have.
 **Failures.** `network` (offline: skipped with one line, exit `0`); `git` (authentication or a rejected push, with the Git message); `not-found` (the remote the profile names does not exist: says to create the private repository first); `state` (the clone has uncommitted foreign changes).
 **Agent output.**
 ```text

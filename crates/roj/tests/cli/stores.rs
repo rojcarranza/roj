@@ -200,6 +200,51 @@ fn a_push_the_host_rejects_once_is_retried_and_the_line_lands_once() {
     assert_eq!(clone_lines(&clone_of(&a)), vec![(id, 1)]);
 }
 
+/// Source: tech spec, `roj forget`: it removes the matching runs after the sync steps, so a run
+/// only another machine holds is found even when this machine's clone has none.
+#[test]
+fn forget_finds_runs_that_only_another_machine_holds() {
+    let a = Home::new();
+    let b = Home::new();
+    let remote = bare_remote(&a);
+    let dir_a = machine(&a, &remote, "personal");
+    let dir_b = machine(&b, &remote, "personal");
+    run_once(&b, &dir_b, "personal", "only-b");
+    sync(&b, &dir_b);
+
+    let out = ok_json(roj_in(&a, &dir_a, "personal").args(["forget", "--project", "app", "--yes"]));
+    assert_eq!(out["runs"], 1, "{out}");
+    assert_eq!(
+        remote_lines(&a, &remote, "peek8"),
+        Vec::<(String, u64)>::new()
+    );
+}
+
+/// Source: the captain's brief, "keeps every line once". A forget that removes nothing still
+/// pushes this machine's lines; a conflict afterwards must not bring them back or copy them.
+#[test]
+fn lines_another_machine_forgot_stay_gone_after_a_forget_that_removed_nothing() {
+    let a = Home::new();
+    let b = Home::new();
+    let remote = bare_remote(&a);
+    let dir_a = machine(&a, &remote, "personal");
+    let dir_b = machine(&b, &remote, "personal");
+    let keep = project(&a, "keep");
+
+    run_once(&a, &dir_a, "personal", "r1");
+    sync(&a, &dir_a);
+    run_once(&a, &dir_a, "personal", "r2");
+    ok_json(roj_in(&a, &dir_a, "personal").args(["forget", "--project", "nomatch", "--yes"]));
+    sync(&b, &dir_b);
+    ok_json(roj_in(&b, &dir_b, "personal").args(["forget", "--project", "app", "--yes"]));
+
+    let r3 = run_once(&a, &keep, "personal", "r3");
+    sync(&a, &dir_a);
+    let want = vec![(r3, 1)];
+    assert_eq!(clone_lines(&clone_of(&a)), want);
+    assert_eq!(remote_lines(&a, &remote, "peek9"), want);
+}
+
 /// Source: tech spec, `roj sync` step 3. A line written while the push runs is not in that
 /// commit, so a later conflict must add it back. A hook that appends a line to this machine's
 /// shard during the push puts one in exactly that window.

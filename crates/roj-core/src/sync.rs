@@ -13,7 +13,6 @@ use crate::paths::display;
 use crate::profile::{Memory, StoreKind};
 use crate::registry::Ctx;
 use serde::Serialize;
-use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -110,9 +109,6 @@ fn classify(remote: &str, stderr: &str) -> Error {
 }
 
 struct Repo {
-    /// How many lines of this machine's shard the last commit holds. Set under the journal
-    /// lock, so a line appended while the push runs is not counted as pushed.
-    committed: Cell<usize>,
     remote: String,
     dir: PathBuf,
     /// This machine's shard, relative to the clone.
@@ -125,7 +121,6 @@ impl Repo {
         let dir = journal::sync_dir(ctx, &mem.profile);
         atomic_file::create_dir_all(&dir)?;
         Ok(Repo {
-            committed: Cell::new(0),
             remote,
             dir,
             shard: format!("journal/{}.jsonl", journal::machine_id(ctx)?),
@@ -161,16 +156,22 @@ impl Repo {
         Ok(())
     }
 
-    fn marker(&self) -> PathBuf {
-        self.dir.join(".git").join("roj-pushed-lines")
+    /// The lines of this machine's shard at `rev`, none when that revision does not exist
+    /// or has no shard yet.
+    fn lines_at(&self, rev: &str) -> BTreeSet<String> {
+        match self.git(&["show", &format!("{rev}:{}", self.shard)]) {
+            Ok(raw) if raw.ok => raw.out.lines().map(str::to_string).collect(),
+            _ => BTreeSet::new(),
+        }
     }
 
-    /// How many lines of this machine's shard the repository already has.
-    fn pushed_lines(&self) -> usize {
-        std::fs::read_to_string(self.marker())
-            .ok()
-            .and_then(|t| t.trim().parse().ok())
-            .unwrap_or(0)
+    /// Lines this machine wrote that the repository's last known branch does not have yet.
+    fn pending_lines(&self) -> usize {
+        let known = self.lines_at(&format!("origin/{BRANCH}"));
+        self.own_lines()
+            .iter()
+            .filter(|l| !known.contains(*l))
+            .count()
     }
 
     fn own_lines(&self) -> Vec<String> {
@@ -179,8 +180,7 @@ impl Repo {
             .unwrap_or_default()
     }
 
-    fn mark_pushed(&self) -> Result<()> {
-        atomic_file::write(self.marker(), self.committed.get().to_string())?;
+    fn mark_synced(&self) -> Result<()> {
         atomic_file::write(
             self.dir.join(".git").join("roj-synced"),
             clock::now_secs().to_string(),
@@ -215,12 +215,6 @@ impl Repo {
     /// Commits this machine's shard, if it changed, and puts it on top of the remote's
     /// history. The caller holds the machine's journal lock, since this rewrites files.
     fn commit_and_rebase(&self) -> Result<()> {
-        self.commit_and_rebase_inner()?;
-        self.committed.set(self.own_lines().len());
-        Ok(())
-    }
-
-    fn commit_and_rebase_inner(&self) -> Result<()> {
         if self.dir.join(&self.shard).is_file() {
             self.must(&["add", "--", &self.shard])?;
             let status = self.must(&["status", "--porcelain", "--", &self.shard])?;
@@ -282,11 +276,19 @@ impl Repo {
 
     /// Only `roj forget` on another machine can make the rebase conflict: it removed lines
     /// of this machine's shard. Start from the remote's copy and add back what this machine
-    /// wrote since its last push.
+    /// wrote since the commit both sides share, which nothing but this machine appends to.
     fn take_remote_shard(&self) -> Result<()> {
         let origin = format!("origin/{BRANCH}");
+        let base = self
+            .must(&["merge-base", "HEAD", &origin])
+            .unwrap_or_default();
+        let in_base = if base.is_empty() {
+            BTreeSet::new()
+        } else {
+            self.lines_at(base.trim())
+        };
         let mine = self.own_lines();
-        let added: Vec<&String> = mine.iter().skip(self.pushed_lines()).collect();
+        let added: Vec<&String> = mine.iter().filter(|l| !in_base.contains(*l)).collect();
         self.must(&["reset", "-q", "--hard", &origin])?;
         let shard = self.dir.join(&self.shard);
         let mut text = atomic_file::read_to_string_if_exists(&shard)?.unwrap_or_default();
@@ -374,7 +376,7 @@ pub(crate) fn run(ctx: &Ctx, mem: &Memory, dry_run: bool) -> Result<Outcome> {
     } else {
         (0, 0)
     };
-    let pending = clone.own_lines().len().saturating_sub(clone.pushed_lines());
+    let pending = clone.pending_lines();
     if dry_run {
         let (_, machines) = if clone.dir.join("journal").is_dir() {
             clone.others()?
@@ -402,7 +404,7 @@ pub(crate) fn run(ctx: &Ctx, mem: &Memory, dry_run: bool) -> Result<Outcome> {
         Err(e) => return Err(e),
     }
     let (after, machines) = clone.others()?;
-    clone.mark_pushed()?;
+    clone.mark_synced()?;
     Ok(Outcome {
         pulled: after.saturating_sub(before),
         from_machines: machines,
@@ -465,9 +467,8 @@ pub(crate) fn forget_everywhere(
             "-m",
             "roj forget",
         ])?;
-        clone.committed.set(clone.own_lines().len());
         if !clone.push()? {
-            clone.mark_pushed()?;
+            clone.mark_synced()?;
             return Ok((removed, ids.len()));
         }
         // Everything else was pushed first, so resetting to the remote drops only this removal.

@@ -198,3 +198,36 @@ fn setup_changes_the_machines_profile_only_for_the_flag_not_for_the_environment(
     let plain = ok_json(h.roj().args(["route", "anything"]));
     assert_eq!(plain["profile"], "personal");
 }
+
+/// Source: the captain's brief, "routing reads only the current profile". A project store holds
+/// every profile's lines in one file, so the profile on each line is what separates them.
+#[test]
+fn a_project_store_shared_by_two_profiles_shows_each_only_its_own_runs() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let dir = project(&h, "app");
+    std::fs::write(dir.join("roj.toml"), "[memory]\nstore = \"project\"\n").unwrap();
+    for _ in 0..2 {
+        let run = ok_json(roj_in(&h, &dir, "work").args(["load", "pack/refactoring"]))["run"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        ok_json(roj_in(&h, &dir, "work").args(["done", "--run", &run, "--outcome", "done"]));
+    }
+    ok_json(roj_in(&h, &dir, "personal").args(["load", "pack/writing-plans"]));
+    assert_eq!(journal_lines(&dir.join(".roj/journal.jsonl")).len(), 5);
+
+    let history = ok_json(roj_in(&h, &dir, "personal").arg("history"));
+    assert_eq!(history["profiles"][0]["runs"], 1);
+    assert_eq!(
+        history["profiles"][0]["projects"][0]["skills"],
+        serde_json::json!([{"name": "pack/writing-plans", "count": 1}])
+    );
+    let route = ok_json(
+        roj_in(&h, &dir, "personal").args(["route", "restructure and clean up duplication"]),
+    );
+    assert_eq!(
+        candidate(&route, "pack/refactoring")["used_here"]["runs"],
+        0
+    );
+}
