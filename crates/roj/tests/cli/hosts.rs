@@ -153,9 +153,22 @@ fn the_start_line_is_off_until_asked_and_comes_out_leaving_the_persons_text() {
 fn for_copilot_the_start_line_goes_in_the_project_file_and_leaves_with_it() {
     let h = Home::new();
     let dir = project(&h, "app");
-    ok_json(roj_in(&h, &dir, "work").args(["setup", "--hosts", "copilot-vscode", "--start-line"]));
+    let out = ok_json(roj_in(&h, &dir, "work").args([
+        "setup",
+        "--hosts",
+        "copilot-vscode",
+        "--start-line",
+    ]));
     let file = dir.join(".github/copilot-instructions.md");
     assert!(std::fs::read_to_string(&file).unwrap().contains(START_LINE));
+    assert_eq!(out["start_line_files"].as_array().unwrap().len(), 1);
+    assert!(
+        out["start_line_files"][0]
+            .as_str()
+            .unwrap()
+            .ends_with(".github/copilot-instructions.md"),
+        "the output names the file it changed"
+    );
     ok_json(roj_in(&h, &dir, "work").args([
         "setup",
         "--hosts",
@@ -205,4 +218,64 @@ fn setup_proposes_checks_from_the_project_and_writes_them_only_when_confirmed() 
         serde_json::json!([["test", "make mine"]])
     );
     assert_eq!(out["checks_written"], false);
+}
+
+/// Source: architecture chapter 10: Copilot reads a project's instruction file, so with no
+/// project folder there is no file anyone reads and none is written.
+#[test]
+fn outside_a_project_the_copilot_start_line_is_skipped_and_says_so() {
+    let h = Home::new();
+    let out = ok_json(h.roj().current_dir(h.dir.path()).args([
+        "setup",
+        "--hosts",
+        "copilot-vscode",
+        "--start-line",
+    ]));
+    assert!(!h.dir.path().join(".github").exists());
+    assert_eq!(out["start_line"], "off");
+    assert_eq!(out["start_line_skipped"].as_array().unwrap().len(), 1);
+}
+
+/// Source: tech spec, `roj setup` ("every target is checked before the first write"): a run
+/// that is refused changes nothing, not the profile, not a host file and not `[checks]`.
+#[test]
+fn a_refused_setup_changes_nothing_at_all() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    write(
+        &dir,
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write(
+        h.dir.path(),
+        ".agents/skills/roj/SKILL.md",
+        "my own roj skill\n",
+    );
+    let before = snapshot(h.dir.path());
+    for args in [
+        vec![
+            "setup",
+            "--profile",
+            "other",
+            "--hosts",
+            "claude-code",
+            "--start-line",
+            "--remove-start-line",
+        ],
+        vec!["setup", "--profile", "other", "--hosts", "no-such-host"],
+        vec![
+            "setup",
+            "--profile",
+            "other",
+            "--hosts",
+            "claude-code,copilot-vscode",
+            "--checks",
+            "--yes",
+        ],
+    ] {
+        let (code, _) = fails(roj_in(&h, &dir, "work").args(&args));
+        assert!(code == 2 || code == 3, "{args:?} exited {code}");
+        assert_unchanged(&before, &snapshot(h.dir.path()));
+    }
 }

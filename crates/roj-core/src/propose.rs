@@ -1,6 +1,7 @@
 //! `[checks]` proposed from a project's own files: the commands a project already documents for
-//! formatting, linting and testing. Roj proposes and the person confirms; it never guesses a
-//! command the project does not already have.
+//! formatting, linting and testing, and the standard commands of a Rust or Go project. Roj
+//! proposes and the person confirms. A format check must only read: a script that rewrites
+//! files is never proposed, because it would change the project and always pass.
 
 use crate::atomic_file;
 use std::path::Path;
@@ -57,7 +58,7 @@ pub(crate) fn propose(root: &Path) -> Checks {
         };
         let mut out = Vec::new();
         for (name, targets) in [
-            ("format", &["fmt", "format"][..]),
+            ("format", &["fmt-check", "format-check"][..]),
             ("lint", &["lint"][..]),
             ("test", &["test"][..]),
         ] {
@@ -77,7 +78,7 @@ fn node(text: &str) -> Checks {
     let has = |s: &str| json["scripts"].get(s).is_some();
     let mut out = Vec::new();
     for (name, scripts) in [
-        ("format", &["format:check", "format"][..]),
+        ("format", &["format:check"][..]),
         ("lint", &["lint"][..]),
         ("test", &["test"][..]),
     ] {
@@ -107,6 +108,15 @@ mod tests {
             std::fs::write(d.path().join(n), t).unwrap();
         }
         d
+    }
+
+    #[test]
+    fn a_node_format_script_that_rewrites_files_is_not_a_format_check() {
+        let d = dir(&[(
+            "package.json",
+            r#"{"scripts":{"format":"prettier --write .","test":"vitest run"}}"#,
+        )]);
+        assert_eq!(propose(d.path()), [pair("test", "npm test")]);
     }
 
     #[test]

@@ -152,18 +152,10 @@ impl Session {
     }
 
     /// Run every step the way the skill does and finish with the checks and the record.
-    fn run_all(
-        &self,
-        id: &str,
-        kind: &str,
-        mode: &str,
-        playbook: &str,
-        check_fails: bool,
-    ) -> Value {
+    fn run_all(&self, id: &str, kind: &str, mode: &str, playbook: &str) -> Value {
         self.ledger(&["approve", id]);
         self.ledger(&["state", id, "--to", "running"]);
         let shown = self.ledger(&["show", id]);
-        let mut run: Option<String> = None;
         for step in shown["steps"].as_array().unwrap() {
             let n = step["n"].to_string();
             if step["target"].as_str().unwrap().starts_with("checks:") {
@@ -171,7 +163,7 @@ impl Session {
             }
             self.ledger(&["step", id, &n, "--state", "running"]);
             let skill = step["target"].as_str().unwrap();
-            let mut args = vec![
+            let args = vec![
                 "load",
                 skill,
                 "--need",
@@ -184,13 +176,11 @@ impl Session {
                 mode,
                 "--host",
                 "claude-code",
+                "--run",
+                id,
             ];
-            let prior = run.clone();
-            if let Some(r) = &prior {
-                args.extend(["--run", r]);
-            }
             let loaded = self.roj(&args);
-            run = Some(loaded["run"].as_str().unwrap().to_string());
+            assert_eq!(loaded["run"], id, "the ledger id is the run id");
             assert!(
                 loaded["loaded"][0]["path"]
                     .as_str()
@@ -200,15 +190,13 @@ impl Session {
             self.ledger(&["step", id, &n, "--state", "done", "--proof", "followed it"]);
         }
         self.ledger(&["state", id, "--to", "checking"]);
-        let _ = check_fails;
-        let run = run.unwrap();
+        let run = id.to_string();
         let out = roj_in(&self.h, &self.dir, "work")
             .args(["check", "--run", id])
             .output()
             .unwrap();
         let checked = json(&out.stdout);
         if checked["result"] == "passed" {
-            self.ledger(&["state", id, "--to", "done"]);
             self.roj(&[
                 "done",
                 "--run",
@@ -248,11 +236,15 @@ fn a_playbook_session_routes_plans_loads_runs_checks_and_records() {
     let s = session();
     let (route, plan) = s.plan_from_route("the login test fails with a bug", "bug", false);
     assert_eq!(route["playbook"]["name"], "bug");
+    assert_eq!(
+        route["ask"], "chains",
+        "route says when Roj waits, so direct mode can read it"
+    );
     let id = ledger_new(&s.h, &s.dir, "bug", "the login test fails", &plan)["id"]
         .as_str()
         .unwrap()
         .to_string();
-    let end = s.run_all(&id, "bug", "playbook", "bug", false);
+    let end = s.run_all(&id, "bug", "playbook", "bug");
     assert_eq!(end["check"]["result"], "passed");
 
     let shown = s.ledger(&["show", &id]);
@@ -294,7 +286,7 @@ fn a_crew_session_hands_each_step_to_a_subagent_that_reads_the_ledger_first() {
             .iter()
             .any(|st| st["crew"] == true)
     );
-    let end = s.run_all(&id, "feature", "crew", "feature", false);
+    let end = s.run_all(&id, "feature", "crew", "feature");
     assert_eq!(end["check"]["result"], "passed");
     assert_eq!(s.journal_line(end["run"].as_str().unwrap())["mode"], "crew");
     assert_eq!(s.ledger(&["show", &id])["state"], "done");
@@ -346,7 +338,7 @@ fn a_failed_check_in_a_session_stops_the_run_and_the_record_says_dropped() {
         .as_str()
         .unwrap()
         .to_string();
-    let end = s.run_all(&id, "bug", "playbook", "bug", true);
+    let end = s.run_all(&id, "bug", "playbook", "bug");
     assert_eq!(end["check"]["result"], "failed");
     assert_eq!(s.ledger(&["show", &id])["state"], "stopped");
     assert_eq!(

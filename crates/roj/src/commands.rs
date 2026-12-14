@@ -62,7 +62,7 @@ pub(crate) enum Cmd {
     Forget(forget::Args),
     /// Push and pull this profile's journal through its private repository
     Sync(sync::Args),
-    /// Set this machine's profile and where each profile keeps its journal
+    /// Set the profile and journal place, write the roj skill to agent hosts, propose checks
     Setup(setup::Args),
     /// Run the project's own format, lint and test commands from [checks]
     Check(check::Args),

@@ -53,12 +53,23 @@ pub struct SetupResult {
     pub hosts: Vec<HostRow>,
     /// `on` where a start line is in a file Roj wrote it to, else `off`.
     pub start_line: &'static str,
+    /// The instruction files this run changed.
+    pub start_line_files: Vec<String>,
+    /// Hosts whose start line was left out, and why.
+    pub start_line_skipped: Vec<String>,
     /// What `--checks` found, as name and command.
     pub checks_proposed: Vec<(String, String)>,
     pub checks_written: bool,
 }
 
 pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
+    // Everything that can be refused is checked first, so a refused run changes nothing.
+    if args.start_line && args.remove_start_line {
+        return Err(Error::new(
+            Kind::Usage,
+            "--start-line and --remove-start-line cannot go together",
+        ));
+    }
     let file = ctx.machine().manifest;
     let mut manifest = Manifest::load(&file)?;
     let before = atomic_file::read_to_string_if_exists(&file)?;
@@ -91,6 +102,11 @@ pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
     } else if args.remote.is_some() {
         return Err(Error::new(Kind::Usage, "--remote goes with --memory sync"));
     }
+    let home = host::home()?;
+    let plan = plan_hosts(args, &home)?;
+    let lines = plan_start_line(ctx, args, &home)?;
+    checks(ctx, args, false)?;
+
     let wrote = args.profile.is_some() || args.memory.is_some();
     if wrote {
         manifest.save()?;
@@ -98,9 +114,9 @@ pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
     let changed = wrote && atomic_file::read_to_string_if_exists(&file)? != before;
     let profile = profile::current(ctx)?;
     let memory = profile::memory(ctx, &profile)?;
-    let hosts = write_hosts(args)?;
-    let (checks_proposed, checks_written) = checks(ctx, args)?;
-    let start_line = hosts_start_line(ctx, args)?;
+    let hosts = write_hosts(&plan)?;
+    let (checks_proposed, checks_written) = checks(ctx, args, true)?;
+    let (start_line, start_line_files, start_line_skipped) = apply_start_line(&lines)?;
     Ok(SetupResult {
         profile,
         memory: memory.kind,
@@ -109,6 +125,8 @@ pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
         changed,
         hosts,
         start_line,
+        start_line_files,
+        start_line_skipped,
         checks_proposed,
         checks_written,
     })
@@ -127,40 +145,59 @@ fn chosen_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<Host>> {
     args.hosts.iter().map(|h| host::find(h)).collect()
 }
 
-fn write_hosts(args: &SetupArgs) -> Result<Vec<HostRow>> {
-    let home = host::home()?;
+struct HostPlan {
+    host: Host,
+    skill_file: std::path::PathBuf,
+    skill: String,
+    skill_plan: Write,
+    crew: Option<(std::path::PathBuf, String, Write)>,
+}
+
+fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>> {
     let roj = std::env::current_exe().map_err(|e| Error::io("Roj's own program", &e))?;
     let skill = host::skill_text(&roj);
     let crew = host::crew_text();
-    let hosts = chosen_hosts(args, &home)?;
     let mut plans = Vec::new();
-    for h in &hosts {
-        let skill_plan = host::plan_write(&h.skill_file(&home), &skill)?;
-        let crew_plan = match h.crew_path(&home) {
-            Some(f) => Some((f.clone(), host::plan_write(&f, &crew)?)),
+    for h in chosen_hosts(args, home)? {
+        let skill_file = h.skill_file(home);
+        let skill_plan = host::plan_write(&skill_file, &skill)?;
+        let crew = match h.crew_path(home) {
+            Some(f) => {
+                let plan = host::plan_write(&f, &crew)?;
+                Some((f, crew.clone(), plan))
+            }
             None => None,
         };
-        plans.push((*h, skill_plan, crew_plan));
+        plans.push(HostPlan {
+            host: h,
+            skill_file,
+            skill: skill.clone(),
+            skill_plan,
+            crew,
+        });
     }
+    Ok(plans)
+}
+
+fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
     let mut rows = Vec::new();
-    for (h, skill_plan, crew_plan) in plans {
-        let file = h.skill_file(&home);
-        if skill_plan != Write::Same {
-            atomic_file::write_atomic(&file, &skill)?;
+    for p in plans {
+        if p.skill_plan != Write::Same {
+            atomic_file::write_atomic(&p.skill_file, &p.skill)?;
         }
-        let mut written = label(skill_plan);
-        if let Some((f, plan)) = &crew_plan
+        let mut written = label(p.skill_plan);
+        if let Some((f, text, plan)) = &p.crew
             && *plan != Write::Same
         {
-            atomic_file::write_atomic(f, &crew)?;
+            atomic_file::write_atomic(f, text)?;
             if written == "unchanged" {
                 written = label(*plan);
             }
         }
         rows.push(HostRow {
-            host: h.id,
-            skill: display(&file),
-            crew_file: crew_plan.map(|(f, _)| display(&f)),
+            host: p.host.id,
+            skill: display(&p.skill_file),
+            crew_file: p.crew.as_ref().map(|(f, _, _)| display(f)),
             written,
         });
     }
@@ -175,47 +212,80 @@ fn label(w: Write) -> &'static str {
     }
 }
 
-/// Adds or removes the start line, and says whether any host has it now. Nothing touches an
-/// instruction file unless the person asks with a flag.
-fn hosts_start_line(ctx: &Ctx, args: &SetupArgs) -> Result<&'static str> {
-    if args.start_line && args.remove_start_line {
-        return Err(Error::new(
-            Kind::Usage,
-            "--start-line and --remove-start-line cannot go together",
-        ));
-    }
-    let home = host::home()?;
-    let project = ctx.project_root();
-    let hosts = chosen_hosts(args, &home)?;
-    let mut on = false;
-    for h in hosts {
-        let file = h.start_line_path(&home, &project);
+/// One instruction file the start line is added to or taken out of.
+struct LineEdit {
+    file: std::path::PathBuf,
+    /// The file as it will be; none removes it.
+    text: Option<String>,
+    write: bool,
+    on: bool,
+}
+
+/// What the start line flags would do, with nothing written. Nothing touches an instruction
+/// file unless the person asks with a flag.
+fn plan_start_line(
+    ctx: &Ctx,
+    args: &SetupArgs,
+    home: &std::path::Path,
+) -> Result<(Vec<LineEdit>, Vec<String>)> {
+    let project = ctx.has_project_root().then(|| ctx.project_root());
+    let mut edits = Vec::new();
+    let mut skipped = Vec::new();
+    for h in chosen_hosts(args, home)? {
+        let Some(file) = h.start_line_path(home, project.as_deref()) else {
+            if args.start_line {
+                skipped.push(format!(
+                    "{}: no project folder here, so its start line is skipped; run setup inside the project",
+                    h.id
+                ));
+            }
+            continue;
+        };
         let old = atomic_file::read_to_string_if_exists(&file)?;
+        let mut edit = LineEdit {
+            text: old.clone(),
+            file,
+            write: false,
+            on: old.as_deref().is_some_and(host::has_start_line),
+        };
         if args.start_line {
             let text = host::with_start_line(old.as_deref().unwrap_or_default());
-            if old.as_deref() != Some(text.as_str()) {
-                atomic_file::write_atomic(&file, &text)?;
+            edit.write = old.as_deref() != Some(text.as_str());
+            edit.text = Some(text);
+            edit.on = true;
+        } else if args.remove_start_line
+            && let Some(old) = old
+        {
+            let text = host::without_start_line(&old);
+            edit.write = text != old;
+            edit.text = (!text.is_empty()).then_some(text);
+            edit.on = false;
+        }
+        edits.push(edit);
+    }
+    Ok((edits, skipped))
+}
+
+fn apply_start_line(
+    plan: &(Vec<LineEdit>, Vec<String>),
+) -> Result<(&'static str, Vec<String>, Vec<String>)> {
+    let mut files = Vec::new();
+    for e in &plan.0 {
+        if e.write {
+            match &e.text {
+                Some(text) => atomic_file::write_atomic(&e.file, text)?,
+                None => atomic_file::remove_file(&e.file)?,
             }
-            on = true;
-        } else if args.remove_start_line {
-            if let Some(old) = old {
-                let text = host::without_start_line(&old);
-                if text.is_empty() {
-                    atomic_file::remove_file(&file)?;
-                } else if text != old {
-                    atomic_file::write_atomic(&file, &text)?;
-                }
-            }
-        } else if old.as_deref().is_some_and(host::has_start_line) {
-            on = true;
+            files.push(display(&e.file));
         }
     }
-    Ok(if on { "on" } else { "off" })
+    let on = plan.0.iter().any(|e| e.on);
+    Ok((if on { "on" } else { "off" }, files, plan.1.clone()))
 }
 
 /// With `--checks`, what the project's files suggest; with `--yes` too, written to its
 /// `roj.toml` unless the project already has `[checks]`.
-fn checks(ctx: &Ctx, args: &SetupArgs) -> Result<(Vec<(String, String)>, bool)> {
+fn checks(ctx: &Ctx, args: &SetupArgs, apply: bool) -> Result<(Vec<(String, String)>, bool)> {
     if !args.checks {
         return Ok((Vec::new(), false));
     }
@@ -230,6 +300,9 @@ fn checks(ctx: &Ctx, args: &SetupArgs) -> Result<(Vec<(String, String)>, bool)> 
     let proposed = propose::propose(&ctx.project_root());
     if proposed.is_empty() || !args.yes {
         return Ok((proposed, false));
+    }
+    if !apply {
+        return Ok((proposed, true));
     }
     manifest.put_checks(&proposed)?;
     manifest.save()?;
@@ -256,6 +329,12 @@ impl Report for SetupResult {
             }
         }
         lines.push(format!("start-line: {}", self.start_line));
+        for f in &self.start_line_files {
+            lines.push(format!("  changed: {f}"));
+        }
+        for s in &self.start_line_skipped {
+            lines.push(format!("  {s}"));
+        }
         if !self.checks_proposed.is_empty() {
             let names: Vec<&str> = self
                 .checks_proposed

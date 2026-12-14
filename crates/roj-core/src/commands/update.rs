@@ -318,6 +318,10 @@ impl<'a> Planner<'a> {
             commit: up.commit.clone(),
             path: found.rel.clone(),
             hash: skill::hash_dir(&found.dir)?,
+            copied: match &before {
+                Some(b) if b.commit == up.commit => b.copied.clone(),
+                _ => Some(crate::clock::today()),
+            },
         };
         let work = store.work(&scope.id, &src.name, skill_name);
         let has_work = work.is_dir();

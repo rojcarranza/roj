@@ -19,12 +19,17 @@ pub fn ledger_page(ctx: &Ctx, args: &LedgerIdArgs) -> Result<LedgerPageResult> {
     atomic_file::write_atomic(&file, &html(&led))?;
     // The page is offered for review only when the person named a tool for it and it is
     // on this machine; otherwise the plan stays in the chat.
+    // A tool counts only when registered with `roj tool add` (ADR-0010), so its outside
+    // flag is known and it is on this machine.
+    let tools = tool::all_tools(ctx)?;
     let review = setting(ctx, |m: &Manifest| m.string_in("plan", "review"))?
-        .filter(|name| tool::find_program(name).is_some());
+        .and_then(|name| tool::find_tool(&tools, &name).ok().cloned())
+        .filter(tool::ToolInfo::ready);
     Ok(LedgerPageResult {
         id: led.id,
         path: display(&file),
-        review_tool: review,
+        review_outside: review.as_ref().is_some_and(|t| t.outside),
+        review_tool: review.map(|t| t.name),
     })
 }
 
@@ -108,6 +113,8 @@ pub struct LedgerPageResult {
     pub path: String,
     /// The registered review tool that can open the page; none keeps the plan in the chat.
     pub review_tool: Option<String>,
+    /// The tool acts outside the machine, so opening the page waits for a yes.
+    pub review_outside: bool,
 }
 
 impl Report for LedgerPageResult {
@@ -115,6 +122,8 @@ impl Report for LedgerPageResult {
         let mut lines = vec![format!("page: {}  ledger: {}", self.path, self.id)];
         if self.review_tool.is_none() {
             lines.push("no review tool: keep the plan in the chat".into());
+        } else if self.review_outside {
+            lines.push("the review tool acts outside this machine: ask before opening it".into());
         }
         lines
     }
@@ -122,6 +131,6 @@ impl Report for LedgerPageResult {
     fn next(&self) -> Option<String> {
         self.review_tool
             .as_ref()
-            .map(|t| format!("{t} {}", self.path))
+            .map(|t| format!("{t} \"{}\"", self.path))
     }
 }

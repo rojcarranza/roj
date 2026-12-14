@@ -192,3 +192,69 @@ fn a_project_with_no_checks_or_an_unknown_check_name_is_refused_with_the_way_out
     assert_eq!(err["error"]["message"], "no check named lint");
     assert_eq!(err["error"]["next"], "the checks are test");
 }
+
+/// Source: the brief, "saves the output in the ledger": a step is marked done only on the proof
+/// of every check it lists, and with a ledger the step's own checks are the default.
+#[test]
+fn with_a_ledger_the_steps_own_checks_run_and_a_subset_never_marks_it_done() {
+    let h = Home::new();
+    let dir = project_with_checks(
+        &h,
+        "app",
+        &[
+            ("format", GOOD),
+            ("lint", GOOD),
+            ("test", GOOD),
+            ("extra", BAD),
+        ],
+    );
+    let id = running_ledger(&h, &dir);
+    let part = ok_json(roj_in(&h, &dir, "work").args(["check", "lint", "--run", &id]));
+    assert_eq!(part["result"], "passed");
+    let shown = ok_json(roj_in(&h, &dir, "work").args(["ledger", "show", &id]));
+    assert_eq!(
+        shown["steps"][1]["state"], "planned",
+        "one passing check of three is not a done step"
+    );
+    let all = ok_json(roj_in(&h, &dir, "work").args(["check", "--run", &id]));
+    let names: Vec<&str> = all["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        ["format", "lint", "test"],
+        "the extra check is not the step's"
+    );
+    let shown = ok_json(roj_in(&h, &dir, "work").args(["ledger", "show", &id]));
+    assert_eq!(shown["steps"][1]["state"], "done");
+}
+
+/// Source: the brief, "A check ... has a timeout": a check that times out leaves nothing
+/// running behind it, because what it started would keep writing into the next check's output.
+#[cfg(unix)]
+#[test]
+fn a_timed_out_check_takes_what_it_started_with_it() {
+    let h = Home::new();
+    let pid_file = h.dir.path().join("grandchild.pid");
+    let command = format!("sh -c 'sleep 60 & echo $! > {}; wait'", pid_file.display());
+    let dir = project_with_checks(&h, "app", &[("slow", &command)]);
+    let out = roj_in(&h, &dir, "work")
+        .args(["check", "--timeout", "1"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let pid = std::fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .to_string();
+    let alive = std::process::Command::new("kill")
+        .args(["-0", &pid])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success();
+    assert!(!alive, "the grandchild {pid} is still running");
+}

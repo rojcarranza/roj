@@ -34,23 +34,6 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     if all.is_empty() {
         return Err(no_checks());
     }
-    let chosen: Vec<(String, String)> = if args.names.is_empty() {
-        all
-    } else {
-        args.names
-            .iter()
-            .map(|n| {
-                all.iter()
-                    .find(|(name, _)| name == n)
-                    .cloned()
-                    .ok_or_else(|| {
-                        let have: Vec<&str> = all.iter().map(|(k, _)| k.as_str()).collect();
-                        Error::new(Kind::NotFound, format!("no check named {n}"))
-                            .next(format!("the checks are {}", have.join(", ")))
-                    })
-            })
-            .collect::<Result<_>>()?
-    };
     let mut led = match &args.run {
         Some(id) => Some(open_ledger(ctx, id, args.step)?),
         None if args.step.is_some() => {
@@ -59,13 +42,29 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         None => None,
     };
     let step = led.as_ref().map(|l| step_for(l, args.step)).transpose()?;
+    if let (Some(l), Some(n)) = (&led, step) {
+        crate::commands::ledger::require_outside_yes(l, n)?;
+    }
+    // With a ledger, the step's own checks are the default, so a step is never marked done
+    // on the proof of some other set of commands.
+    let step_checks: Vec<String> = match (&led, step) {
+        (Some(l), Some(n)) => l.steps[n - 1].checks.clone(),
+        _ => Vec::new(),
+    };
+    let wanted: &[String] = if args.names.is_empty() {
+        &step_checks
+    } else {
+        &args.names
+    };
+    let chosen = choose(all, wanted)?;
 
     let root = ctx.project_root();
     let scratch = Scratch::new(&ctx.dirs.data, "check")?;
     let mut rows: Vec<CheckRow> = Vec::new();
     let mut proof = String::new();
     let mut failed: Option<String> = None;
-    for (name, command) in &chosen {
+    let mut passed_names: Vec<&str> = Vec::new();
+    for (i, (name, command)) in chosen.iter().enumerate() {
         if failed.is_some() && !args.keep_going {
             rows.push(CheckRow::skipped(name, command));
             continue;
@@ -74,7 +73,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             &root,
             command,
             Duration::from_secs(args.timeout_secs),
-            scratch.path(),
+            &scratch.path().join(format!("output-{i}.txt")),
         );
         let _ = writeln!(
             proof,
@@ -84,7 +83,9 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             ran.output.trim_end()
         );
         proof.push('\n');
-        if !ran.passed() && failed.is_none() {
+        if ran.passed() {
+            passed_names.push(name);
+        } else if failed.is_none() {
             failed = Some(name.clone());
         }
         rows.push(CheckRow::of(name, command, &ran));
@@ -108,9 +109,17 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
                 );
                 stopped_run = Some(led.id.clone());
             }
-        } else {
+        } else if step_checks
+            .iter()
+            .all(|c| passed_names.contains(&c.as_str()))
+        {
             led.steps[step - 1].state = StepState::Done;
             led.push_event(&format!("step {step} done"), Some("every check passed"));
+        } else {
+            led.push_event(
+                &format!("step {step} checked"),
+                Some("some of its checks have not run yet"),
+            );
         }
         led.save()?;
     }
@@ -122,6 +131,26 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         step,
         stopped_run,
     })
+}
+
+/// The named checks in the order named; none named means all of them.
+fn choose(all: Vec<(String, String)>, wanted: &[String]) -> Result<Vec<(String, String)>> {
+    if wanted.is_empty() {
+        return Ok(all);
+    }
+    wanted
+        .iter()
+        .map(|n| {
+            all.iter()
+                .find(|(name, _)| name == n)
+                .cloned()
+                .ok_or_else(|| {
+                    let have: Vec<&str> = all.iter().map(|(k, _)| k.as_str()).collect();
+                    Error::new(Kind::NotFound, format!("no check named {n}"))
+                        .next(format!("the checks are {}", have.join(", ")))
+                })
+        })
+        .collect()
 }
 
 fn no_checks() -> Error {
@@ -200,7 +229,7 @@ impl Ran {
     }
 }
 
-fn run_one(root: &Path, command: &str, timeout: Duration, scratch: &Path) -> Ran {
+fn run_one(root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
     let failed = |why: String| Ran {
         code: None,
         output: String::new(),
@@ -214,20 +243,23 @@ fn run_one(root: &Path, command: &str, timeout: Duration, scratch: &Path) -> Ran
     };
     let program = tool::find_program(&words[0]).unwrap_or_else(|| words[0].clone().into());
     // One file takes both streams, so the lines keep the order the command wrote them in.
-    let file = scratch.join("output.txt");
-    let Ok(out) = std::fs::File::create(&file) else {
+    let Ok(out) = std::fs::File::create(file) else {
         return failed("no scratch file for the output".into());
     };
     let Ok(out2) = out.try_clone() else {
         return failed("no scratch file for the output".into());
     };
-    let spawned = Command::new(&program)
+    let mut command = Command::new(&program);
+    command
         .args(&words[1..])
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::from(out))
-        .stderr(Stdio::from(out2))
-        .spawn();
+        .stderr(Stdio::from(out2));
+    // Its own process group, so a timeout can stop what the command started as well.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let spawned = command.spawn();
     let mut child = match spawned {
         Ok(c) => c,
         Err(e) => return failed(e.to_string()),
@@ -237,7 +269,7 @@ fn run_one(root: &Path, command: &str, timeout: Duration, scratch: &Path) -> Ran
         match child.try_wait() {
             Ok(Some(status)) => break (status.code(), false),
             Ok(None) if started.elapsed() >= timeout => {
-                let _ = child.kill();
+                kill_tree(&mut child);
                 let _ = child.wait();
                 break (None, true);
             }
@@ -245,7 +277,7 @@ fn run_one(root: &Path, command: &str, timeout: Duration, scratch: &Path) -> Ran
             Err(_) => break (None, false),
         }
     };
-    let output = atomic_file::read(&file)
+    let output = atomic_file::read(file)
         .map(|b| String::from_utf8_lossy(&b).replace("\r\n", "\n"))
         .unwrap_or_default();
     Ran {
@@ -254,6 +286,24 @@ fn run_one(root: &Path, command: &str, timeout: Duration, scratch: &Path) -> Ran
         timed_out,
         start_error: None,
     }
+}
+
+/// Stops the command and everything it started: a test runner's grandchildren would
+/// otherwise outlive the timeout and keep writing.
+fn kill_tree(child: &mut std::process::Child) {
+    let pid = child.id().to_string();
+    #[cfg(unix)]
+    let _ = Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pid}")])
+        .stderr(Stdio::null())
+        .status();
+    #[cfg(windows)]
+    let _ = Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &pid])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let _ = child.kill();
 }
 
 /// A command line split into words the way a shell reads quotes, with no other shell syntax:

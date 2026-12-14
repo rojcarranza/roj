@@ -527,9 +527,9 @@ next: roj show superpowers/test-driven-development
 **Inputs.**
 A skill or tool name. `--files` lists the files.
 **Output.**
-Source, commit, licence, scripts, tools its collection brings, `requires` (other registered skills its files name as `source/skill` or `source:skill`), state, the job it fills, the preference lines and playbooks that name it, and a flag when its text tells the agent to use the host's own skill tool.
+Source, commit, the day the commit was copied here (`copied`, when the lock records it), licence, scripts, tools its collection brings, `requires` (other registered skills its files name as `source/skill` or `source:skill`), state, the job it fills, the preference lines and playbooks that name it, and a flag when its text tells the agent to use the host's own skill tool.
 For a tool: kind, use line, the program or a script's interpreter and where it is found, the install hint, and for a script its stored text, whether the stored copy matches the lock, and whether this version is allowed.
-The licence is the one recorded when the skill was stored; a copy stored before Roj recorded it says `unknown`.
+`roj add` and `roj update` record the copy day in `roj.lock`. The licence is the one recorded when the skill was stored; a copy stored before Roj recorded it says `unknown`.
 **Failures.** `not-found` (lists neighbours); `parse` (an unreadable skill header).
 **Agent output.**
 ```text
@@ -597,7 +597,7 @@ next: roj list
 The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
 **Output.**
 Ranks every registered skill and tool by BM25 over name, description and job, then lifts skills used in this project in the current profile, weighing the outcome (a run that ended `done` lifts most, `partial` less, `dropped` lowers the skill), and skills named by the current preference order.
-Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, and `next:`.
+Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, `ask` (the effective setting for when Roj waits for a yes, the strictest of the project's and the machine's), and `next:`.
 Reads only the current profile's journal.
 Works offline; calls no model.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest).
@@ -652,6 +652,8 @@ next: read SKILL.md at path
 
 `roj done --run <id> --outcome done|partial|dropped [--note "<text>"]`
 
+A ledger's id is its run's id: `roj load --run <ledger id>` opens the journal run on the first load, and `roj done` moves that ledger (`done`, or `stopped` for `partial` and `dropped`), refusing with `state` before it records anything when the ledger cannot end that way.
+
 **Inputs.**
 The run id from `roj load`; the outcome; an optional note.
 **Output.**
@@ -668,7 +670,7 @@ done: 01JF4Z  outcome: done  profile: work
 `roj ledger new --need "<text>" --kind <kind> [--design <file>] < plan.json` ; `roj ledger show <id>` ; `roj ledger step <id> <n> --state <s> [--proof "<text>"]` ; `roj ledger state <id> --to <state> [--reason "<text>"]` ; `roj ledger revise <id> < plan.json` ; `roj ledger design <id> --file <file>` ; `roj ledger approve <id> [--step <n>] [--by-setting]` ; `roj ledger page <id>` ; `roj ledger list [--open]`
 
 **Inputs.** `new`: the user's words, the kind and the plan (jobs, skills or tools, touches, outside flag) as JSON on standard input; optionally a design file. `show`, `page`: a ledger id. `step`: a step number and one of `planned`, `running`, `done`, `failed`, `skipped`. `state`: a target run state. `revise`: the whole plan again; steps that have started stay as they were and later ones are replaced. `design`: the saved design for the plan step. `approve`: the user's yes for a ledger, or for one step that acts outside the machine; `--by-setting` stands in for the yes only for a plan that stays on the machine, and for a chain only when `ask = never`.
-**Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a program found on the path, the `review_tool` and the line that opens the page with it. `approve` records the yes with its time; with `[safety] approve = "tty"` it asks on the terminal itself.
+**Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers: a step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too. The `ask` and `[safety] approve` settings take the strictest value found in the project's and the machine's `roj.toml`, so a project never loosens what the machine asks for. with `[safety] approve = "tty"` it asks on the terminal itself.
 Every state change appends to the state history.
 **Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal); `parse` (a malformed plan).
 **Agent output.**

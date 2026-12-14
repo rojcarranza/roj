@@ -96,7 +96,7 @@ pub(crate) struct Approve {
     /// A step that acts outside this machine
     #[arg(long)]
     step: Option<usize>,
-    /// Record that the settings need no yes (a plan that stays on the machine, with ask = never)
+    /// Record that the settings need no yes: a one-step plan with no crew step that stays on the machine, or a chain only when ask = never
     #[arg(long)]
     by_setting: bool,
 }

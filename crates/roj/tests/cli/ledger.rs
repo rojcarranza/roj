@@ -191,7 +191,12 @@ fn the_setting_stands_in_for_a_yes_only_for_a_plan_that_stays_on_the_machine() {
     assert!(text.contains(r#""by":"setting""#));
 
     // A chain needs the user's yes while `ask` is the default, and none once it is never.
-    let chain = ledger_new(&h, &dir, "bug", "n", PLAN)["id"]
+    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"}]}"#;
+    let chain = ledger_new(&h, &dir, "bug", "n", two)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let crew = ledger_new(&h, &dir, "bug", "n", PLAN)["id"]
         .as_str()
         .unwrap()
         .to_string();
@@ -206,6 +211,78 @@ fn the_setting_stands_in_for_a_yes_only_for_a_plan_that_stays_on_the_machine() {
         ledger(&h, &dir, &["approve", &chain, "--by-setting"])["state"],
         "approved"
     );
+
+    // A plan with a crew step, or a crew or handoff plan, waits for the user's yes whatever
+    // the setting says (the brief: "wait for your yes on a chain or crew").
+    let (code, err) =
+        fails(roj_in(&h, &dir, "work").args(["ledger", "approve", &crew, "--by-setting"]));
+    assert_eq!(code, 3);
+    assert_eq!(
+        err["error"]["message"],
+        "a crew or handoff plan waits for the user's own yes"
+    );
+    let handoff = r#"{"mode":"handoff","steps":[{"job":"send","skill":"a/b"}]}"#;
+    let handoff = ledger_new(&h, &dir, "act", "n", handoff)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (code, _) =
+        fails(roj_in(&h, &dir, "work").args(["ledger", "approve", &handoff, "--by-setting"]));
+    assert_eq!(code, 3);
+}
+
+/// Source: the brief, "always before a handoff or a step whose tool acts outside the machine":
+/// an outside step cannot be marked done, by a step move or by `roj check`, without its yes.
+#[test]
+fn an_outside_step_cannot_reach_done_without_its_own_yes() {
+    let (h, dir) = setup();
+    ok_json(
+        h.roj()
+            .args(["tool", "add", "git", "--use", "sign in", "--outside"]),
+    );
+    let plan = r#"{"steps":[{"job":"signin","tool":"git"},{"job":"verify","checks":["test"]}]}"#;
+    let id = ledger_new(&h, &dir, "act", "n", plan)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ledger(&h, &dir, &["approve", &id]);
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    let (code, err) =
+        fails(roj_in(&h, &dir, "work").args(["ledger", "step", &id, "1", "--state", "done"]));
+    assert_eq!(code, 3);
+    assert!(
+        err["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("has no yes")
+    );
+    assert_eq!(
+        ledger(&h, &dir, &["show", &id])["steps"][0]["state"],
+        "planned"
+    );
+}
+
+/// Source: the brief, "waits for the captain's yes", and `[safety] approve = "tty"`: a project's
+/// `roj.toml`, which can arrive in a cloned repository, never loosens a setting of the machine.
+#[test]
+fn a_project_file_cannot_loosen_a_safety_setting_of_the_machine() {
+    let (h, dir) = setup();
+    append_machine_config(&h, "ask = \"always\"\n[safety]\napprove = \"tty\"\n");
+    write(
+        &dir,
+        "roj.toml",
+        "version = 1\nask = \"never\"\n[safety]\napprove = \"record\"\n[checks]\ntest = \"git --version\"\n",
+    );
+    let one = r#"{"mode":"playbook","steps":[{"job":"review","skill":"a/b"}]}"#;
+    let id = ledger_new(&h, &dir, "review", "n", one)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (code, _) =
+        fails(roj_in(&h, &dir, "work").args(["ledger", "approve", &id, "--by-setting"]));
+    assert_eq!(code, 3, "ask = always on the machine still holds");
+    let (code, err) = fails(roj_in(&h, &dir, "work").args(["ledger", "approve", &id]));
+    assert_eq!(code, 3, "approve = tty on the machine still holds: {err}");
 }
 
 /// Source: tech spec, `[safety] approve = "tty"`: where there is no terminal the yes cannot be given.
@@ -319,6 +396,87 @@ fn revising_changes_unstarted_steps_and_refuses_to_rewrite_a_started_one() {
         err["error"]["message"],
         "steps 1 to 1 have started and cannot change"
     );
+
+    // The same first step in a longer plan keeps the state it had reached.
+    ledger(
+        &h,
+        &dir,
+        &["step", &id, "1", "--state", "done", "--proof", "found it"],
+    );
+    let out = ok_json(
+        roj_in(&h, &dir, "work")
+            .args(["ledger", "revise", &id])
+            .write_stdin(revised),
+    );
+    assert_eq!(out["steps"][0]["state"], "done");
+    assert_eq!(out["steps"].as_array().unwrap().len(), 4);
+}
+
+/// Source: the saved design and proof come back as written: the ledger's own section markers
+/// inside them never start or end a section.
+#[test]
+fn a_design_or_proof_that_shows_ledger_markers_comes_back_whole() {
+    let (h, dir) = setup();
+    let words = "to change <!-- roj:design -->\nthe header <!-- roj:proofs -->\n";
+    let id = ledger_new(&h, &dir, "bug", words, PLAN)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let design = "How the ledger is laid out:\n<!-- roj:proofs -->\nstep 1\n<!-- /roj:proofs -->\n<!-- roj:design -->\nx\n";
+    write(&dir, "design.md", design);
+    ledger(&h, &dir, &["design", &id, "--file", "design.md"]);
+    ledger(&h, &dir, &["approve", &id]);
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "running"]);
+    let proof = "output:\n<!-- roj:words -->\nnot the words\n";
+    ledger(
+        &h,
+        &dir,
+        &["step", &id, "1", "--state", "done", "--proof", proof],
+    );
+    let shown = ledger(&h, &dir, &["show", &id]);
+    assert_eq!(shown["design"], design);
+    assert_eq!(shown["words"], words);
+    assert_eq!(shown["steps"][0]["proof"], proof);
+}
+
+/// Source: the approved tech spec's `roj done`: a run and its ledger share one id, and a run
+/// cannot be recorded done while its ledger cannot end that way.
+#[test]
+fn done_ends_the_ledger_that_shares_its_id_and_refuses_a_stopped_one() {
+    let (h, dir) = setup();
+    register(&h, &real_pack(&h));
+    let one =
+        r#"{"mode":"playbook","steps":[{"job":"review","skill":"pack/systematic-debugging"}]}"#;
+    let id = ledger_new(&h, &dir, "review", "look it over", one)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ledger(&h, &dir, &["approve", &id]);
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "done"]);
+    ledger(&h, &dir, &["state", &id, "--to", "checking"]);
+    let loaded =
+        ok_json(roj_in(&h, &dir, "work").args(["load", "pack/systematic-debugging", "--run", &id]));
+    assert_eq!(loaded["run"], id.as_str(), "the ledger id is the run id");
+    ok_json(roj_in(&h, &dir, "work").args(["done", "--run", &id, "--outcome", "done"]));
+    assert_eq!(ledger(&h, &dir, &["show", &id])["state"], "done");
+
+    let id2 = ledger_new(&h, &dir, "review", "again", one)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ledger(
+        &h,
+        &dir,
+        &["state", &id2, "--to", "stopped", "--reason", "no"],
+    );
+    ok_json(roj_in(&h, &dir, "work").args(["load", "pack/systematic-debugging", "--run", &id2]));
+    let (code, err) =
+        fails(roj_in(&h, &dir, "work").args(["done", "--run", &id2, "--outcome", "done"]));
+    assert_eq!(code, 3);
+    assert_eq!(err["error"]["kind"], "state");
 }
 
 /// Source: the brief, "the captain can ask for a page ... one HTML file, opens it with the tool
@@ -340,13 +498,20 @@ fn the_page_is_one_escaped_html_file_and_names_a_review_tool_only_when_it_is_the
     assert!(!page.contains("<script>alert"));
     assert_eq!(page.matches("<html").count(), 1);
 
-    // `git` is on the path; a tool that is not, is not offered.
+    // A program on the path that was never registered is not offered (ADR-0010); a registered
+    // one is, with its path quoted, and its outside flag is passed on.
     write(&dir, "roj.toml", "version = 1\n[plan]\nreview = \"git\"\n");
+    assert_eq!(ledger(&h, &dir, &["page", &id])["review_tool"], Value::Null);
+    ok_json(
+        h.roj()
+            .args(["tool", "add", "git", "--use", "review a page", "--outside"]),
+    );
     let git = ledger(&h, &dir, &["page", &id]);
     assert_eq!(git["review_tool"], "git");
+    assert_eq!(git["review_outside"], true);
     assert_eq!(
         git["next"],
-        format!("git {}", git["path"].as_str().unwrap())
+        format!("git \"{}\"", git["path"].as_str().unwrap())
     );
     write(
         &dir,
@@ -354,4 +519,78 @@ fn the_page_is_one_escaped_html_file_and_names_a_review_tool_only_when_it_is_the
         "version = 1\n[plan]\nreview = \"no-such-review-tool-here\"\n",
     );
     assert_eq!(ledger(&h, &dir, &["page", &id])["review_tool"], Value::Null);
+    ok_json(
+        h.roj()
+            .args(["tool", "add", "no-such-review-tool-here", "--use", "review"]),
+    );
+    assert_eq!(
+        ledger(&h, &dir, &["page", &id])["review_tool"],
+        Value::Null,
+        "a registered tool that is not installed is not offered"
+    );
+}
+
+/// Source: the captain's choice on the review ("tie each yes to its plan version, so changed
+/// steps ask again"): a step added or changed after the yes cannot start until the new plan
+/// has its own yes, while the steps already covered keep going.
+#[test]
+fn a_step_added_after_the_yes_waits_for_a_yes_to_the_new_plan() {
+    let (h, dir) = setup();
+    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"}]}"#;
+    let id = ledger_new(&h, &dir, "bug", "n", two)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ledger(&h, &dir, &["approve", &id]);
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    let longer = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"},{"job":"land","skill":"a/d"}]}"#;
+    ok_json(
+        roj_in(&h, &dir, "work")
+            .args(["ledger", "revise", &id])
+            .write_stdin(longer),
+    );
+    ledger(&h, &dir, &["step", &id, "1", "--state", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "done"]);
+    ledger(&h, &dir, &["step", &id, "2", "--state", "running"]);
+    ledger(&h, &dir, &["step", &id, "2", "--state", "done"]);
+    let (code, err) =
+        fails(roj_in(&h, &dir, "work").args(["ledger", "step", &id, "3", "--state", "running"]));
+    assert_eq!(code, 3);
+    assert_eq!(
+        err["error"]["message"],
+        "step 3 (land) was added or changed after the yes"
+    );
+    ledger(&h, &dir, &["approve", &id]);
+    assert_eq!(
+        ledger(&h, &dir, &["step", &id, "3", "--state", "running"])["steps"][2]["state"],
+        "running"
+    );
+}
+
+/// Source: the same choice with `[safety] approve = "tty"`: the renewed yes asks on the
+/// terminal too, so with none it is refused and the new step never starts.
+#[test]
+fn with_approve_tty_a_changed_plan_cannot_get_its_new_yes_without_a_terminal() {
+    let (h, dir) = setup();
+    let one = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"}]}"#;
+    let id = ledger_new(&h, &dir, "bug", "n", one)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ledger(&h, &dir, &["approve", &id]);
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    append_machine_config(&h, "[safety]\napprove = \"tty\"\n");
+    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"}]}"#;
+    ok_json(
+        roj_in(&h, &dir, "work")
+            .args(["ledger", "revise", &id])
+            .write_stdin(two),
+    );
+    let (code, _) = fails(roj_in(&h, &dir, "work").args(["ledger", "approve", &id]));
+    assert_eq!(code, 3);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "done"]);
+    let (code, _) =
+        fails(roj_in(&h, &dir, "work").args(["ledger", "step", &id, "2", "--state", "running"]));
+    assert_eq!(code, 3);
 }

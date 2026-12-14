@@ -34,7 +34,7 @@ pub(crate) struct Host {
 enum StartLine {
     /// A file in the home folder.
     Home(&'static str),
-    /// A file of the project: the host reads no instruction file of the user's.
+    /// A file of the project, which the host reads for that project only.
     Project(&'static str),
 }
 
@@ -98,10 +98,12 @@ impl Host {
         self.crew_file.map(|f| home.join(f))
     }
 
-    pub(crate) fn start_line_path(&self, home: &Path, project: &Path) -> PathBuf {
+    /// Where the host reads its start line; none when that is a project file and there is
+    /// no project, because a file in a stray folder is read by nobody.
+    pub(crate) fn start_line_path(&self, home: &Path, project: Option<&Path>) -> Option<PathBuf> {
         match self.start_line {
-            StartLine::Home(f) => home.join(f),
-            StartLine::Project(f) => project.join(f),
+            StartLine::Home(f) => Some(home.join(f)),
+            StartLine::Project(f) => project.map(|p| p.join(f)),
         }
     }
 }

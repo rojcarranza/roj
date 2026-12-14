@@ -67,6 +67,12 @@ impl Ctx {
             .unwrap_or(root)
     }
 
+    /// Whether a project folder was named or found, as opposed to falling back on the
+    /// current folder.
+    pub(crate) fn has_project_root(&self) -> bool {
+        self.root_override.is_some() || find_project_root(&self.cwd).is_some()
+    }
+
     pub(crate) fn scopes(&self) -> Vec<Scope> {
         let mut scopes = Vec::new();
         if let Some(p) = self.project(false) {

@@ -1,7 +1,8 @@
 //! `roj done`: records how a run ended, as the next snapshot of its journal line.
-//! The run's ledger, when it has one, is moved by `roj ledger` in the skill piece.
+//! The run's ledger, when it has one, shares the run's id and ends with it.
 
 use crate::clock;
+use crate::commands::ledger;
 use crate::error::{Error, Kind, Result};
 use crate::journal::Journal;
 use crate::output::Report;
@@ -28,6 +29,9 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
     }
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
+    // A run that has a ledger shares its id with it: a run cannot be recorded done while
+    // its ledger says otherwise.
+    ledger::end_run_ledger(ctx, &args.run, &args.outcome, args.note.as_deref(), false)?;
     let line = journal.append(Some(&args.run), |previous| {
         let Some(prev) = previous else {
             return Err(Error::new(
@@ -48,6 +52,7 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
         }
         Ok(next)
     })?;
+    ledger::end_run_ledger(ctx, &args.run, &args.outcome, args.note.as_deref(), true)?;
     Ok(DoneResult {
         run: line.id,
         outcome: line.outcome,

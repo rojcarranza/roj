@@ -24,11 +24,11 @@ Say the need back in one line and name its kind: idea, feature, bug, refactor, r
 
 `roj route --kind <kind> "<the user's words>" --host <claude-code|copilot-vscode>`
 
-It gives at most five skills with reasons, a playbook if one fits, tools, and `none_fits`. If none fits, say so and offer to answer without a skill. Take the playbook's steps as the plan.
+It gives at most five skills with reasons, a playbook if one fits, tools, `none_fits` and `ask`, the setting for when Roj waits (`never`, `chains` or `always`). If none fits, say so and offer to answer without a skill. Take the playbook's steps as the plan.
 
 ## 2. Pick the mode
 
-- **Direct**: one skill, touches only this project. One-line plan, no ledger, no yes needed unless `ask = "always"`.
+- **Direct**: one skill, touches only this project. One-line plan, no ledger. With `ask` = `always`, wait for a yes in the chat first; otherwise go.
 - **Playbook**: a chain of jobs. Ledger on disk, steps run in this chat, in order.
 - **Crew**: a playbook whose steps gain from fresh context. One subagent per step marked crew, using the `roj-crew` agent where the host has it, else the host's task tool. Where the host has no subagents, run the same steps in this chat.
 
@@ -52,25 +52,25 @@ For a chain or crew run, write it as the run ledger. Mark `"outside": true` on a
 
 It prints the ledger id. `roj ledger show <id>` shows the words, the design and the next step; a subagent reads it first.
 
-**Kun's take.** When the need has more than one sound technical direction, or the user types `/roj ask kun: ...`, add a block headed "Kun's take", apart from your own recommendation. Run `roj load kun/kun` (register it once with `roj add kun`, which pins a commit and copies nothing), read the notes it names, and list each point with its heading, its evidence link and the date of the copy. Then write "My recommendation" and say where it differs. Quote nothing you cannot link.
+**Kun's take.** When the need has more than one sound technical direction, or the user types `/roj ask kun: ...`, add a block headed "Kun's take", apart from your own recommendation. Run `roj show kun/kun --files` (register it once with `roj add kun`, which pins a commit and copies nothing), read the notes at the path it prints, and list each point with its heading, its evidence link and the `copied` date it prints. Reading advice opens no run. Then write "My recommendation" and say where it differs. Quote nothing you cannot link.
 
-**Page.** If the user answers `page`: `roj ledger page <id>`. If it names a `review_tool`, run the `next:` line with your terminal and read the notes the tool returns. Change the plan, saving it with `roj ledger revise <id>` (same JSON on standard input), redraw the page and ask again. Without a review tool the plan stays in this chat and you do not offer `page`. Only "go" starts the run.
+**Page.** If the user answers `page`: `roj ledger page <id>`. If it names a `review_tool`, run the `next:` line with your terminal (ask first if it says the tool acts outside this machine) and read the notes the tool returns. Change the plan, saving it with `roj ledger revise <id>` (same JSON on standard input), redraw the page and ask again. Without a review tool the plan stays in this chat and you do not offer `page`. Only "go" starts the run.
 
 ## 4. The yes
 
 On "go": `roj ledger approve <id>`, then `roj ledger state <id> --to running`. For a step that acts outside the machine, ask about that step by name, then `roj ledger approve <id> --step <n>`; `roj ledger step` refuses to start it without that. "Stop": `roj ledger state <id> --to stopped --reason "<why>"`.
-A one-skill plan that stays here starts at once when `ask` allows: `roj ledger approve <id> --by-setting`.
+A one-step playbook with no crew step that stays here may start on the setting: `roj ledger approve <id> --by-setting` (refused for a chain unless `ask` is `never`, and never for a crew or handoff plan).
 
 ## 5. Load and run
 
 For each step, in order:
 
 1. `roj ledger step <id> <n> --state running`
-2. `roj load <source/skill> --need "<words>" --kind <kind> --playbook <name> --mode <mode> --host <host>`. The first load prints a `run`; later loads add `--run <run>`. Roj prints a path: read the skill's files there and follow them.
+2. `roj load <source/skill> --need "<words>" --kind <kind> --playbook <name> --mode <mode> --host <host>`. The ledger id is the run: pass `--run <id>` on every load. Roj prints a path: read the skill's files there and follow them.
 3. Do the work. A subagent reports which skill it followed and what it did.
 4. `roj ledger step <id> <n> --state done --proof "<what shows it>"`
 
-A failed step: `--state failed`, say so, and ask the user. Roj records `roj load`'s `run` in the journal for this profile only.
+A failed step: `--state failed`, say so, and ask the user.
 
 ### Idea: brainstorm first
 
@@ -89,13 +89,13 @@ When every other step is done: `roj ledger state <id> --to checking`, then
 
 `roj check --run <id>`
 
-It runs the project's `[checks]` (format, lint, test), saves the output on the ledger and stops at the first failure, exit 3. On a failure the run is stopped: show the last lines and fix the cause, then plan again; do not reword the check. When it passes: `roj ledger state <id> --to done`. If the project has no `[checks]`, say so and suggest `roj setup --checks`.
+It runs the project's `[checks]` (format, lint, test), saves the output on the ledger and stops at the first failure, exit 3. On a failure the run is stopped: show the last lines and fix the cause, then plan again; do not reword the check. When it passes, go to Record. If the project has no `[checks]`, say so and suggest `roj setup --checks`.
 
 ## 7. Record
 
-`roj done --run <run> --outcome <done|partial|dropped> --note "<a few words>"`
+`roj done --run <id> --outcome <done|partial|dropped> --note "<a few words>"`
 
-Then report: what was done, the proof from the ledger, what was not done. A direct run has no ledger; its `roj done` is the record.
+Then report: what was done, the proof from the ledger, what was not done. This also ends the ledger (done, or stopped), and refuses to say done while the ledger cannot be done. A direct run has no ledger: its run id is the one the first `roj load` printed.
 
 ## Handoff
 

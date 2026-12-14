@@ -88,6 +88,8 @@ pub struct SkillDetail {
     pub source: String,
     pub repo: String,
     pub commit: Option<String>,
+    /// The day this commit was copied to this machine, when the lock records it.
+    pub copied: Option<String>,
     pub state: State,
     /// The repository's licence at the commit; `unknown` for a copy stored before Roj
     /// recorded it.
@@ -178,6 +180,7 @@ fn show_skill(
         source: info.source.clone(),
         repo: info.repo.clone(),
         commit: info.commit.clone(),
+        copied: lock.find(&info.name).and_then(|e| e.copied.clone()),
         state: info.state,
         licence: ctx
             .store()
@@ -277,8 +280,13 @@ impl SkillDetail {
                 self.state.name()
             ),
             format!(
-                "source: {}  repo: {}  licence: {}",
-                self.source, self.repo, self.licence
+                "source: {}  repo: {}  licence: {}{}",
+                self.source,
+                self.repo,
+                self.licence,
+                self.copied
+                    .as_ref()
+                    .map_or_else(String::new, |d| format!("  copied: {d}"))
             ),
             format!(
                 "scripts: {}  tools: {}  job: {}  named-by: {}",

@@ -123,6 +123,14 @@ pub(crate) struct Step {
     #[serde(default)]
     pub outside: bool,
     pub state: StepState,
+    /// The plan revision in which the step was added or last changed. A yes covers a step
+    /// only when it was given at this revision or a later one.
+    #[serde(default = "first_revision")]
+    pub rev: u32,
+}
+
+fn first_revision() -> u32 {
+    1
 }
 
 impl Step {
@@ -147,6 +155,9 @@ pub(crate) struct Approval {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<usize>,
     pub t: String,
+    /// The plan revision the yes was given for.
+    #[serde(default = "first_revision")]
+    pub rev: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +205,18 @@ impl Ledger {
 
     pub(crate) fn step_approved(&self, n: usize) -> bool {
         self.approvals.iter().any(|a| a.step == Some(n))
+    }
+
+    /// The first step the run's yes does not cover, because it was added or changed in a
+    /// later plan revision than the one the user said yes to.
+    pub(crate) fn step_without_yes(&self) -> Option<usize> {
+        let said = self
+            .approvals
+            .iter()
+            .filter(|a| a.step.is_none())
+            .map(|a| a.rev)
+            .max()?;
+        self.steps.iter().position(|s| s.rev > said).map(|i| i + 1)
     }
 
     pub(crate) fn run_approved(&self) -> bool {
@@ -343,8 +366,10 @@ pub(crate) fn yes_no(b: bool) -> &'static str {
 }
 
 fn marked(name: &str, text: &str) -> String {
-    // A closing marker inside the text would end the section early.
-    let safe = text.replace("<!-- /roj:", "<!-- /roj :");
+    // A marker inside the text would end a section early or start another one.
+    let safe = text
+        .replace("<!-- /roj:", "<!-- /roj :")
+        .replace("<!-- roj:", "<!-- roj :");
     format!("<!-- roj:{name} -->\n{safe}\n<!-- /roj:{name} -->\n")
 }
 
@@ -353,7 +378,11 @@ fn unmarked(body: &str, name: &str) -> Option<String> {
     let close = format!("\n<!-- /roj:{name} -->");
     let start = body.find(&open)? + open.len();
     let end = start + body[start..].find(&close)?;
-    Some(body[start..end].replace("<!-- /roj :", "<!-- /roj:"))
+    Some(
+        body[start..end]
+            .replace("<!-- /roj :", "<!-- /roj:")
+            .replace("<!-- roj :", "<!-- roj:"),
+    )
 }
 
 /// The end of `text` that fits in the cap, cut at a line start, with a note when cut.
@@ -411,6 +440,11 @@ pub(crate) fn find(ctx: &Ctx, id: &str) -> Result<PathBuf> {
     Err(Error::new(Kind::NotFound, format!("no ledger {id}")).next("roj ledger list"))
 }
 
+/// The ledger whose id is the run's id, when the run has one.
+pub(crate) fn find_ledger(ctx: &Ctx, id: &str) -> Option<Ledger> {
+    Ledger::load(&find(ctx, id).ok()?).ok()
+}
+
 /// Every ledger of this project, newest first.
 pub(crate) fn project_ledgers(ctx: &Ctx) -> Result<Vec<Ledger>> {
     let dir = project_dir(ctx);
@@ -464,6 +498,7 @@ mod tests {
                 crew: false,
                 outside: false,
                 state: StepState::Planned,
+                rev: 1,
             }],
             touches: vec!["src/auth".into()],
             approvals: vec![],

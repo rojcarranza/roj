@@ -25,6 +25,11 @@ pub(crate) fn rfc3339(secs: i64) -> String {
     )
 }
 
+/// Today's UTC date, `2026-12-14`.
+pub(crate) fn today() -> String {
+    now().chars().take(10).collect()
+}
+
 pub(crate) fn now() -> String {
     rfc3339(now_secs())
 }
