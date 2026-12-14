@@ -1,0 +1,24 @@
+name = "feature"
+when = "build a new feature or add new behaviour to the product"
+
+[[steps]]
+job = "spec"
+
+[[steps]]
+job = "plan"
+
+[[steps]]
+job = "tdd"
+crew = true
+
+[[steps]]
+job = "review"
+crew = true
+
+[[steps]]
+job = "verify"
+gate = "evidence"
+
+[[steps]]
+job = "land"
+optional = true

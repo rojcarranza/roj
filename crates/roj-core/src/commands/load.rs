@@ -1,9 +1,12 @@
-//! `roj load`: where a registered skill's files are, so the host reads them by path.
-//! The journal line, `--run` and the routing fields arrive with the journal.
+//! `roj load`: where a registered skill's files are, so the host reads them by path, and one
+//! journal line for the choice. `--step` arrives with the ledger.
 
+use crate::clock;
 use crate::error::{Error, Kind, Result};
+use crate::journal::{self, Journal, Line};
 use crate::output::Report;
 use crate::paths::{ScopeKind, display};
+use crate::profile;
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
 use crate::state::State;
@@ -12,20 +15,37 @@ use serde::Serialize;
 pub struct LoadArgs {
     pub names: Vec<String>,
     pub scope: Option<ScopeKind>,
+    /// Add these skills to a run that `roj load` or an earlier call started.
+    pub run: Option<String>,
+    /// The need's words, its kind, the host and the playbook, as `roj route` gave them.
+    pub need: Option<String>,
+    pub kind: Option<String>,
+    pub host: Option<String>,
+    pub playbook: Option<String>,
+    pub mode: Option<String>,
 }
 
-pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
-    let mut all: Vec<SkillInfo> = Vec::new();
-    // Project first: inside a project, the project's pin is the one that loads.
-    for scope in ctx.scopes() {
-        if args.scope.is_some_and(|k| k != scope.kind) {
-            continue;
-        }
-        all.extend(skills_in(ctx, &scope)?);
-    }
+/// The kinds of need a journal line may carry (tech spec, the journal).
+pub(crate) const KINDS: [&str; 9] = [
+    "idea", "feature", "bug", "refactor", "review", "research", "docs", "other", "act",
+];
+const MODES: [&str; 4] = ["direct", "playbook", "crew", "handoff"];
 
+fn one_of(value: &str, allowed: &[&str], what: &str) -> Result<()> {
+    if allowed.contains(&value) {
+        Ok(())
+    } else {
+        Err(Error::new(
+            Kind::Usage,
+            format!("{what} must be one of {}, not {value}", allowed.join(", ")),
+        ))
+    }
+}
+
+/// The registered skill behind each name, or the error that says what is wrong with one.
+fn pick<'a>(all: &'a [SkillInfo], names: &[String]) -> Result<Vec<&'a SkillInfo>> {
     let mut chosen = Vec::new();
-    for name in &args.names {
+    for name in names {
         let hit = all.iter().find(|i| &i.name == name);
         let Some(info) = hit else {
             let tail = name.rsplit('/').next().unwrap_or(name);
@@ -58,6 +78,26 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
         }
         chosen.push(info);
     }
+    Ok(chosen)
+}
+
+pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
+    if let Some(k) = &args.kind {
+        one_of(k, &KINDS, "--kind")?;
+    }
+    if let Some(m) = &args.mode {
+        one_of(m, &MODES, "--mode")?;
+    }
+    let mut all: Vec<SkillInfo> = Vec::new();
+    // Project first: inside a project, the project's pin is the one that loads.
+    for scope in ctx.scopes() {
+        if args.scope.is_some_and(|k| k != scope.kind) {
+            continue;
+        }
+        all.extend(skills_in(ctx, &scope)?);
+    }
+
+    let chosen = pick(&all, &args.names)?;
 
     let mut loaded = Vec::new();
     for info in &chosen {
@@ -71,12 +111,69 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
             files: skill::file_list(&info.work_dir)?,
         });
     }
-    Ok(LoadResult { loaded })
+    let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+    let journal = Journal::open(ctx, &memory)?;
+    let names: Vec<String> = loaded.iter().map(|l| l.name.clone()).collect();
+    let line = journal.append(args.run.as_deref(), |previous| {
+        match (&args.run, previous) {
+            (Some(id), None) => Err(Error::new(
+                Kind::NotFound,
+                format!(
+                    "no run {id} in the {} journal of this machine",
+                    memory.profile
+                ),
+            )
+            .next("roj load <skill> starts a run and prints its id")),
+            (_, Some(prev)) => {
+                let mut next = prev.clone();
+                next.seq += 1;
+                next.t = clock::now();
+                for n in &names {
+                    if !next.skills.contains(n) {
+                        next.skills.push(n.clone());
+                    }
+                }
+                Ok(next)
+            }
+            (None, None) => Ok(Line {
+                id: clock::new_id(),
+                seq: 1,
+                t: clock::now(),
+                project: journal::project_id(ctx),
+                host: args.host.clone().unwrap_or_else(|| "unknown".into()),
+                profile: memory.profile.clone(),
+                kind: args.kind.clone().unwrap_or_else(|| "other".into()),
+                need: args.need.clone().unwrap_or_default(),
+                playbook: args.playbook.clone(),
+                mode: args.mode.clone().unwrap_or_else(|| {
+                    if args.playbook.is_some() || names.len() > 1 {
+                        "playbook"
+                    } else {
+                        "direct"
+                    }
+                    .into()
+                }),
+                skills: names.clone(),
+                tools: Vec::new(),
+                outcome: "started".into(),
+                note: None,
+            }),
+        }
+    })?;
+    Ok(LoadResult {
+        loaded,
+        run: line.id,
+        journal: memory.profile,
+    })
 }
 
 #[derive(Debug, Serialize)]
 pub struct LoadResult {
     pub loaded: Vec<LoadedSkill>,
+    /// The run this load belongs to; `roj done --run` ends it.
+    pub run: String,
+    /// The profile whose journal got the line.
+    pub journal: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -111,6 +208,7 @@ impl Report for LoadResult {
             lines.push(format!("path: {}", s.path));
             lines.push(format!("files[{}]: {}", s.files.len(), s.files.join(", ")));
         }
+        lines.push(format!("run: {}  journal: {}", self.run, self.journal));
         lines
     }
 

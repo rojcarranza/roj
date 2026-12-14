@@ -25,9 +25,9 @@ pub(crate) struct Cli {
     /// Limit the command to the machine or the project
     #[arg(long, global = true, value_enum)]
     scope: Option<ScopeArg>,
-    /// Profile name (reserved; profiles arrive with the journal)
-    #[arg(long, global = true, env = "ROJ_PROFILE", hide = true)]
-    profile: Option<String>,
+    /// Run as this profile (work, personal, ...), whatever roj.toml says
+    #[arg(long, global = true, env = "ROJ_PROFILE")]
+    pub(crate) profile: Option<String>,
     /// Print nothing on success
     #[arg(long, short, global = true)]
     pub(crate) quiet: bool,

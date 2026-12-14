@@ -1,0 +1,9 @@
+name = "idea"
+when = "an idea or a problem to think through and design before building anything"
+
+[[steps]]
+job = "brainstorm"
+
+[[steps]]
+job = "plan"
+gate = "evidence"

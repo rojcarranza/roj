@@ -2,12 +2,19 @@
 
 mod add;
 mod doctor;
+mod done;
+mod forget;
+mod history;
 mod list;
 mod load;
 mod outdated;
 mod remove;
+mod route;
 mod search;
+mod setup;
 mod show;
+mod stats;
+mod sync;
 mod tool;
 mod r#try;
 mod update;
@@ -40,6 +47,20 @@ pub(crate) enum Cmd {
     Update(update::Args),
     /// Report problems and their fixes
     Doctor(doctor::Args),
+    /// Name the skills and tools that fit a need
+    Route(route::Args),
+    /// Close the run a load started, with how it ended
+    Done(done::Args),
+    /// What this profile used, by project
+    History(history::Args),
+    /// How often each skill and tool was used, and what was not
+    Stats(stats::Args),
+    /// Delete journal lines this profile kept
+    Forget(forget::Args),
+    /// Push and pull this profile's journal through its private repository
+    Sync(sync::Args),
+    /// Set this machine's profile and where each profile keeps its journal
+    Setup(setup::Args),
     /// Register, list, remove and allow tools
     Tool(tool::Args),
     /// Print the version, commit and target
@@ -53,7 +74,7 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         (Some(c), _) => c,
         (None, _) => return Err(Error::new(Kind::Usage, "no command given").next("roj --help")),
     };
-    let ctx = Ctx::new(cli.root.clone())?;
+    let ctx = Ctx::new(cli.root.clone(), cli.profile.clone())?;
     match command {
         Cmd::Add(a) => match &a.source {
             Some(source) => Output::of(&roj_core::add(
@@ -69,6 +90,11 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         Cmd::Show(s) => Output::of(&roj_core::show(&ctx, &s.to_core(scope))?),
         Cmd::Load(l) => Output::of(&roj_core::load(&ctx, &l.to_core(scope))?),
         Cmd::Remove(r) if r.undo => Output::of(&roj_core::remove_undo(&ctx, scope)?),
+        Cmd::Remove(r) if r.unused => Output::of(&roj_core::remove_unused(
+            &ctx,
+            &r.to_unused(scope),
+            &mut Terminal,
+        )?),
         Cmd::Remove(r) => Output::of(&roj_core::remove(&ctx, &r.to_core(scope))?),
         Cmd::Outdated(o) => Output::of(&roj_core::outdated(&ctx, &o.to_core(scope))?),
         Cmd::Update(u) if u.undo => Output::of(&roj_core::update_undo(&ctx, scope)?),
@@ -78,6 +104,13 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
             &mut |summary| Terminal.confirm(summary, "Update anyway?"),
         )?),
         Cmd::Doctor(d) => Output::of(&roj_core::doctor(&ctx, &d.to_core())?),
+        Cmd::Route(r) => Output::of(&roj_core::route(&ctx, &r.to_core())?),
+        Cmd::Done(d) => Output::of(&roj_core::done(&ctx, &d.to_core())?),
+        Cmd::History(h) => Output::of(&roj_core::history(&ctx, &h.to_core())?),
+        Cmd::Stats(s) => Output::of(&roj_core::stats(&ctx, &s.to_core())?),
+        Cmd::Forget(f) => Output::of(&roj_core::forget(&ctx, &f.to_core(), &mut Terminal)?),
+        Cmd::Sync(s) => Output::of(&roj_core::sync(&ctx, &s.to_core())?),
+        Cmd::Setup(s) => Output::of(&roj_core::setup(&ctx, &s.to_core(cli.profile.as_deref()))?),
         Cmd::Tool(t) => match &t.command {
             ToolCmd::Add(a) => Output::of(&roj_core::tool_add(&ctx, &a.to_core(scope))?),
             ToolCmd::List => Output::of(&roj_core::tool_list(&ctx, &tool::list(scope))?),

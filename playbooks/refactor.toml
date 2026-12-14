@@ -1,0 +1,20 @@
+name = "refactor"
+when = "restructure or clean up code without changing what it does"
+
+[[steps]]
+job = "plan"
+
+[[steps]]
+job = "tdd"
+
+[[steps]]
+job = "execute"
+crew = true
+
+[[steps]]
+job = "review"
+crew = true
+
+[[steps]]
+job = "verify"
+gate = "evidence"

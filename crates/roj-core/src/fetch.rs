@@ -170,6 +170,57 @@ fn run(dir: &Path, args: &[&str]) -> Result<String> {
     Err(classify(&String::from_utf8_lossy(&out.stderr)))
 }
 
+/// What a Git command printed and whether it succeeded, for a caller that reads a failing
+/// exit as an answer (`git diff --quiet`) or classifies the message itself.
+pub(crate) struct Raw {
+    pub ok: bool,
+    pub out: String,
+    pub err: String,
+}
+
+/// Runs `git` in `dir` with no prompt. A transfer that stalls for 20 seconds is given up, so a
+/// dead connection ends a sync instead of holding the command that ran it.
+pub(crate) fn git_raw(dir: &Path, args: &[&str]) -> Result<Raw> {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .env("GIT_ASKPASS", "")
+        .env("GIT_HTTP_LOW_SPEED_LIMIT", "1000")
+        .env("GIT_HTTP_LOW_SPEED_TIME", "20")
+        .args(["-c", "core.autocrlf=false", "-c", "core.longpaths=true"])
+        .args(args)
+        .output()
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Error::new(Kind::Git, "git is not installed or not on the path")
+                    .next("install Git, then run the command again")
+            } else {
+                Error::io("git", &e)
+            }
+        })?;
+    Ok(Raw {
+        ok: out.status.success(),
+        out: String::from_utf8_lossy(&out.stdout).trim().to_string(),
+        err: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+    })
+}
+
+/// Whether Git's message says the remote could not be reached at all.
+pub(crate) fn is_network_failure(stderr: &str) -> bool {
+    let lower = stderr.to_lowercase();
+    [
+        "could not resolve host",
+        "timed out",
+        "connection",
+        "unable to access",
+        "network is unreachable",
+        "operation too slow",
+    ]
+    .iter()
+    .any(|m| lower.contains(m))
+}
+
 /// Says whether a fetch failed on authentication, the network or a missing ref.
 /// Every failure is kind `git` with the cause named, as the spec's `roj add` says.
 fn classify(stderr: &str) -> Error {

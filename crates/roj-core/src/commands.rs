@@ -2,12 +2,19 @@
 
 pub(crate) mod add;
 pub(crate) mod doctor;
+pub(crate) mod done;
+pub(crate) mod forget;
+pub(crate) mod history;
 pub(crate) mod list;
 pub(crate) mod load;
 pub(crate) mod outdated;
 pub(crate) mod remove;
+pub(crate) mod route;
 pub(crate) mod search;
+pub(crate) mod setup;
 pub(crate) mod show;
+pub(crate) mod stats;
+pub(crate) mod sync;
 pub(crate) mod tool;
 pub(crate) mod r#try;
 pub(crate) mod update;

@@ -3,35 +3,56 @@
 mod allow;
 mod ask;
 mod atomic_file;
+mod clock;
 mod commands;
 mod error;
 mod fetch;
 mod index;
 mod jobs;
+mod journal;
 mod lock;
 mod manifest;
 mod merge;
 mod output;
 mod paths;
+mod playbook;
+mod profile;
+mod rank;
 mod registry;
 mod skill;
 mod state;
 mod store;
+mod sync;
 mod textdiff;
 mod tool;
+mod usage;
 
 pub use allow::Allowed;
 pub use ask::Ask;
 pub use commands::add::{
     AddArgs, AddResult, AddedTool, Overlap, PreferArgs, PreferResult, Preferred, add, prefer,
 };
-pub use commands::doctor::{DoctorArgs, DoctorResult, doctor};
+pub use commands::doctor::{DoctorArgs, DoctorResult, MemoryRow, doctor};
+pub use commands::done::{DoneArgs, DoneResult, done};
+pub use commands::forget::{ForgetArgs, ForgetResult, forget};
+pub use commands::history::{
+    Count, HistoryArgs, HistoryResult, ProfileHistory, ProjectHistory, history,
+};
 pub use commands::list::{ListArgs, ListResult, SkillRow, list};
 pub use commands::load::{LoadArgs, LoadResult, LoadedSkill, load};
 pub use commands::outdated::{FailedSource, OutdatedArgs, OutdatedResult, OutdatedRow, outdated};
-pub use commands::remove::{RemoveArgs, RemoveResult, RemoveUndoResult, remove, remove_undo};
+pub use commands::remove::{
+    Kept, RemoveArgs, RemoveResult, RemoveUndoResult, RemoveUnusedArgs, RemoveUnusedResult, remove,
+    remove_undo, remove_unused,
+};
+pub use commands::route::{
+    Candidate, PlaybookPick, RouteArgs, RouteResult, StepPick, ToolCandidate, Uses, route,
+};
 pub use commands::search::{Match, SearchArgs, SearchResult, search};
+pub use commands::setup::{SetupArgs, SetupResult, setup};
 pub use commands::show::{ShowArgs, ShowResult, SkillDetail, ToolDetail, show};
+pub use commands::stats::{DEFAULT_UNUSED_DAYS, StatsArgs, StatsResult, UnusedRow, UseRow, stats};
+pub use commands::sync::{SyncArgs, SyncResult, SyncRow, sync};
 pub use commands::tool::{
     ToolAddArgs, ToolAddResult, ToolAllowArgs, ToolAllowResult, ToolListArgs, ToolListResult,
     ToolRemoveArgs, ToolRemoveResult, ToolRow, tool_add, tool_allow, tool_list, tool_remove,
@@ -48,6 +69,7 @@ pub use error::{Error, Kind, Result};
 pub use merge::Resolve;
 pub use output::{Format, Output, Report, render_error};
 pub use paths::ScopeKind;
+pub use profile::StoreKind;
 pub use registry::Ctx;
 pub use state::State;
 pub use tool::ToolKind;

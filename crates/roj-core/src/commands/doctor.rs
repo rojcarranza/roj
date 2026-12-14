@@ -2,6 +2,7 @@
 //! has one safe fix, after a backup.
 
 use crate::atomic_file;
+use crate::clock;
 use crate::error::Result;
 use crate::fetch::{self, Rev};
 use crate::jobs;
@@ -9,6 +10,7 @@ use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::paths::{Scope, display};
+use crate::profile::{self, StoreKind};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
 use crate::state::State;
@@ -82,6 +84,11 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         (Vec::new(), None)
     };
     warnings.extend(more);
+    let memory = if all_read {
+        memory_rows(ctx, &mut warnings)?
+    } else {
+        Vec::new()
+    };
 
     Ok(DoctorResult {
         system: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
@@ -92,6 +99,7 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         errors,
         warnings,
         fixed,
+        memory,
         next_step: if fixable && !args.fix {
             Some("roj doctor --fix".into())
         } else {
@@ -173,9 +181,49 @@ pub struct DoctorResult {
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
     pub fixed: Vec<String>,
+    /// Each profile's journal store and, for one that syncs, when it last did.
+    pub memory: Vec<MemoryRow>,
     /// The way out of the first problem: `--fix` when it can repair one and did not run.
     #[serde(skip)]
     next_step: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct MemoryRow {
+    pub profile: String,
+    pub store: StoreKind,
+    pub remote: Option<String>,
+    /// For a profile that syncs: the time of its last sync, or `None` when it never did.
+    pub last_synced: Option<String>,
+}
+
+/// One row per profile this machine knows, and a warning for a profile that syncs but names
+/// no repository.
+fn memory_rows(ctx: &Ctx, warnings: &mut Vec<String>) -> Result<Vec<MemoryRow>> {
+    let mut names = profile::known(ctx)?;
+    let current = profile::current(ctx)?;
+    if !names.contains(&current) {
+        names.push(current);
+        names.sort();
+    }
+    let mut rows = Vec::new();
+    for name in names {
+        let m = profile::memory(ctx, &name)?;
+        if m.kind == StoreKind::Sync && m.remote.is_none() {
+            warnings.push(format!(
+                "profile {name} syncs but names no remote repository; roj setup --profile {name} --memory sync --remote github.com/<you>/roj-memory"
+            ));
+        }
+        rows.push(MemoryRow {
+            last_synced: (m.kind == StoreKind::Sync)
+                .then(|| crate::sync::last_synced(ctx, &name).map(clock::rfc3339))
+                .flatten(),
+            profile: name,
+            store: m.kind,
+            remote: m.remote,
+        });
+    }
+    Ok(rows)
 }
 
 impl Report for DoctorResult {
@@ -188,6 +236,16 @@ impl Report for DoctorResult {
         )];
         lines.push(format!("git: {}", self.git.as_deref().unwrap_or("missing")));
         lines.push(format!("config: {}  data: {}", self.config, self.data));
+        let memory: Vec<String> = self
+            .memory
+            .iter()
+            .map(|m| match (m.store, &m.last_synced) {
+                (StoreKind::Sync, Some(t)) => format!("{} sync last-synced {t}", m.profile),
+                (StoreKind::Sync, None) => format!("{} sync never synced", m.profile),
+                (store, _) => format!("{} {}", m.profile, store.name()),
+            })
+            .collect();
+        lines.push(format!("memory[{}]: {}", memory.len(), memory.join(", ")));
         if !self.fixed.is_empty() {
             lines.push(format!("fixed[{}]:", self.fixed.len()));
             lines.extend(self.fixed.iter().map(|f| format!("  {f}")));

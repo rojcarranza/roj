@@ -1,0 +1,9 @@
+name = "review"
+when = "review a change, a pull request or a diff before it merges"
+
+[[steps]]
+job = "checks"
+gate = "evidence"
+
+[[steps]]
+job = "review"
