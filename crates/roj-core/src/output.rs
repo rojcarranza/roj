@@ -1,6 +1,7 @@
 //! A command's one typed result, printed as text, JSON or agent lines.
 
-use crate::error::Error;
+use crate::error::{Error, Kind, Result};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 
@@ -11,36 +12,46 @@ pub enum Format {
     Agent,
 }
 
-/// What a command returns. `json` is the whole fact set; `lines` is what a person
-/// or an agent reads. Both carry the same facts.
+/// A command's one typed result. The same fields give the JSON (through `Serialize`) and
+/// the lines a person or an agent reads, so a fact is written once.
+pub trait Report: Serialize {
+    fn lines(&self) -> Vec<String>;
+
+    /// The command to run next, printed after the lines and added to the JSON as `next`.
+    fn next(&self) -> Option<String> {
+        None
+    }
+
+    /// The exit code of a run that finished but is not a clean success.
+    fn exit(&self) -> u8 {
+        0
+    }
+}
+
+/// A result ready to print in any format. `json` is built through `serde_json::Value`,
+/// whose object keys are sorted, so the printed key order does not follow the fields.
 #[derive(Debug)]
 pub struct Output {
-    pub json: Value,
-    pub lines: Vec<String>,
-    pub next: Option<String>,
-    pub exit: u8,
+    json: Value,
+    lines: Vec<String>,
+    next: Option<String>,
+    exit: u8,
 }
 
 impl Output {
-    pub fn new(json: Value, lines: Vec<String>) -> Self {
-        Output {
+    pub fn of<R: Report>(report: &R) -> Result<Output> {
+        let json = serde_json::to_value(report)
+            .map_err(|e| Error::new(Kind::Internal, format!("cannot print the result: {e}")))?;
+        Ok(Output {
             json,
-            lines,
-            next: None,
-            exit: 0,
-        }
+            lines: report.lines(),
+            next: report.next(),
+            exit: report.exit(),
+        })
     }
 
-    #[must_use]
-    pub fn next(mut self, next: impl Into<String>) -> Self {
-        self.next = Some(next.into());
-        self
-    }
-
-    #[must_use]
-    pub fn exit(mut self, code: u8) -> Self {
-        self.exit = code;
-        self
+    pub fn exit_code(&self) -> u8 {
+        self.exit
     }
 
     pub fn render(&self, format: Format) -> String {

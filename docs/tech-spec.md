@@ -40,8 +40,8 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `output` and `error`; and one module per command in `commands/`: `add`, `list`, `load`, `remove`, `doctor`, `outdated`, `update` (with its undo).
-`lib.rs` declares every module as private and re-exports only what the program uses: each command's function and arguments type, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `render_error`, plus the `State`, `ScopeKind` and `Resolve` values the arguments carry.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `output` and `error`; and one module per command in `commands/`: `add`, `list`, `load`, `remove`, `doctor`, `outdated`, `update` (with its undo) and `version`.
+`lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, plus the `State`, `ScopeKind` and `Resolve` values the arguments and results carry.
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 The rest are later pieces.
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
@@ -887,18 +887,26 @@ Release profile: `lto = "thin"`, `codegen-units = 1`, `strip = true`, `panic = "
 Expected Windows file size is 4 to 6 MiB, going by a similar tool's 4.73 MiB with almost the same stack; the cost of `rmcp` plus `tokio` is the largest unknown and no size or build time is measured.
 
 **Typed results.**
-A sketch of the shape, not code from a repository:
+Each command returns its own struct, and one small trait turns it into the printed output.
+The JSON comes from `Serialize` on the struct and the text and agent lines from `lines`, so a fact is written once.
+`State`, `ScopeKind` and `Kind` serialise as their kebab-case names.
+`Output::of` is the one place that builds the printed output from any `Report`; it serialises through `serde_json::Value`, so JSON keys print sorted, as before.
+The built shape, in `crates/roj-core`:
 
 ```rust
 #[derive(Serialize)]
-struct RouteResult {
-    candidates: Vec<Candidate>,   // at most five
-    playbook: Option<String>,
-    none_fits: bool,
-    next: String,                 // the command to run next
-}
+pub struct ListResult { pub skills: Vec<SkillRow> }
 
-// the update rule, on `git merge-file`
+pub trait Report: Serialize {
+    fn lines(&self) -> Vec<String>;                  // text and agent output
+    fn next(&self) -> Option<String> { None }        // the `next:` line and the `next` JSON field
+    fn exit(&self) -> u8 { 0 }                       // a finished run that is not a clean success
+}
+```
+
+The update rule, on `git merge-file`, is a sketch, not code from a repository:
+
+```rust
 match merge_text(base, yours, theirs)? {
     (0, merged) => staged.write(merged)?,
     (_, _) => return Err(Error::Conflict),   // a conflict writes nothing

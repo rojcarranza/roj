@@ -6,25 +6,20 @@ use crate::atomic_file::{Moves, batch_id};
 use crate::error::{Error, Kind, Result};
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
-use crate::output::Output;
+use crate::output::Report;
 use crate::paths::{Scope, ScopeKind};
 use crate::registry::{Ctx, SkillInfo, find, pristine_in_use, skills_in};
 use crate::state::State;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::path::PathBuf;
 
 pub struct RemoveArgs {
     pub targets: Vec<String>,
     pub force: bool,
-    pub undo: bool,
     pub scope: Option<ScopeKind>,
 }
 
-pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
-    if args.undo {
-        return undo(ctx, args);
-    }
+pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<RemoveResult> {
     if args.targets.is_empty() {
         return Err(Error::new(Kind::Usage, "name a skill or a source to remove").next("roj list"));
     }
@@ -39,7 +34,94 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
     let chosen = resolve_targets(&all, &args.targets)?;
     check_removable(&chosen, args.force)?;
     let (removed_names, kept_edited) = apply_removal(ctx, &chosen)?;
-    Ok(report_removal(&removed_names, kept_edited))
+    Ok(RemoveResult {
+        removed: removed_names,
+        edited: kept_edited,
+        journal_kept: true,
+        undo: "roj remove --undo".into(),
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct RemoveResult {
+    pub removed: Vec<String>,
+    /// An edited working copy was kept aside so `--undo` can bring the edits back.
+    pub edited: bool,
+    pub journal_kept: bool,
+    /// The command that puts the removal back.
+    pub undo: String,
+}
+
+impl Report for RemoveResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "removed: {}  skill: {}  edited: {}",
+            self.removed.len(),
+            self.removed.join(", "),
+            if self.edited {
+                "yes, kept for undo"
+            } else {
+                "no"
+            }
+        )];
+        if self.journal_kept {
+            lines.push("kept: journal lines".into());
+        }
+        lines.push(format!("undo: {}", self.undo));
+        lines
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct RemoveUndoResult {
+    pub restored: Vec<String>,
+    /// A restored copy carries edits made before the removal.
+    pub edited: bool,
+}
+
+impl Report for RemoveUndoResult {
+    fn lines(&self) -> Vec<String> {
+        vec![format!(
+            "restored: {}  skill: {}  edited: {}",
+            self.restored.len(),
+            self.restored.join(", "),
+            if self.edited {
+                "yes, with your edits"
+            } else {
+                "no"
+            }
+        )]
+    }
+
+    fn next(&self) -> Option<String> {
+        Some("roj list".into())
+    }
+}
+
+/// Restores the last removal: the newest batch, in every scope it touched.
+pub fn remove_undo(ctx: &Ctx, scope: Option<ScopeKind>) -> Result<RemoveUndoResult> {
+    let candidates: Vec<(Scope, Record)> = ctx
+        .scopes()
+        .into_iter()
+        .filter(|s| scope.is_none_or(|k| k == s.kind))
+        .filter_map(|s| read_record(ctx, &s).map(|r| (s, r)))
+        .collect();
+    let newest = candidates
+        .iter()
+        .map(|(_, r)| r.batch)
+        .max()
+        .ok_or_else(|| Error::new(Kind::NotFound, "nothing to undo"))?;
+    let mut names = Vec::new();
+    let mut edited = false;
+    for (scope, record) in candidates.iter().filter(|(_, r)| r.batch == newest) {
+        let (n, e) = undo_scope(ctx, scope, record)?;
+        names.extend(n);
+        edited |= e;
+    }
+    Ok(RemoveUndoResult {
+        restored: names,
+        edited,
+    })
 }
 
 #[derive(Serialize, Deserialize)]
@@ -330,57 +412,9 @@ fn update_source(
     }
 }
 
-fn report_removal(removed_names: &[String], kept_edited: bool) -> Output {
-    let lines = vec![
-        format!(
-            "removed: {}  skill: {}  edited: {}",
-            removed_names.len(),
-            removed_names.join(", "),
-            if kept_edited {
-                "yes, kept for undo"
-            } else {
-                "no"
-            }
-        ),
-        "kept: journal lines".into(),
-        "undo: roj remove --undo".into(),
-    ];
-    let json = json!({"removed": removed_names, "edited": kept_edited, "journal_kept": true, "undo": "roj remove --undo"});
-    Output::new(json, lines)
-}
-
 fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
     let text = atomic_file::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
     serde_json::from_str(&text).ok()
-}
-
-/// Restores the last removal: the newest batch, in every scope it touched.
-fn undo(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
-    let candidates: Vec<(Scope, Record)> = ctx
-        .scopes()
-        .into_iter()
-        .filter(|s| args.scope.is_none_or(|k| k == s.kind))
-        .filter_map(|s| read_record(ctx, &s).map(|r| (s, r)))
-        .collect();
-    let newest = candidates
-        .iter()
-        .map(|(_, r)| r.batch)
-        .max()
-        .ok_or_else(|| Error::new(Kind::NotFound, "nothing to undo"))?;
-    let mut names = Vec::new();
-    let mut edited = false;
-    for (scope, record) in candidates.iter().filter(|(_, r)| r.batch == newest) {
-        let (n, e) = undo_scope(ctx, scope, record)?;
-        names.extend(n);
-        edited |= e;
-    }
-    let lines = vec![format!(
-        "restored: {}  skill: {}  edited: {}",
-        names.len(),
-        names.join(", "),
-        if edited { "yes, with your edits" } else { "no" }
-    )];
-    Ok(Output::new(json!({"restored": names, "edited": edited}), lines).next("roj list"))
 }
 
 fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>, bool)> {

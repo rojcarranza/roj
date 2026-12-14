@@ -36,24 +36,28 @@ pub(crate) enum Cmd {
 pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
     let scope = cli.scope();
     let command = match (&cli.command, cli.show_version) {
-        (_, true) | (Some(Cmd::Version), _) => return Ok(version::output()),
+        (_, true) | (Some(Cmd::Version), _) => return Output::of(&version::result()),
         (Some(c), _) => c,
         (None, _) => return Err(Error::new(Kind::Usage, "no command given").next("roj --help")),
     };
     let ctx = Ctx::new(cli.root.clone())?;
     match command {
-        Cmd::Add(a) => roj_core::add(&ctx, &a.to_core(scope), &mut |summary| {
+        Cmd::Add(a) => Output::of(&roj_core::add(&ctx, &a.to_core(scope), &mut |summary| {
             ask_on_terminal(summary, "Register anyway?")
-        }),
-        Cmd::List(l) => roj_core::list(&ctx, &l.to_core(scope)),
-        Cmd::Load(l) => roj_core::load(&ctx, &l.to_core(scope)),
-        Cmd::Remove(r) => roj_core::remove(&ctx, &r.to_core(scope)),
-        Cmd::Outdated(o) => roj_core::outdated(&ctx, &o.to_core(scope)),
-        Cmd::Update(u) => roj_core::update(&ctx, &u.to_core(scope), &mut |summary| {
-            ask_on_terminal(summary, "Update anyway?")
-        }),
-        Cmd::Doctor(d) => roj_core::doctor(&ctx, &d.to_core()),
-        Cmd::Version => Ok(version::output()),
+        })?),
+        Cmd::List(l) => Output::of(&roj_core::list(&ctx, &l.to_core(scope))?),
+        Cmd::Load(l) => Output::of(&roj_core::load(&ctx, &l.to_core(scope))?),
+        Cmd::Remove(r) if r.undo => Output::of(&roj_core::remove_undo(&ctx, scope)?),
+        Cmd::Remove(r) => Output::of(&roj_core::remove(&ctx, &r.to_core(scope))?),
+        Cmd::Outdated(o) => Output::of(&roj_core::outdated(&ctx, &o.to_core(scope))?),
+        Cmd::Update(u) if u.undo => Output::of(&roj_core::update_undo(&ctx, scope)?),
+        Cmd::Update(u) => Output::of(&roj_core::update(
+            &ctx,
+            &u.to_core(scope),
+            &mut |summary| ask_on_terminal(summary, "Update anyway?"),
+        )?),
+        Cmd::Doctor(d) => Output::of(&roj_core::doctor(&ctx, &d.to_core())?),
+        Cmd::Version => Output::of(&version::result()),
     }
 }
 

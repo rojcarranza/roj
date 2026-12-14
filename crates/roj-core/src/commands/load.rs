@@ -2,19 +2,19 @@
 //! The journal line, `--run` and the routing fields arrive with the journal.
 
 use crate::error::{Error, Kind, Result};
-use crate::output::Output;
+use crate::output::Report;
 use crate::paths::{ScopeKind, display};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
 use crate::state::State;
-use serde_json::json;
+use serde::Serialize;
 
 pub struct LoadArgs {
     pub names: Vec<String>,
     pub scope: Option<ScopeKind>,
 }
 
-pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<Output> {
+pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
     let mut all: Vec<SkillInfo> = Vec::new();
     // Project first: inside a project, the project's pin is the one that loads.
     for scope in ctx.scopes() {
@@ -59,35 +59,62 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<Output> {
         chosen.push(info);
     }
 
-    let mut lines = Vec::new();
-    let mut rows = Vec::new();
+    let mut loaded = Vec::new();
     for info in &chosen {
-        let files = skill::file_list(&info.work_dir)?;
-        lines.push(format!(
-            "loaded: {}  state: {}  scope: {}",
-            info.name,
-            info.state.name(),
-            info.scope.name()
-        ));
-        if !matches!(info.state, State::Current | State::Edited) {
-            lines.push(format!(
-                "warning: {} is {}; way out: {}",
-                info.name,
-                info.state.name(),
-                info.state.way_out()
-            ));
-        }
-        lines.push(format!("path: {}", display(&info.work_dir)));
-        lines.push(format!("files[{}]: {}", files.len(), files.join(", ")));
-        rows.push(json!({
-            "name": info.name,
-            "state": info.state.name(),
-            "scope": info.scope.name(),
-            "commit": info.commit,
-            "description": info.description,
-            "path": display(&info.work_dir),
-            "files": files,
-        }));
+        loaded.push(LoadedSkill {
+            name: info.name.clone(),
+            state: info.state,
+            scope: info.scope,
+            commit: info.commit.clone(),
+            description: info.description.clone(),
+            path: display(&info.work_dir),
+            files: skill::file_list(&info.work_dir)?,
+        });
     }
-    Ok(Output::new(json!({ "loaded": rows }), lines).next("read SKILL.md at path"))
+    Ok(LoadResult { loaded })
+}
+
+#[derive(Debug, Serialize)]
+pub struct LoadResult {
+    pub loaded: Vec<LoadedSkill>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LoadedSkill {
+    pub name: String,
+    pub state: State,
+    pub scope: ScopeKind,
+    pub commit: Option<String>,
+    pub description: String,
+    pub path: String,
+    pub files: Vec<String>,
+}
+
+impl Report for LoadResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        for s in &self.loaded {
+            lines.push(format!(
+                "loaded: {}  state: {}  scope: {}",
+                s.name,
+                s.state.name(),
+                s.scope.name()
+            ));
+            if !matches!(s.state, State::Current | State::Edited) {
+                lines.push(format!(
+                    "warning: {} is {}; way out: {}",
+                    s.name,
+                    s.state.name(),
+                    s.state.way_out()
+                ));
+            }
+            lines.push(format!("path: {}", s.path));
+            lines.push(format!("files[{}]: {}", s.files.len(), s.files.join(", ")));
+        }
+        lines
+    }
+
+    fn next(&self) -> Option<String> {
+        Some("read SKILL.md at path".into())
+    }
 }

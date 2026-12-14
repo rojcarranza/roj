@@ -11,7 +11,7 @@ pub(crate) struct Args {
     force: bool,
     /// Restore the last removal, edited copies included
     #[arg(long)]
-    undo: bool,
+    pub(crate) undo: bool,
 }
 
 impl Args {
@@ -19,7 +19,6 @@ impl Args {
         RemoveArgs {
             targets: self.targets.clone(),
             force: self.force,
-            undo: self.undo,
             scope,
         }
     }

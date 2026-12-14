@@ -8,11 +8,11 @@ use crate::fetch::{self, Rev};
 use crate::lock::Entry;
 use crate::lock::Lock;
 use crate::manifest::{Manifest, Source};
-use crate::output::Output;
+use crate::output::Report;
 use crate::paths::ScopeKind;
 use crate::registry::{Ctx, short, skills_in};
 use crate::state::State;
-use serde_json::json;
+use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -21,9 +21,9 @@ pub struct OutdatedArgs {
     pub scope: Option<ScopeKind>,
 }
 
-pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<Output> {
+pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<OutdatedResult> {
     let scratch = Scratch::new(&ctx.dirs.data, "outdated")?;
-    let mut rows: Vec<Row> = Vec::new();
+    let mut rows: Vec<OutdatedRow> = Vec::new();
     let mut current: Vec<String> = Vec::new();
     let mut failed: Vec<(String, Error)> = Vec::new();
     let mut tried = 0;
@@ -74,23 +74,86 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<Output> {
         });
     }
 
-    Ok(report(&rows, &current, &failed))
+    let failed = failed
+        .into_iter()
+        .map(|(source, e)| FailedSource {
+            source,
+            kind: e.kind,
+            message: e.message,
+        })
+        .collect();
+    Ok(OutdatedResult {
+        outdated: rows,
+        current,
+        failed,
+    })
 }
 
-struct Row {
-    source: String,
-    scope: ScopeKind,
-    upstream: String,
+#[derive(Debug, Serialize)]
+pub struct OutdatedResult {
+    pub outdated: Vec<OutdatedRow>,
+    /// Sources with nothing newer upstream.
+    pub current: Vec<String>,
+    pub failed: Vec<FailedSource>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OutdatedRow {
+    pub source: String,
+    pub scope: ScopeKind,
+    pub upstream: String,
+    pub upstream_short: String,
     /// `None` when a locked commit is not in the source's history any more.
-    behind: Option<u64>,
-    changed: Vec<String>,
-    edited: usize,
+    pub behind: Option<u64>,
+    pub changed: Vec<String>,
+    #[serde(rename = "edited_by_you")]
+    pub edited: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FailedSource {
+    pub source: String,
+    pub kind: Kind,
+    pub message: String,
+}
+
+impl Report for OutdatedResult {
+    fn lines(&self) -> Vec<String> {
+        let behind_text = |b: Option<u64>| b.map_or("unknown".to_string(), |n| n.to_string());
+        let mut lines = vec![format!("outdated[{}]:", self.outdated.len())];
+        for r in &self.outdated {
+            lines.push(format!(
+                "  {}  behind: {}  changed: {}  edited-by-you: {}",
+                r.source,
+                behind_text(r.behind),
+                r.changed.len(),
+                r.edited
+            ));
+        }
+        if !self.failed.is_empty() {
+            lines.push(format!("failed[{}]:", self.failed.len()));
+            lines.extend(
+                self.failed
+                    .iter()
+                    .map(|f| format!("  {}  {}", f.source, f.message)),
+            );
+        }
+        lines
+    }
+
+    fn next(&self) -> Option<String> {
+        match self.outdated.as_slice() {
+            [] => None,
+            [one] => Some(format!("roj update {}", one.source)),
+            _ => Some("roj update".into()),
+        }
+    }
 }
 
 enum Compared {
     Failed(Error),
     Current,
-    Behind(Row),
+    Behind(OutdatedRow),
 }
 
 /// Fetches one source's history and counts how far its locked commits are behind the tip.
@@ -126,49 +189,13 @@ fn compare(
     if behind == Some(0) && changed.is_empty() {
         return Compared::Current;
     }
-    Compared::Behind(Row {
+    Compared::Behind(OutdatedRow {
         source: src.name.clone(),
         scope,
+        upstream_short: short(&tip).to_string(),
         upstream: tip,
         behind,
         changed: changed.into_iter().collect(),
         edited,
     })
-}
-
-fn report(rows: &[Row], current: &[String], failed: &[(String, Error)]) -> Output {
-    let behind_text = |b: Option<u64>| b.map_or("unknown".to_string(), |n| n.to_string());
-    let mut lines = vec![format!("outdated[{}]:", rows.len())];
-    for r in rows {
-        lines.push(format!(
-            "  {}  behind: {}  changed: {}  edited-by-you: {}",
-            r.source,
-            behind_text(r.behind),
-            r.changed.len(),
-            r.edited
-        ));
-    }
-    if !failed.is_empty() {
-        lines.push(format!("failed[{}]:", failed.len()));
-        lines.extend(failed.iter().map(|(s, e)| format!("  {s}  {}", e.message)));
-    }
-    let json = json!({
-        "outdated": rows.iter().map(|r| json!({
-            "source": r.source,
-            "scope": r.scope.name(),
-            "upstream": r.upstream,
-            "upstream_short": short(&r.upstream),
-            "behind": r.behind,
-            "changed": r.changed,
-            "edited_by_you": r.edited,
-        })).collect::<Vec<_>>(),
-        "current": current,
-        "failed": failed.iter().map(|(s, e)| json!({"source": s, "kind": e.kind.name(), "message": e.message})).collect::<Vec<_>>(),
-    });
-    let out = Output::new(json, lines);
-    match rows {
-        [] => out,
-        [one] => out.next(format!("roj update {}", one.source)),
-        _ => out.next("roj update"),
-    }
 }

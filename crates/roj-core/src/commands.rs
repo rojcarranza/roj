@@ -7,3 +7,4 @@ pub(crate) mod load;
 pub(crate) mod outdated;
 pub(crate) mod remove;
 pub(crate) mod update;
+pub(crate) mod version;

@@ -8,7 +8,7 @@ pub(crate) struct Args {
     target: Option<String>,
     /// Restore the state saved before the last update
     #[arg(long, conflicts_with_all = ["target", "strict", "resolve"])]
-    undo: bool,
+    pub(crate) undo: bool,
     /// Any conflict stops the whole update, so nothing changes
     #[arg(long)]
     strict: bool,
@@ -24,7 +24,6 @@ impl Args {
     pub(crate) fn to_core(&self, scope: Option<ScopeKind>) -> UpdateArgs {
         UpdateArgs {
             target: self.target.clone(),
-            undo: self.undo,
             strict: self.strict,
             resolve: self.resolve.map(Resolve::from),
             yes: self.yes,

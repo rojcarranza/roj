@@ -3,7 +3,8 @@
 //! written at all, and everything one update writes is saved first, so one
 //! `roj update --undo` takes it back.
 
-mod undo;
+pub(crate) mod result;
+pub(crate) mod undo;
 
 use crate::atomic_file;
 use crate::atomic_file::{Scratch, batch_id};
@@ -12,22 +13,19 @@ use crate::fetch::{self, Rev};
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
 use crate::merge::{self, Action, Clash, Resolve, Tree};
-use crate::output::Output;
 use crate::paths::{Scope, ScopeKind};
 use crate::registry::{Ctx, SkillInfo, find, pristine_in_use, short, skills_in};
 use crate::skill::{self, Found};
 use crate::state::State;
 use crate::store::Meta;
+use result::UpdateResult;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 pub struct UpdateArgs {
     /// A source, a `source/skill`, or every registered skill when `None`.
     pub target: Option<String>,
-    pub undo: bool,
     pub strict: bool,
     pub resolve: Option<Resolve>,
     pub yes: bool,
@@ -38,10 +36,7 @@ pub fn update(
     ctx: &Ctx,
     args: &UpdateArgs,
     confirm: &mut dyn FnMut(&str) -> bool,
-) -> Result<Output> {
-    if args.undo {
-        return undo::undo(ctx, args.scope);
-    }
+) -> Result<UpdateResult> {
     if args.resolve.is_some() && !args.target.as_deref().is_some_and(|t| t.contains('/')) {
         return Err(
             Error::new(Kind::Usage, "--resolve settles one skill at a time")
@@ -94,7 +89,7 @@ pub fn update(
         let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
         apply(ctx, &scopes, &plan.planned)?;
     }
-    Ok(output(plan, &summary))
+    Ok(result::from_plan(plan, &summary))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -534,10 +529,7 @@ fn trust_summary(plan: &Plan) -> String {
     };
     let scripts: usize = plan.planned.iter().map(|p| p.scripts.len()).sum();
     let size: u64 = plan.planned.iter().map(|p| p.size).sum();
-    format!(
-        "licence: {licence}  scripts: {scripts}  tools: 0  size: {} KiB",
-        size.div_ceil(1024)
-    )
+    skill::trust_line(&licence, scripts, size)
 }
 
 fn conflict_error(conflicts: &[Conflicted], stopped: bool) -> Error {
@@ -558,15 +550,17 @@ fn conflict_error(conflicts: &[Conflicted], stopped: bool) -> Error {
     } else {
         "; nothing was written"
     });
-    Error::new(Kind::Conflict, message).next(resolve_hint(conflicts))
+    Error::new(Kind::Conflict, message).next(resolve_hint(
+        &conflicts
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>(),
+    ))
 }
 
-fn resolve_hint(conflicts: &[Conflicted]) -> String {
-    match conflicts {
-        [one] => format!(
-            "roj update {0} --resolve mine, or roj update {0} --resolve theirs",
-            one.name
-        ),
+fn resolve_hint(skills: &[&str]) -> String {
+    match skills {
+        [one] => format!("roj update {one} --resolve mine, or roj update {one} --resolve theirs"),
         _ => "roj update <skill> --resolve mine or theirs, one skill at a time".into(),
     }
 }
@@ -701,125 +695,4 @@ fn apply_scope(
     ));
     lock.save(&scope.lock)?;
     Ok(())
-}
-
-/// The titled lists of an update: what merged, resolved, was added, conflicted, changed
-/// scripts, vanished upstream or was skipped.
-fn detail_lines(plan: &Plan, merged: &[&Planned], added: &[&Planned]) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut list = |title: &str, rows: Vec<String>| {
-        if !rows.is_empty() {
-            lines.push(format!("{title}[{}]:", rows.len()));
-            lines.extend(rows.into_iter().map(|r| format!("  {r}")));
-        }
-    };
-    list(
-        "merged",
-        merged
-            .iter()
-            .map(|p| format!("{}  files: {}", p.name(), p.files.join(", ")))
-            .collect(),
-    );
-    list(
-        "resolved",
-        plan.planned
-            .iter()
-            .filter(|p| !p.resolved.is_empty())
-            .map(|p| format!("{}  files: {}", p.name(), p.resolved.join(", ")))
-            .collect(),
-    );
-    list("added", added.iter().map(|p| p.name()).collect());
-    list(
-        "conflicts",
-        plan.conflicts
-            .iter()
-            .flat_map(|c| {
-                c.files
-                    .iter()
-                    .map(move |(f, why)| format!("{}  {f}: {}", c.name, why.describe()))
-            })
-            .collect(),
-    );
-    list(
-        "scripts-changed",
-        plan.planned
-            .iter()
-            .flat_map(|p| p.scripts.iter().map(move |s| format!("{}  {s}", p.name())))
-            .collect(),
-    );
-    list(
-        "gone",
-        plan.gone
-            .iter()
-            .map(|g| format!("{g}  no longer in its source; roj remove {g}"))
-            .collect(),
-    );
-    list(
-        "skipped",
-        plan.skipped
-            .iter()
-            .map(|(n, s)| format!("{n}  {}; way out: {}", s.name(), s.way_out()))
-            .collect(),
-    );
-    lines
-}
-
-fn output(plan: &Plan, summary: &str) -> Output {
-    let of =
-        |o: Outcome| -> Vec<&Planned> { plan.planned.iter().filter(|p| p.outcome == o).collect() };
-    let (updated, merged, unchanged, added) = (
-        of(Outcome::Updated),
-        of(Outcome::Merged),
-        of(Outcome::Unchanged),
-        of(Outcome::Added),
-    );
-    let mut unchanged_names: Vec<String> = plan.current.clone();
-    unchanged_names.extend(unchanged.iter().map(|p| p.name()));
-    unchanged_names.sort();
-    let mut head = format!(
-        "updated: {}  merged: {}  unchanged: {}  conflicts: {}",
-        updated.len(),
-        merged.len(),
-        unchanged_names.len(),
-        plan.conflicts.len()
-    );
-    if !added.is_empty() {
-        let _ = write!(head, "  added: {}", added.len());
-    }
-    let mut lines = vec![head];
-    let wrote = !plan.planned.is_empty();
-    if wrote {
-        lines.push(summary.to_string());
-    }
-    lines.extend(detail_lines(plan, &merged, &added));
-    if wrote {
-        lines.push("undo: roj update --undo".into());
-    }
-    let names = |v: &[&Planned]| v.iter().map(|p| p.name()).collect::<Vec<_>>();
-    let json = json!({
-        "updated": names(&updated),
-        "merged": merged.iter().map(|p| json!({"skill": p.name(), "files": p.files})).collect::<Vec<_>>(),
-        "unchanged": unchanged_names,
-        "added": names(&added),
-        "resolved": plan.planned.iter().filter(|p| !p.resolved.is_empty())
-            .map(|p| json!({"skill": p.name(), "files": p.resolved})).collect::<Vec<_>>(),
-        "conflicts": plan.conflicts.iter().map(|c| json!({
-            "skill": c.name,
-            "files": c.files.iter().map(|(f, why)| json!({"path": f, "why": why.describe()})).collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
-        "scripts_changed": plan.planned.iter().flat_map(|p| p.scripts.iter()
-            .map(move |s| json!({"skill": p.name(), "file": s}))).collect::<Vec<_>>(),
-        "gone": plan.gone,
-        "skipped": plan.skipped.iter().map(|(n, s)| json!({"skill": n, "state": s.name(), "way_out": s.way_out()})).collect::<Vec<_>>(),
-        "trust": if wrote { json!(summary) } else { json!(null) },
-        "undo": if wrote { json!("roj update --undo") } else { json!(null) },
-    });
-    let out = Output::new(json, lines);
-    if plan.conflicts.is_empty() {
-        out.next("roj list")
-    } else {
-        // Some skills updated and some did not: the run is not a clean success.
-        out.next(resolve_hint(&plan.conflicts))
-            .exit(Kind::Conflict.exit_code())
-    }
 }
