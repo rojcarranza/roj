@@ -1,5 +1,6 @@
 //! A line diff of two small texts, so an update's result shows what changed in each tool
-//! entry and script it wrote. Line endings are made equal first, as for hashing.
+//! entry and script it wrote. `str::lines` ends a line at `\n` or `\r\n`, so line endings
+//! alone are no change, as for hashing.
 
 /// Larger inputs are summarised instead of diffed, so a huge file costs no time.
 const MAX_CELLS: usize = 4_000_000;
@@ -8,8 +9,6 @@ const MAX_CELLS: usize = 4_000_000;
 /// each group after an `@@ -a +b @@` line naming where it starts (1-based). Empty when the
 /// texts are equal.
 pub(crate) fn diff(old: &str, new: &str) -> Vec<String> {
-    let old = old.replace("\r\n", "\n");
-    let new = new.replace("\r\n", "\n");
     let a: Vec<&str> = old.lines().collect();
     let b: Vec<&str> = new.lines().collect();
     if a == b {
