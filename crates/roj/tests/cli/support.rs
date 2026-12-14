@@ -243,3 +243,91 @@ pub fn fake_program(dir: &Path, name: &str) {
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 }
+
+/// A project folder `name` under the scratch home: a Git working copy, so `roj` finds its root.
+pub fn project(h: &Home, name: &str) -> PathBuf {
+    let dir = h.dir.path().join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q"]);
+    dir
+}
+
+/// Registers `pack` for the machine, skills and all, without asking.
+pub fn register(h: &Home, pack: &Path) {
+    h.roj()
+        .args(["add", &path_arg(pack), "--yes", "--scope", "machine"])
+        .assert()
+        .success();
+}
+
+/// A collection of real-shaped skills with the descriptions of well-known ones, so a plain
+/// text match has real words to match.
+pub fn real_pack(h: &Home) -> PathBuf {
+    collection(
+        h.dir.path(),
+        "pack",
+        &[
+            (
+                "systematic-debugging",
+                "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+            ),
+            (
+                "test-driven-development",
+                "Use when implementing any feature or bugfix, before writing implementation code",
+            ),
+            (
+                "brainstorming",
+                "Explores user intent, requirements and design before any creative work such as an idea",
+            ),
+            (
+                "requesting-code-review",
+                "Use when completing tasks or implementing major features, before merging to verify work meets requirements",
+            ),
+            (
+                "refactoring",
+                "Use when restructuring existing code without changing behavior, cleaning up duplication",
+            ),
+            (
+                "writing-plans",
+                "Use when you have a spec or requirements for a multi-step task, before touching code",
+            ),
+        ],
+    )
+}
+
+/// `roj` run inside `dir` as `profile`, printing JSON.
+pub fn roj_in(h: &Home, dir: &Path, profile: &str) -> Command {
+    let mut cmd = h.roj();
+    cmd.current_dir(dir).env("ROJ_PROFILE", profile);
+    cmd
+}
+
+/// Runs a command that must exit 0 and returns its JSON output.
+pub fn ok_json(cmd: &mut Command) -> serde_json::Value {
+    let out = cmd.output().unwrap();
+    assert!(
+        out.status.success(),
+        "exit {:?}: {}{}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    json(&out.stdout)
+}
+
+/// The lines of a JSON Lines file, each parsed, so a torn line fails the test.
+pub fn journal_lines(file: &Path) -> Vec<serde_json::Value> {
+    std::fs::read_to_string(file)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("torn line {l:?}: {e}")))
+        .collect()
+}
+
+/// Adds `text` to the machine's `roj.toml`, which already holds the registered sources.
+pub fn append_machine_config(h: &Home, text: &str) {
+    let file = h.config().join("roj.toml");
+    let mut now = std::fs::read_to_string(&file).unwrap_or_default();
+    now.push_str(text);
+    std::fs::write(file, now).unwrap();
+}
