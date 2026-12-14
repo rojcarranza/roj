@@ -441,8 +441,13 @@ pub(crate) fn find(ctx: &Ctx, id: &str) -> Result<PathBuf> {
 }
 
 /// The ledger whose id is the run's id, when the run has one.
-pub(crate) fn find_ledger(ctx: &Ctx, id: &str) -> Option<Ledger> {
-    Ledger::load(&find(ctx, id).ok()?).ok()
+pub(crate) fn find_ledger(ctx: &Ctx, id: &str) -> Result<Option<Ledger>> {
+    match find(ctx, id) {
+        Ok(path) => Ledger::load(&path).map(Some),
+        // Only a missing ledger means the run has none; one that will not parse is an error.
+        Err(e) if matches!(e.kind, Kind::NotFound | Kind::Usage) => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Every ledger of this project, newest first.

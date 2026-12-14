@@ -260,6 +260,36 @@ fn an_outside_step_cannot_reach_done_without_its_own_yes() {
         ledger(&h, &dir, &["show", &id])["steps"][0]["state"],
         "planned"
     );
+    // `roj check` moves a step to done too, so it asks for the same yes.
+    let (code, _) = fails(roj_in(&h, &dir, "work").args(["check", "--run", &id, "--step", "1"]));
+    assert_eq!(code, 3);
+    assert_eq!(
+        ledger(&h, &dir, &["show", &id])["steps"][0]["state"],
+        "planned"
+    );
+}
+
+/// Source: the brief, "waits for the captain's yes": the yes guards acting outside, so leaving
+/// an outside step out acts on nothing and needs none.
+#[test]
+fn an_outside_step_can_be_skipped_without_its_yes() {
+    let (h, dir) = setup();
+    ok_json(
+        h.roj()
+            .args(["tool", "add", "git", "--use", "sign in", "--outside"]),
+    );
+    let plan = r#"{"steps":[{"job":"signin","tool":"git"},{"job":"verify","checks":["test"]}]}"#;
+    let id = ledger_new(&h, &dir, "act", "n", plan)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ledger(&h, &dir, &["approve", &id]);
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "skipped"]);
+    assert_eq!(
+        ledger(&h, &dir, &["show", &id])["steps"][0]["state"],
+        "skipped"
+    );
 }
 
 /// Source: the brief, "waits for the captain's yes", and `[safety] approve = "tty"`: a project's

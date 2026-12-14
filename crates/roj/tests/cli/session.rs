@@ -382,6 +382,8 @@ fn an_idea_session_saves_the_design_and_changes_the_plan_from_page_notes() {
     s.roj(&[
         "load",
         "pack/brainstorming",
+        "--run",
+        &id,
         "--need",
         "a weekly digest",
         "--kind",

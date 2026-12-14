@@ -387,7 +387,8 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
             ),
         ));
     }
-    if to != StepState::Planned {
+    // A step that is skipped or marked failed acts on nothing, so it needs no yes.
+    if matches!(to, StepState::Running | StepState::Done) {
         require_outside_yes(&led, n)?;
     }
     led.steps[n - 1].state = to;
@@ -478,7 +479,7 @@ pub(crate) fn end_run_ledger(
     note: Option<&str>,
     apply: bool,
 ) -> Result<()> {
-    let Some(mut led) = ledger::find_ledger(ctx, id) else {
+    let Some(mut led) = ledger::find_ledger(ctx, id)? else {
         return Ok(());
     };
     let to = if outcome == "done" {
@@ -548,8 +549,7 @@ pub fn ledger_approve(
         });
         led.push_event(&format!("step {n} approved"), None);
     } else {
-        let renewing = led.step_without_yes().is_some()
-            && matches!(led.state, RunState::Running | RunState::Checking);
+        let renewing = led.run_approved() && led.step_without_yes().is_some();
         if led.run_approved() && !renewing {
             return Ok(LedgerResult::of(&led, false, false));
         }

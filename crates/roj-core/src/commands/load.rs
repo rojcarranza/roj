@@ -115,10 +115,10 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
     let names: Vec<String> = loaded.iter().map(|l| l.name.clone()).collect();
-    let seeded = args
-        .run
-        .as_deref()
-        .and_then(|id| ledger::find_ledger(ctx, id));
+    let seeded = match args.run.as_deref() {
+        Some(id) => ledger::find_ledger(ctx, id)?,
+        None => None,
+    };
     let line = journal.append(args.run.as_deref(), |previous| {
         match (&args.run, previous) {
             // A ledger's id is also its run's id: the run opens on its first load.

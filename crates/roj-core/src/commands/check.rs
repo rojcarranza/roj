@@ -89,39 +89,25 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             failed = Some(name.clone());
         }
         rows.push(CheckRow::of(name, command, &ran));
+        if ran.interrupted {
+            // Roj was told to stop: keep what ran as proof, and start nothing else.
+            for (later, cmd) in &chosen[i + 1..] {
+                rows.push(CheckRow::skipped(later, cmd));
+            }
+            break;
+        }
     }
 
     let mut stopped_run = None;
     if let (Some(led), Some(step)) = (led.as_mut(), step) {
-        led.set_proof(step, &proof);
-        let n = led.steps[step - 1].job.clone();
-        if let Some(name) = &failed {
-            led.steps[step - 1].state = StepState::Failed;
-            led.push_event(
-                &format!("step {step} failed"),
-                Some(&format!("check {name} failed")),
-            );
-            if matches!(led.state, RunState::Running | RunState::Checking) {
-                led.state = RunState::Stopped;
-                led.push_event(
-                    RunState::Stopped.name(),
-                    Some(&format!("check {name} failed in step {step} ({n})")),
-                );
-                stopped_run = Some(led.id.clone());
-            }
-        } else if step_checks
-            .iter()
-            .all(|c| passed_names.contains(&c.as_str()))
-        {
-            led.steps[step - 1].state = StepState::Done;
-            led.push_event(&format!("step {step} done"), Some("every check passed"));
-        } else {
-            led.push_event(
-                &format!("step {step} checked"),
-                Some("some of its checks have not run yet"),
-            );
-        }
-        led.save()?;
+        stopped_run = record(
+            led,
+            step,
+            &proof,
+            failed.as_deref(),
+            &step_checks,
+            &passed_names,
+        )?;
     }
     Ok(CheckResult {
         result: if failed.is_some() { "failed" } else { "passed" },
@@ -134,6 +120,48 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
 }
 
 /// The named checks in the order named; none named means all of them.
+/// Writes a step's proof and outcome to its ledger; returns the run's id when it stopped the run.
+fn record(
+    led: &mut Ledger,
+    step: usize,
+    proof: &str,
+    failed: Option<&str>,
+    step_checks: &[String],
+    passed_names: &[&str],
+) -> Result<Option<String>> {
+    let mut stopped_run = None;
+    led.set_proof(step, proof);
+    let n = led.steps[step - 1].job.clone();
+    if let Some(name) = failed {
+        led.steps[step - 1].state = StepState::Failed;
+        led.push_event(
+            &format!("step {step} failed"),
+            Some(&format!("check {name} failed")),
+        );
+        if matches!(led.state, RunState::Running | RunState::Checking) {
+            led.state = RunState::Stopped;
+            led.push_event(
+                RunState::Stopped.name(),
+                Some(&format!("check {name} failed in step {step} ({n})")),
+            );
+            stopped_run = Some(led.id.clone());
+        }
+    } else if step_checks
+        .iter()
+        .all(|c| passed_names.contains(&c.as_str()))
+    {
+        led.steps[step - 1].state = StepState::Done;
+        led.push_event(&format!("step {step} done"), Some("every check passed"));
+    } else {
+        led.push_event(
+            &format!("step {step} checked"),
+            Some("some of its checks have not run yet"),
+        );
+    }
+    led.save()?;
+    Ok(stopped_run)
+}
+
 fn choose(all: Vec<(String, String)>, wanted: &[String]) -> Result<Vec<(String, String)>> {
     if wanted.is_empty() {
         return Ok(all);
@@ -204,13 +232,15 @@ struct Ran {
     code: Option<i32>,
     output: String,
     timed_out: bool,
+    /// Roj itself was told to stop (interrupt, terminate or hang-up) while it ran.
+    interrupted: bool,
     /// Why the command never ran.
     start_error: Option<String>,
 }
 
 impl Ran {
     fn passed(&self) -> bool {
-        self.code == Some(0) && !self.timed_out
+        self.code == Some(0) && !self.timed_out && !self.interrupted
     }
 
     fn verdict(&self) -> &'static str {
@@ -218,7 +248,9 @@ impl Ran {
     }
 
     fn exit_text(&self) -> String {
-        if self.timed_out {
+        if self.interrupted {
+            "interrupted".into()
+        } else if self.timed_out {
             "timed out".into()
         } else if let Some(e) = &self.start_error {
             format!("cannot start: {e}")
@@ -234,6 +266,7 @@ fn run_one(root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
         code: None,
         output: String::new(),
         timed_out: false,
+        interrupted: false,
         start_error: Some(why),
     };
     let words = match split_command(command) {
@@ -265,9 +298,17 @@ fn run_one(root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
         Err(e) => return failed(e.to_string()),
     };
     let started = Instant::now();
+    let stop = StopSignals::watch();
+    let mut interrupted = false;
     let (code, timed_out) = loop {
         match child.try_wait() {
             Ok(Some(status)) => break (status.code(), false),
+            Ok(None) if stop.raised() => {
+                kill_tree(&mut child);
+                let _ = child.wait();
+                interrupted = true;
+                break (None, false);
+            }
             Ok(None) if started.elapsed() >= timeout => {
                 kill_tree(&mut child);
                 let _ = child.wait();
@@ -284,7 +325,51 @@ fn run_one(root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
         code,
         output,
         timed_out,
+        interrupted,
         start_error: None,
+    }
+}
+
+/// Watches for the signals that end Roj, so a check's process group is stopped with it
+/// instead of left running: the default action would exit without reaching `kill_tree`.
+struct StopSignals {
+    #[cfg(unix)]
+    flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(unix)]
+    ids: Vec<signal_hook::SigId>,
+}
+
+impl StopSignals {
+    #[cfg(unix)]
+    fn watch() -> Self {
+        use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ids = [SIGINT, SIGTERM, SIGHUP]
+            .into_iter()
+            .filter_map(|s| signal_hook::flag::register(s, std::sync::Arc::clone(&flag)).ok())
+            .collect();
+        Self { flag, ids }
+    }
+
+    #[cfg(not(unix))]
+    fn watch() -> Self {
+        Self {}
+    }
+
+    fn raised(&self) -> bool {
+        #[cfg(unix)]
+        return self.flag.load(std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(unix))]
+        false
+    }
+}
+
+#[cfg(unix)]
+impl Drop for StopSignals {
+    fn drop(&mut self) {
+        for id in self.ids.drain(..) {
+            signal_hook::low_level::unregister(id);
+        }
     }
 }
 

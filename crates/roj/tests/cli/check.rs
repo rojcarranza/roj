@@ -258,3 +258,51 @@ fn a_timed_out_check_takes_what_it_started_with_it() {
         .success();
     assert!(!alive, "the grandchild {pid} is still running");
 }
+
+/// Source: the brief, "stops the run on a failure": when Roj itself is told to stop (here a
+/// terminate signal), the check it was running goes down with it and is recorded as failed.
+#[cfg(unix)]
+#[test]
+fn a_terminated_roj_stops_the_check_it_was_running() {
+    let h = Home::new();
+    let pid_file = h.dir.path().join("child.pid");
+    let command = format!("sh -c 'echo $$ > {}; sleep 60'", pid_file.display());
+    let dir = project_with_checks(&h, "app", &[("slow", &command)]);
+    let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("roj"))
+        .env("ROJ_HOME", h.dir.path().join("roj-home"))
+        .env("HOME", h.dir.path())
+        .env("ROJ_FORMAT", "json")
+        .env("ROJ_PROFILE", "work")
+        .current_dir(&dir)
+        .arg("check")
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    for _ in 0..200 {
+        if pid_file.exists()
+            && !std::fs::read_to_string(&pid_file)
+                .unwrap()
+                .trim()
+                .is_empty()
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let pid = std::fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .to_string();
+    let _ = std::process::Command::new("kill")
+        .args(["-TERM", &child.id().to_string()])
+        .status();
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(3), "roj ends with the check failed");
+    let alive = std::process::Command::new("kill")
+        .args(["-0", &pid])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success();
+    assert!(!alive, "the check {pid} is still running");
+}
