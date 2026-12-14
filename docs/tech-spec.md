@@ -385,6 +385,7 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 | [`roj route`](#roj-route) | 6 | Shortlist for a need |
 | [`roj load`](#roj-load) | 3, 6 | Read a chosen skill; write the journal line |
 | [`roj done`](#roj-done) | 6 | Record the outcome |
+| [`roj handoff`](#roj-handoff) | 8 | Offer and record a handoff to Infinitary |
 | [`roj ledger`](#roj-ledger) | 6, 7 | Create, move, show, approve and page a run ledger |
 | [`roj check`](#roj-check) | 7 | Run the project's checks |
 | [`roj history`](#roj-history) | 6 | Show the journal |
@@ -664,6 +665,24 @@ If the run has a ledger, moves it to its final state: `done` ends it `done`; `pa
 **Agent output.**
 ```text
 done: 01JF4Z  outcome: done  profile: work
+```
+
+### `roj handoff`
+
+`roj handoff check ; roj handoff record --need "<words>" [--kind <kind>] [--host <host>] [--outcome done|dropped] [--note "<text>"]`
+
+Roj sends nothing to Infinitary and keeps no copy of its tasks or its skill (ADR-0019).
+The agent runs `infinitary-axi say "<words>" --wait` itself after the user's yes, and `record` writes the journal line.
+
+**Inputs.** `check`: none. `record`: the user's words as sent, optionally a kind (default `other`), a host, `done` (the first mate replied, the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
+**Output.** `check` says whether a handoff may be offered. It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design), or when `infinitary-axi` is not on the path. It also prints where `infinitary-axi setup` wrote its skill (`~/.claude/skills` or `~/.agents/skills`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
+**Hosts.** In a crew task, `route` and `load` write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
+**Failures.** `refused` (`record` where `check` offers none); `usage` (an outcome or kind that does not exist).
+**Agent output.**
+```text
+handoff: offered  program: /usr/local/bin/infinitary-axi
+skill: ~/.claude/skills/infinitary-axi/SKILL.md
+next: after the user's yes: infinitary-axi say "<their words>" --wait
 ```
 
 ### `roj ledger`

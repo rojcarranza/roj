@@ -9,6 +9,7 @@ mod error;
 mod fetch;
 mod host;
 mod index;
+mod infinitary;
 mod jobs;
 mod journal;
 mod ledger;
@@ -39,6 +40,9 @@ pub use commands::check::{CheckArgs, CheckResult, CheckRow, check};
 pub use commands::doctor::{DoctorArgs, DoctorResult, MemoryRow, doctor};
 pub use commands::done::{DoneArgs, DoneResult, done};
 pub use commands::forget::{ForgetArgs, ForgetResult, forget};
+pub use commands::handoff::{
+    HandoffCheckResult, HandoffRecordArgs, HandoffRecordResult, handoff_check, handoff_record,
+};
 pub use commands::history::{
     Count, HistoryArgs, HistoryResult, ProfileHistory, ProjectHistory, history,
 };

@@ -5,6 +5,7 @@ pub(crate) mod check;
 pub(crate) mod doctor;
 pub(crate) mod done;
 pub(crate) mod forget;
+pub(crate) mod handoff;
 pub(crate) mod history;
 pub(crate) mod ledger;
 pub(crate) mod list;

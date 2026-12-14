@@ -302,11 +302,12 @@ Roj:   Sent. Your first mate replied: "Starting three tasks, one per service."
        One card is open in Infinitary. Ask me for its status and I will read the cards and tasks from here.
 ```
 
+0. The skill runs `roj handoff check`; if it says `offered: false` the handoff is not mentioned.
 1. The skill sees a job that needs several sessions, parallel work, pull requests through review, hours of running or more than one repository or computer, or the user says "ask the first mate".
 2. It asks for a yes, always.
-3. It runs `infinitary-axi say` with the user's words unchanged and prints the reply line (`--wait`).
-4. Status is read live with the same command; nothing is copied.
-5. The journal gets a line with host and mode `handoff`.
+3. It runs `infinitary-axi say` with the user's words unchanged and prints the reply line (`--wait`), reading the skill that `infinitary-axi setup` wrote; Roj adds no copy.
+4. Status is read live with `infinitary-axi card list` and `infinitary-axi task list`; nothing is copied.
+5. `roj handoff record` writes a journal line with host and mode `handoff`.
 
 The handoff is not offered inside a crew task, on a computer with no `infinitary-axi`, or on a work computer with no Infinitary.
 
@@ -314,7 +315,7 @@ The handoff is not offered inside a crew task, on a computer with no `infinitary
 
 1. The crewmate's agent lists the `roj` skill from `~/.agents/skills` or `~/.claude/skills` (the personal skills switch).
 2. It runs `roj route` and `roj load` like any other host.
-3. The journal line has host `infinitary`.
+3. The journal line has host `infinitary`, whatever host name the agent passes: a shell that carries `INFINITARY_AXI_KEY` is a crew task's.
 
 ## 12. Advice and notes
 

@@ -28,7 +28,10 @@ impl Home {
             .env("ROJ_FORMAT", "json")
             .env("GIT_TERMINAL_PROMPT", "0")
             .current_dir(self.dir.path());
-        cmd.env_remove("XDG_CONFIG_HOME").envs(NO_GIT_SETTINGS);
+        // A crew task's shell carries this key, and a test must not turn into one.
+        cmd.env_remove("XDG_CONFIG_HOME")
+            .env_remove("INFINITARY_AXI_KEY")
+            .envs(NO_GIT_SETTINGS);
         cmd
     }
 

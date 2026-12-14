@@ -5,6 +5,7 @@
 //! by what ended well in this project and profile, and by the preferences that apply.
 
 use crate::error::{Error, Kind, Result};
+use crate::infinitary;
 use crate::jobs::{self, Preference};
 use crate::journal::{self, Journal};
 use crate::manifest::Manifest;
@@ -194,7 +195,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         need: args.need.clone(),
         kind,
         project,
-        host: args.host.clone().unwrap_or_else(|| "unknown".into()),
+        host: infinitary::resolve_host(args.host.as_deref()),
         profile,
         playbook,
         candidates,

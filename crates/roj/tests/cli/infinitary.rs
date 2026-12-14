@@ -1,0 +1,163 @@
+//! Intent: the Infinitary bridge (PRD INF-1, INF-2; ADR-0019): a crew task leaves a journal
+//! line with host `infinitary`, no handoff is offered inside a crew task or on a computer with
+//! no `infinitary-axi`, and the user's own shell with it is offered one whose journal line has
+//! mode `handoff`. Roj itself runs nothing of Infinitary's and writes no skill of its own for it.
+//! Layer: end to end, because the facts are the environment the real program reads and the
+//! journal line it writes. A stand-in `infinitary-axi` file only has to be found on the path;
+//! the real command refuses a crew's shell by design and the user sends the real handoff.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::support::*;
+use std::path::{Path, PathBuf};
+
+/// A folder holding a file named `infinitary-axi`, as the user's shell would find it.
+fn path_with_axi(h: &Home) -> PathBuf {
+    let bin = h.dir.path().join("bin-with-axi");
+    write(&bin, "infinitary-axi", "#!/bin/sh\n");
+    bin
+}
+
+fn path_without_axi(h: &Home) -> PathBuf {
+    let bin = h.dir.path().join("bin-empty");
+    std::fs::create_dir_all(&bin).unwrap();
+    bin
+}
+
+fn on_path(h: &Home, bin: &Path) -> assert_cmd::Command {
+    let mut cmd = roj_in(h, &project(h, "app"), "work");
+    cmd.env("PATH", bin).env_remove("INFINITARY_AXI_KEY");
+    cmd
+}
+
+fn journal(h: &Home) -> Vec<serde_json::Value> {
+    journal_lines(&h.data().join("journal/work.jsonl"))
+}
+
+/// Source: PRD INF-2, "a crew task leaves a journal line with host `infinitary`".
+#[test]
+fn a_crew_task_leaves_a_journal_line_with_host_infinitary_whatever_host_it_names() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let bin = path_with_axi(&h);
+    let load = ok_json(
+        on_path(&h, &bin)
+            .env("INFINITARY_AXI_KEY", "a-task-key")
+            .args([
+                "load",
+                "pack/systematic-debugging",
+                "--need",
+                "login test fails",
+                "--host",
+                "claude-code",
+            ]),
+    );
+    let lines = journal(&h);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["id"], load["run"]);
+    assert_eq!(lines[0]["host"], "infinitary");
+}
+
+#[test]
+fn route_in_a_crew_task_says_host_infinitary_and_the_users_own_shell_keeps_its_flag() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let bin = path_with_axi(&h);
+    let args = [
+        "route",
+        "the login test fails with a bug",
+        "--host",
+        "claude-code",
+    ];
+    let crew = ok_json(on_path(&h, &bin).env("INFINITARY_AXI_KEY", "k").args(args));
+    assert_eq!(crew["host"], "infinitary");
+    let own = ok_json(on_path(&h, &bin).args(args));
+    assert_eq!(own["host"], "claude-code");
+}
+
+/// Source: PRD INF-1, "no handoff is offered in a crew task or without Infinitary".
+#[test]
+fn no_handoff_is_offered_in_a_crew_task_or_without_infinitary_axi() {
+    let h = Home::new();
+    let crew = ok_json(
+        on_path(&h, &path_with_axi(&h))
+            .env("INFINITARY_AXI_KEY", "k")
+            .args(["handoff", "check"]),
+    );
+    assert_eq!(crew["offered"], false);
+    assert!(crew["reason"].as_str().unwrap().contains("crew task"));
+
+    let absent = ok_json(on_path(&h, &path_without_axi(&h)).args(["handoff", "check"]));
+    assert_eq!(absent["offered"], false);
+    assert!(absent["reason"].as_str().unwrap().contains("not installed"));
+}
+
+#[test]
+fn a_handoff_cannot_be_recorded_where_none_is_offered() {
+    let h = Home::new();
+    let crew = on_path(&h, &path_with_axi(&h))
+        .env("INFINITARY_AXI_KEY", "k")
+        .args(["handoff", "record", "--need", "move the services"])
+        .output()
+        .unwrap();
+    assert!(!crew.status.success());
+    let absent = on_path(&h, &path_without_axi(&h))
+        .args(["handoff", "record", "--need", "move the services"])
+        .output()
+        .unwrap();
+    assert!(!absent.status.success());
+    assert!(!h.data().join("journal/work.jsonl").exists());
+}
+
+/// Source: ADR-0019 and the brief, "adds no second copy": Roj points at the skill
+/// `infinitary-axi setup` wrote and never writes one.
+#[test]
+fn the_users_shell_is_offered_a_handoff_that_points_at_the_skill_infinitary_wrote() {
+    let h = Home::new();
+    let bin = path_with_axi(&h);
+
+    let before = ok_json(on_path(&h, &bin).args(["handoff", "check"]));
+    assert_eq!(before["offered"], true);
+    assert!(before["skill"].is_null());
+    assert!(before["next"].as_str().unwrap().contains("setup"));
+
+    write(
+        h.dir.path(),
+        ".claude/skills/infinitary-axi/SKILL.md",
+        "---\nname: infinitary-axi\n---\n",
+    );
+    let after = ok_json(on_path(&h, &bin).args(["handoff", "check"]));
+    assert!(
+        after["skill"]
+            .as_str()
+            .unwrap()
+            .ends_with("infinitary-axi/SKILL.md")
+    );
+    assert!(after["next"].as_str().unwrap().contains("say"));
+    assert!(!h.dir.path().join(".agents/skills/infinitary-axi").exists());
+}
+
+/// Source: flows chapter 11, step 5, "the journal gets a line with host and mode `handoff`".
+#[test]
+fn a_recorded_handoff_is_one_journal_line_with_the_users_words_and_mode_handoff() {
+    let h = Home::new();
+    let bin = path_with_axi(&h);
+    let words = "move the three services to the new logger and open one pull request each";
+    let out = ok_json(on_path(&h, &bin).args([
+        "handoff",
+        "record",
+        "--need",
+        words,
+        "--host",
+        "claude-code",
+        "--note",
+        "Starting three tasks, one per service.",
+    ]));
+    let lines = journal(&h);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["id"], out["run"]);
+    assert_eq!(lines[0]["mode"], "handoff");
+    assert_eq!(lines[0]["host"], "claude-code");
+    assert_eq!(lines[0]["need"], words);
+    assert_eq!(lines[0]["outcome"], "done");
+    assert_eq!(lines[0]["skills"], serde_json::json!([]));
+}

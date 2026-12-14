@@ -5,6 +5,7 @@ mod check;
 mod doctor;
 mod done;
 mod forget;
+mod handoff;
 mod history;
 mod ledger;
 mod list;
@@ -23,6 +24,7 @@ mod update;
 mod version;
 
 use crate::cli::Cli;
+use handoff::HandoffCmd;
 use ledger::LedgerCmd;
 use roj_core::{Ask, Ctx, Error, Kind, Output};
 use std::io::{IsTerminal, Write};
@@ -70,6 +72,8 @@ pub(crate) enum Cmd {
     Ledger(ledger::Args),
     /// Register, list, remove and allow tools
     Tool(tool::Args),
+    /// Offer and record a handoff of big work to Infinitary's first mate
+    Handoff(handoff::Args),
     /// Print the version, commit and target
     Version,
 }
@@ -139,6 +143,10 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
             ToolCmd::List => Output::of(&roj_core::tool_list(&ctx, &tool::list(scope))?),
             ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(&ctx, &n.to_remove(scope))?),
             ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(&ctx, &n.to_allow())?),
+        },
+        Cmd::Handoff(h) => match &h.command {
+            HandoffCmd::Check => Output::of(&roj_core::handoff_check()),
+            HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(&ctx, &r.to_core())?),
         },
         Cmd::Version => Output::of(&version::result()),
     }
