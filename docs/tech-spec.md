@@ -739,7 +739,7 @@ On a `sync` profile it takes this machine's journal lock and holds it until it f
 Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
 **Built.**
 Times in the journal are UTC (`2026-12-14T09:14:02Z`); `--before` and `--since` take a date such as `2026-12-01`, read as midnight UTC.
-`--closed` waits for the ledger piece and prunes nothing yet.
+`--closed` deletes the ledger files whose state is `done` or `stopped` and that nothing has touched for 30 days; the ledgers themselves arrive with the ledger piece.
 **Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from every machine's shard and remain in the repository's Git history; needs `--yes` and says so); `network` (offline: one line, nothing removed, exit `1`, because a removal the user asked for did not happen); `git` (authentication, or a push still rejected after the retry: the clone is reset to the remote, which is safe because everything else was pushed first, so nothing is half-removed and no unpushed line is lost); `io` (a file cannot be read or written).
 **Agent output.**
 ```text

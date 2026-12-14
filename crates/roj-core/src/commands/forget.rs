@@ -88,16 +88,20 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
         return Ok(result(&profile, 0, 0, project, 0, false));
     }
 
-    let summary = format!(
-        "Remove {lines} journal lines of {} runs from profile {profile}{} and {} closed ledgers?",
-        ids.len(),
-        if on_sync {
-            ", from every machine's file in the private repository (Git's history there keeps them)"
-        } else {
-            ""
-        },
-        ledgers.len()
-    );
+    let summary = if on_sync {
+        // This machine's copy may hold none of the runs; the repository decides, after the pull.
+        format!(
+            "Remove every journal line of the matching runs of profile {profile} from every machine's file in the private repository (Git's history there keeps them), and {} closed ledgers? This machine's copy holds {lines} such lines of {} runs.",
+            ledgers.len(),
+            ids.len()
+        )
+    } else {
+        format!(
+            "Remove {lines} journal lines of {} runs from profile {profile} and {} closed ledgers?",
+            ids.len(),
+            ledgers.len()
+        )
+    };
     if !args.yes {
         if on_sync {
             return Err(
