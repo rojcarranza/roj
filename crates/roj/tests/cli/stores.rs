@@ -200,6 +200,51 @@ fn a_push_the_host_rejects_once_is_retried_and_the_line_lands_once() {
     assert_eq!(clone_lines(&clone_of(&a)), vec![(id, 1)]);
 }
 
+/// Source: tech spec, `roj sync` step 3. A line written while the push runs is not in that
+/// commit, so a later conflict must add it back. A hook that appends a line to this machine's
+/// shard during the push puts one in exactly that window.
+#[cfg(unix)]
+#[test]
+fn a_line_written_during_the_push_is_not_counted_as_pushed() {
+    use std::os::unix::fs::PermissionsExt;
+    let a = Home::new();
+    let b = Home::new();
+    let remote = bare_remote(&a);
+    let dir_a = machine(&a, &remote, "personal");
+    let dir_b = machine(&b, &remote, "personal");
+    run_once(&a, &dir_a, "personal", "first");
+    let shard = std::fs::read_dir(clone_of(&a).join("journal"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+
+    let hook = remote.join("hooks/pre-receive");
+    std::fs::write(
+        &hook,
+        format!(
+            "#!/bin/sh\nline=$(tail -n 1 '{0}' | sed 's/\"id\":\"[^\"]*\"/\"id\":\"01RACE00000000000000000000\"/; s/\"project\":\"[^\"]*\"/\"project\":\"keep\"/')\necho \"$line\" >> '{0}'\n",
+            shard.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    sync(&a, &dir_a);
+    std::fs::remove_file(&hook).unwrap();
+    assert_eq!(
+        clone_lines(&clone_of(&a)).len(),
+        2,
+        "the hook wrote no line"
+    );
+
+    sync(&b, &dir_b);
+    ok_json(roj_in(&b, &dir_b, "personal").args(["forget", "--project", "app", "--yes"]));
+    sync(&a, &dir_a);
+    let want = vec![("01RACE00000000000000000000".to_string(), 1)];
+    assert_eq!(remote_lines(&a, &remote, "peek7"), want);
+}
+
 /// Source: tech spec, `roj sync` failures: a clone holding changes Roj did not make is `state`,
 /// and the change is still there afterwards.
 #[test]
