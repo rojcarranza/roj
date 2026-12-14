@@ -10,7 +10,7 @@ mod update;
 mod version;
 
 use crate::cli::Cli;
-use roj_core::{Ctx, Error, Kind, Output, Report};
+use roj_core::{Ctx, Error, Kind, Output};
 use std::io::{IsTerminal, Write};
 
 #[derive(clap::Subcommand)]
@@ -42,26 +42,23 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
     };
     let ctx = Ctx::new(cli.root.clone())?;
     match command {
-        Cmd::Add(a) => print(roj_core::add(&ctx, &a.to_core(scope), &mut |summary| {
+        Cmd::Add(a) => Output::of(&roj_core::add(&ctx, &a.to_core(scope), &mut |summary| {
             ask_on_terminal(summary, "Register anyway?")
-        })),
-        Cmd::List(l) => print(roj_core::list(&ctx, &l.to_core(scope))),
-        Cmd::Load(l) => print(roj_core::load(&ctx, &l.to_core(scope))),
-        Cmd::Remove(r) if r.undo => print(roj_core::remove_undo(&ctx, scope)),
-        Cmd::Remove(r) => print(roj_core::remove(&ctx, &r.to_core(scope))),
-        Cmd::Outdated(o) => print(roj_core::outdated(&ctx, &o.to_core(scope))),
-        Cmd::Update(u) if u.undo => print(roj_core::update_undo(&ctx, scope)),
-        Cmd::Update(u) => print(roj_core::update(&ctx, &u.to_core(scope), &mut |summary| {
-            ask_on_terminal(summary, "Update anyway?")
-        })),
-        Cmd::Doctor(d) => print(roj_core::doctor(&ctx, &d.to_core())),
+        })?),
+        Cmd::List(l) => Output::of(&roj_core::list(&ctx, &l.to_core(scope))?),
+        Cmd::Load(l) => Output::of(&roj_core::load(&ctx, &l.to_core(scope))?),
+        Cmd::Remove(r) if r.undo => Output::of(&roj_core::remove_undo(&ctx, scope)?),
+        Cmd::Remove(r) => Output::of(&roj_core::remove(&ctx, &r.to_core(scope))?),
+        Cmd::Outdated(o) => Output::of(&roj_core::outdated(&ctx, &o.to_core(scope))?),
+        Cmd::Update(u) if u.undo => Output::of(&roj_core::update_undo(&ctx, scope)?),
+        Cmd::Update(u) => Output::of(&roj_core::update(
+            &ctx,
+            &u.to_core(scope),
+            &mut |summary| ask_on_terminal(summary, "Update anyway?"),
+        )?),
+        Cmd::Doctor(d) => Output::of(&roj_core::doctor(&ctx, &d.to_core())?),
         Cmd::Version => Output::of(&version::result()),
     }
-}
-
-/// Turns any command's typed result into the output the program prints.
-fn print<R: Report>(result: Result<R, Error>) -> Result<Output, Error> {
-    Output::of(&result?)
 }
 
 /// Asks on the terminal; with no terminal the answer is no, so a script needs `--yes`.

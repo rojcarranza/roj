@@ -81,7 +81,6 @@ pub(crate) fn rel(dir: &Path, file: &Path) -> String {
         .replace('\\', "/")
 }
 
-/// Lowercase hex of `bytes`.
 /// The line a person reads before trusting skills: licence, scripts and size.
 pub(crate) fn trust_line(licence: &str, scripts: usize, size: u64) -> String {
     format!(
@@ -90,6 +89,7 @@ pub(crate) fn trust_line(licence: &str, scripts: usize, size: u64) -> String {
     )
 }
 
+/// Lowercase hex of `bytes`.
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut out, b| {
         let _ = write!(out, "{b:02x}");

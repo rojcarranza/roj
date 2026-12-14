@@ -20,10 +20,11 @@ pub use commands::list::{ListArgs, ListResult, SkillRow, list};
 pub use commands::load::{LoadArgs, LoadResult, LoadedSkill, load};
 pub use commands::outdated::{FailedSource, OutdatedArgs, OutdatedResult, OutdatedRow, outdated};
 pub use commands::remove::{RemoveArgs, RemoveResult, RemoveUndoResult, remove, remove_undo};
-pub use commands::update::{
-    ChangedScript, ConflictedFile, ConflictedSkill, KeptCopy, SkillFiles, SkippedSkill, UpdateArgs,
-    UpdateResult, UpdateUndoResult, update, update_undo,
+pub use commands::update::result::{
+    ChangedScript, ConflictedFile, ConflictedSkill, SkillFiles, SkippedSkill, UpdateResult,
 };
+pub use commands::update::undo::{KeptCopy, UpdateUndoResult, update_undo};
+pub use commands::update::{UpdateArgs, update};
 pub use commands::version::{VersionResult, version};
 pub use error::{Error, Kind, Result};
 pub use merge::Resolve;

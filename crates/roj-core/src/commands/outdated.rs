@@ -117,6 +117,39 @@ pub struct FailedSource {
     pub message: String,
 }
 
+impl Report for OutdatedResult {
+    fn lines(&self) -> Vec<String> {
+        let behind_text = |b: Option<u64>| b.map_or("unknown".to_string(), |n| n.to_string());
+        let mut lines = vec![format!("outdated[{}]:", self.outdated.len())];
+        for r in &self.outdated {
+            lines.push(format!(
+                "  {}  behind: {}  changed: {}  edited-by-you: {}",
+                r.source,
+                behind_text(r.behind),
+                r.changed.len(),
+                r.edited
+            ));
+        }
+        if !self.failed.is_empty() {
+            lines.push(format!("failed[{}]:", self.failed.len()));
+            lines.extend(
+                self.failed
+                    .iter()
+                    .map(|f| format!("  {}  {}", f.source, f.message)),
+            );
+        }
+        lines
+    }
+
+    fn next(&self) -> Option<String> {
+        match self.outdated.as_slice() {
+            [] => None,
+            [one] => Some(format!("roj update {}", one.source)),
+            _ => Some("roj update".into()),
+        }
+    }
+}
+
 enum Compared {
     Failed(Error),
     Current,
@@ -165,37 +198,4 @@ fn compare(
         changed: changed.into_iter().collect(),
         edited,
     })
-}
-
-impl Report for OutdatedResult {
-    fn lines(&self) -> Vec<String> {
-        let behind_text = |b: Option<u64>| b.map_or("unknown".to_string(), |n| n.to_string());
-        let mut lines = vec![format!("outdated[{}]:", self.outdated.len())];
-        for r in &self.outdated {
-            lines.push(format!(
-                "  {}  behind: {}  changed: {}  edited-by-you: {}",
-                r.source,
-                behind_text(r.behind),
-                r.changed.len(),
-                r.edited
-            ));
-        }
-        if !self.failed.is_empty() {
-            lines.push(format!("failed[{}]:", self.failed.len()));
-            lines.extend(
-                self.failed
-                    .iter()
-                    .map(|f| format!("  {}  {}", f.source, f.message)),
-            );
-        }
-        lines
-    }
-
-    fn next(&self) -> Option<String> {
-        match self.outdated.as_slice() {
-            [] => None,
-            [one] => Some(format!("roj update {}", one.source)),
-            _ => Some("roj update".into()),
-        }
-    }
 }

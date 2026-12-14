@@ -18,7 +18,7 @@ pub struct UpdateResult {
     pub added: Vec<String>,
     /// Conflicts that `--resolve` settled, with the files it settled.
     pub resolved: Vec<SkillFiles>,
-    /// Skills not written because both sides changed the same lines.
+    /// Skills not written because a file clashed; each file says why.
     pub conflicts: Vec<ConflictedSkill>,
     pub scripts_changed: Vec<ChangedScript>,
     /// Lock lines whose skill the source no longer has.
@@ -61,17 +61,17 @@ pub struct SkippedSkill {
     pub way_out: String,
 }
 
-pub(super) fn of(plan: &Plan, summary: &str) -> UpdateResult {
-    let of =
+pub(super) fn from_plan(plan: &Plan, summary: &str) -> UpdateResult {
+    let with_outcome =
         |o: Outcome| -> Vec<&Planned> { plan.planned.iter().filter(|p| p.outcome == o).collect() };
     let names = |v: &[&Planned]| v.iter().map(|p| p.name()).collect::<Vec<_>>();
-    let merged = of(Outcome::Merged);
+    let merged = with_outcome(Outcome::Merged);
     let mut unchanged = plan.current.clone();
-    unchanged.extend(of(Outcome::Unchanged).iter().map(|p| p.name()));
+    unchanged.extend(with_outcome(Outcome::Unchanged).iter().map(|p| p.name()));
     unchanged.sort();
     let wrote = !plan.planned.is_empty();
     UpdateResult {
-        updated: names(&of(Outcome::Updated)),
+        updated: names(&with_outcome(Outcome::Updated)),
         merged: merged
             .iter()
             .map(|p| SkillFiles {
@@ -80,7 +80,7 @@ pub(super) fn of(plan: &Plan, summary: &str) -> UpdateResult {
             })
             .collect(),
         unchanged,
-        added: names(&of(Outcome::Added)),
+        added: names(&with_outcome(Outcome::Added)),
         resolved: plan
             .planned
             .iter()

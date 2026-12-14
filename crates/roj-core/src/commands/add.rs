@@ -118,7 +118,79 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
     }
     save_or_undo(&scope, &mut lock, &manifest, &installed)?;
 
-    Ok(report(&target, &fresh, &commit, &trust, overlaps))
+    Ok(add_result(&target, &fresh, &commit, &trust, overlaps))
+}
+
+fn add_result(
+    target: &Target,
+    fresh: &[&Found],
+    commit: &str,
+    trust: &Trust,
+    overlaps: Vec<Overlap>,
+) -> AddResult {
+    AddResult {
+        registered: fresh.len(),
+        source: target.name.clone(),
+        repo: target.repo.clone(),
+        commit: commit.to_string(),
+        licence: trust.licence.clone(),
+        scripts: trust.scripts,
+        size_bytes: trust.size,
+        skills: fresh
+            .iter()
+            .map(|f| format!("{}/{}", target.name, f.name))
+            .collect(),
+        overlaps,
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct AddResult {
+    pub registered: usize,
+    pub source: String,
+    pub repo: String,
+    pub commit: String,
+    pub licence: String,
+    pub scripts: usize,
+    pub size_bytes: u64,
+    pub skills: Vec<String>,
+    pub overlaps: Vec<Overlap>,
+}
+
+/// A new skill whose name another registered source also ships.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Overlap {
+    pub skill: String,
+    pub also_in: String,
+}
+
+impl Report for AddResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![
+            format!(
+                "registered: {} skills  source: {}  repo: {}  commit: {}",
+                self.registered,
+                self.source,
+                self.repo,
+                short(&self.commit)
+            ),
+            skill::trust_line(&self.licence, self.scripts, self.size_bytes),
+        ];
+        if !self.overlaps.is_empty() {
+            lines.push(format!("overlaps[{}]:", self.overlaps.len()));
+            for o in &self.overlaps {
+                lines.push(format!(
+                    "  {}/{}  also in {}",
+                    self.source, o.skill, o.also_in
+                ));
+            }
+        }
+        lines
+    }
+
+    fn next(&self) -> Option<String> {
+        Some("roj list".into())
+    }
 }
 
 /// Short names of the built-in index and the repository each one means.
@@ -471,78 +543,6 @@ fn save_or_undo(
         return Err(e);
     }
     Ok(())
-}
-
-fn report(
-    target: &Target,
-    fresh: &[&Found],
-    commit: &str,
-    trust: &Trust,
-    overlaps: Vec<Overlap>,
-) -> AddResult {
-    AddResult {
-        registered: fresh.len(),
-        source: target.name.clone(),
-        repo: target.repo.clone(),
-        commit: commit.to_string(),
-        licence: trust.licence.clone(),
-        scripts: trust.scripts,
-        size_bytes: trust.size,
-        skills: fresh
-            .iter()
-            .map(|f| format!("{}/{}", target.name, f.name))
-            .collect(),
-        overlaps,
-    }
-}
-
-#[derive(Debug, Serialize)]
-pub struct AddResult {
-    pub registered: usize,
-    pub source: String,
-    pub repo: String,
-    pub commit: String,
-    pub licence: String,
-    pub scripts: usize,
-    pub size_bytes: u64,
-    pub skills: Vec<String>,
-    pub overlaps: Vec<Overlap>,
-}
-
-/// A new skill whose name another registered source also ships.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub struct Overlap {
-    pub skill: String,
-    pub also_in: String,
-}
-
-impl Report for AddResult {
-    fn lines(&self) -> Vec<String> {
-        let mut lines = vec![
-            format!(
-                "registered: {} skills  source: {}  repo: {}  commit: {}",
-                self.registered,
-                self.source,
-                self.repo,
-                short(&self.commit)
-            ),
-            skill::trust_line(&self.licence, self.scripts, self.size_bytes),
-        ];
-        if !self.overlaps.is_empty() {
-            lines.push(format!("overlaps[{}]:", self.overlaps.len()));
-            for o in &self.overlaps {
-                lines.push(format!(
-                    "  {}/{}  also in {}",
-                    self.source, o.skill, o.also_in
-                ));
-            }
-        }
-        lines
-    }
-
-    fn next(&self) -> Option<String> {
-        Some("roj list".into())
-    }
 }
 
 /// Skills of the new source whose name another registered source also ships.

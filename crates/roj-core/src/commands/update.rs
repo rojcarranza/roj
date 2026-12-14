@@ -3,13 +3,8 @@
 //! written at all, and everything one update writes is saved first, so one
 //! `roj update --undo` takes it back.
 
-mod result;
-mod undo;
-
-pub use result::{
-    ChangedScript, ConflictedFile, ConflictedSkill, SkillFiles, SkippedSkill, UpdateResult,
-};
-pub use undo::{KeptCopy, UpdateUndoResult, update_undo};
+pub(crate) mod result;
+pub(crate) mod undo;
 
 use crate::atomic_file;
 use crate::atomic_file::{Scratch, batch_id};
@@ -23,6 +18,7 @@ use crate::registry::{Ctx, SkillInfo, find, pristine_in_use, short, skills_in};
 use crate::skill::{self, Found};
 use crate::state::State;
 use crate::store::Meta;
+use result::UpdateResult;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -93,7 +89,7 @@ pub fn update(
         let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
         apply(ctx, &scopes, &plan.planned)?;
     }
-    Ok(result::of(plan, &summary))
+    Ok(result::from_plan(plan, &summary))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

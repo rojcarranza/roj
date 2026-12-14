@@ -42,6 +42,88 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<RemoveResult> {
     })
 }
 
+#[derive(Debug, Serialize)]
+pub struct RemoveResult {
+    pub removed: Vec<String>,
+    /// An edited working copy was kept aside so `--undo` can bring the edits back.
+    pub edited: bool,
+    pub journal_kept: bool,
+    /// The command that puts the removal back.
+    pub undo: String,
+}
+
+impl Report for RemoveResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "removed: {}  skill: {}  edited: {}",
+            self.removed.len(),
+            self.removed.join(", "),
+            if self.edited {
+                "yes, kept for undo"
+            } else {
+                "no"
+            }
+        )];
+        if self.journal_kept {
+            lines.push("kept: journal lines".into());
+        }
+        lines.push(format!("undo: {}", self.undo));
+        lines
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct RemoveUndoResult {
+    pub restored: Vec<String>,
+    /// A restored copy carries edits made before the removal.
+    pub edited: bool,
+}
+
+impl Report for RemoveUndoResult {
+    fn lines(&self) -> Vec<String> {
+        vec![format!(
+            "restored: {}  skill: {}  edited: {}",
+            self.restored.len(),
+            self.restored.join(", "),
+            if self.edited {
+                "yes, with your edits"
+            } else {
+                "no"
+            }
+        )]
+    }
+
+    fn next(&self) -> Option<String> {
+        Some("roj list".into())
+    }
+}
+
+/// Restores the last removal: the newest batch, in every scope it touched.
+pub fn remove_undo(ctx: &Ctx, scope: Option<ScopeKind>) -> Result<RemoveUndoResult> {
+    let candidates: Vec<(Scope, Record)> = ctx
+        .scopes()
+        .into_iter()
+        .filter(|s| scope.is_none_or(|k| k == s.kind))
+        .filter_map(|s| read_record(ctx, &s).map(|r| (s, r)))
+        .collect();
+    let newest = candidates
+        .iter()
+        .map(|(_, r)| r.batch)
+        .max()
+        .ok_or_else(|| Error::new(Kind::NotFound, "nothing to undo"))?;
+    let mut names = Vec::new();
+    let mut edited = false;
+    for (scope, record) in candidates.iter().filter(|(_, r)| r.batch == newest) {
+        let (n, e) = undo_scope(ctx, scope, record)?;
+        names.extend(n);
+        edited |= e;
+    }
+    Ok(RemoveUndoResult {
+        restored: names,
+        edited,
+    })
+}
+
 #[derive(Serialize, Deserialize)]
 struct Item {
     name: String,
@@ -330,91 +412,9 @@ fn update_source(
     }
 }
 
-#[derive(Debug, Serialize)]
-pub struct RemoveResult {
-    pub removed: Vec<String>,
-    /// An edited working copy was kept aside so `--undo` can bring the edits back.
-    pub edited: bool,
-    pub journal_kept: bool,
-    /// The command that puts the removal back.
-    pub undo: String,
-}
-
-impl Report for RemoveResult {
-    fn lines(&self) -> Vec<String> {
-        let mut lines = vec![format!(
-            "removed: {}  skill: {}  edited: {}",
-            self.removed.len(),
-            self.removed.join(", "),
-            if self.edited {
-                "yes, kept for undo"
-            } else {
-                "no"
-            }
-        )];
-        if self.journal_kept {
-            lines.push("kept: journal lines".into());
-        }
-        lines.push(format!("undo: {}", self.undo));
-        lines
-    }
-}
-
 fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
     let text = atomic_file::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
     serde_json::from_str(&text).ok()
-}
-
-#[derive(Debug, Serialize)]
-pub struct RemoveUndoResult {
-    pub restored: Vec<String>,
-    /// A restored copy carries edits made before the removal.
-    pub edited: bool,
-}
-
-impl Report for RemoveUndoResult {
-    fn lines(&self) -> Vec<String> {
-        vec![format!(
-            "restored: {}  skill: {}  edited: {}",
-            self.restored.len(),
-            self.restored.join(", "),
-            if self.edited {
-                "yes, with your edits"
-            } else {
-                "no"
-            }
-        )]
-    }
-
-    fn next(&self) -> Option<String> {
-        Some("roj list".into())
-    }
-}
-
-/// Restores the last removal: the newest batch, in every scope it touched.
-pub fn remove_undo(ctx: &Ctx, scope: Option<ScopeKind>) -> Result<RemoveUndoResult> {
-    let candidates: Vec<(Scope, Record)> = ctx
-        .scopes()
-        .into_iter()
-        .filter(|s| scope.is_none_or(|k| k == s.kind))
-        .filter_map(|s| read_record(ctx, &s).map(|r| (s, r)))
-        .collect();
-    let newest = candidates
-        .iter()
-        .map(|(_, r)| r.batch)
-        .max()
-        .ok_or_else(|| Error::new(Kind::NotFound, "nothing to undo"))?;
-    let mut names = Vec::new();
-    let mut edited = false;
-    for (scope, record) in candidates.iter().filter(|(_, r)| r.batch == newest) {
-        let (n, e) = undo_scope(ctx, scope, record)?;
-        names.extend(n);
-        edited |= e;
-    }
-    Ok(RemoveUndoResult {
-        restored: names,
-        edited,
-    })
 }
 
 fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>, bool)> {
