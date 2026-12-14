@@ -379,10 +379,15 @@ impl StopSignals {
         Self {}
     }
 
+    #[cfg(unix)]
     fn raised(&self) -> bool {
-        #[cfg(unix)]
-        return self.flag.load(std::sync::atomic::Ordering::Relaxed);
-        #[cfg(not(unix))]
+        self.flag.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Windows has no signal handling here: a timeout still stops the check's process tree.
+    #[cfg(not(unix))]
+    #[allow(clippy::unused_self, reason = "same call as the unix version")]
+    fn raised(&self) -> bool {
         false
     }
 }
