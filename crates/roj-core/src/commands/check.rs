@@ -509,7 +509,7 @@ impl CheckRow {
 
 #[derive(Debug, Serialize)]
 pub struct CheckResult {
-    /// `passed` or `failed`.
+    /// `passed`, `failed` or `interrupted`.
     pub result: &'static str,
     pub failed_check: Option<String>,
     pub checks: Vec<CheckRow>,
