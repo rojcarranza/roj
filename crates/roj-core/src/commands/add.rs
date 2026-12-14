@@ -122,7 +122,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, confirm: &mut dyn FnMut(&str) -> bool) -> 
 }
 
 /// Short names of the built-in index and the repository each one means.
-pub(super) const INDEX: &[(&str, &str)] = &[
+const INDEX: &[(&str, &str)] = &[
     ("superpowers", "obra/superpowers"),
     ("addy", "addyosmani/agent-skills"),
     ("matt", "mattpocock/skills"),

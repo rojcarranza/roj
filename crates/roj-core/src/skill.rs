@@ -7,50 +7,6 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-#[cfg(test)]
-mod tests {
-    //! Intent: the old tool's fixture "Windows line endings pass": the same skill
-    //! checked out with CRLF is not an edit. Layer: unit, a scratch folder.
-    use super::*;
-
-    #[test]
-    fn crlf_and_lf_copies_hash_alike_and_a_real_edit_does_not() {
-        let dir = tempfile::tempdir().unwrap();
-        let (lf, crlf, edit) = (
-            dir.path().join("lf"),
-            dir.path().join("crlf"),
-            dir.path().join("edit"),
-        );
-        for d in [&lf, &crlf, &edit] {
-            atomic_file::create_dir_all(d).unwrap();
-        }
-        atomic_file::write(lf.join("SKILL.md"), "---\ndescription: x\n---\nbody\n").unwrap();
-        atomic_file::write(
-            crlf.join("SKILL.md"),
-            "---\r\ndescription: x\r\n---\r\nbody\r\n",
-        )
-        .unwrap();
-        atomic_file::write(
-            edit.join("SKILL.md"),
-            "---\ndescription: x\n---\nbody changed\n",
-        )
-        .unwrap();
-        assert_eq!(hash_dir(&lf).unwrap(), hash_dir(&crlf).unwrap());
-        assert_ne!(hash_dir(&lf).unwrap(), hash_dir(&edit).unwrap());
-    }
-
-    #[test]
-    fn the_description_comes_from_the_yaml_header() {
-        let dir = tempfile::tempdir().unwrap();
-        atomic_file::write(
-            dir.path().join("SKILL.md"),
-            "---\nname: tdd\ndescription: >\n  Write the test\n  first.\n---\nbody\n",
-        )
-        .unwrap();
-        assert_eq!(description(dir.path()), "Write the test first.");
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct Found {
     pub name: String,
@@ -388,4 +344,48 @@ pub(crate) fn ensure_clean_name(name: &str) -> Result<()> {
         return Err(Error::new(Kind::Usage, format!("not a safe name: {name}")));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the old tool's fixture "Windows line endings pass": the same skill
+    //! checked out with CRLF is not an edit. Layer: unit, a scratch folder.
+    use super::*;
+
+    #[test]
+    fn crlf_and_lf_copies_hash_alike_and_a_real_edit_does_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let (lf, crlf, edit) = (
+            dir.path().join("lf"),
+            dir.path().join("crlf"),
+            dir.path().join("edit"),
+        );
+        for d in [&lf, &crlf, &edit] {
+            atomic_file::create_dir_all(d).unwrap();
+        }
+        atomic_file::write(lf.join("SKILL.md"), "---\ndescription: x\n---\nbody\n").unwrap();
+        atomic_file::write(
+            crlf.join("SKILL.md"),
+            "---\r\ndescription: x\r\n---\r\nbody\r\n",
+        )
+        .unwrap();
+        atomic_file::write(
+            edit.join("SKILL.md"),
+            "---\ndescription: x\n---\nbody changed\n",
+        )
+        .unwrap();
+        assert_eq!(hash_dir(&lf).unwrap(), hash_dir(&crlf).unwrap());
+        assert_ne!(hash_dir(&lf).unwrap(), hash_dir(&edit).unwrap());
+    }
+
+    #[test]
+    fn the_description_comes_from_the_yaml_header() {
+        let dir = tempfile::tempdir().unwrap();
+        atomic_file::write(
+            dir.path().join("SKILL.md"),
+            "---\nname: tdd\ndescription: >\n  Write the test\n  first.\n---\nbody\n",
+        )
+        .unwrap();
+        assert_eq!(description(dir.path()), "Write the test first.");
+    }
 }

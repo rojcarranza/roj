@@ -10,30 +10,30 @@ use std::path::{Path, PathBuf};
 
 /// The version a working copy was written from, recorded beside it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Meta {
+pub(crate) struct Meta {
     pub commit: String,
     pub hash: String,
 }
 
-pub struct Store {
+pub(crate) struct Store {
     pub root: PathBuf,
 }
 
 impl Store {
-    pub fn new(dirs: &Dirs) -> Store {
+    pub(crate) fn new(dirs: &Dirs) -> Store {
         Store {
             root: dirs.data.join("store"),
         }
     }
 
-    pub fn pristine(&self, source: &str, skill: &str, commit: &str) -> PathBuf {
+    pub(crate) fn pristine(&self, source: &str, skill: &str, commit: &str) -> PathBuf {
         self.root
             .join("pristine")
             .join(source)
             .join(format!("{skill}@{commit}"))
     }
 
-    pub fn work(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
+    pub(crate) fn work(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
         self.root.join("work").join(scope).join(source).join(skill)
     }
 
@@ -46,12 +46,18 @@ impl Store {
             .join(format!("{skill}.toml"))
     }
 
-    pub fn meta(&self, scope: &str, source: &str, skill: &str) -> Option<Meta> {
+    pub(crate) fn meta(&self, scope: &str, source: &str, skill: &str) -> Option<Meta> {
         let text = atomic_file::read_to_string(self.meta_path(scope, source, skill)).ok()?;
         toml::from_str(&text).ok()
     }
 
-    pub fn write_meta(&self, scope: &str, source: &str, skill: &str, meta: &Meta) -> Result<()> {
+    pub(crate) fn write_meta(
+        &self,
+        scope: &str,
+        source: &str,
+        skill: &str,
+        meta: &Meta,
+    ) -> Result<()> {
         let path = self.meta_path(scope, source, skill);
         if let Some(parent) = path.parent() {
             atomic_file::create_dir_all(parent)?;
@@ -64,7 +70,7 @@ impl Store {
     }
 
     /// Copies a fetched skill into both places and records its version.
-    pub fn install(
+    pub(crate) fn install(
         &self,
         scope: &str,
         source: &str,
@@ -92,7 +98,7 @@ impl Store {
     }
 
     /// Names of the working copies in a scope as `source/skill`.
-    pub fn working_copies(&self, scope: &str) -> Vec<String> {
+    pub(crate) fn working_copies(&self, scope: &str) -> Vec<String> {
         let base = self.root.join("work").join(scope);
         let mut out = Vec::new();
         let Ok(sources) = atomic_file::read_dir(&base) else {
@@ -117,7 +123,7 @@ impl Store {
     /// Whether a working copy in any scope but `skip` was written from this untouched copy.
     /// A scope's lock may be in a project this computer no longer opens, so the store's own
     /// records are the only list of every user of a copy.
-    pub fn used_outside(&self, skip: &str, source: &str, skill: &str, commit: &str) -> bool {
+    pub(crate) fn used_outside(&self, skip: &str, source: &str, skill: &str, commit: &str) -> bool {
         let Ok(scopes) = atomic_file::read_dir(self.root.join("work")) else {
             return false;
         };
@@ -130,16 +136,16 @@ impl Store {
         })
     }
 
-    pub fn remove_meta(&self, scope: &str, source: &str, skill: &str) {
+    pub(crate) fn remove_meta(&self, scope: &str, source: &str, skill: &str) {
         let _ = atomic_file::remove_file(self.meta_path(scope, source, skill));
     }
 
-    pub fn meta_file(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
+    pub(crate) fn meta_file(&self, scope: &str, source: &str, skill: &str) -> PathBuf {
         self.meta_path(scope, source, skill)
     }
 }
 
-pub(crate) fn replace_dir(from: &Path, to: &Path) -> Result<()> {
+fn replace_dir(from: &Path, to: &Path) -> Result<()> {
     if from == to {
         return Ok(());
     }

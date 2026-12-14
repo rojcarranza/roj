@@ -46,36 +46,6 @@ pub(crate) fn write_tree(tree: &Tree, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
-fn is_exec(path: &Path) -> Result<bool> {
-    use std::os::unix::fs::PermissionsExt;
-    Ok(atomic_file::metadata(path)?.permissions().mode() & 0o111 != 0)
-}
-
-/// Windows has no executable bit; every file reads as not executable.
-// Same signature as the Unix version so callers need no cfg.
-#[cfg(not(unix))]
-#[allow(clippy::unnecessary_wraps)]
-fn is_exec(_path: &Path) -> Result<bool> {
-    Ok(false)
-}
-
-#[cfg(unix)]
-fn set_exec(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut perms = atomic_file::metadata(path)?.permissions();
-    perms.set_mode(perms.mode() | 0o111);
-    atomic_file::set_permissions(path, perms)?;
-    Ok(())
-}
-
-// Same signature as the Unix version so callers need no cfg.
-#[cfg(not(unix))]
-#[allow(clippy::unnecessary_wraps)]
-fn set_exec(_path: &Path) -> Result<()> {
-    Ok(())
-}
-
 /// Which side `roj update --resolve` keeps where both sides changed the same lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resolve {
@@ -166,6 +136,36 @@ pub(crate) fn changed_paths(a: &Tree, b: &Tree) -> Vec<String> {
         .filter(|p| !same(a.get(*p), b.get(*p)))
         .cloned()
         .collect()
+}
+
+#[cfg(unix)]
+fn is_exec(path: &Path) -> Result<bool> {
+    use std::os::unix::fs::PermissionsExt;
+    Ok(atomic_file::metadata(path)?.permissions().mode() & 0o111 != 0)
+}
+
+/// Windows has no executable bit; every file reads as not executable.
+// Same signature as the Unix version so callers need no cfg.
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn is_exec(_path: &Path) -> Result<bool> {
+    Ok(false)
+}
+
+#[cfg(unix)]
+fn set_exec(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut perms = atomic_file::metadata(path)?.permissions();
+    perms.set_mode(perms.mode() | 0o111);
+    atomic_file::set_permissions(path, perms)?;
+    Ok(())
+}
+
+// Same signature as the Unix version so callers need no cfg.
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn set_exec(_path: &Path) -> Result<()> {
+    Ok(())
 }
 
 type Sides<'a> = (Option<&'a File>, Option<&'a File>, Option<&'a File>);
@@ -295,7 +295,7 @@ fn is_text(data: &[u8]) -> bool {
 
 /// Re-encodes LF text with the line endings of `reference`: CRLF when it has more CRLF
 /// than lone LF line endings.
-pub(crate) fn encode_like(reference: &[u8], lf: Vec<u8>) -> Vec<u8> {
+fn encode_like(reference: &[u8], lf: Vec<u8>) -> Vec<u8> {
     // The bytecount crate would count faster; a new crate is not worth it for line endings.
     #[allow(clippy::naive_bytecount)]
     let all = reference.iter().filter(|&&b| b == b'\n').count();

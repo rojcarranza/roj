@@ -12,9 +12,9 @@ use std::path::PathBuf;
 
 /// Where commands run: the folders on this machine and the project, if any.
 pub struct Ctx {
-    pub dirs: Dirs,
-    pub cwd: PathBuf,
-    pub root_override: Option<PathBuf>,
+    pub(crate) dirs: Dirs,
+    pub(crate) cwd: PathBuf,
+    pub(crate) root_override: Option<PathBuf>,
 }
 
 impl Ctx {
@@ -26,17 +26,17 @@ impl Ctx {
         })
     }
 
-    pub fn store(&self) -> Store {
+    pub(crate) fn store(&self) -> Store {
         Store::new(&self.dirs)
     }
 
-    pub fn machine(&self) -> Scope {
+    pub(crate) fn machine(&self) -> Scope {
         Scope::machine(&self.dirs)
     }
 
     /// The project scope, if the project has a root. `create` allows a folder with no
     /// `roj.toml` yet (for `add --project`).
-    pub fn project(&self, create: bool) -> Option<Scope> {
+    pub(crate) fn project(&self, create: bool) -> Option<Scope> {
         let root = match &self.root_override {
             Some(r) => r.clone(),
             None => find_project_root(&self.cwd).or_else(|| create.then(|| self.cwd.clone()))?,
@@ -49,7 +49,7 @@ impl Ctx {
         (create || scope.manifest.is_file() || scope.lock.is_file()).then_some(scope)
     }
 
-    pub fn scopes(&self) -> Vec<Scope> {
+    pub(crate) fn scopes(&self) -> Vec<Scope> {
         let mut scopes = Vec::new();
         if let Some(p) = self.project(false) {
             scopes.push(p);

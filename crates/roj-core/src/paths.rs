@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 
 /// Config and data folders. `ROJ_HOME` replaces both so tests use a scratch home.
 #[derive(Debug, Clone)]
-pub struct Dirs {
+pub(crate) struct Dirs {
     pub config: PathBuf,
     pub data: PathBuf,
 }
 
 impl Dirs {
-    pub fn discover() -> Result<Dirs> {
+    pub(crate) fn discover() -> Result<Dirs> {
         if let Some(home) = std::env::var_os("ROJ_HOME").filter(|v| !v.is_empty()) {
             let home = PathBuf::from(home);
             return Ok(Dirs {
@@ -34,13 +34,6 @@ impl Dirs {
             data: home.join(".local/share/roj"),
         })
     }
-}
-
-fn env_path(name: &str) -> Result<PathBuf> {
-    std::env::var_os(name)
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| Error::new(Kind::Io, format!("{name} is not set; set ROJ_HOME instead")))
 }
 
 /// Prints a path with forward slashes on every system, so agents in Git Bash can use it.
@@ -65,7 +58,7 @@ impl ScopeKind {
 
 /// Where a manifest and its lock live, and the folder name of its working copies.
 #[derive(Debug, Clone)]
-pub struct Scope {
+pub(crate) struct Scope {
     pub kind: ScopeKind,
     pub manifest: PathBuf,
     pub lock: PathBuf,
@@ -74,7 +67,7 @@ pub struct Scope {
 }
 
 impl Scope {
-    pub fn machine(dirs: &Dirs) -> Scope {
+    pub(crate) fn machine(dirs: &Dirs) -> Scope {
         Scope {
             kind: ScopeKind::Machine,
             manifest: dirs.config.join("roj.toml"),
@@ -83,7 +76,7 @@ impl Scope {
         }
     }
 
-    pub fn project(root: &Path) -> Scope {
+    pub(crate) fn project(root: &Path) -> Scope {
         let digest = Sha256::digest(display(root).as_bytes());
         let id: String = crate::skill::hex(&digest[..4]);
         Scope {
@@ -101,6 +94,13 @@ pub(crate) fn find_project_root(start: &Path) -> Option<PathBuf> {
         .ancestors()
         .find(|dir| dir.join("roj.toml").is_file() || dir.join(".git").exists())
         .map(Path::to_path_buf)
+}
+
+fn env_path(name: &str) -> Result<PathBuf> {
+    std::env::var_os(name)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| Error::new(Kind::Io, format!("{name} is not set; set ROJ_HOME instead")))
 }
 
 #[cfg(test)]

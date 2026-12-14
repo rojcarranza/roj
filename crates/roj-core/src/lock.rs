@@ -57,13 +57,6 @@ impl Entry {
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct File {
-    version: u32,
-    #[serde(default, rename = "skill")]
-    skills: Vec<Entry>,
-}
-
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Lock {
     pub entries: Vec<Entry>,
@@ -117,11 +110,18 @@ pub(crate) fn safe_address(repo: &str) -> bool {
 }
 
 /// A folder inside a repository: forward slashes, nothing absolute, no `..`.
-pub(crate) fn safe_rel_path(path: &str) -> bool {
+fn safe_rel_path(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
         && !path.contains(['\\', ':'])
         && path
             .split('/')
             .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct File {
+    version: u32,
+    #[serde(default, rename = "skill")]
+    skills: Vec<Entry>,
 }

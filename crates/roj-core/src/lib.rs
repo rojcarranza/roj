@@ -14,10 +14,13 @@ mod skill;
 mod state;
 mod store;
 
-pub use commands::{
-    AddArgs, DoctorArgs, ListArgs, LoadArgs, OutdatedArgs, RemoveArgs, UpdateArgs, add, doctor,
-    list, load, outdated, remove, update,
-};
+pub use commands::add::{AddArgs, add};
+pub use commands::doctor::{DoctorArgs, doctor};
+pub use commands::list::{ListArgs, list};
+pub use commands::load::{LoadArgs, load};
+pub use commands::outdated::{OutdatedArgs, outdated};
+pub use commands::remove::{RemoveArgs, remove};
+pub use commands::update::{UpdateArgs, update};
 pub use error::{Error, Kind, Result};
 pub use merge::Resolve;
 pub use output::{Format, Output, render_error};

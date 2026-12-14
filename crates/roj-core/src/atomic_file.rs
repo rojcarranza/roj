@@ -84,16 +84,6 @@ impl Drop for Scratch {
     }
 }
 
-/// Names the path in an io error, so a failure says which file it was about.
-fn at<T>(path: &Path, result: std::io::Result<T>) -> Result<T> {
-    result.map_err(|e| Error::io(display(path), &e))
-}
-
-/// Like `at`, for a move or copy that may fail on either side.
-fn between<T>(from: &Path, to: &Path, result: std::io::Result<T>) -> Result<T> {
-    result.map_err(|e| Error::io(format!("{} -> {}", display(from), display(to)), &e))
-}
-
 pub(crate) fn read(path: impl AsRef<Path>) -> Result<Vec<u8>> {
     at(path.as_ref(), std::fs::read(path.as_ref()))
 }
@@ -205,4 +195,14 @@ impl Rollback {
             let _ = remove_dir_all(aside);
         }
     }
+}
+
+/// Names the path in an io error, so a failure says which file it was about.
+fn at<T>(path: &Path, result: std::io::Result<T>) -> Result<T> {
+    result.map_err(|e| Error::io(display(path), &e))
+}
+
+/// Like `at`, for a move or copy that may fail on either side.
+fn between<T>(from: &Path, to: &Path, result: std::io::Result<T>) -> Result<T> {
+    result.map_err(|e| Error::io(format!("{} -> {}", display(from), display(to)), &e))
 }
