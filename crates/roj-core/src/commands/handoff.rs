@@ -81,7 +81,7 @@ pub struct HandoffRecordArgs {
     pub need: String,
     pub kind: Option<String>,
     pub host: Option<String>,
-    /// `done` when the first mate replied, `dropped` when nothing was sent.
+    /// `done` when the words were sent, with or without a reply yet; `dropped` when nothing was sent.
     pub outcome: String,
     /// The reply line, or why nothing was sent.
     pub note: Option<String>,

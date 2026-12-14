@@ -27,7 +27,7 @@ pub(crate) struct RecordArgs {
     /// The host agent, such as claude-code or copilot-vscode
     #[arg(long, env = "ROJ_HOST")]
     host: Option<String>,
-    /// done when the first mate replied; dropped when nothing was sent
+    /// done when the words were sent, with or without a reply yet; dropped when nothing was sent
     #[arg(long, default_value = "done")]
     outcome: String,
     /// The reply line, or why nothing was sent

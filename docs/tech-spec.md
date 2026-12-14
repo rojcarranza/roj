@@ -674,7 +674,7 @@ done: 01JF4Z  outcome: done  profile: work
 Roj sends nothing to Infinitary and keeps no copy of its tasks or its skill (ADR-0019).
 The agent runs `infinitary-axi say "<words>" --wait` itself after the user's yes, and `record` writes the journal line.
 
-**Inputs.** `check`: none. `record`: the user's words as sent, optionally a kind (default `other`), a host, `done` (the first mate replied, the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
+**Inputs.** `check`: none. `record`: the user's words as sent, optionally a kind (default `other`), a host, `done` (the words were sent, with or without a reply yet; the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
 **Output.** `check` says whether a handoff may be offered.
 It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design), or when `infinitary-axi` is not on the path.
 It also prints where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
