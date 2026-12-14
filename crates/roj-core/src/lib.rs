@@ -7,9 +7,11 @@ mod clock;
 mod commands;
 mod error;
 mod fetch;
+mod host;
 mod index;
 mod jobs;
 mod journal;
+mod ledger;
 mod lock;
 mod manifest;
 mod merge;
@@ -17,6 +19,7 @@ mod output;
 mod paths;
 mod playbook;
 mod profile;
+mod propose;
 mod rank;
 mod registry;
 mod skill;
@@ -32,11 +35,18 @@ pub use ask::Ask;
 pub use commands::add::{
     AddArgs, AddResult, AddedTool, Overlap, PreferArgs, PreferResult, Preferred, add, prefer,
 };
+pub use commands::check::{CheckArgs, CheckResult, CheckRow, check};
 pub use commands::doctor::{DoctorArgs, DoctorResult, MemoryRow, doctor};
 pub use commands::done::{DoneArgs, DoneResult, done};
 pub use commands::forget::{ForgetArgs, ForgetResult, forget};
 pub use commands::history::{
     Count, HistoryArgs, HistoryResult, ProfileHistory, ProjectHistory, history,
+};
+pub use commands::ledger::{
+    LedgerApproveArgs, LedgerDesignArgs, LedgerIdArgs, LedgerListArgs, LedgerListResult,
+    LedgerNewArgs, LedgerPageResult, LedgerResult, LedgerReviseArgs, LedgerRow, LedgerStateArgs,
+    LedgerStepArgs, StepRow, ledger_approve, ledger_design, ledger_list, ledger_new, ledger_page,
+    ledger_revise, ledger_show, ledger_state, ledger_step,
 };
 pub use commands::list::{ListArgs, ListResult, SkillRow, list};
 pub use commands::load::{LoadArgs, LoadResult, LoadedSkill, load};
@@ -49,7 +59,7 @@ pub use commands::route::{
     Candidate, PlaybookPick, RouteArgs, RouteResult, StepPick, ToolCandidate, Uses, route,
 };
 pub use commands::search::{Match, SearchArgs, SearchResult, search};
-pub use commands::setup::{SetupArgs, SetupResult, setup};
+pub use commands::setup::{HostRow, SetupArgs, SetupResult, setup};
 pub use commands::show::{ShowArgs, ShowResult, SkillDetail, ToolDetail, show};
 pub use commands::stats::{DEFAULT_UNUSED_DAYS, StatsArgs, StatsResult, UnusedRow, UseRow, stats};
 pub use commands::sync::{SyncArgs, SyncResult, SyncRow, sync};

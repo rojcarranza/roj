@@ -1,10 +1,12 @@
 //! One module per command, named like the command; each holds that command's rule.
 
 pub(crate) mod add;
+pub(crate) mod check;
 pub(crate) mod doctor;
 pub(crate) mod done;
 pub(crate) mod forget;
 pub(crate) mod history;
+pub(crate) mod ledger;
 pub(crate) mod list;
 pub(crate) mod load;
 pub(crate) mod outdated;
