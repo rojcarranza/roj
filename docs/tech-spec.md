@@ -474,7 +474,8 @@ undo: roj remove --undo
 ```
 **Built (`--unused`).**
 It lists the skills this profile has not used in `--days` days (default 60) and asks, or takes `--yes`.
-A skill that a preference or a playbook names is kept and the answer says so, as is one with no manifest line (`roj doctor --fix` removes that). The journal is never touched, and `roj remove --undo` restores the removal.
+A skill that a preference or a playbook names is kept and the answer says so, as is one with no manifest line (`roj doctor --fix` removes that).
+The journal is never touched, and `roj remove --undo` restores the removal.
 
 ### `roj list`
 
