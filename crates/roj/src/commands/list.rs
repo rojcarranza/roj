@@ -6,6 +6,9 @@ use roj_core::{ListArgs, ScopeKind, State};
 pub(crate) struct Args {
     #[arg(long, value_enum)]
     state: Option<StateArg>,
+    /// Also list the registered tools
+    #[arg(long)]
+    tools: bool,
 }
 
 impl Args {
@@ -13,6 +16,7 @@ impl Args {
         ListArgs {
             scope,
             state: self.state.map(State::from),
+            tools: self.tools,
         }
     }
 }

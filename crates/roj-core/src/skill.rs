@@ -81,10 +81,11 @@ pub(crate) fn rel(dir: &Path, file: &Path) -> String {
         .replace('\\', "/")
 }
 
-/// The line a person reads before trusting skills: licence, scripts and size.
-pub(crate) fn trust_line(licence: &str, scripts: usize, size: u64) -> String {
+/// The line a person reads before trusting skills: licence, scripts, tools asked for and
+/// size (PRD REG-8).
+pub(crate) fn trust_line(licence: &str, scripts: usize, tools: usize, size: u64) -> String {
     format!(
-        "licence: {licence}  scripts: {scripts}  tools: 0  size: {} KiB",
+        "licence: {licence}  scripts: {scripts}  tools: {tools}  size: {} KiB",
         size.div_ceil(1024)
     )
 }

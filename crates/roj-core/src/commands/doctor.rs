@@ -4,6 +4,7 @@
 use crate::atomic_file;
 use crate::error::Result;
 use crate::fetch::{self, Rev};
+use crate::jobs;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
@@ -11,6 +12,8 @@ use crate::paths::{Scope, display};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
 use crate::state::State;
+use crate::store::Meta;
+use crate::tool::{self, ToolKind};
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -22,6 +25,9 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
     let mut errors: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     let mut fixed: Vec<String> = Vec::new();
+    let mut fixable = false;
+    let mut all_skills: Vec<SkillInfo> = Vec::new();
+    let mut all_read = true;
 
     let git = fetch::git_version();
     if git.is_none() {
@@ -33,6 +39,7 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         match Manifest::load(&scope.manifest) {
             Err(e) => {
                 errors.push(e.message);
+                all_read = false;
                 continue;
             }
             Ok(m) => {
@@ -46,15 +53,18 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         }
         if let Err(e) = Lock::load(&scope.lock) {
             errors.push(e.message);
+            all_read = false;
             continue;
         }
         let infos = skills_in(ctx, &scope)?;
+        all_skills.extend(infos.iter().cloned());
         for info in infos {
             if info.state == State::Current || info.state == State::Edited {
                 continue;
             }
             let handled = args.fix && git.is_some() && fix_one(ctx, &scope, &info, &mut fixed)?;
             if !handled {
+                fixable = true;
                 warnings.push(format!(
                     "{} is {}; way out: {}",
                     info.name,
@@ -65,6 +75,14 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         }
     }
 
+    // Tools and jobs are read from every scope's files, so they wait until each one reads.
+    let (more, next_step) = if all_read {
+        tools_and_jobs(ctx, &all_skills)?
+    } else {
+        (Vec::new(), None)
+    };
+    warnings.extend(more);
+
     Ok(DoctorResult {
         system: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
         git,
@@ -74,8 +92,70 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         errors,
         warnings,
         fixed,
-        fixing: args.fix,
+        next_step: if fixable && !args.fix {
+            Some("roj doctor --fix".into())
+        } else {
+            next_step
+        },
     })
+}
+
+/// Tools that cannot start, jobs with several candidates and no preference, and preferences
+/// that name a skill not registered here; with the first one's way out.
+fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Option<String>)> {
+    let mut warnings = Vec::new();
+    let mut next: Option<String> = None;
+    for t in tool::all_tools(ctx)? {
+        if t.found.is_none() {
+            let what = match t.kind {
+                ToolKind::Program => format!("tool {} missing", t.name),
+                ToolKind::Script => format!(
+                    "tool {} missing: its interpreter {} is not on the path",
+                    t.name, t.program
+                ),
+            };
+            match &t.install {
+                Some(i) => {
+                    warnings.push(format!("{what}  install: {i}"));
+                    next.get_or_insert_with(|| i.clone());
+                }
+                None => warnings.push(format!("{what}; install it, then run roj doctor again")),
+            }
+        }
+        if let (false, Some(source)) = (t.stored, &t.source) {
+            warnings.push(format!(
+                "tool {}: its stored copy is missing or changed; roj remove {source}, then roj add {source}",
+                t.name
+            ));
+        }
+    }
+    let prefs = jobs::preferences(ctx)?;
+    for job in jobs::shared_jobs(skills, &prefs) {
+        if job.preferred.is_none() {
+            warnings.push(format!(
+                "job {} has {} candidates and no preference: {}",
+                job.name,
+                job.candidates.len(),
+                job.candidates.join(", ")
+            ));
+            next.get_or_insert_with(|| {
+                format!("roj add --prefer {}={}", job.name, job.candidates[0])
+            });
+        }
+    }
+    for p in &prefs {
+        if !skills.iter().any(|s| s.name == p.line.skill) {
+            warnings.push(format!(
+                "{} {} names {}, which is not registered here ({})",
+                p.line.table,
+                p.line.job,
+                p.line.skill,
+                display(&p.file)
+            ));
+            next.get_or_insert_with(|| format!("roj add {}", p.line.skill));
+        }
+    }
+    Ok((warnings, next))
 }
 
 #[derive(Debug, Serialize)]
@@ -89,9 +169,9 @@ pub struct DoctorResult {
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
     pub fixed: Vec<String>,
-    /// `--fix` ran, so the way out for a warning is not `--fix` again. Not part of the JSON.
+    /// The way out of the first problem: `--fix` when it can repair one and did not run.
     #[serde(skip)]
-    fixing: bool,
+    next_step: Option<String>,
 }
 
 impl Report for DoctorResult {
@@ -120,7 +200,7 @@ impl Report for DoctorResult {
     }
 
     fn next(&self) -> Option<String> {
-        (!self.warnings.is_empty() && !self.fixing).then(|| "roj doctor --fix".into())
+        self.next_step.clone()
     }
 
     fn exit(&self) -> u8 {
@@ -213,13 +293,19 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
             if info.work_dir.is_dir() {
                 atomic_file::remove_dir_all(&info.work_dir)?;
             }
+            let licence = store
+                .meta(&scope.id, &info.source, &info.skill)
+                .and_then(|m| m.licence);
             store.install(
                 &scope.id,
                 &info.source,
                 &info.skill,
                 &from,
-                &entry.commit,
-                &hash,
+                &Meta {
+                    commit: entry.commit.clone(),
+                    hash,
+                    licence,
+                },
             )?;
             if let Some(t) = tmp_dir {
                 let _ = atomic_file::remove_dir_all(t);

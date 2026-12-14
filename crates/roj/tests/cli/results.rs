@@ -1,6 +1,6 @@
-//! Intent: each command's whole JSON output stays exactly as it is while the commands move
-//! to one typed result each (tech spec chapter 7): every field, value and the `next` line
-//! are compared on a fixture, not spot-checked. Expected values are typed from the spec's
+//! Intent: each command's whole JSON output holds exactly the fields its typed result names
+//! in the tech spec (chapter 7): every field, value and the `next` line are compared on a
+//! fixture, not spot-checked. Expected values are typed from the spec's
 //! field lists and the fixture, with the machine's paths and commit ids named by placeholders.
 //! Layer: end to end, because the facts are what the real program prints.
 // Fixture helpers are not #[test] functions; a broken fixture should stop the test with a panic.
@@ -69,6 +69,7 @@ fn row(name: &str, commit: &str, description: &str, state: &str) -> Value {
         "state": state,
         "description": description,
         "path": copy(skill, source),
+        "held_elsewhere": null,
     })
 }
 
@@ -88,7 +89,8 @@ fn add_list_and_load_print_every_field_of_their_result() {
         json!({
             "registered": 2, "source": "pack", "repo": "<home>/pack", "commit": "<c1>",
             "licence": "MIT", "scripts": 0, "size_bytes": 166,
-            "skills": ["pack/debug", "pack/tdd"], "overlaps": [], "next": "roj list",
+            "skills": ["pack/debug", "pack/tdd"], "tools": [], "overlaps": [], "preferred": [],
+            "next": "roj list",
         })
     );
     let (code, out) = run(&h, &["add", &path_arg(&o), "--yes"], &commits);
@@ -98,7 +100,10 @@ fn add_list_and_load_print_every_field_of_their_result() {
         json!({
             "registered": 1, "source": "other", "repo": "<home>/other", "commit": "<o1>",
             "licence": "MIT", "scripts": 0, "size_bytes": 81, "skills": ["other/tdd"],
-            "overlaps": [{"skill": "tdd", "also_in": "pack/tdd"}], "next": "roj list",
+            "tools": [],
+            "overlaps": [{"skill": "tdd", "also_in": "pack/tdd", "job": "tdd", "preferred": null}],
+            "preferred": [],
+            "next": "roj add --prefer tdd=other/tdd",
         })
     );
 
@@ -298,6 +303,8 @@ fn update_prints_every_field_of_its_result() {
             "merged": [{"skill": "pack/lint", "files": ["SKILL.md"]}],
             "unchanged": ["pack/same", "solo/one"],
             "added": ["pack/new"],
+            "changed_upstream": [{"skill": "pack/debug", "files": ["notes.md", "run.sh"]},
+                                 {"skill": "pack/lint", "files": ["SKILL.md"]}],
             "resolved": [],
             "conflicts": [{"skill": "pack/tdd",
                 "files": [{"path": "SKILL.md", "why": "both sides changed the same lines"}]}],
@@ -305,6 +312,7 @@ fn update_prints_every_field_of_its_result() {
             "gone": ["pack/gone"],
             "skipped": [{"skill": "solo/stray", "state": "unmanaged",
                 "way_out": "roj doctor --fix removes it after a backup (roj add --adopt is not built yet)"}],
+            "tools_changed": [],
             "trust": "licence: MIT  scripts: 1  tools: 0  size: 1 KiB",
             "undo": "roj update --undo",
             "next": "roj update pack/tdd --resolve mine, or roj update pack/tdd --resolve theirs",
@@ -321,8 +329,9 @@ fn update_prints_every_field_of_its_result() {
         out,
         json!({
             "updated": [], "merged": [{"skill": "pack/tdd", "files": []}], "unchanged": [],
-            "added": [], "resolved": [{"skill": "pack/tdd", "files": ["SKILL.md"]}],
-            "conflicts": [], "scripts_changed": [], "gone": [], "skipped": [],
+            "added": [], "changed_upstream": [{"skill": "pack/tdd", "files": ["SKILL.md"]}],
+            "resolved": [{"skill": "pack/tdd", "files": ["SKILL.md"]}],
+            "conflicts": [], "scripts_changed": [], "gone": [], "skipped": [], "tools_changed": [],
             "trust": "licence: MIT  scripts: 0  tools: 0  size: 1 KiB",
             "undo": "roj update --undo", "next": "roj list",
         })
@@ -357,7 +366,8 @@ fn update_undo_prints_what_it_restored_and_what_it_kept() {
     out["kept"][0]["path"] = json!("<kept>");
     assert_eq!(
         out,
-        json!({"restored": ["pack/tdd"], "kept": [{"skill": "pack/tdd", "path": "<kept>"}], "next": "roj list"})
+        json!({"restored": ["pack/tdd"], "tools_of": [], "kept": [{"skill": "pack/tdd", "path": "<kept>"}],
+               "next": "roj list"})
     );
     let (code, out) = run(&h, &["update", "--undo"], &[]);
     assert_eq!(
@@ -385,8 +395,8 @@ fn remove_and_its_undo_print_every_field_of_their_result() {
     assert_eq!(code, 0);
     assert_eq!(
         out,
-        json!({"removed": ["pack/debug", "pack/tdd"], "edited": true, "journal_kept": true,
-               "undo": "roj remove --undo"})
+        json!({"removed": ["pack/debug", "pack/tdd"], "tools": [], "edited": true,
+               "journal_kept": true, "undo": "roj remove --undo"})
     );
     let (code, out) = run(&h, &["remove", "--undo"], &[]);
     assert_eq!(code, 0);

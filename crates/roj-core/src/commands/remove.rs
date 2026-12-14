@@ -4,7 +4,8 @@
 use crate::atomic_file;
 use crate::atomic_file::{Moves, batch_id};
 use crate::error::{Error, Kind, Result};
-use crate::lock::{Entry, Lock};
+use crate::jobs;
+use crate::lock::{Entry, Lock, ToolEntry};
 use crate::manifest::{Manifest, Source};
 use crate::output::Report;
 use crate::paths::{Scope, ScopeKind};
@@ -32,10 +33,11 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<RemoveResult> {
         all.push((scope, infos));
     }
     let chosen = resolve_targets(&all, &args.targets)?;
-    check_removable(&chosen, args.force)?;
-    let (removed_names, kept_edited) = apply_removal(ctx, &chosen)?;
+    check_removable(ctx, &chosen, args.force)?;
+    let (removed_names, kept_edited, tools) = apply_removal(ctx, &chosen)?;
     Ok(RemoveResult {
         removed: removed_names,
+        tools,
         edited: kept_edited,
         journal_kept: true,
         undo: "roj remove --undo".into(),
@@ -45,6 +47,8 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<RemoveResult> {
 #[derive(Debug, Serialize)]
 pub struct RemoveResult {
     pub removed: Vec<String>,
+    /// The tools of a source taken out whole; they come back with `--undo`.
+    pub tools: Vec<String>,
     /// An edited working copy was kept aside so `--undo` can bring the edits back.
     pub edited: bool,
     pub journal_kept: bool,
@@ -64,6 +68,9 @@ impl Report for RemoveResult {
                 "no"
             }
         )];
+        if !self.tools.is_empty() {
+            lines.push(format!("tools: {}", self.tools.join(", ")));
+        }
         if self.journal_kept {
             lines.push("kept: journal lines".into());
         }
@@ -141,6 +148,10 @@ struct Record {
     scope_kind: String,
     items: Vec<Item>,
     lock_entries: Vec<Entry>,
+    /// The tool lines of each source the removal dropped; their stored copies wait in
+    /// `tools/<source>` beside the record.
+    #[serde(default)]
+    tool_entries: Vec<ToolEntry>,
     /// `[name, repo, ref, skills...]` of each source as it stood before the removal.
     sources: Vec<SourceRecord>,
 }
@@ -205,9 +216,10 @@ fn resolve_targets<'a>(
     Ok(chosen)
 }
 
-/// Refuses a removal that would take a skill with no manifest line or one a preference names.
-fn check_removable(chosen: &Chosen<'_>, force: bool) -> Result<()> {
-    for (scope, info) in chosen {
+/// Refuses a removal that would take a skill with no manifest line, or one a preference or
+/// a playbook names, saying which file names it (PRD REG-5).
+fn check_removable(ctx: &Ctx, chosen: &Chosen<'_>, force: bool) -> Result<()> {
+    for (_, info) in chosen {
         if info.state == State::Unmanaged {
             return Err(Error::new(
                 Kind::State,
@@ -215,11 +227,24 @@ fn check_removable(chosen: &Chosen<'_>, force: bool) -> Result<()> {
             )
             .next("roj doctor --fix removes it after a backup"));
         }
-        let named = Manifest::load(&scope.manifest)?.preferred_jobs_naming(&info.name);
-        if !named.is_empty() && !force {
+    }
+    if force {
+        return Ok(());
+    }
+    for (_, info) in chosen {
+        let named = jobs::named_by(ctx, &info.name)?;
+        if !named.is_empty() {
             return Err(Error::new(
                 Kind::Refused,
-                format!("{} is named in {}", info.name, named.join(", ")),
+                format!(
+                    "{} is named in {}",
+                    info.name,
+                    named
+                        .iter()
+                        .map(jobs::NamedBy::describe)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
             )
             .next("change that line, or run it again with --force"));
         }
@@ -228,16 +253,18 @@ fn check_removable(chosen: &Chosen<'_>, force: bool) -> Result<()> {
 }
 
 /// Removes the chosen skills scope by scope; on any failure everything is put back.
-fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool)> {
+fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool, Vec<String>)> {
     let batch = batch_id();
     let mut rollback = atomic_file::Rollback::default();
     let mut removed_names = Vec::new();
     let mut kept_edited = false;
+    let mut tools = Vec::new();
     for (scope, items) in group_by_scope(chosen) {
         match remove_in_scope(ctx, scope, &items, batch, &mut rollback) {
-            Ok((names, edited)) => {
+            Ok((names, edited, t)) => {
                 removed_names.extend(names);
                 kept_edited |= edited;
+                tools.extend(t);
             }
             Err(e) => {
                 rollback.undo_all();
@@ -246,7 +273,7 @@ fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool)> 
         }
     }
     rollback.discard_parked();
-    Ok((removed_names, kept_edited))
+    Ok((removed_names, kept_edited, tools))
 }
 
 /// `chosen` is sorted by scope, so each scope's skills sit together.
@@ -267,7 +294,7 @@ fn remove_in_scope(
     items: &[&SkillInfo],
     batch: u128,
     rollback: &mut atomic_file::Rollback,
-) -> Result<(Vec<String>, bool)> {
+) -> Result<(Vec<String>, bool, Vec<String>)> {
     let mut manifest = Manifest::load(&scope.manifest)?;
     let mut lock = Lock::load(&scope.lock)?;
 
@@ -290,6 +317,7 @@ fn remove_in_scope(
         scope_kind: scope.kind.name().into(),
         items: Vec::new(),
         lock_entries: Vec::new(),
+        tool_entries: Vec::new(),
         sources: touched
             .iter()
             .map(|src| SourceRecord {
@@ -310,8 +338,21 @@ fn remove_in_scope(
         rollback,
     )?;
     for original in touched {
+        let name = original.name.clone();
         update_source(&mut manifest, &lock, items, original)?;
+        if manifest.source(&name).is_none() {
+            take_out_tools(
+                ctx,
+                scope,
+                &name,
+                &record_dir,
+                &mut lock,
+                &mut record,
+                rollback,
+            )?;
+        }
     }
+    let tools: Vec<String> = record.tool_entries.iter().map(|t| t.name.clone()).collect();
     let text = serde_json::to_string_pretty(&record)
         .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
     crate::atomic_file::write_atomic(&record_dir.join("record.json"), &text)?;
@@ -325,7 +366,33 @@ fn remove_in_scope(
         atomic_file::read_to_string(&scope.manifest).ok(),
     ));
     manifest.save()?;
-    Ok((items.iter().map(|i| i.name.clone()).collect(), kept_edited))
+    Ok((
+        items.iter().map(|i| i.name.clone()).collect(),
+        kept_edited,
+        tools,
+    ))
+}
+
+/// A source dropped from the manifest takes its tools with it: their lock lines go into
+/// the record and their stored copies beside it, so `--undo` brings them back.
+fn take_out_tools(
+    ctx: &Ctx,
+    scope: &Scope,
+    source: &str,
+    record_dir: &std::path::Path,
+    lock: &mut Lock,
+    record: &mut Record,
+    rollback: &mut atomic_file::Rollback,
+) -> Result<()> {
+    record.tool_entries.extend(lock.tools_of(source));
+    lock.set_tools(source, Vec::new());
+    let stored = ctx.store().tools(&scope.id, source);
+    if stored.is_dir() {
+        rollback
+            .moves
+            .mv(&stored, &record_dir.join("tools").join(source))?;
+    }
+    Ok(())
 }
 
 /// Moves each skill's files into its undo slot and its lock line into the record. Returns
@@ -412,6 +479,37 @@ fn update_source(
     }
 }
 
+/// Puts back the tool lines and stored tools of each source the removal dropped.
+fn restore_tools(
+    ctx: &Ctx,
+    scope: &Scope,
+    record: &Record,
+    dir: &std::path::Path,
+    lock: &mut Lock,
+    moves: &mut Moves,
+) -> Result<()> {
+    let mut sources: Vec<&str> = record.tool_entries.iter().map(ToolEntry::source).collect();
+    sources.sort_unstable();
+    sources.dedup();
+    for source in sources {
+        lock.set_tools(
+            source,
+            record
+                .tool_entries
+                .iter()
+                .filter(|t| t.source() == source)
+                .cloned()
+                .collect(),
+        );
+        let kept = dir.join("tools").join(source);
+        let stored = ctx.store().tools(&scope.id, source);
+        if kept.is_dir() && !stored.exists() {
+            moves.mv(&kept, &stored)?;
+        }
+    }
+    Ok(())
+}
+
 fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
     let text = atomic_file::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
     serde_json::from_str(&text).ok()
@@ -467,6 +565,7 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
         for e in &record.lock_entries {
             lock.put(e.clone());
         }
+        restore_tools(ctx, scope, record, &dir, &mut lock, &mut moves)?;
         for original in &record.sources {
             let removed: Vec<String> = record
                 .items

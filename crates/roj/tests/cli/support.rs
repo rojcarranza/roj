@@ -28,6 +28,24 @@ impl Home {
             .env("ROJ_FORMAT", "json")
             .env("GIT_TERMINAL_PROMPT", "0")
             .current_dir(self.dir.path());
+        cmd.env_remove("XDG_CONFIG_HOME").envs(NO_GIT_SETTINGS);
+        cmd
+    }
+
+    /// `roj` with every `https://github.com/` address fetched from the folder `base` instead,
+    /// so `owner/repo` is read from `<base>/owner/repo.git`.
+    pub fn roj_github(&self, base: &Path) -> Command {
+        let mut cmd = self.roj();
+        let base = path_arg(base);
+        // A file URL needs three slashes before a Windows drive letter.
+        let url = if base.starts_with('/') {
+            format!("file://{base}/")
+        } else {
+            format!("file:///{base}/")
+        };
+        cmd.env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", format!("url.{url}.insteadOf"))
+            .env("GIT_CONFIG_VALUE_0", "https://github.com/");
         cmd
     }
 
@@ -47,6 +65,13 @@ impl Home {
     }
 }
 
+/// Git reads no system or personal settings, so a developer's hooks, default branch or line
+/// endings cannot change a fixture or a fetch. Git for Windows reads `/dev/null` as `NUL`.
+const NO_GIT_SETTINGS: [(&str, &str); 2] = [
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+];
+
 pub fn json(out: &[u8]) -> serde_json::Value {
     serde_json::from_slice(out)
         .unwrap_or_else(|e| panic!("not json ({e}): {}", String::from_utf8_lossy(out)))
@@ -54,6 +79,7 @@ pub fn json(out: &[u8]) -> serde_json::Value {
 
 pub fn git(dir: &Path, args: &[&str]) -> String {
     let out = Std::new("git")
+        .envs(NO_GIT_SETTINGS)
         .current_dir(dir)
         .args([
             "-c",
@@ -170,4 +196,29 @@ pub fn assert_unchanged(
             .map(|k| format!("removed {k}")),
     );
     assert!(diff.is_empty(), "{}", diff.join("\n"));
+}
+
+/// A PATH of `first` and the installed git's folder only, so a test decides which other
+/// programs are found.
+pub fn path_with_git(first: &Path) -> std::ffi::OsString {
+    let git_name = if cfg!(windows) { "git.exe" } else { "git" };
+    let git_dir = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .find(|d| d.join(git_name).is_file())
+        .expect("git on the PATH");
+    std::env::join_paths([first.to_path_buf(), git_dir]).unwrap()
+}
+
+/// An empty program named `name` in `dir` that the PATH lookup finds.
+pub fn fake_program(dir: &Path, name: &str) {
+    let file = if cfg!(windows) {
+        dir.join(format!("{name}.exe"))
+    } else {
+        dir.join(name)
+    };
+    write(dir, &path_arg(file.strip_prefix(dir).unwrap()), "");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }

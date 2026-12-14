@@ -18,9 +18,12 @@ pub struct Ctx {
 }
 
 impl Ctx {
+    /// Also deletes the folders of skills tried more than a day ago (`roj try`).
     pub fn new(root_override: Option<PathBuf>) -> Result<Ctx> {
+        let dirs = Dirs::discover()?;
+        crate::commands::r#try::sweep(&dirs);
         Ok(Ctx {
-            dirs: Dirs::discover()?,
+            dirs,
             cwd: std::env::current_dir().map_err(|e| Error::io("the current folder", &e))?,
             root_override,
         })

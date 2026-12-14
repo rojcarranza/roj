@@ -1,5 +1,6 @@
 //! The result of `roj update`: what each skill did, and the lines and JSON that say so.
 
+use super::tools::ToolChange;
 use super::{Outcome, Plan, Planned, resolve_hint};
 use crate::error::Kind;
 use crate::output::Report;
@@ -16,11 +17,16 @@ pub struct UpdateResult {
     /// Already at upstream's files; only the lock moves, or nothing does.
     pub unchanged: Vec<String>,
     pub added: Vec<String>,
+    /// What upstream changed in each skill it wrote, whatever the copy's edits.
+    pub changed_upstream: Vec<SkillFiles>,
     /// Conflicts that `--resolve` settled, with the files it settled.
     pub resolved: Vec<SkillFiles>,
     /// Skills not written because a file clashed; each file says why.
     pub conflicts: Vec<ConflictedSkill>,
     pub scripts_changed: Vec<ChangedScript>,
+    /// Tools of a collection registered whole that were added, changed or gone, each with
+    /// the lines that changed; none of them ran.
+    pub tools_changed: Vec<ToolChange>,
     /// Lock lines whose skill the source no longer has.
     pub gone: Vec<String>,
     pub skipped: Vec<SkippedSkill>,
@@ -69,7 +75,7 @@ pub(super) fn from_plan(plan: &Plan, summary: &str) -> UpdateResult {
     let mut unchanged = plan.current.clone();
     unchanged.extend(with_outcome(Outcome::Unchanged).iter().map(|p| p.name()));
     unchanged.sort();
-    let wrote = !plan.planned.is_empty();
+    let wrote = !plan.planned.is_empty() || !plan.tools.is_empty();
     UpdateResult {
         updated: names(&with_outcome(Outcome::Updated)),
         merged: merged
@@ -81,6 +87,15 @@ pub(super) fn from_plan(plan: &Plan, summary: &str) -> UpdateResult {
             .collect(),
         unchanged,
         added: names(&with_outcome(Outcome::Added)),
+        changed_upstream: plan
+            .planned
+            .iter()
+            .filter(|p| !p.upstream_files.is_empty())
+            .map(|p| SkillFiles {
+                skill: p.name(),
+                files: p.upstream_files.clone(),
+            })
+            .collect(),
         resolved: plan
             .planned
             .iter()
@@ -115,6 +130,7 @@ pub(super) fn from_plan(plan: &Plan, summary: &str) -> UpdateResult {
                 })
             })
             .collect(),
+        tools_changed: plan.tools.iter().flat_map(|t| t.changes.clone()).collect(),
         gone: plan.gone.clone(),
         skipped: plan
             .skipped
@@ -155,6 +171,7 @@ impl Report for UpdateResult {
                 .map(|r| format!("{}  files: {}", r.skill, r.files.join(", ")))
                 .collect()
         };
+        list("changed-upstream", with_files(&self.changed_upstream));
         list("merged", with_files(&self.merged));
         list("resolved", with_files(&self.resolved));
         list("added", self.added.clone());
@@ -190,6 +207,20 @@ impl Report for UpdateResult {
                 .map(|s| format!("{}  {}; way out: {}", s.skill, s.state.name(), s.way_out))
                 .collect(),
         );
+        if !self.tools_changed.is_empty() {
+            lines.push(format!("tools-changed[{}]:", self.tools_changed.len()));
+            for t in &self.tools_changed {
+                let mut head = format!("  {}  {}", t.tool, t.change);
+                if let Some(s) = &t.script {
+                    let _ = write!(head, "  script: {s}");
+                }
+                if t.allow_lost {
+                    head.push_str("  allow withdrawn; read it, then roj tool allow again");
+                }
+                lines.push(head);
+                lines.extend(t.diff.iter().map(|d| format!("    {d}")));
+            }
+        }
         if let Some(undo) = &self.undo {
             lines.push(format!("undo: {undo}"));
         }

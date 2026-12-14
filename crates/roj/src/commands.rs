@@ -6,19 +6,30 @@ mod list;
 mod load;
 mod outdated;
 mod remove;
+mod search;
+mod show;
+mod tool;
+mod r#try;
 mod update;
 mod version;
 
 use crate::cli::Cli;
-use roj_core::{Ctx, Error, Kind, Output};
+use roj_core::{Ask, Ctx, Error, Kind, Output};
 use std::io::{IsTerminal, Write};
+use tool::ToolCmd;
 
 #[derive(clap::Subcommand)]
 pub(crate) enum Cmd {
-    /// Register a source, a collection or one skill
+    /// Register a source, a collection or one skill, or record which skill does a job
     Add(add::Args),
+    /// Use one skill once without registering it
+    Try(r#try::Args),
     /// Show what is registered, with state
     List(list::Args),
+    /// Find registered skills, known collections and tools by text
+    Search(search::Args),
+    /// One skill or tool in detail
+    Show(show::Args),
     /// Print where a registered skill's files are, ready to read
     Load(load::Args),
     /// Remove skills; --undo restores the last removal
@@ -29,6 +40,8 @@ pub(crate) enum Cmd {
     Update(update::Args),
     /// Report problems and their fixes
     Doctor(doctor::Args),
+    /// Register, list, remove and allow tools
+    Tool(tool::Args),
     /// Print the version, commit and target
     Version,
 }
@@ -42,10 +55,18 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
     };
     let ctx = Ctx::new(cli.root.clone())?;
     match command {
-        Cmd::Add(a) => Output::of(&roj_core::add(&ctx, &a.to_core(scope), &mut |summary| {
-            ask_on_terminal(summary, "Register anyway?")
-        })?),
+        Cmd::Add(a) => match &a.source {
+            Some(source) => Output::of(&roj_core::add(
+                &ctx,
+                &a.to_core(source, scope),
+                &mut Terminal,
+            )?),
+            None => Output::of(&roj_core::prefer(&ctx, &a.to_prefer(scope))?),
+        },
+        Cmd::Try(t) => Output::of(&roj_core::try_skill(&ctx, &t.to_core())?),
         Cmd::List(l) => Output::of(&roj_core::list(&ctx, &l.to_core(scope))?),
+        Cmd::Search(s) => Output::of(&roj_core::search(&ctx, &s.to_core())?),
+        Cmd::Show(s) => Output::of(&roj_core::show(&ctx, &s.to_core(scope))?),
         Cmd::Load(l) => Output::of(&roj_core::load(&ctx, &l.to_core(scope))?),
         Cmd::Remove(r) if r.undo => Output::of(&roj_core::remove_undo(&ctx, scope)?),
         Cmd::Remove(r) => Output::of(&roj_core::remove(&ctx, &r.to_core(scope))?),
@@ -54,21 +75,54 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         Cmd::Update(u) => Output::of(&roj_core::update(
             &ctx,
             &u.to_core(scope),
-            &mut |summary| ask_on_terminal(summary, "Update anyway?"),
+            &mut |summary| Terminal.confirm(summary, "Update anyway?"),
         )?),
         Cmd::Doctor(d) => Output::of(&roj_core::doctor(&ctx, &d.to_core())?),
+        Cmd::Tool(t) => match &t.command {
+            ToolCmd::Add(a) => Output::of(&roj_core::tool_add(&ctx, &a.to_core(scope))?),
+            ToolCmd::List => Output::of(&roj_core::tool_list(&ctx, &tool::list(scope))?),
+            ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(&ctx, &n.to_remove(scope))?),
+            ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(&ctx, &n.to_allow())?),
+        },
         Cmd::Version => Output::of(&version::result()),
     }
 }
 
-/// Asks on the terminal; with no terminal the answer is no, so a script needs `--yes`.
-#[allow(clippy::print_stderr)] // the prompt is the program's own terminal output
-fn ask_on_terminal(summary: &str, question: &str) -> bool {
-    if !std::io::stdin().is_terminal() {
-        return false;
+/// Asks on the terminal. With no terminal every answer is no, so a script passes `--yes` or
+/// `--prefer` instead of waiting.
+struct Terminal;
+
+impl Terminal {
+    fn read_line() -> Option<String> {
+        let _ = std::io::stderr().flush();
+        let mut answer = String::new();
+        std::io::stdin().read_line(&mut answer).ok()?;
+        Some(answer.trim().to_string())
     }
-    eprint!("{summary}\n{question} [y/N] ");
-    let _ = std::io::stderr().flush();
-    let mut answer = String::new();
-    std::io::stdin().read_line(&mut answer).is_ok() && answer.trim().eq_ignore_ascii_case("y")
+}
+
+// The questions are the program's own terminal output, kept off standard output so a result
+// read from it stays whole.
+#[allow(clippy::print_stderr)]
+impl Ask for Terminal {
+    fn confirm(&mut self, summary: &str, question: &str) -> bool {
+        if !std::io::stdin().is_terminal() {
+            return false;
+        }
+        eprint!("{summary}\n{question} [y/N] ");
+        Self::read_line().is_some_and(|a| a.eq_ignore_ascii_case("y"))
+    }
+
+    fn choose(&mut self, question: &str, options: &[String]) -> Option<usize> {
+        if !std::io::stdin().is_terminal() {
+            return None;
+        }
+        eprintln!("{question}");
+        for (n, o) in options.iter().enumerate() {
+            eprintln!("  {}) {o}", n + 1);
+        }
+        eprint!("Number, or Enter to decide later: ");
+        let picked: usize = Self::read_line()?.parse().ok()?;
+        picked.checked_sub(1).filter(|n| *n < options.len())
+    }
 }

@@ -6,7 +6,7 @@ use roj_core::{RemoveArgs, ScopeKind};
 pub(crate) struct Args {
     /// A skill (source/skill) or a source
     targets: Vec<String>,
-    /// Remove although a preference names the skill
+    /// Remove although a preference or a playbook names the skill
     #[arg(long)]
     force: bool,
     /// Restore the last removal, edited copies included
