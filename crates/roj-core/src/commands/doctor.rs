@@ -101,12 +101,15 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
 }
 
 /// Tools that cannot start, jobs with several candidates and no preference, and preferences
-/// that name a skill not registered here; with the first one's way out.
+/// that name a skill not registered here. The way out is the first open job's preference
+/// when a job is open, as the tech spec's doctor example shows, else the first problem's.
 fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Option<String>)> {
     let mut warnings = Vec::new();
     let mut next: Option<String> = None;
     for t in tool::all_tools(ctx)? {
-        if t.found.is_none() {
+        // A script's interpreter is read from its stored copy, so a copy that is missing or
+        // changed names no interpreter worth looking for; the line below reports the copy.
+        if t.found.is_none() && t.stored {
             let what = match t.kind {
                 ToolKind::Program => format!("tool {} missing", t.name),
                 ToolKind::Script => format!(
@@ -130,6 +133,7 @@ fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Optio
         }
     }
     let prefs = jobs::preferences(ctx)?;
+    let mut job_next: Option<String> = None;
     for job in jobs::shared_jobs(skills, &prefs) {
         if job.preferred.is_none() {
             warnings.push(format!(
@@ -138,7 +142,7 @@ fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Optio
                 job.candidates.len(),
                 job.candidates.join(", ")
             ));
-            next.get_or_insert_with(|| {
+            job_next.get_or_insert_with(|| {
                 format!("roj add --prefer {}={}", job.name, job.candidates[0])
             });
         }
@@ -155,7 +159,7 @@ fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Optio
             next.get_or_insert_with(|| format!("roj add {}", p.line.skill));
         }
     }
-    Ok((warnings, next))
+    Ok((warnings, job_next.or(next)))
 }
 
 #[derive(Debug, Serialize)]

@@ -1,5 +1,5 @@
-//! A line diff of two small texts, so an update can show what changed in a script before
-//! the person says yes. Line endings are made equal first, as for hashing.
+//! A line diff of two small texts, so an update's result shows what changed in each tool
+//! entry and script it wrote. Line endings are made equal first, as for hashing.
 
 /// Larger inputs are summarised instead of diffed, so a huge file costs no time.
 const MAX_CELLS: usize = 4_000_000;

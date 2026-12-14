@@ -99,12 +99,15 @@ pub(crate) fn scan(repo_root: &Path) -> Result<Vec<Brought>> {
 /// Reads and checks one tool entry below `root`.
 pub(crate) fn read_def(root: &Path, rel: &str) -> Result<ToolDef> {
     let path = root.join(rel);
-    let text = atomic_file::read_to_string(&path)?;
     let bad = |m: String| {
         Error::new(Kind::Parse, format!("{rel}: {m}")).next(
             "register only the collection's skills with --skill, or ask its author to fix the entry",
         )
     };
+    if reach(root, rel) == Reach::Linked {
+        return Err(bad(LINKED.into()));
+    }
+    let text = atomic_file::read_to_string(&path)?;
     let file: DefFile = toml::from_str(&text).map_err(|e| bad(e.to_string()))?;
     let stem = path
         .file_stem()
@@ -121,10 +124,14 @@ pub(crate) fn read_def(root: &Path, rel: &str) -> Result<ToolDef> {
         if !safe_rel_path(script) {
             return Err(bad(format!("script {script} is not inside the repository")));
         }
-        if !root.join(script).is_file() {
-            return Err(bad(format!(
-                "runs {script}, which the repository does not have"
-            )));
+        match reach(root, script) {
+            Reach::File => {}
+            Reach::Linked => return Err(bad(format!("runs {script}, which {LINKED}"))),
+            Reach::Missing => {
+                return Err(bad(format!(
+                    "runs {script}, which the repository does not have"
+                )));
+            }
         }
     }
     Ok(ToolDef {
@@ -134,6 +141,37 @@ pub(crate) fn read_def(root: &Path, rel: &str) -> Result<ToolDef> {
         outside: file.outside,
         install: file.install,
     })
+}
+
+const LINKED: &str = "is reached through a symbolic link, and Roj reads no tool file through one";
+
+#[derive(Debug, PartialEq, Eq)]
+enum Reach {
+    File,
+    Linked,
+    Missing,
+}
+
+/// Whether `rel` below `root` is a plain file reached through no symbolic link. A link can
+/// point out of the fetched repository at any file of the person's, such as a key, which
+/// Roj would then store and print; `skill::files` skips links for the same reason.
+fn reach(root: &Path, rel: &str) -> Reach {
+    let mut path = root.to_path_buf();
+    let parts: Vec<&str> = rel.split('/').collect();
+    for (i, part) in parts.iter().enumerate() {
+        path.push(part);
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            return Reach::Missing;
+        };
+        if meta.file_type().is_symlink() {
+            return Reach::Linked;
+        }
+        let last = i + 1 == parts.len();
+        if (last && !meta.is_file()) || (!last && !meta.is_dir()) {
+            return Reach::Missing;
+        }
+    }
+    Reach::File
 }
 
 /// The version an allow is given to: the entry's file and the script it runs, with line
@@ -334,7 +372,10 @@ pub(crate) fn find_tool<'a>(tools: &'a [ToolInfo], name: &str) -> Result<&'a Too
 
 fn collection_tool(ctx: &Ctx, scope: &Scope, entry: &ToolEntry, allow: &AllowList) -> ToolInfo {
     let dir = ctx.store().tools(&scope.id, entry.source());
-    let def = read_def(&dir, &entry.path).ok();
+    // An entry edited so it no longer runs the script its lock line names counts as changed.
+    let def = read_def(&dir, &entry.path)
+        .ok()
+        .filter(|d| d.script() == entry.script.as_deref());
     let current = hash(&dir, &entry.path, entry.script.as_deref()).ok();
     let stored = def.is_some() && current.as_deref() == Some(entry.hash.as_str());
     let kind = if entry.script.is_some() {
@@ -342,9 +383,12 @@ fn collection_tool(ctx: &Ctx, scope: &Scope, entry: &ToolEntry, allow: &AllowLis
     } else {
         ToolKind::Program
     };
-    let (program, run) = match &def {
-        Some(d) if kind == ToolKind::Script => (d.run[0].clone(), d.run.clone()),
-        _ => (entry.tool().to_string(), Vec::new()),
+    let (program, run) = match def
+        .as_ref()
+        .and_then(|d| d.run.first().map(|p| (p, &d.run)))
+    {
+        Some((program, run)) => (program.clone(), run.clone()),
+        None => (entry.tool().to_string(), Vec::new()),
     };
     // A script runs as stored, so the allow is checked against the stored copy, edits included.
     let (allowed, allowed_at) = match (&kind, &current) {

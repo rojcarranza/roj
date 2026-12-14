@@ -57,7 +57,13 @@ pub(super) fn plan(
     staged: PathBuf,
 ) -> Result<Option<ToolPlan>> {
     let (root, commit) = (up.root.as_path(), up.commit.as_str());
-    let brought = tool::scan(root)?;
+    // Naming one skill leaves the tools out of the update, so it still updates the skills.
+    let brought = tool::scan(root).map_err(|e| {
+        e.next(format!(
+            "roj update {}/<skill> updates its skills and leaves its tools as they are; ask the collection's author to fix the entry",
+            src.name
+        ))
+    })?;
     let after = tool::entries(
         &src.name,
         &src.repo,

@@ -6,12 +6,13 @@ use super::Overlap;
 use crate::ask::Ask;
 use crate::error::{Error, Kind, Result};
 use crate::jobs;
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, PreferLine};
 use crate::output::Report;
 use crate::paths::display;
 use crate::registry::{Ctx, skills_in};
 use crate::skill::ensure_clean_name;
 use serde::Serialize;
+use std::path::PathBuf;
 
 pub struct PreferArgs {
     pub prefer: Vec<String>,
@@ -163,19 +164,29 @@ fn settle(
     if overlaps.is_empty() {
         return Ok(Vec::new());
     }
-    let prefs = jobs::preferences(ctx)?;
+    // The asked lines are written with this call, so they come before the saved ones, as
+    // `roj doctor` will read them once written.
+    let mut prefs: Vec<jobs::Preference> = asked
+        .iter()
+        .map(|p| jobs::Preference {
+            line: PreferLine {
+                table: "[prefer]".into(),
+                job: p.job.clone(),
+                skill: p.skill.clone(),
+            },
+            file: PathBuf::new(),
+        })
+        .collect();
+    prefs.extend(jobs::preferences(ctx)?);
     for o in overlaps.iter_mut() {
         let new = format!("{source}/{}", o.skill);
-        // A line naming either skill gives the job its name; else the shared name is the job.
-        o.job = [&o.also_in, &new]
-            .into_iter()
-            .find_map(|n| prefs.iter().find(|p| &p.line.skill == n))
-            .map_or_else(|| o.skill.clone(), |p| p.line.job.clone());
-        o.preferred = asked
+        // The first line naming either skill gives the job its name; else the shared name is
+        // the job.
+        o.job = prefs
             .iter()
-            .find(|p| p.job == o.job)
-            .map(|p| p.skill.clone())
-            .or_else(|| jobs::preferred(&prefs, &o.job).map(|p| p.line.skill.clone()));
+            .find(|p| p.line.skill == o.also_in || p.line.skill == new)
+            .map_or_else(|| o.skill.clone(), |p| p.line.job.clone());
+        o.preferred = jobs::preferred(&prefs, &o.job).map(|p| p.line.skill.clone());
     }
     Ok(ask_open(overlaps, source, ask))
 }

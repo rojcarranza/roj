@@ -301,9 +301,10 @@ fn a_missing_tool_shows_in_doctor_with_its_hint_and_nothing_is_installed() {
 }
 
 /// Source: the owner's check "a missing tool shows in doctor": a collection's script whose
-/// interpreter is not on the path cannot start either.
+/// interpreter is not on the path cannot start either. A stored entry edited so it runs
+/// nothing is reported as changed, where the review found it stopped the program.
 #[test]
-fn a_script_whose_interpreter_is_missing_shows_in_doctor() {
+fn a_missing_interpreter_or_a_changed_stored_entry_shows_in_doctor() {
     let h = Home::new();
     let bin = h.dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -326,6 +327,125 @@ fn a_script_whose_interpreter_is_missing_shows_in_doctor() {
             "tool pack/lint missing: its interpreter no-such-interpreter is not on the path; install it, then run roj doctor again"
         ])
     );
+
+    write(
+        &h.data().join("store/tools/machine/pack"),
+        "tools/lint.toml",
+        "use = \"lint\"\n",
+    );
+    let out = stdout(h.roj().env("PATH", path_with_git(&bin)).args(["doctor"]), 0);
+    assert_eq!(
+        out["warnings"],
+        json!([
+            "tool pack/lint: its stored copy is missing or changed; roj remove pack, then roj add pack"
+        ])
+    );
+    let out = stdout(
+        h.roj()
+            .env("PATH", path_with_git(&bin))
+            .args(["tool", "list"]),
+        0,
+    );
+    assert_eq!(out["tools"][0]["name"], "pack/lint");
+}
+
+/// Source: the global --scope flag limits a command to one scope; the review found that
+/// tool remove fell back to the machine's tool when the project had none of that name.
+#[test]
+fn tool_remove_with_a_scope_touches_only_that_scope() {
+    let h = Home::new();
+    let project = h.dir.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    git(&project, &["init", "-q"]);
+    let root = path_arg(&project);
+    h.roj()
+        .args(["tool", "add", "lavish-axi", "--use", "review a page"])
+        .assert()
+        .success();
+
+    let remove = |scope: &str, code: i32| {
+        stdout(
+            h.roj().args([
+                "--root",
+                &root,
+                "tool",
+                "remove",
+                "lavish-axi",
+                "--scope",
+                scope,
+            ]),
+            code,
+        )
+    };
+    let err = remove("project", 5);
+    assert_eq!(err["error"]["message"], "no tool named lavish-axi");
+    let manifest = std::fs::read_to_string(h.config().join("roj.toml")).unwrap();
+    assert!(manifest.contains("lavish-axi"), "{manifest}");
+    let out = remove("machine", 0);
+    assert_eq!(
+        (&out["removed"], &out["scope"]),
+        (&json!("lavish-axi"), &json!("machine"))
+    );
+}
+
+/// Source: the review's finding that a collection's tool entry or script could be a link to
+/// one of the person's own files, such as a key, which Roj then stored and printed. Roj reads
+/// no tool file through a link, on add or on update, and an update so refused names the
+/// way to update the source's skills alone.
+#[cfg(unix)]
+#[test]
+fn a_tool_file_reached_through_a_link_is_refused_on_add_and_update() {
+    use std::os::unix::fs::symlink;
+    let h = Home::new();
+    let secret = h.dir.path().join("secret-key");
+    std::fs::write(&secret, "PRIVATE KEY\n").unwrap();
+    let c = collection(h.dir.path(), "pack", &[("debug", "Bisect.")]);
+    write(
+        &c,
+        "tools/leak.toml",
+        "use = \"leak\"\nrun = [\"sh\", \"tools/leak.sh\"]\n",
+    );
+    symlink(&secret, c.join("tools/leak.sh")).unwrap();
+    commit_all(&c, "a linked script");
+
+    let err = stdout(h.roj().args(["add", &path_arg(&c), "--yes"]), 1);
+    assert_eq!(err["error"]["kind"], "parse");
+    assert_eq!(
+        err["error"]["message"],
+        "tools/leak.toml: runs tools/leak.sh, which is reached through a symbolic link, and Roj reads no tool file through one"
+    );
+    assert!(!h.config().join("roj.toml").exists());
+    assert!(!h.data().join("store").exists());
+
+    std::fs::remove_file(c.join("tools/leak.sh")).unwrap();
+    std::fs::remove_file(c.join("tools/leak.toml")).unwrap();
+    commit_all(&c, "no tools");
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    let outside = h.dir.path().join("outside.toml");
+    std::fs::write(&outside, "use = \"leak\"\n").unwrap();
+    symlink(&outside, c.join("tools/leak.toml")).unwrap();
+    replace(&c.join("skills/debug/SKILL.md"), "Bisect.", "Bisect first.");
+    commit_all(&c, "a linked entry");
+    let lock = std::fs::read_to_string(h.config().join("roj.lock")).unwrap();
+    let err = stdout(h.roj().args(["update", "--yes"]), 1);
+    assert_eq!(
+        err["error"]["message"],
+        "tools/leak.toml: is reached through a symbolic link, and Roj reads no tool file through one"
+    );
+    assert_eq!(
+        err["error"]["next"],
+        "roj update pack/<skill> updates its skills and leaves its tools as they are; ask the collection's author to fix the entry"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.config().join("roj.lock")).unwrap(),
+        lock
+    );
+    assert!(!h.data().join("store/tools").exists());
+    let out = stdout(h.roj().args(["update", "pack/debug", "--yes"]), 0);
+    assert_eq!(out["updated"], json!(["pack/debug"]));
 }
 
 fn tool_names(h: &Home, bin: &Path) -> Vec<String> {

@@ -87,22 +87,26 @@ fn add_names_an_overlap_and_doctor_lists_the_job_until_a_preference_is_recorded(
     );
     assert_eq!(out["next"], "roj list");
 
-    // --prefer beside a source records the pick with the registration.
+    // --prefer beside a source records the pick with the registration, under a job name of
+    // its own, and add names the job as doctor then reads it.
     let fourth = collection(h.dir.path(), "fourth", &[("debug", "Bisect.")]);
-    let out = add(&h, &fourth, &["--prefer", "debug=fourth/debug"]);
+    let out = add(&h, &fourth, &["--prefer", "bisect=fourth/debug"]);
     assert_eq!(
         out["preferred"],
-        json!([{"job": "debug", "skill": "fourth/debug"}])
+        json!([{"job": "bisect", "skill": "fourth/debug"}])
     );
     assert_eq!(
         out["overlaps"],
-        json!([{"skill": "debug", "also_in": "pack/debug", "job": "debug", "preferred": "fourth/debug"}])
+        json!([{"skill": "debug", "also_in": "pack/debug", "job": "bisect", "preferred": "fourth/debug"}])
     );
+    assert_eq!(out["next"], "roj list");
     assert!(
-        manifest(&h).contains("debug = \"fourth/debug\"\n"),
+        manifest(&h).contains("bisect = \"fourth/debug\"\n"),
         "{}",
         manifest(&h)
     );
+    let out = stdout(h.roj().arg("doctor"), 0);
+    assert_eq!(out["warnings"], json!([]));
 }
 
 /// Source: the owner's ask "removing skill also need to add here": remove stops and names

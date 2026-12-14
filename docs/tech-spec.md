@@ -246,6 +246,7 @@ outside = true
 
 A program tool has no `run`; it is started by name.
 `name` defaults to the file's name; the interpreter is a program name and the script a path inside the repository.
+Roj reads no tool entry or script through a symbolic link, since a link can point at any file on the machine: a collection with one is a `parse` error naming the file, on `add` and on `update`, where `roj update <source>/<skill>` still updates the source's skills and leaves its tools as they are.
 A collection's tools come with it only when it is registered whole; one skill brings none.
 Adding or updating a collection runs none of its scripts: the entry and its script are stored at the locked commit under `store/tools/`, and the add or update names them in its trust summary.
 A script's identity for the allow list is the hash of the entry and the script, line endings made equal, beside the commit it was read at.
@@ -575,7 +576,7 @@ merged[1]:
 scripts-changed[1]:
   superpowers/hooks-check  check.sh
 tools-changed[1]:
-  superpowers/pr-checks  changed  scripts/pr-checks.sh  allow withdrawn; read it, then roj tool allow again
+  superpowers/pr-checks  changed  script: scripts/pr-checks.sh  allow withdrawn; read it, then roj tool allow again
     scripts/pr-checks.sh:
     @@ -3 +3 @@
     -gh pr checks "$1"
@@ -793,8 +794,9 @@ next: roj add --prefer tdd=superpowers/test-driven-development
 **Failures.** `usage`; `refused` (`allow` of a program, or `remove` of a collection's tool, which names `roj remove <source>`); `state` (`allow` of a script whose stored copy is missing or differs from the lock); `not-found` (a name not registered); `conflict` (a tool name already registered with different details).
 **Agent output.**
 ```text
-registered tool: chrome-devtools-axi  found: yes  outside: yes
+registered tool: chrome-devtools-axi  scope: machine  found: yes  outside: yes
 help: chrome-devtools-axi --help
+next: chrome-devtools-axi --help
 ```
 
 ### `roj run`

@@ -220,11 +220,11 @@ pub struct ToolRemoveArgs {
 }
 
 pub fn tool_remove(ctx: &Ctx, args: &ToolRemoveArgs) -> Result<ToolRemoveResult> {
-    let tools = tool::all_tools(ctx)?;
-    let mine: Vec<&ToolInfo> = tools
-        .iter()
-        .filter(|t| t.name == args.name && args.scope.is_none_or(|k| k == t.scope))
+    let tools: Vec<ToolInfo> = tool::all_tools(ctx)?
+        .into_iter()
+        .filter(|t| args.scope.is_none_or(|k| k == t.scope))
         .collect();
+    let mine: Vec<&ToolInfo> = tools.iter().filter(|t| t.name == args.name).collect();
     let t = match mine.as_slice() {
         [one] => *one,
         [] => tool::find_tool(&tools, &args.name)?,
