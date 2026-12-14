@@ -19,13 +19,9 @@ pub(crate) struct Preference {
     pub file: PathBuf,
 }
 
-/// The profile whose `[profiles.<name>.prefer]` applies: `ROJ_PROFILE`, else the machine
-/// file's `profile`.
+/// The profile whose `[profiles.<name>.prefer]` applies: the one this command runs as.
 pub(crate) fn current_profile(ctx: &Ctx) -> Option<String> {
-    if let Some(p) = std::env::var("ROJ_PROFILE").ok().filter(|p| !p.is_empty()) {
-        return Some(p);
-    }
-    Manifest::load(&ctx.machine().manifest).ok()?.profile()
+    crate::profile::current(ctx).ok()
 }
 
 /// Every preference line that applies here, in the order that decides a job: the project's
@@ -150,13 +146,19 @@ pub(crate) fn named_by(ctx: &Ctx, name: &str) -> Result<Vec<NamedBy>> {
     Ok(out)
 }
 
-/// The person's playbooks: `playbooks/*.toml` in the config folder and in the project.
-fn playbook_files(ctx: &Ctx) -> Vec<PathBuf> {
+/// The folders of the person's playbooks, the config folder's first so a project's own
+/// playbook of the same name wins.
+pub(crate) fn playbook_dirs(ctx: &Ctx) -> Vec<PathBuf> {
     let mut dirs = vec![ctx.dirs.config.join("playbooks")];
     if let Some(project) = ctx.project(false) {
         dirs.extend(project.manifest.parent().map(|r| r.join("playbooks")));
     }
-    let mut files: Vec<PathBuf> = dirs
+    dirs
+}
+
+/// The person's playbooks: `playbooks/*.toml` in the config folder and in the project.
+fn playbook_files(ctx: &Ctx) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = playbook_dirs(ctx)
         .iter()
         .filter_map(|d| atomic_file::read_dir(d).ok())
         .flat_map(|entries| entries.filter_map(std::result::Result::ok))

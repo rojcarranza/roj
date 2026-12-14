@@ -15,17 +15,20 @@ pub struct Ctx {
     pub(crate) dirs: Dirs,
     pub(crate) cwd: PathBuf,
     pub(crate) root_override: Option<PathBuf>,
+    /// `--profile` or `ROJ_PROFILE`: the profile this command runs as, whatever the files say.
+    pub(crate) profile_override: Option<String>,
 }
 
 impl Ctx {
     /// Also deletes the folders of skills tried more than a day ago (`roj try`).
-    pub fn new(root_override: Option<PathBuf>) -> Result<Ctx> {
+    pub fn new(root_override: Option<PathBuf>, profile_override: Option<String>) -> Result<Ctx> {
         let dirs = Dirs::discover()?;
         crate::commands::r#try::sweep(&dirs);
         Ok(Ctx {
             dirs,
             cwd: std::env::current_dir().map_err(|e| Error::io("the current folder", &e))?,
             root_override,
+            profile_override: profile_override.filter(|p| !p.is_empty()),
         })
     }
 
@@ -50,6 +53,18 @@ impl Ctx {
             .unwrap_or(root);
         let scope = Scope::project(&root);
         (create || scope.manifest.is_file() || scope.lock.is_file()).then_some(scope)
+    }
+
+    /// The project's root folder: `--root`, else the nearest ancestor with `roj.toml` or
+    /// `.git`, else the current folder.
+    pub(crate) fn project_root(&self) -> PathBuf {
+        let root = match &self.root_override {
+            Some(r) => r.clone(),
+            None => find_project_root(&self.cwd).unwrap_or_else(|| self.cwd.clone()),
+        };
+        atomic_file::canonicalize(&root)
+            .or_else(|_| std::path::absolute(&root))
+            .unwrap_or(root)
     }
 
     pub(crate) fn scopes(&self) -> Vec<Scope> {

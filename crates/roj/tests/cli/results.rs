@@ -118,8 +118,12 @@ fn add_list_and_load_print_every_field_of_their_result() {
         ]})
     );
 
-    let (code, out) = run(&h, &["load", "pack/tdd", "other/tdd"], &commits);
+    let (code, mut out) = run(&h, &["load", "pack/tdd", "other/tdd"], &commits);
     assert_eq!(code, 0);
+    // The run id is new each time; its shape is the journal's: 26 sortable characters.
+    let run_id = out["run"].take();
+    assert_eq!(run_id.as_str().map(str::len), Some(26));
+    out.as_object_mut().unwrap().remove("run");
     assert_eq!(
         out,
         json!({
@@ -129,6 +133,7 @@ fn add_list_and_load_print_every_field_of_their_result() {
                 {"name": "other/tdd", "state": "current", "scope": "machine", "commit": "<o1>",
                  "description": "Tests first.", "path": copy("tdd", "other"), "files": ["SKILL.md"]},
             ],
+            "journal": "default",
             "next": "read SKILL.md at path",
         })
     );
@@ -156,6 +161,7 @@ fn doctor_prints_every_field_for_a_clean_machine_a_problem_a_fix_and_an_error() 
         json!({
             "hosts": [], "config": "<home>/roj-home/config", "data": "<home>/roj-home/data",
             "errors": errors, "warnings": warnings, "fixed": fixed,
+            "memory": [{"profile": "default", "store": "local", "remote": null, "last_synced": null}],
         })
     };
 
@@ -197,7 +203,10 @@ fn doctor_prints_every_field_for_a_clean_machine_a_problem_a_fix_and_an_error() 
         error.starts_with("<home>/roj-home/config/roj.toml: TOML parse error"),
         "{error}"
     );
-    assert_eq!((code, out), (1, base(json!([error]), json!([]), json!([]))));
+    let mut want = base(json!([error]), json!([]), json!([]));
+    // An unreadable machine file leaves no profile to describe.
+    want["memory"] = json!([]);
+    assert_eq!((code, out), (1, want));
 }
 
 /// Upstream moves: `tdd` conflicts with the edit made here, `lint` merges with it, `debug`

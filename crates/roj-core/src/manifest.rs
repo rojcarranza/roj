@@ -50,6 +50,14 @@ pub(crate) struct PreferLine {
     pub skill: String,
 }
 
+/// What a `[profiles.<name>]` table says about the profile's journal.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct ProfileMemory {
+    /// `local`, `sync` or `project`.
+    pub memory: Option<String>,
+    pub remote: Option<String>,
+}
+
 pub(crate) struct Manifest {
     path: PathBuf,
     doc: DocumentMut,
@@ -93,6 +101,28 @@ impl Manifest {
         for t in self.tools() {
             if ensure_clean_name(&t.name).is_err() {
                 return Err(format!("tool name {} is not safe", t.name));
+            }
+        }
+        // A profile's name is also a file name in the data folder, and its remote is handed to Git.
+        if let Some(p) = self.profile()
+            && ensure_clean_name(&p).is_err()
+        {
+            return Err(format!("profile name {p} is not safe"));
+        }
+        for name in self.profile_names() {
+            if ensure_clean_name(&name).is_err() {
+                return Err(format!("profile name {name} is not safe"));
+            }
+            let mem = self.profile_memory(&name);
+            if let Some(m) = &mem.memory
+                && !matches!(m.as_str(), "local" | "sync" | "project")
+            {
+                return Err(format!(
+                    "profile {name}: memory must be local, sync or project, not {m}"
+                ));
+            }
+            if mem.remote.as_deref().is_some_and(|r| !safe_address(r)) {
+                return Err(format!("profile {name}: remote is not safe"));
             }
         }
         Ok(())
@@ -194,6 +224,87 @@ impl Manifest {
             .get("profile")
             .and_then(Item::as_str)
             .map(str::to_string)
+    }
+
+    /// Sets the top-level `profile` key, which names this machine's profile.
+    pub(crate) fn set_profile(&mut self, name: &str) {
+        self.doc.insert("profile", value(name));
+    }
+
+    /// The profiles that have a `[profiles.<name>]` table.
+    pub(crate) fn profile_names(&self) -> Vec<String> {
+        self.doc
+            .get("profiles")
+            .and_then(Item::as_table_like)
+            .map(|t| t.iter().map(|(k, _)| k.to_string()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Where the named profile keeps its journal, as its table says.
+    pub(crate) fn profile_memory(&self, name: &str) -> ProfileMemory {
+        let table = self
+            .doc
+            .get("profiles")
+            .and_then(|p| p.get(name))
+            .and_then(Item::as_table_like);
+        let text = |key: &str| {
+            table
+                .and_then(|t| t.get(key))
+                .and_then(Item::as_str)
+                .map(str::to_string)
+        };
+        ProfileMemory {
+            memory: text("memory"),
+            remote: text("remote"),
+        }
+    }
+
+    /// A project's own `[memory] store`, which beats every profile's choice.
+    pub(crate) fn memory_store(&self) -> Option<String> {
+        self.doc
+            .get("memory")
+            .and_then(|m| m.get("store"))
+            .and_then(Item::as_str)
+            .map(str::to_string)
+    }
+
+    /// Records where the named profile keeps its journal. Other keys of the profile's table,
+    /// such as its `[profiles.<name>.prefer]`, stay as they are.
+    pub(crate) fn put_profile_memory(
+        &mut self,
+        name: &str,
+        memory: Option<&str>,
+        remote: Option<&str>,
+    ) -> Result<()> {
+        let path = display(&self.path);
+        let not_table = |what: &str| {
+            Error::new(Kind::Parse, format!("{path}: {what} is not a table"))
+                .next("write it as a table")
+        };
+        let profiles = self.doc.entry("profiles").or_insert_with(|| {
+            let mut t = Table::new();
+            t.set_implicit(true);
+            Item::Table(t)
+        });
+        let profiles = profiles
+            .as_table_like_mut()
+            .ok_or_else(|| not_table("profiles"))?;
+        if profiles.get(name).is_none() {
+            let mut t = Table::new();
+            t.set_implicit(true);
+            profiles.insert(name, Item::Table(t));
+        }
+        let table = profiles
+            .get_mut(name)
+            .and_then(Item::as_table_like_mut)
+            .ok_or_else(|| not_table(&format!("profiles.{name}")))?;
+        if let Some(m) = memory {
+            table.insert("memory", value(m));
+        }
+        if let Some(r) = remote {
+            table.insert("remote", value(r));
+        }
+        Ok(())
     }
 
     /// Every preference line: `[prefer]`, then each `[profiles.<name>.prefer]`.

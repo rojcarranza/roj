@@ -1,0 +1,29 @@
+//! `roj route` flags and their conversion into the core's arguments.
+
+use roj_core::RouteArgs;
+
+#[derive(clap::Args)]
+pub(crate) struct Args {
+    /// What you need, in your own words
+    need: String,
+    /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
+    #[arg(long)]
+    kind: Option<String>,
+    /// How many candidates, at most five
+    #[arg(long, default_value_t = 5)]
+    limit: usize,
+    /// The host agent asking, such as claude-code or copilot-vscode
+    #[arg(long, env = "ROJ_HOST")]
+    host: Option<String>,
+}
+
+impl Args {
+    pub(crate) fn to_core(&self) -> RouteArgs {
+        RouteArgs {
+            need: self.need.clone(),
+            kind: self.kind.clone(),
+            limit: self.limit,
+            host: self.host.clone(),
+        }
+    }
+}

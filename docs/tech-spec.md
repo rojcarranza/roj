@@ -40,10 +40,10 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `remove`, `doctor`, `outdated`, `update` (with its undo and its tools), `tool` and `version`.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool` and `version`.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
-The rest are later pieces.
+The rest (`ledger`, `run`, `check`, `mcp`, `host`) are later pieces.
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
 The async runtime is used only inside `roj mcp`.
 
@@ -414,7 +414,7 @@ Prints `next:` with `roj list`.
 A folder holding a `SKILL.md`, at most four levels below the repository root; the folder is a leaf.
 A repository with `.claude-plugin/plugin.json` or `marketplace.json` registers only the skills under the folders that manifest names (its `skills/` folder when it names none), so work-in-progress folders stay out; this is the old tool's rule, and with it the four named collections come to 69 skills.
 A local repository's installed copies under `.claude/skills` and `.github/skills` are not sources.
-`--adopt` arrives with piece 6.
+`--adopt` is not built yet.
 **Overlaps.**
 A new skill overlaps when another registered source ships a skill of the same name; the shared name is its job unless a `[prefer]` line names one of the two under a job of its own.
 When the job has no preferred skill, `roj add` asks on a terminal which to prefer and writes the pick to `[prefer]`; with no terminal it writes nothing, reports `preferred: none` and prints `next: roj add --prefer <job>=<skill>`.
@@ -472,6 +472,10 @@ removed: 1  skill: addy/code-review-and-quality  edited: no
 kept: journal lines
 undo: roj remove --undo
 ```
+**Built (`--unused`).**
+It lists the skills this profile has not used in `--days` days (default 60) and asks, or takes `--yes`.
+A skill that a preference or a playbook names is kept and the answer says so, as is one with no manifest line (`roj doctor --fix` removes that).
+The journal is never touched, and `roj remove --undo` restores the removal.
 
 ### `roj list`
 
@@ -598,6 +602,13 @@ Reads only the current profile's journal.
 Works offline; calls no model.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest).
 An empty registry is success with `none_fits: true` and `next: roj add`.
+**Built.**
+`--host` (or `ROJ_HOST`) names the asking agent and is echoed back.
+Ranking is the `bm25` crate with its English tokenizer over each skill's name, description and job; an item that shares no word with the need is left out, so an unrelated need answers `none_fits: true`.
+The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
+A step names the skill that its job's preference gives, else the registered skill named like the job, else the best text match.
+Offline: routing reads local files and one local Git setting (the project's `origin`), and starts no fetch.
+
 **Agent output.**
 ```text
 kind: bug  project: acme/web  host: copilot-vscode  profile: work
@@ -625,8 +636,9 @@ Writes one journal line to the current profile's store with `outcome: "started"`
 A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
 **Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `io`.
 **Built so far.**
-Piece 3 builds the read part: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one.
-The journal line, `--run`, `--step`, `--need`, `--kind` and `--host` arrive with the journal in piece 6; until then `roj load` writes nothing and prints no run id.
+Built: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one; the journal line (a new run id on every load, or `--run` to add skills to a run that exists), `--need`, `--kind`, `--host`, `--playbook` and `--mode`, with `ROJ_HOST` standing for `--host`.
+`--step` arrives with the ledger, which is a later piece.
+A load writes its line before it prints the run id, and a load that cannot write the line fails without printing.
 **Agent output.**
 ```text
 loaded: superpowers/systematic-debugging  state: current
@@ -687,7 +699,7 @@ result: failed  next: fix the failing test, then roj check test
 
 ### `roj history`
 
-`roj history [--project <p>|.] [--profile <name>|--all] [--since <date>] [--json]`
+`roj history [--project <p>|.] [--profile <name>|--all] [--since <date>]`
 
 **Inputs.**
 A project filter; the profile (default the current one), another profile, or all; a start date.
@@ -726,6 +738,9 @@ The number of lines or ledgers removed and from which profile; asks before remov
 Removes whole lines only.
 On a `sync` profile it takes this machine's journal lock and holds it until it finishes, runs `roj sync`'s steps for the profile (commit this machine's shard, pull --rebase, push) and stops with `network` or `git`, removing nothing, if they fail; then it removes the matching runs from every machine's shard in the clone, commits and pushes at once (if the push is rejected, it resets the clone to the remote, which drops only its own removal because everything else was pushed first, runs the removal again and pushes once more); this is the one command that writes other machines' shards.
 Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
+**Built.**
+Times in the journal are UTC (`2026-12-14T09:14:02Z`); `--before` and `--since` take a date such as `2026-12-01`, read as midnight UTC.
+`--closed` deletes the ledger files whose state is `done` or `stopped` and that nothing has touched for 30 days; the ledgers themselves arrive with the ledger piece.
 **Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from every machine's shard and remain in the repository's Git history; needs `--yes` and says so); `network` (offline: one line, nothing removed, exit `1`, because a removal the user asked for did not happen); `git` (authentication, or a push still rejected after the retry: the clone is reset to the remote, which is safe because everything else was pushed first, so nothing is half-removed and no unpushed line is lost); `io` (a file cannot be read or written).
 **Agent output.**
 ```text
@@ -740,6 +755,11 @@ forgot: 41 lines  profile: work  project: acme/web
 A profile (default each profile whose store is `sync`); `--dry-run` shows what would be pulled and pushed.
 **Output.**
 For each synced profile: lines pulled from other machines, lines pushed, or `local, not synced` for a local one.
+**Built.**
+Each profile's shard is `data/sync/<profile>/journal/<machine-id>.jsonl` in a clone of the repository on branch `main`; a run appends its own line and syncs afterwards, unless it is offline.
+A remote that refuses the connection counts as offline; one that answers "not found" is not offline and gets the `not-found` failure.
+`github.com/<you>/<repo>` and `owner/repo` mean GitHub over the machine's own Git sign-in; any other address goes to Git as written.
+The rebase conflict path aborts, resets to the remote and appends again every line of this machine's shard that the commit both sides share does not have.
 **Failures.** `network` (offline: skipped with one line, exit `0`); `git` (authentication or a rejected push, with the Git message); `not-found` (the remote the profile names does not exist: says to create the private repository first); `state` (the clone has uncommitted foreign changes).
 **Agent output.**
 ```text
@@ -749,10 +769,13 @@ profile: work      local, not synced
 
 ### `roj setup`
 
-`roj setup [--profile <name>] [--hosts <list>] [--start-line | --remove-start-line] [--checks] [--yes]`
+`roj setup [--profile <name>] [--memory local|sync|project] [--remote <repository>] [--hosts <list>] [--start-line | --remove-start-line] [--checks] [--yes]`
 
 **Inputs.**
 The profile name for this machine; a host list to limit to; `--start-line` writes one sentence into each host's instruction file; `--checks` proposes `[checks]` for the project.
+**Built.**
+`--profile` sets this machine's profile in the machine `roj.toml`; with `--memory` (and `--remote` for `sync`) it records where that profile keeps its journal in `[profiles.<name>]`; other keys of that table stay as they are, and running it again changes nothing.
+The host list, the start line and the checks arrive in the pieces that write to hosts.
 **Output.**
 The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
 Re-running changes nothing.

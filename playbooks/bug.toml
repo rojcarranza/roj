@@ -1,0 +1,13 @@
+name = "bug"
+when = "something is broken or a test fails"
+
+[[steps]]
+job = "debug"
+
+[[steps]]
+job = "tdd"
+crew = true
+
+[[steps]]
+job = "verify"
+gate = "evidence"

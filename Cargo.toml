@@ -20,6 +20,7 @@ serde-saphyr = "3"
 dunce = "1"
 tempfile = "3"
 assert_cmd = "2"
+bm25 = { version = "2.3", default-features = false, features = ["default_tokenizer"] }
 
 [profile.release]
 lto = "thin"

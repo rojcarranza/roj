@@ -1,16 +1,21 @@
 //! `roj remove` and `roj remove --undo`. A removal keeps everything it took out,
 //! edited copies included, so one undo puts it all back.
 
+use crate::ask::Ask;
 use crate::atomic_file;
 use crate::atomic_file::{Moves, batch_id};
+use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::jobs;
+use crate::journal::Journal;
 use crate::lock::{Entry, Lock, ToolEntry};
 use crate::manifest::{Manifest, Source};
 use crate::output::Report;
 use crate::paths::{Scope, ScopeKind};
+use crate::profile;
 use crate::registry::{Ctx, SkillInfo, find, pristine_in_use, skills_in};
 use crate::state::State;
+use crate::usage;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -75,6 +80,143 @@ impl Report for RemoveResult {
             lines.push("kept: journal lines".into());
         }
         lines.push(format!("undo: {}", self.undo));
+        lines
+    }
+}
+
+pub struct RemoveUnusedArgs {
+    /// A skill with no use in this many days is unused.
+    pub days: u32,
+    pub scope: Option<ScopeKind>,
+    /// Skip the question.
+    pub yes: bool,
+}
+
+/// A skill the sweep leaves alone, and why.
+#[derive(Debug, Serialize)]
+pub struct Kept {
+    pub name: String,
+    pub why: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RemoveUnusedResult {
+    pub days: u32,
+    pub profile: String,
+    pub removed: Vec<String>,
+    /// Unused skills a preference or a playbook names, or that have no manifest line.
+    pub kept: Vec<Kept>,
+    pub tools: Vec<String>,
+    pub edited: bool,
+    pub journal_kept: bool,
+    pub undo: String,
+}
+
+/// Removes the skills the current profile has not used for `days` days, after listing them
+/// and asking. A skill a preference or a playbook names stays, and the list says so.
+pub fn remove_unused(
+    ctx: &Ctx,
+    args: &RemoveUnusedArgs,
+    ask: &mut dyn Ask,
+) -> Result<RemoveUnusedResult> {
+    let profile = profile::current(ctx)?;
+    let memory = profile::memory(ctx, &profile)?;
+    let used = usage::of(&Journal::open(ctx, &memory)?.read()?);
+    let cutoff = clock::now_secs() - i64::from(args.days) * 86_400;
+    let mut all = Vec::new();
+    for scope in ctx.scopes() {
+        if args.scope.is_some_and(|k| k != scope.kind) {
+            continue;
+        }
+        let infos = skills_in(ctx, &scope)?;
+        all.push((scope, infos));
+    }
+    let mut chosen: Chosen<'_> = Vec::new();
+    let mut kept = Vec::new();
+    for (scope, infos) in &all {
+        for info in infos {
+            if !usage::unused_since(used.skills.get(&info.name), cutoff) {
+                continue;
+            }
+            if info.state == State::Unmanaged {
+                kept.push(Kept {
+                    name: info.name.clone(),
+                    why: "it has no manifest line; roj doctor --fix removes it".into(),
+                });
+                continue;
+            }
+            let named = jobs::named_by(ctx, &info.name)?;
+            if named.is_empty() {
+                chosen.push((scope, info));
+            } else {
+                kept.push(Kept {
+                    name: info.name.clone(),
+                    why: format!(
+                        "named in {}",
+                        named
+                            .iter()
+                            .map(jobs::NamedBy::describe)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                });
+            }
+        }
+    }
+    chosen.sort_by(|a, b| (&a.0.id, &a.1.name).cmp(&(&b.0.id, &b.1.name)));
+    chosen.dedup_by(|a, b| a.0.id == b.0.id && a.1.name == b.1.name);
+    let done = |removed: Vec<String>, tools, edited| RemoveUnusedResult {
+        days: args.days,
+        profile: profile.clone(),
+        removed,
+        kept,
+        tools,
+        edited,
+        journal_kept: true,
+        undo: "roj remove --undo".into(),
+    };
+    if chosen.is_empty() {
+        return Ok(done(Vec::new(), Vec::new(), false));
+    }
+    if !args.yes {
+        let list: Vec<&str> = chosen.iter().map(|(_, i)| i.name.as_str()).collect();
+        let summary = format!(
+            "{} skills with no use in {} days in profile {profile}: {}",
+            list.len(),
+            args.days,
+            list.join(", ")
+        );
+        if !ask.confirm(&summary, "Remove them?") {
+            return Err(Error::new(
+                Kind::Refused,
+                format!("{summary}. Not confirmed; nothing was removed"),
+            )
+            .next("roj remove --unused --yes"));
+        }
+    }
+    let (removed, edited, tools) = apply_removal(ctx, &chosen)?;
+    Ok(done(removed, tools, edited))
+}
+
+impl Report for RemoveUnusedResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "removed: {}  skill: {}  unused for: {} days  profile: {}",
+            self.removed.len(),
+            self.removed.join(", "),
+            self.days,
+            self.profile
+        )];
+        for k in &self.kept {
+            lines.push(format!("kept: {}  {}", k.name, k.why));
+        }
+        if self.edited {
+            lines.push("edited: yes, kept for undo".into());
+        }
+        if !self.removed.is_empty() {
+            lines.push("kept: journal lines".into());
+            lines.push(format!("undo: {}", self.undo));
+        }
         lines
     }
 }

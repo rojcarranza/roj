@@ -1,0 +1,79 @@
+//! `roj done`: records how a run ended, as the next snapshot of its journal line.
+//! The run's ledger, when it has one, is moved by `roj ledger` in the skill piece.
+
+use crate::clock;
+use crate::error::{Error, Kind, Result};
+use crate::journal::Journal;
+use crate::output::Report;
+use crate::profile;
+use crate::registry::Ctx;
+use crate::sync;
+use serde::Serialize;
+
+pub struct DoneArgs {
+    pub run: String,
+    pub outcome: String,
+    pub note: Option<String>,
+}
+
+pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
+    if !["done", "partial", "dropped"].contains(&args.outcome.as_str()) {
+        return Err(Error::new(
+            Kind::Usage,
+            format!(
+                "an outcome is done, partial or dropped, not {}",
+                args.outcome
+            ),
+        ));
+    }
+    let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+    let journal = Journal::open(ctx, &memory)?;
+    let line = journal.append(Some(&args.run), |previous| {
+        let Some(prev) = previous else {
+            return Err(Error::new(
+                Kind::NotFound,
+                format!(
+                    "no run {} in the {} journal of this machine",
+                    args.run, memory.profile
+                ),
+            )
+            .next("roj history shows the runs of this profile"));
+        };
+        let mut next = prev.clone();
+        next.seq += 1;
+        next.t = clock::now();
+        next.outcome.clone_from(&args.outcome);
+        if args.note.is_some() {
+            next.note.clone_from(&args.note);
+        }
+        Ok(next)
+    })?;
+    Ok(DoneResult {
+        run: line.id,
+        outcome: line.outcome,
+        profile: memory.profile.clone(),
+        sync: sync::after_run(ctx, &memory),
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct DoneResult {
+    pub run: String,
+    pub outcome: String,
+    pub profile: String,
+    /// What the sync after the run did, for a profile that syncs.
+    pub sync: Option<String>,
+}
+
+impl Report for DoneResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "done: {}  outcome: {}  profile: {}",
+            self.run, self.outcome, self.profile
+        )];
+        if let Some(s) = &self.sync {
+            lines.push(s.clone());
+        }
+        lines
+    }
+}

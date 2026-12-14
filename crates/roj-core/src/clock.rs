@@ -1,0 +1,163 @@
+//! Times for the journal: RFC 3339 in UTC, parsed back from any offset, and sortable run ids.
+//! Written by hand because std has no date type and the journal needs only these few functions.
+
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub(crate) fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+}
+
+/// Seconds since 1970 as `2026-12-11T09:14:02Z`. Always UTC: the offset is `Z`, which
+/// RFC 3339 allows, so a line reads the same on every machine.
+pub(crate) fn rfc3339(secs: i64) -> String {
+    let days = secs.div_euclid(86_400);
+    let rest = secs.rem_euclid(86_400);
+    let (y, m, d) = civil_from_days(days);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+pub(crate) fn now() -> String {
+    rfc3339(now_secs())
+}
+
+/// Seconds since 1970 of an RFC 3339 time with any offset, or of a plain `YYYY-MM-DD`
+/// taken as midnight UTC. `None` for text that is neither.
+pub(crate) fn parse(text: &str) -> Option<i64> {
+    let (date, time) = match text.split_once(['T', 't', ' ']) {
+        Some((date, time)) => (date, Some(time)),
+        None => (text, None),
+    };
+    let mut secs = date_secs(date)?;
+    if let Some(time) = time {
+        secs += time_secs(time)?;
+    }
+    Some(secs)
+}
+
+fn date_secs(date: &str) -> Option<i64> {
+    let mut parts = date.splitn(3, '-');
+    let year: i64 = parts.next()?.parse().ok()?;
+    let month: i64 = parts.next()?.parse().ok()?;
+    let day: i64 = parts.next()?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    Some(days_from_civil(year, month, day) * 86_400)
+}
+
+/// Seconds into the day of `time`, moved to UTC by its offset.
+fn time_secs(time: &str) -> Option<i64> {
+    let split = time.find(['Z', 'z', '+', '-']).unwrap_or(time.len());
+    let (clock, zone) = time.split_at(split);
+    let clock = clock.split('.').next()?;
+    let mut parts = clock.splitn(3, ':');
+    let hours: i64 = parts.next()?.parse().ok()?;
+    let minutes: i64 = parts.next()?.parse().ok()?;
+    let seconds: i64 = parts.next().unwrap_or("0").parse().ok()?;
+    let mut secs = hours * 3600 + minutes * 60 + seconds;
+    if let Some(sign) = zone.chars().next().filter(|c| matches!(c, '+' | '-')) {
+        let (zone_hours, zone_minutes) = zone[1..].split_once(':')?;
+        let offset =
+            zone_hours.parse::<i64>().ok()? * 3600 + zone_minutes.parse::<i64>().ok()? * 60;
+        secs -= if sign == '+' { offset } else { -offset };
+    }
+    Some(secs)
+}
+
+/// Days since 1970-01-01 of a civil date (proleptic Gregorian).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+/// 64 bits that differ between processes and between calls, with no outside crate:
+/// `RandomState` is seeded by the operating system.
+pub(crate) fn random_u64() -> u64 {
+    RandomState::new().build_hasher().finish()
+}
+
+const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// A 26-character id that sorts by creation time: 48 bits of milliseconds, then 80 random
+/// bits. Ids made in the same millisecond are told apart by the random part.
+pub(crate) fn new_id() -> String {
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0));
+    id_at(ms)
+}
+
+fn id_at(ms: u64) -> String {
+    let ms = u128::from(ms);
+    let random = (u128::from(random_u64()) << 16) | u128::from(random_u64() & 0xffff);
+    let mut bits = (ms << 80) | random;
+    let mut out = [b'0'; 26];
+    for slot in out.iter_mut().rev() {
+        *slot = CROCKFORD[(bits & 31) as usize];
+        bits >>= 5;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the journal's `t` field is RFC 3339 and a window such as "60 days" is exact.
+    //! Expected values were read from `date -u -d @<secs>` on a Linux computer.
+    use super::*;
+
+    #[test]
+    fn formats_a_known_instant() {
+        assert_eq!(rfc3339(1_796_980_442), "2026-12-11T09:14:02Z");
+        assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn parses_zulu_and_offsets_to_the_same_instant() {
+        assert_eq!(parse("2026-12-11T09:14:02Z"), Some(1_796_980_442));
+        assert_eq!(parse("2026-12-11T10:14:02+01:00"), Some(1_796_980_442));
+        assert_eq!(parse("2026-12-11T04:44:02-04:30"), Some(1_796_980_442));
+    }
+
+    #[test]
+    fn a_plain_date_is_midnight_utc_and_nonsense_is_none() {
+        assert_eq!(parse("2026-12-11"), Some(1_796_947_200));
+        assert_eq!(parse("last tuesday"), None);
+        assert_eq!(parse("2026-13-01"), None);
+    }
+
+    #[test]
+    fn ids_are_26_characters_and_sort_by_time() {
+        // The first ten characters are the millisecond count in Crockford base32, worked out
+        // by hand from 1_796_980_442_000.
+        let a = id_at(1_796_980_442_000);
+        assert_eq!(a.len(), 26);
+        assert!(a.starts_with("01M9J630WG"), "{a}");
+        assert!(id_at(1_796_980_442_001).starts_with("01M9J630WH"));
+        assert!(a < id_at(1_796_980_442_001));
+    }
+}
