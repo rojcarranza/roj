@@ -17,6 +17,9 @@ toml_edit.workspace = true
 bm25.workspace = true
 serde-saphyr.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+signal-hook.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 

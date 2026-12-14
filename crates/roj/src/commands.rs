@@ -1,10 +1,12 @@
 //! The command list and the dispatch from a parsed command to the core.
 
 mod add;
+mod check;
 mod doctor;
 mod done;
 mod forget;
 mod history;
+mod ledger;
 mod list;
 mod load;
 mod outdated;
@@ -21,6 +23,7 @@ mod update;
 mod version;
 
 use crate::cli::Cli;
+use ledger::LedgerCmd;
 use roj_core::{Ask, Ctx, Error, Kind, Output};
 use std::io::{IsTerminal, Write};
 use tool::ToolCmd;
@@ -59,8 +62,12 @@ pub(crate) enum Cmd {
     Forget(forget::Args),
     /// Push and pull this profile's journal through its private repository
     Sync(sync::Args),
-    /// Set this machine's profile and where each profile keeps its journal
+    /// Set the profile and journal place, write the roj skill to agent hosts, propose checks
     Setup(setup::Args),
+    /// Run the project's own format, lint and test commands from [checks]
+    Check(check::Args),
+    /// Keep the plan of a multi-step run in a file that outlives the chat
+    Ledger(ledger::Args),
     /// Register, list, remove and allow tools
     Tool(tool::Args),
     /// Print the version, commit and target
@@ -111,6 +118,22 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         Cmd::Forget(f) => Output::of(&roj_core::forget(&ctx, &f.to_core(), &mut Terminal)?),
         Cmd::Sync(s) => Output::of(&roj_core::sync(&ctx, &s.to_core())?),
         Cmd::Setup(s) => Output::of(&roj_core::setup(&ctx, &s.to_core(cli.profile.as_deref()))?),
+        Cmd::Check(c) => Output::of(&roj_core::check(&ctx, &c.to_core())?),
+        Cmd::Ledger(l) => match &l.command {
+            LedgerCmd::New(n) => Output::of(&roj_core::ledger_new(&ctx, &n.to_core()?)?),
+            LedgerCmd::Show(i) => Output::of(&roj_core::ledger_show(&ctx, &i.to_core())?),
+            LedgerCmd::Revise(r) => Output::of(&roj_core::ledger_revise(&ctx, &r.to_core()?)?),
+            LedgerCmd::Design(d) => Output::of(&roj_core::ledger_design(&ctx, &d.to_core())?),
+            LedgerCmd::Step(s) => Output::of(&roj_core::ledger_step(&ctx, &s.to_core())?),
+            LedgerCmd::State(s) => Output::of(&roj_core::ledger_state(&ctx, &s.to_core())?),
+            LedgerCmd::Approve(a) => Output::of(&roj_core::ledger_approve(
+                &ctx,
+                &a.to_core(),
+                &mut Terminal,
+            )?),
+            LedgerCmd::Page(i) => Output::of(&roj_core::ledger_page(&ctx, &i.to_core())?),
+            LedgerCmd::List(l) => Output::of(&roj_core::ledger_list(&ctx, &l.to_core())?),
+        },
         Cmd::Tool(t) => match &t.command {
             ToolCmd::Add(a) => Output::of(&roj_core::tool_add(&ctx, &a.to_core(scope))?),
             ToolCmd::List => Output::of(&roj_core::tool_list(&ctx, &tool::list(scope))?),

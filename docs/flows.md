@@ -80,8 +80,8 @@ A run has these states: `planned`, `approved`, `running`, `checking`, `done`, an
 | running | checking | All steps report done | `roj ledger state` |
 | running | stopped | A step fails and the user stops, or the user stops | `roj ledger state` |
 | checking | done | Every check passes | `roj ledger state` |
-| checking | running | A step is changed after a failed check | `roj ledger state` |
-| checking | stopped | Checks fail and the user stops | `roj ledger state` |
+| checking | running | A step is added after the checks pass, such as an optional step, and has its own yes | `roj ledger state` |
+| checking | stopped | A check fails (`roj check` stops the run) or the user stops | `roj ledger state` |
 
 Any other move is refused with the legal moves listed.
 Each step has its own state (`planned`, `running`, `done`, `failed`, `skipped`) and a proof field.

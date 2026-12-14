@@ -386,6 +386,52 @@ impl Manifest {
         }
     }
 
+    /// A string under a table, such as `[plan] review` or `[safety] approve`.
+    pub(crate) fn string_in(&self, table: &str, key: &str) -> Option<String> {
+        self.doc
+            .get(table)
+            .and_then(|t| t.get(key))
+            .and_then(Item::as_str)
+            .map(str::to_string)
+    }
+
+    /// The top-level `ask` setting: `chains`, `never` or `always`.
+    pub(crate) fn ask(&self) -> Option<String> {
+        self.doc
+            .get("ask")
+            .and_then(Item::as_str)
+            .map(str::to_string)
+    }
+
+    /// This project's `[checks]`: a name and the command line, in the order written.
+    pub(crate) fn checks(&self) -> Vec<(String, String)> {
+        self.doc
+            .get("checks")
+            .and_then(Item::as_table_like)
+            .map(|t| {
+                t.iter()
+                    .filter_map(|(k, v)| v.as_str().map(|c| (k.to_string(), c.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Writes `[checks]`, which must not exist yet: a person's own commands are never replaced.
+    pub(crate) fn put_checks(&mut self, checks: &[(String, String)]) -> Result<()> {
+        if self.doc.get("checks").is_some() {
+            return Err(Error::new(
+                Kind::Conflict,
+                format!("{} already has [checks]", display(&self.path)),
+            ));
+        }
+        let mut table = Table::new();
+        for (name, command) in checks {
+            table.insert(name, value(command.as_str()));
+        }
+        self.doc.insert("checks", Item::Table(table));
+        Ok(())
+    }
+
     pub(crate) fn unknown_keys(&self) -> Vec<String> {
         self.doc
             .iter()

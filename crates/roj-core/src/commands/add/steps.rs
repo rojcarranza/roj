@@ -193,6 +193,7 @@ pub(super) fn install_copies(
             commit: commit.to_string(),
             path: f.rel.clone(),
             hash,
+            copied: Some(crate::clock::today()),
         });
     }
     Ok((installed, new_entries))

@@ -204,6 +204,17 @@ fn show_prints_a_skill_and_a_tool_in_detail() {
     let mut fields = out.as_object().unwrap().clone();
     let named = fields.remove("named_by").unwrap();
     let path = fields.remove("path").unwrap();
+    let copied = fields.remove("copied").unwrap();
+    let copied = copied.as_str().unwrap();
+    assert!(
+        copied.len() == 10
+            && copied.char_indices().all(|(i, c)| if i == 4 || i == 7 {
+                c == '-'
+            } else {
+                c.is_ascii_digit()
+            }),
+        "the day of the copy: {copied}"
+    );
     assert_eq!(named.as_array().unwrap().len(), 1);
     assert!(
         named[0]

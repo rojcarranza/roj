@@ -327,7 +327,50 @@ pub fn journal_lines(file: &Path) -> Vec<serde_json::Value> {
 /// Adds `text` to the machine's `roj.toml`, which already holds the registered sources.
 pub fn append_machine_config(h: &Home, text: &str) {
     let file = h.config().join("roj.toml");
+    std::fs::create_dir_all(h.config()).unwrap();
     let mut now = std::fs::read_to_string(&file).unwrap_or_default();
     now.push_str(text);
     std::fs::write(file, now).unwrap();
+}
+
+/// A project folder with a `roj.toml` holding `[checks]` of the given names and commands.
+pub fn project_with_checks(h: &Home, name: &str, checks: &[(&str, &str)]) -> PathBuf {
+    let dir = project(h, name);
+    let mut text = String::from("version = 1\n[checks]\n");
+    for (n, c) in checks {
+        let quoted = c.replace('\\', "\\\\").replace('"', "\\\"");
+        text.push_str(n);
+        text.push_str(" = \"");
+        text.push_str(&quoted);
+        text.push_str("\"\n");
+    }
+    write(&dir, "roj.toml", &text);
+    dir
+}
+
+/// `roj ledger new` with the plan on standard input; returns its JSON.
+pub fn ledger_new(h: &Home, dir: &Path, kind: &str, need: &str, plan: &str) -> serde_json::Value {
+    ok_json(
+        roj_in(h, dir, "work")
+            .args(["ledger", "new", "--need", need, "--kind", kind])
+            .write_stdin(plan),
+    )
+}
+
+/// Runs a command that must fail and returns its exit code and the error JSON.
+pub fn fails(cmd: &mut Command) -> (i32, serde_json::Value) {
+    let out = cmd.output().unwrap();
+    assert!(!out.status.success(), "expected a failure");
+    (out.status.code().unwrap(), json(&out.stdout))
+}
+
+/// The ledger file an id names, wherever the scratch home keeps it.
+pub fn ledger_file(h: &Home, id: &str) -> PathBuf {
+    for project in std::fs::read_dir(h.data().join("ledgers")).unwrap() {
+        let f = project.unwrap().path().join(format!("{id}.md"));
+        if f.is_file() {
+            return f;
+        }
+    }
+    panic!("no ledger {id}");
 }

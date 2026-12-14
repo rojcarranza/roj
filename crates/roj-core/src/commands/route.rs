@@ -7,6 +7,7 @@
 use crate::error::{Error, Kind, Result};
 use crate::jobs::{self, Preference};
 use crate::journal::{self, Journal};
+use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::paths::ScopeKind;
 use crate::playbook::{self, Playbook};
@@ -19,6 +20,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use super::ledger::{ask_strictness, strictest};
 use super::load::KINDS;
 
 pub struct RouteArgs {
@@ -101,6 +103,8 @@ pub struct RouteResult {
     pub candidates: Vec<Candidate>,
     pub tools: Vec<ToolCandidate>,
     pub none_fits: bool,
+    /// How much the settings make Roj wait for a yes: `never`, `chains` or `always`.
+    pub ask: String,
     #[serde(skip)]
     next_step: String,
 }
@@ -196,6 +200,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         candidates,
         tools,
         none_fits,
+        ask: strictest(ctx, Manifest::ask, ask_strictness)?.unwrap_or_else(|| "chains".into()),
         next_step,
     })
 }
@@ -401,8 +406,8 @@ fn candidate_tools(ctx: &Ctx, need: &str, limit: usize) -> Result<Vec<ToolCandid
 impl Report for RouteResult {
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
-            "kind: {}  project: {}  host: {}  profile: {}",
-            self.kind, self.project, self.host, self.profile
+            "kind: {}  project: {}  host: {}  profile: {}  ask: {}",
+            self.kind, self.project, self.host, self.profile, self.ask
         )];
         if let Some(p) = &self.playbook {
             lines.push(format!("playbook: {} ({} steps)", p.name, p.steps.len()));

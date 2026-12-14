@@ -22,6 +22,10 @@ pub(crate) struct Entry {
     pub path: String,
     /// `sha256:` of the skill's files, line endings made equal.
     pub hash: String,
+    /// The day this commit was copied to this machine; a lock written before Roj recorded it
+    /// has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied: Option<String>,
 }
 
 impl Entry {

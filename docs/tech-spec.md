@@ -40,10 +40,10 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool` and `version`.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check` and `version`; `host` (the hosts `roj setup` writes to and the files it writes) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
-The rest (`ledger`, `run`, `check`, `mcp`, `host`) are later pieces.
+The rest (`run`, `mcp`) are later pieces.
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
 The async runtime is used only inside `roj mcp`.
 
@@ -527,8 +527,9 @@ next: roj show superpowers/test-driven-development
 **Inputs.**
 A skill or tool name. `--files` lists the files.
 **Output.**
-Source, commit, licence, scripts, tools its collection brings, `requires` (other registered skills its files name as `source/skill` or `source:skill`), state, the job it fills, the preference lines and playbooks that name it, and a flag when its text tells the agent to use the host's own skill tool.
+Source, commit, the day the commit was copied here (`copied`, when the lock records it), licence, scripts, tools its collection brings, `requires` (other registered skills its files name as `source/skill` or `source:skill`), state, the job it fills, the preference lines and playbooks that name it, and a flag when its text tells the agent to use the host's own skill tool.
 For a tool: kind, use line, the program or a script's interpreter and where it is found, the install hint, and for a script its stored text, whether the stored copy matches the lock, and whether this version is allowed.
+`roj add` and `roj update` record the copy day in `roj.lock`.
 The licence is the one recorded when the skill was stored; a copy stored before Roj recorded it says `unknown`.
 **Failures.** `not-found` (lists neighbours); `parse` (an unreadable skill header).
 **Agent output.**
@@ -597,7 +598,7 @@ next: roj list
 The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
 **Output.**
 Ranks every registered skill and tool by BM25 over name, description and job, then lifts skills used in this project in the current profile, weighing the outcome (a run that ended `done` lifts most, `partial` less, `dropped` lowers the skill), and skills named by the current preference order.
-Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, and `next:`.
+Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, `ask` (the effective setting for when Roj waits for a yes, the strictest of the project's and the machine's), and `next:`.
 Reads only the current profile's journal.
 Works offline; calls no model.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest).
@@ -652,6 +653,8 @@ next: read SKILL.md at path
 
 `roj done --run <id> --outcome done|partial|dropped [--note "<text>"]`
 
+A ledger's id is its run's id: `roj load --run <ledger id>` opens the journal run on the first load, and `roj done` moves that ledger (`done`, or `stopped` for `partial` and `dropped`), refusing with `state` before it records anything when the ledger cannot end that way.
+
 **Inputs.**
 The run id from `roj load`; the outcome; an optional note.
 **Output.**
@@ -665,12 +668,14 @@ done: 01JF4Z  outcome: done  profile: work
 
 ### `roj ledger`
 
-`roj ledger new --need "<text>" --kind <kind> [--design <file>] < plan.json` ; `roj ledger show <id>` ; `roj ledger step <id> <n> --state <s> [--proof "<text>"]` ; `roj ledger state <id> --to <state> [--reason "<text>"]` ; `roj ledger approve <id> [--step <n>]` ; `roj ledger page <id>` ; `roj ledger list [--open]`
+`roj ledger new --need "<text>" --kind <kind> [--design <file>] < plan.json` ; `roj ledger show <id>` ; `roj ledger step <id> <n> --state <s> [--proof "<text>"]` ; `roj ledger state <id> --to <state> [--reason "<text>"]` ; `roj ledger revise <id> < plan.json` ; `roj ledger design <id> --file <file>` ; `roj ledger approve <id> [--step <n>] [--by-setting]` ; `roj ledger page <id>` ; `roj ledger list [--open]`
 
-**Inputs.** `new`: the user's words, the kind and the plan (jobs, skills or tools, touches, outside flag) as JSON on standard input; optionally a design file. `show`, `page`: a ledger id. `step`: a step number and one of `planned`, `running`, `done`, `failed`, `skipped`. `state`: a target run state. `approve`: the user's yes for a ledger, or for one step that acts outside the machine.
-**Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path. `approve` records the yes with its time; with `[safety] approve = "tty"` it asks on the terminal itself.
+**Inputs.** `new`: the user's words, the kind and the plan (jobs, skills or tools, touches, outside flag) as JSON on standard input; optionally a design file. `show`, `page`: a ledger id. `step`: a step number and one of `planned`, `running`, `done`, `failed`, `skipped`. `state`: a target run state. `revise`: the whole plan again; steps that have started stay as they were and later ones are replaced. `design`: the saved design for the plan step. `approve`: the user's yes for a ledger, or for one step that acts outside the machine; `--by-setting` stands in for the yes only for a one-step playbook that stays on the machine with no crew step, and for a chain without crew steps only when `ask = never`; a crew or handoff plan, a plan with an outside step and `ask = always` always wait for the user's own yes.
+A step moves to `running` or `done` only with the yes it needs; skipping or failing a step needs none.
+**Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers: a step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
+The `ask` and `[safety] approve` settings take the strictest value found in the project's and the machine's `roj.toml`, so a project never loosens what the machine asks for.
 Every state change appends to the state history.
-**Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal); `parse` (a malformed plan).
+**Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal; `--by-setting` where the setting may not stand in; a step moved to `running` or `done` without the yes it needs, including one added or changed after the run's yes); `parse` (a malformed plan).
 **Agent output.**
 ```text
 ledger: 01JF4Z  state: running  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
@@ -682,12 +687,14 @@ next-step: 2 tdd  superpowers/test-driven-development  planned
 `roj check [<name>...] [--run <id>] [--step <n>] [--timeout <seconds>] [--keep-going]`
 
 **Inputs.**
-Optional names from `[checks]` (default all in order); a ledger and step to record proof in; a timeout per check (default 600); `--keep-going` runs the remaining checks after a failure.
+Optional names from `[checks]` (default all in order; with `--run`, the step's own checks); a ledger and step to record proof in; a timeout per check (default 600); `--keep-going` runs the remaining checks after a failure.
 **Output.**
 Runs each check as a command in the project root, with no shell beyond what the command string itself names (a check is a command line split by the platform's rules; use a script for anything more).
 Prints each check's name, pass or fail, exit code and the last 40 lines of output; saves capped output to the ledger step as proof.
 Stops at the first failure unless `--keep-going`.
-**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them); `refused` (a check fails; exit `3`) ; `io` (a check cannot start); a timeout reports the check as failed.
+Each check runs in its own process group; a timeout stops the whole group and the check counts as failed.
+An interrupt, terminate or hang-up sent to Roj stops the group too, keeps the output as proof and records an `interrupted` event; the result is `interrupted` with a non-zero exit, and the step and run keep their states.
+**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them); `refused` (a check fails; exit `3`: the step is marked failed and the run is `stopped` with the check named as the reason); a check that cannot start, or that runs past the timeout, counts as a failed check.
 **Agent output.**
 ```text
 checks[3]:
@@ -775,7 +782,9 @@ profile: work      local, not synced
 The profile name for this machine; a host list to limit to; `--start-line` writes one sentence into each host's instruction file; `--checks` proposes `[checks]` for the project.
 **Built.**
 `--profile` sets this machine's profile in the machine `roj.toml`; with `--memory` (and `--remote` for `sync`) it records where that profile keeps its journal in `[profiles.<name>]`; other keys of that table stay as they are, and running it again changes nothing.
-The host list, the start line and the checks arrive in the pieces that write to hosts.
+`--hosts` limits the hosts (`claude-code`, `copilot-vscode`); by default it writes where a host is found.
+Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write.
+The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
 The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
 Re-running changes nothing.

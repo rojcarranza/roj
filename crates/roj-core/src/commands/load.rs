@@ -4,6 +4,7 @@
 use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::journal::{self, Journal, Line};
+use crate::ledger;
 use crate::output::Report;
 use crate::paths::{ScopeKind, display};
 use crate::profile;
@@ -114,8 +115,26 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
     let names: Vec<String> = loaded.iter().map(|l| l.name.clone()).collect();
+    let seeded = match args.run.as_deref() {
+        Some(id) => ledger::find_ledger(ctx, id)?,
+        None => None,
+    };
     let line = journal.append(args.run.as_deref(), |previous| {
         match (&args.run, previous) {
+            // A ledger's id is also its run's id: the run opens on its first load.
+            (Some(id), None) if seeded.is_some() => seeded.as_ref().map_or_else(
+                || Err(Error::new(Kind::NotFound, format!("no run {id}"))),
+                |led| {
+                    let mut line = started(ctx, args, &memory.profile, &names);
+                    line.id.clone_from(id);
+                    line.kind.clone_from(&led.kind);
+                    line.need.clone_from(&led.words);
+                    if args.mode.is_none() {
+                        line.mode.clone_from(&led.mode);
+                    }
+                    Ok(line)
+                },
+            ),
             (Some(id), None) => Err(Error::new(
                 Kind::NotFound,
                 format!(
@@ -135,29 +154,7 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
                 }
                 Ok(next)
             }
-            (None, None) => Ok(Line {
-                id: clock::new_id(),
-                seq: 1,
-                t: clock::now(),
-                project: journal::project_id(ctx),
-                host: args.host.clone().unwrap_or_else(|| "unknown".into()),
-                profile: memory.profile.clone(),
-                kind: args.kind.clone().unwrap_or_else(|| "other".into()),
-                need: args.need.clone().unwrap_or_default(),
-                playbook: args.playbook.clone(),
-                mode: args.mode.clone().unwrap_or_else(|| {
-                    if args.playbook.is_some() || names.len() > 1 {
-                        "playbook"
-                    } else {
-                        "direct"
-                    }
-                    .into()
-                }),
-                skills: names.clone(),
-                tools: Vec::new(),
-                outcome: "started".into(),
-                note: None,
-            }),
+            (None, None) => Ok(started(ctx, args, &memory.profile, &names)),
         }
     })?;
     Ok(LoadResult {
@@ -165,6 +162,33 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
         run: line.id,
         journal: memory.profile,
     })
+}
+
+/// The first line of a run: what the person asked for and which skills it loaded.
+fn started(ctx: &Ctx, args: &LoadArgs, profile: &str, names: &[String]) -> Line {
+    Line {
+        id: clock::new_id(),
+        seq: 1,
+        t: clock::now(),
+        project: journal::project_id(ctx),
+        host: args.host.clone().unwrap_or_else(|| "unknown".into()),
+        profile: profile.to_string(),
+        kind: args.kind.clone().unwrap_or_else(|| "other".into()),
+        need: args.need.clone().unwrap_or_default(),
+        playbook: args.playbook.clone(),
+        mode: args.mode.clone().unwrap_or_else(|| {
+            if args.playbook.is_some() || names.len() > 1 {
+                "playbook"
+            } else {
+                "direct"
+            }
+            .into()
+        }),
+        skills: names.to_vec(),
+        tools: Vec::new(),
+        outcome: "started".into(),
+        note: None,
+    }
 }
 
 #[derive(Debug, Serialize)]

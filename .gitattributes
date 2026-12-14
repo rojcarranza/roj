@@ -1,2 +1,7 @@
 # The merge cases are compared byte for byte, so Git must not change their line endings.
 fixtures/** -text
+
+# Roj embeds these files in the program and writes them to a host as they are, so they stay
+# LF on a Windows checkout too.
+skills/** text eol=lf
+agents/** text eol=lf

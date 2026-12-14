@@ -1,0 +1,281 @@
+//! Intent: `roj setup` writes the `roj` skill and the crew agent file for Claude Code and VS
+//! Code Copilot, never replaces a file it did not write, and touches an instruction file only
+//! when the person asks for the optional start line (brief: "the crew agent file and setup for
+//! Claude Code and VS Code Copilot" and "the optional start line, off by default"; ADR-0031).
+//! Layer: end to end, because the files in a scratch HOME are what a host reads.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::support::*;
+use std::path::Path;
+
+const START_LINE: &str = "For any task a skill or tool could help with, run /roj first.";
+
+fn setup(h: &Home, args: &[&str]) -> serde_json::Value {
+    ok_json(h.roj().arg("setup").args(args))
+}
+
+fn read(h: &Home, rel: &str) -> String {
+    std::fs::read_to_string(h.dir.path().join(rel)).unwrap()
+}
+
+/// Source: the brief, "the crew agent file and setup for Claude Code and VS Code Copilot".
+#[test]
+fn setup_writes_the_skill_to_both_hosts_and_the_crew_file_where_a_host_has_one() {
+    let h = Home::new();
+    let out = setup(&h, &["--hosts", "claude-code,copilot-vscode"]);
+    assert_eq!(out["hosts"].as_array().unwrap().len(), 2);
+    let claude = read(&h, ".claude/skills/roj/SKILL.md");
+    let copilot = read(&h, ".agents/skills/roj/SKILL.md");
+    assert_eq!(claude, copilot, "both hosts get the same skill");
+    assert!(claude.starts_with("---\nname: roj\n"));
+    assert!(claude.contains("<!-- written by roj setup -->"));
+    assert!(
+        !claude.contains("<!-- roj-path -->"),
+        "the path line is filled in"
+    );
+    let line = claude
+        .lines()
+        .find(|l| l.starts_with("Roj's program on this machine: `"))
+        .unwrap();
+    let program = line.split('`').nth(1).unwrap();
+    let name = Path::new(program).file_stem().unwrap();
+    assert_eq!(name, "roj", "Roj's full path is in the skill: {line}");
+    assert!(Path::new(program).is_absolute());
+    assert!(
+        !program.contains('\\'),
+        "paths print with forward slashes: {program}"
+    );
+    let crew = read(&h, ".claude/agents/roj-crew.md");
+    assert!(crew.starts_with("---\nname: roj-crew\n"));
+    assert!(!h.dir.path().join(".agents/agents").exists());
+    assert_eq!(
+        out["hosts"][0]["crew_file"]
+            .as_str()
+            .map(|p| p.ends_with("roj-crew.md")),
+        Some(true)
+    );
+    assert_eq!(out["hosts"][1]["crew_file"], serde_json::Value::Null);
+    assert_eq!(out["start_line"], "off");
+}
+
+/// Source: tech spec, `roj setup`: "Re-running changes nothing."
+#[test]
+fn running_setup_again_changes_nothing() {
+    let h = Home::new();
+    setup(&h, &["--hosts", "claude-code,copilot-vscode"]);
+    let before = snapshot(h.dir.path());
+    let out = setup(&h, &["--hosts", "claude-code,copilot-vscode"]);
+    assert_eq!(out["hosts"][0]["written"], "unchanged");
+    assert_eq!(out["hosts"][1]["written"], "unchanged");
+    let after = snapshot(h.dir.path());
+    assert_unchanged(&before, &after);
+}
+
+/// Source: tech spec, `roj setup` failures: "a file of the same name exists that Roj did not
+/// write: stops and asks"; nothing is written for the other host either.
+#[test]
+fn a_skill_file_roj_did_not_write_stops_setup_with_nothing_changed() {
+    let h = Home::new();
+    write(
+        h.dir.path(),
+        ".agents/skills/roj/SKILL.md",
+        "my own roj skill\n",
+    );
+    let before = snapshot(h.dir.path());
+    let (code, err) = fails(
+        h.roj()
+            .args(["setup", "--hosts", "claude-code,copilot-vscode"]),
+    );
+    assert_eq!(code, 3);
+    assert_eq!(err["error"]["kind"], "refused");
+    assert!(
+        err["error"]["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("exists and Roj did not write it")
+    );
+    assert_unchanged(&before, &snapshot(h.dir.path()));
+}
+
+/// Source: architecture chapter 10: setup "detects the hosts on a machine"; with none, it says so.
+#[test]
+fn without_a_host_list_setup_writes_only_where_a_host_is() {
+    let h = Home::new();
+    let none = setup(&h, &[]);
+    assert_eq!(none["hosts"], serde_json::json!([]));
+    assert!(!h.dir.path().join(".claude").exists());
+    std::fs::create_dir_all(h.dir.path().join(".claude")).unwrap();
+    let out = setup(&h, &[]);
+    assert_eq!(out["hosts"].as_array().unwrap().len(), 1);
+    assert_eq!(out["hosts"][0]["host"], "claude-code");
+    assert!(!h.dir.path().join(".agents").exists());
+}
+
+/// Source: the brief, "the optional start line, off by default": no flag leaves a person's
+/// instruction file alone, the flag adds one sentence once, and removing it restores the file.
+#[test]
+fn the_start_line_is_off_until_asked_and_comes_out_leaving_the_persons_text() {
+    let h = Home::new();
+    let mine = "# My rules\n\nUse tabs.\n";
+    write(h.dir.path(), ".claude/CLAUDE.md", mine);
+    setup(&h, &["--hosts", "claude-code"]);
+    assert_eq!(
+        read(&h, ".claude/CLAUDE.md"),
+        mine,
+        "setup alone never touches an instruction file"
+    );
+
+    let on = setup(&h, &["--hosts", "claude-code", "--start-line"]);
+    assert_eq!(on["start_line"], "on");
+    let text = read(&h, ".claude/CLAUDE.md");
+    assert!(text.starts_with(mine));
+    assert_eq!(text.matches(START_LINE).count(), 1);
+    setup(&h, &["--hosts", "claude-code", "--start-line"]);
+    assert_eq!(
+        read(&h, ".claude/CLAUDE.md"),
+        text,
+        "asking twice adds one sentence"
+    );
+    assert_eq!(
+        setup(&h, &["--hosts", "claude-code"])["start_line"],
+        "on",
+        "plain setup reports it"
+    );
+
+    let off = setup(&h, &["--hosts", "claude-code", "--remove-start-line"]);
+    assert_eq!(off["start_line"], "off");
+    assert_eq!(read(&h, ".claude/CLAUDE.md"), mine);
+}
+
+/// Source: architecture chapter 10: Copilot reads the project's instruction file, so the start
+/// line for it goes in the project and a removal that leaves it empty removes the file Roj made.
+#[test]
+fn for_copilot_the_start_line_goes_in_the_project_file_and_leaves_with_it() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    let out = ok_json(roj_in(&h, &dir, "work").args([
+        "setup",
+        "--hosts",
+        "copilot-vscode",
+        "--start-line",
+    ]));
+    let file = dir.join(".github/copilot-instructions.md");
+    assert!(std::fs::read_to_string(&file).unwrap().contains(START_LINE));
+    assert_eq!(out["start_line_files"].as_array().unwrap().len(), 1);
+    assert!(
+        out["start_line_files"][0]
+            .as_str()
+            .unwrap()
+            .ends_with(".github/copilot-instructions.md"),
+        "the output names the file it changed"
+    );
+    ok_json(roj_in(&h, &dir, "work").args([
+        "setup",
+        "--hosts",
+        "copilot-vscode",
+        "--remove-start-line",
+    ]));
+    assert!(!Path::new(&file).exists());
+}
+
+/// Source: the brief, "Add roj check, which runs the project's format, lint and test commands
+/// from [checks]": setup proposes them from the project's files and writes them only on a yes.
+#[test]
+fn setup_proposes_checks_from_the_project_and_writes_them_only_when_confirmed() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    write(
+        &dir,
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    let out = ok_json(roj_in(&h, &dir, "work").args(["setup", "--checks"]));
+    assert_eq!(
+        out["checks_proposed"],
+        serde_json::json!([
+            ["format", "cargo fmt --check"],
+            ["lint", "cargo clippy -- -D warnings"],
+            ["test", "cargo test"]
+        ])
+    );
+    assert_eq!(out["checks_written"], false);
+    assert!(!dir.join("roj.toml").exists());
+
+    let out = ok_json(roj_in(&h, &dir, "work").args(["setup", "--checks", "--yes"]));
+    assert_eq!(out["checks_written"], true);
+    let toml = std::fs::read_to_string(dir.join("roj.toml")).unwrap();
+    assert!(toml.contains("[checks]") && toml.contains("lint = \"cargo clippy -- -D warnings\""));
+
+    // A person's own [checks] are never replaced.
+    write(
+        &dir,
+        "roj.toml",
+        "version = 1\n[checks]\ntest = \"make mine\"\n",
+    );
+    let out = ok_json(roj_in(&h, &dir, "work").args(["setup", "--checks", "--yes"]));
+    assert_eq!(
+        out["checks_proposed"],
+        serde_json::json!([["test", "make mine"]])
+    );
+    assert_eq!(out["checks_written"], false);
+}
+
+/// Source: architecture chapter 10: Copilot reads a project's instruction file, so with no
+/// project folder there is no file anyone reads and none is written.
+#[test]
+fn outside_a_project_the_copilot_start_line_is_skipped_and_says_so() {
+    let h = Home::new();
+    let out = ok_json(h.roj().current_dir(h.dir.path()).args([
+        "setup",
+        "--hosts",
+        "copilot-vscode",
+        "--start-line",
+    ]));
+    assert!(!h.dir.path().join(".github").exists());
+    assert_eq!(out["start_line"], "off");
+    assert_eq!(out["start_line_skipped"].as_array().unwrap().len(), 1);
+}
+
+/// Source: tech spec, `roj setup` ("every target is checked before the first write"): a run
+/// that is refused changes nothing, not the profile, not a host file and not `[checks]`.
+#[test]
+fn a_refused_setup_changes_nothing_at_all() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    write(
+        &dir,
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write(
+        h.dir.path(),
+        ".agents/skills/roj/SKILL.md",
+        "my own roj skill\n",
+    );
+    let before = snapshot(h.dir.path());
+    for args in [
+        vec![
+            "setup",
+            "--profile",
+            "other",
+            "--hosts",
+            "claude-code",
+            "--start-line",
+            "--remove-start-line",
+        ],
+        vec!["setup", "--profile", "other", "--hosts", "no-such-host"],
+        vec![
+            "setup",
+            "--profile",
+            "other",
+            "--hosts",
+            "claude-code,copilot-vscode",
+            "--checks",
+            "--yes",
+        ],
+    ] {
+        let (code, _) = fails(roj_in(&h, &dir, "work").args(&args));
+        assert!(code == 2 || code == 3, "{args:?} exited {code}");
+        assert_unchanged(&before, &snapshot(h.dir.path()));
+    }
+}
