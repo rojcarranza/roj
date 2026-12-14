@@ -856,7 +856,7 @@ next: show the plan and wait for a yes
 **Inputs.**
 None; speaks MCP over standard input and output.
 **Output.**
-Four tools, `route`, `load`, `done` and `run`, each returning the same typed result as the command, as structured content. `run` goes through the same three checks.
+Four tools, `route`, `load`, `done` and `run`. `route`, `load` and `done` return the command's `--format json` text. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
 No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
 Roj connects to no other MCP server.
 A current-thread async runtime starts only for this command.
@@ -865,7 +865,7 @@ A tool's refusal is an MCP tool error carrying `kind`, `message` and `next`, not
 A malformed request is an MCP protocol error.
 Standard input closing ends the program with `0`.
 **Agent output.**
-Structured content equal to `--format json` of the command, plus the `next` text.
+The command's `--format json` text, which holds the `next` text on a refusal.
 
 ### `roj learn`
 
@@ -956,7 +956,7 @@ A voice program, if built, shares `roj-core` and is never linked into `roj`.
 | Skill headers | `serde-saphyr` 3.0 | The skills standard puts a YAML header in each skill; no unsafe code, which suits files written by other people | `yaml_serde` | ADR-0021 |
 | The journal | `serde_json` and `std::fs::File::lock` (stable since Rust 1.89) | Each use is one whole line written under a lock, so two agents cannot interleave; reading the latest snapshot and appending the next `seq` share one lock; no extra library | `fs4` for the lock | ADR-0022 |
 | Routing | `bm25` 2.3 | Real text ranking with no network and no model; Codex uses the same crate for tool search | About a hundred lines written by hand | ADR-0013 |
-| MCP mode | `rmcp` 3.13 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
+| MCP mode | `rmcp` 3.14 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
 | Releases | `dist` (cargo-dist) 0.34 | One settings file builds five targets on GitHub's own runners with checksums and one shell installer that also runs in Git Bash and WSL Ubuntu; uv ships with it | A hand-written workflow like jj's | ADR-0024 |
 | Tests and the gate | `assert_cmd`, `insta`, `tempfile`, `cargo-nextest`, `clippy`, `rustfmt`, `cargo-deny` | Tests run the real program in a scratch home; the gate checks style, lints, licences and known flaws; nextest is 1.37 to 3.38 times faster than `cargo test` in its own benchmarks | n/a | ADR-0025 |
 | Hashes | `sha2` | The lock's `sha256:` line, with line endings made equal first | n/a | ADR-0034 |

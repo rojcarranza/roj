@@ -19,15 +19,27 @@ pub(crate) const START_LINE: &str = "For any task a skill or tool could help wit
 const START_OPEN: &str = "<!-- roj:start-line -->";
 const START_CLOSE: &str = "<!-- /roj:start-line -->";
 
+/// How a host reaches Roj: a folder it reads skills from, or the MCP mode for a host that has
+/// no terminal and so cannot run `roj` itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Via {
+    Folder {
+        /// Below the home folder.
+        skill_dir: &'static str,
+        /// The crew agent file, for a host that has a file for one.
+        crew_file: Option<&'static str>,
+    },
+    /// A JSON config file, below the home folder, with an `mcpServers` object.
+    Mcp { config: &'static [&'static str] },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Host {
     pub id: &'static str,
     /// Folders whose presence says the host is on this machine, below the home folder.
     detect: &'static [&'static str],
-    skill_dir: &'static str,
-    /// The crew agent file, for a host that has a file for one.
-    crew_file: Option<&'static str>,
-    start_line: StartLine,
+    pub via: Via,
+    start_line: Option<StartLine>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,16 +50,22 @@ enum StartLine {
     Project(&'static str),
 }
 
-pub(crate) const HOSTS: [Host; 2] = [
+/// The folder the shared `agents` layout reads; every host that is not Claude reads it.
+const SHARED_SKILLS: &str = ".agents/skills";
+
+pub(crate) const HOSTS: [Host; 5] = [
+    // Also the Claude Desktop Code tab, and the Claude plugins of VS Code and JetBrains.
     Host {
         id: "claude-code",
         detect: &[".claude"],
-        skill_dir: ".claude/skills",
-        crew_file: Some(".claude/agents/roj-crew.md"),
-        start_line: StartLine::Home(".claude/CLAUDE.md"),
+        via: Via::Folder {
+            skill_dir: ".claude/skills",
+            crew_file: Some(".claude/agents/roj-crew.md"),
+        },
+        start_line: Some(StartLine::Home(".claude/CLAUDE.md")),
     },
-    // Copilot in VS Code (agent mode and Copilot Chat) also reads the shared agents folder,
-    // which reaches the other agents that follow that layout.
+    // Copilot in VS Code (agent mode and Copilot Chat) reads `~/.copilot/skills` and the shared
+    // folder alike; the shared folder is written because it reaches the hosts below too.
     Host {
         id: "copilot-vscode",
         detect: &[
@@ -58,9 +76,53 @@ pub(crate) const HOSTS: [Host; 2] = [
             "Library/Application Support/Code",
             "AppData/Roaming/Code",
         ],
-        skill_dir: ".agents/skills",
-        crew_file: None,
-        start_line: StartLine::Project(".github/copilot-instructions.md"),
+        via: Via::Folder {
+            skill_dir: SHARED_SKILLS,
+            crew_file: None,
+        },
+        start_line: Some(StartLine::Project(".github/copilot-instructions.md")),
+    },
+    Host {
+        id: "copilot-jetbrains",
+        detect: &[
+            ".config/JetBrains",
+            ".config/github-copilot",
+            "Library/Application Support/JetBrains",
+            "AppData/Roaming/JetBrains",
+        ],
+        via: Via::Folder {
+            skill_dir: SHARED_SKILLS,
+            crew_file: None,
+        },
+        start_line: Some(StartLine::Project(".github/copilot-instructions.md")),
+    },
+    // Codex, Gemini CLI, OpenCode and Junie.
+    Host {
+        id: "shared-agents",
+        detect: &[".codex", ".gemini", ".config/opencode", ".junie"],
+        via: Via::Folder {
+            skill_dir: SHARED_SKILLS,
+            crew_file: None,
+        },
+        start_line: Some(StartLine::Project("AGENTS.md")),
+    },
+    // Claude Desktop's chat tab runs skills in a sandbox with no terminal, so it reaches Roj
+    // only through the MCP mode. It has no instruction file of its own to hold a start line.
+    Host {
+        id: "claude-desktop-chat",
+        detect: &[
+            ".config/Claude",
+            "Library/Application Support/Claude",
+            "AppData/Roaming/Claude",
+        ],
+        via: Via::Mcp {
+            config: &[
+                "Library/Application Support/Claude/claude_desktop_config.json",
+                "AppData/Roaming/Claude/claude_desktop_config.json",
+                ".config/Claude/claude_desktop_config.json",
+            ],
+        },
+        start_line: None,
     },
 ];
 
@@ -90,21 +152,51 @@ impl Host {
         self.detect.iter().any(|d| home.join(d).is_dir())
     }
 
-    pub(crate) fn skill_file(&self, home: &Path) -> PathBuf {
-        home.join(self.skill_dir).join("roj/SKILL.md")
+    /// The skill file this host reads; none for a host that reaches Roj through MCP.
+    pub(crate) fn skill_file(&self, home: &Path) -> Option<PathBuf> {
+        match self.via {
+            Via::Folder { skill_dir, .. } => Some(home.join(skill_dir).join("roj/SKILL.md")),
+            Via::Mcp { .. } => None,
+        }
     }
 
     pub(crate) fn crew_path(&self, home: &Path) -> Option<PathBuf> {
-        self.crew_file.map(|f| home.join(f))
+        match self.via {
+            Via::Folder { crew_file, .. } => crew_file.map(|f| home.join(f)),
+            Via::Mcp { .. } => None,
+        }
+    }
+
+    /// The config file of an MCP host: the one on this machine, else the one this platform uses.
+    pub(crate) fn mcp_config(&self, home: &Path) -> Option<PathBuf> {
+        let Via::Mcp { config } = self.via else {
+            return None;
+        };
+        let platform = if cfg!(windows) {
+            1
+        } else if cfg!(target_os = "macos") {
+            0
+        } else {
+            2
+        };
+        config
+            .iter()
+            .map(|c| home.join(c))
+            .find(|p| p.parent().is_some_and(Path::is_dir))
+            .or_else(|| config.get(platform).map(|c| home.join(c)))
     }
 
     /// Where the host reads its start line; none when that is a project file and there is
     /// no project, because a file in a stray folder is read by nobody.
     pub(crate) fn start_line_path(&self, home: &Path, project: Option<&Path>) -> Option<PathBuf> {
-        match self.start_line {
+        match self.start_line? {
             StartLine::Home(f) => Some(home.join(f)),
             StartLine::Project(f) => project.map(|p| p.join(f)),
         }
+    }
+
+    pub(crate) fn has_start_line_file(&self) -> bool {
+        self.start_line.is_some()
     }
 }
 

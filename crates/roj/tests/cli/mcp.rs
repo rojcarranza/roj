@@ -1,0 +1,199 @@
+//! Intent: `roj mcp` serves route, load, done and run over standard input and output for a host
+//! with no terminal, and a refusal there reads as the terminal's does (brief: "the mcp mode
+//! serving route, load, done and run"; ADR-0023).
+//! Layer: end to end, because a host talks to the real child process over its pipes.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::support::*;
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+
+struct Client {
+    child: Child,
+    to: Option<ChildStdin>,
+    from: BufReader<ChildStdout>,
+    next: u64,
+}
+
+impl Client {
+    fn start(h: &Home, dir: &std::path::Path, mark: Option<&std::path::Path>) -> Client {
+        let base = roj_probe(h);
+        let mut cmd = std::process::Command::new(base.get_program());
+        for (key, value) in base.get_envs() {
+            match value {
+                Some(value) => cmd.env(key, value),
+                None => cmd.env_remove(key),
+            };
+        }
+        cmd.current_dir(dir).env("ROJ_PROFILE", "work");
+        if let Some(mark) = mark {
+            cmd.env("PROBE_MARK", mark);
+        }
+        let mut child = cmd
+            .arg("mcp")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let to = child.stdin.take();
+        let from = BufReader::new(child.stdout.take().unwrap());
+        let mut client = Client {
+            child,
+            to,
+            from,
+            next: 1,
+        };
+        let init = client.call(
+            "initialize",
+            &json!({"protocolVersion": "2025-06-18", "capabilities": {},
+                   "clientInfo": {"name": "test", "version": "0"}}),
+        );
+        assert_eq!(init["result"]["serverInfo"]["name"], "roj");
+        client.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+        client
+    }
+
+    fn send(&mut self, message: &Value) {
+        let to = self.to.as_mut().unwrap();
+        writeln!(to, "{message}").unwrap();
+        to.flush().unwrap();
+    }
+
+    fn call(&mut self, method: &str, params: &Value) -> Value {
+        let id = self.next;
+        self.next += 1;
+        self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+        loop {
+            let mut line = String::new();
+            assert!(
+                self.from.read_line(&mut line).unwrap() > 0,
+                "the server closed early"
+            );
+            let reply: Value = serde_json::from_str(&line).unwrap();
+            if reply["id"] == json!(id) {
+                return reply;
+            }
+        }
+    }
+
+    /// Whether the call failed, and the JSON text the program printed for it.
+    fn tool(&mut self, name: &str, arguments: &Value) -> (bool, Value) {
+        let (failed, result) = self.raw(name, arguments);
+        let text = result["content"][0]["text"].as_str().unwrap();
+        (failed, serde_json::from_str(text).unwrap())
+    }
+
+    fn raw(&mut self, name: &str, arguments: &Value) -> (bool, Value) {
+        let reply = self.call("tools/call", &json!({"name": name, "arguments": arguments}));
+        let result = reply["result"].clone();
+        (result["isError"] == json!(true), result)
+    }
+
+    fn finish(mut self) -> std::process::ExitStatus {
+        drop(self.to.take());
+        self.child.wait().unwrap()
+    }
+}
+
+/// Source: the brief, "the mcp mode serving route, load, done and run".
+#[test]
+fn the_server_lists_route_load_done_and_run() {
+    let h = Home::new();
+    let mut client = Client::start(&h, h.dir.path(), None);
+    let listed = client.call("tools/list", &json!({}));
+    let mut names: Vec<&str> = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["done", "load", "route", "run"]);
+    assert!(
+        client.finish().success(),
+        "closing standard input ends the server cleanly"
+    );
+}
+
+/// Source: the brief, "passes output and exit code through" and "refuses a name that is not
+/// registered ... and names the next step", through the MCP mode.
+#[test]
+fn run_starts_a_registered_tool_and_refuses_an_unregistered_name() {
+    let h = Home::new();
+    roj_probe(&h)
+        .args(["tool", "add", "probe", "--use", "echo what it is given"])
+        .assert()
+        .success();
+    let mut client = Client::start(&h, h.dir.path(), None);
+    let (failed, ran) = client.raw("run", &json!({"tool": "probe", "args": ["3", "two words"]}));
+    assert!(failed, "a non-zero exit is marked as a failure: {ran}");
+    let seen = &ran["structuredContent"];
+    assert_eq!(seen["exit_code"], 3, "{ran}");
+    assert!(
+        seen["stdout"]
+            .as_str()
+            .unwrap()
+            .starts_with("arg:two words\n"),
+        "{ran}"
+    );
+
+    let (failed, refused) = client.tool("run", &json!({"tool": "nothing-by-this-name"}));
+    assert!(failed);
+    assert!(
+        refused["error"]["next"]
+            .as_str()
+            .is_some_and(|n| !n.is_empty()),
+        "{refused}"
+    );
+    assert!(client.finish().success());
+}
+
+/// Source: the brief, "the mcp mode ... no terminal": an outside tool needs a yes the host
+/// cannot record, so it is refused and nothing starts.
+#[test]
+fn run_refuses_a_tool_that_acts_outside_this_machine_and_starts_nothing() {
+    let h = Home::new();
+    let mark = h.dir.path().join("started");
+    roj_probe(&h)
+        .args(["tool", "add", "probe", "--use", "sign in", "--outside"])
+        .assert()
+        .success();
+    let mut client = Client::start(&h, h.dir.path(), Some(&mark));
+    let (failed, refused) = client.tool("run", &json!({"tool": "probe", "args": ["0"]}));
+    assert!(failed);
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("a host with no terminal cannot record a yes"),
+        "{refused}"
+    );
+    assert!(!mark.exists());
+    assert!(client.finish().success());
+}
+
+/// Source: the brief, "route, load, done": the three calls go through one run.
+#[test]
+fn route_load_and_done_answer_as_the_commands_do() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let dir = project(&h, "app");
+    let mut client = Client::start(&h, &dir, None);
+    let (failed, routed) = client.tool(
+        "route",
+        &json!({"need": "find why a test fails and fix the bug"}),
+    );
+    assert!(!failed, "{routed}");
+    assert_eq!(
+        routed["candidates"][0]["name"], "pack/systematic-debugging",
+        "{routed}"
+    );
+    let (failed, loaded) = client.tool("load", &json!({"names": ["pack/systematic-debugging"]}));
+    assert!(!failed, "{loaded}");
+    let id = loaded["run"].as_str().unwrap().to_string();
+    let (failed, done) = client.tool("done", &json!({"run": id, "outcome": "done"}));
+    assert!(!failed, "{done}");
+    assert!(client.finish().success());
+}

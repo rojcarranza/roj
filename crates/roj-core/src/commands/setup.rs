@@ -6,6 +6,7 @@ use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::host::{self, Host, Write};
 use crate::manifest::Manifest;
+use crate::mcp_config;
 use crate::output::Report;
 use crate::paths::display;
 use crate::profile::{self, StoreKind};
@@ -37,9 +38,16 @@ pub struct SetupArgs {
 #[derive(Debug, Serialize)]
 pub struct HostRow {
     pub host: &'static str,
-    pub skill: String,
+    /// `folder` for a host that reads the skill, `mcp` for one that reaches Roj through `roj mcp`.
+    pub via: &'static str,
+    /// The skill file a folder host reads.
+    pub skill: Option<String>,
+    /// The config file an MCP host reads, which now holds Roj's entry.
+    pub mcp_config: Option<String>,
     pub crew_file: Option<String>,
-    /// `new`, `replaced` or `unchanged`.
+    /// The host whose write already reached this one's folder in the same run.
+    pub shared_with: Option<&'static str>,
+    /// `new`, `replaced`, `unchanged`, or `shared` when an earlier host wrote the same folder.
     pub written: &'static str,
 }
 
@@ -147,19 +155,59 @@ fn chosen_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<Host>> {
 
 struct HostPlan {
     host: Host,
-    skill_file: std::path::PathBuf,
-    skill: String,
-    skill_plan: Write,
-    crew: Option<(std::path::PathBuf, String, Write)>,
+    target: Target,
+}
+
+enum Target {
+    Folder {
+        skill_file: std::path::PathBuf,
+        skill: String,
+        skill_plan: Write,
+        crew: Option<(std::path::PathBuf, String, Write)>,
+        /// An earlier host in this run already writes this folder, so this one writes nothing.
+        shared_with: Option<&'static str>,
+    },
+    Mcp {
+        config: std::path::PathBuf,
+        text: String,
+        plan: Write,
+    },
 }
 
 fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>> {
     let roj = std::env::current_exe().map_err(|e| Error::io("Roj's own program", &e))?;
     let skill = host::skill_text(&roj);
     let crew = host::crew_text();
-    let mut plans = Vec::new();
+    let mut plans: Vec<HostPlan> = Vec::new();
     for h in chosen_hosts(args, home)? {
-        let skill_file = h.skill_file(home);
+        if let Some(config) = h.mcp_config(home) {
+            let old = mcp_config::read(&config)?;
+            let text = mcp_config::with_entry(&config, old.as_deref(), &roj)?;
+            let plan = if old.as_deref() == Some(text.as_str()) {
+                Write::Same
+            } else if old.is_some() {
+                Write::Replace
+            } else {
+                Write::New
+            };
+            plans.push(HostPlan {
+                host: h,
+                target: Target::Mcp { config, text, plan },
+            });
+            continue;
+        }
+        let Some(skill_file) = h.skill_file(home) else {
+            continue;
+        };
+        // The fewest folders: a folder an earlier host writes in this run reaches this host too.
+        let shared_with = plans.iter().find_map(|p| match &p.target {
+            Target::Folder {
+                skill_file: f,
+                shared_with: None,
+                ..
+            } if *f == skill_file => Some(p.host.id),
+            _ => None,
+        });
         let skill_plan = host::plan_write(&skill_file, &skill)?;
         let crew = match h.crew_path(home) {
             Some(f) => {
@@ -170,10 +218,13 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
         };
         plans.push(HostPlan {
             host: h,
-            skill_file,
-            skill: skill.clone(),
-            skill_plan,
-            crew,
+            target: Target::Folder {
+                skill_file,
+                skill: skill.clone(),
+                skill_plan,
+                crew,
+                shared_with,
+            },
         });
     }
     Ok(plans)
@@ -182,24 +233,55 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
 fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
     let mut rows = Vec::new();
     for p in plans {
-        if p.skill_plan != Write::Same {
-            atomic_file::write_atomic(&p.skill_file, &p.skill)?;
-        }
-        let mut written = label(p.skill_plan);
-        if let Some((f, text, plan)) = &p.crew
-            && *plan != Write::Same
-        {
-            atomic_file::write_atomic(f, text)?;
-            if written == "unchanged" {
-                written = label(*plan);
+        match &p.target {
+            Target::Folder {
+                skill_file,
+                skill,
+                skill_plan,
+                crew,
+                shared_with,
+            } => {
+                let mut written = label(*skill_plan);
+                if shared_with.is_none() {
+                    if *skill_plan != Write::Same {
+                        atomic_file::write_atomic(skill_file, skill)?;
+                    }
+                    if let Some((f, text, plan)) = crew
+                        && *plan != Write::Same
+                    {
+                        atomic_file::write_atomic(f, text)?;
+                        if written == "unchanged" {
+                            written = label(*plan);
+                        }
+                    }
+                } else {
+                    written = "shared";
+                }
+                rows.push(HostRow {
+                    host: p.host.id,
+                    via: "folder",
+                    skill: Some(display(skill_file)),
+                    mcp_config: None,
+                    crew_file: crew.as_ref().map(|(f, _, _)| display(f)),
+                    shared_with: *shared_with,
+                    written,
+                });
+            }
+            Target::Mcp { config, text, plan } => {
+                if *plan != Write::Same {
+                    atomic_file::write_atomic(config, text)?;
+                }
+                rows.push(HostRow {
+                    host: p.host.id,
+                    via: "mcp",
+                    skill: None,
+                    mcp_config: Some(display(config)),
+                    crew_file: None,
+                    shared_with: None,
+                    written: label(*plan),
+                });
             }
         }
-        rows.push(HostRow {
-            host: p.host.id,
-            skill: display(&p.skill_file),
-            crew_file: p.crew.as_ref().map(|(f, _, _)| display(f)),
-            written,
-        });
     }
     Ok(rows)
 }
@@ -232,6 +314,9 @@ fn plan_start_line(
     let mut edits = Vec::new();
     let mut skipped = Vec::new();
     for h in chosen_hosts(args, home)? {
+        if !h.has_start_line_file() {
+            continue;
+        }
         let Some(file) = h.start_line_path(home, project.as_deref()) else {
             if args.start_line {
                 skipped.push(format!(
@@ -241,6 +326,10 @@ fn plan_start_line(
             }
             continue;
         };
+        // Hosts share instruction files, and a file is edited once.
+        if edits.iter().any(|e: &LineEdit| e.file == file) {
+            continue;
+        }
         let old = atomic_file::read_to_string_if_exists(&file)?;
         let mut edit = LineEdit {
             text: old.clone(),
@@ -317,11 +406,19 @@ impl Report for SetupResult {
         }
         let mut lines = vec![head, format!("file: {}", self.file)];
         if self.hosts.is_empty() {
-            lines.push("hosts: none found on this machine; name them with --hosts claude-code,copilot-vscode".into());
+            lines.push("hosts: none found on this machine; name them with --hosts, one of: claude-code, copilot-vscode, copilot-jetbrains, shared-agents, claude-desktop-chat".into());
         } else {
             lines.push(format!("hosts[{}]:", self.hosts.len()));
             for h in &self.hosts {
-                let mut line = format!("  {}  skill: {}  {}", h.host, h.skill, h.written);
+                let mut line = match (&h.skill, &h.mcp_config) {
+                    (Some(skill), _) => {
+                        format!("  {}  skill: {skill}  {}", h.host, h.written)
+                    }
+                    (None, Some(config)) => {
+                        format!("  {}  mcp entry in: {config}  {}", h.host, h.written)
+                    }
+                    (None, None) => format!("  {}  {}", h.host, h.written),
+                };
                 if let Some(c) = &h.crew_file {
                     let _ = write!(line, "  crew file: {c}");
                 }

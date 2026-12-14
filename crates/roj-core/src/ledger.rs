@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// Proof kept for one step, from its end: a failure is at the end of the output.
-const PROOF_CAP: usize = 64 * 1024;
+pub(crate) const PROOF_CAP: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

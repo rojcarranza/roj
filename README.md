@@ -34,6 +34,9 @@ roj update --undo        # put the last update back
 roj add --prefer tdd=superpowers/test-driven-development   # which skill does a job two skills can do
 roj tool add chrome-devtools-axi --use "drive a browser: open a page, click, fill a form"
 roj tool list            # each tool, found or missing; roj tool allow <name> allows one script version
+roj run <tool> [args]    # start a registered tool: output and exit code pass through, the call is recorded
+roj setup                # write the skill to the folders the hosts here read, or the MCP entry for a host with no terminal
+roj mcp                  # serve route, load, done and run over MCP, for a host that has no terminal
 ```
 
 The short names are `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic` and `awesome-copilot`.
@@ -47,6 +50,11 @@ When a new skill can do a job another registered skill already does, `roj add` n
 A tool is a program on your path or a script a collection brings in `tools/<name>.toml`.
 Roj never installs a program, and adding or updating a collection runs none of its scripts.
 A script is stored at the collection's commit; `roj tool allow` allows that one version, and a changed script loses its allow until you read it and allow it again.
+`roj run <tool> [arguments]` refuses a name that is not registered, a script not allowed at this version, and a tool that acts outside the machine when the run's plan has no yes, and names the next step each time.
+Otherwise it starts the tool with your arguments as given and no shell, passes its output and exit code through unchanged, saves a capped copy of the output in the run ledger and counts the tool once in the journal.
+A program an agent starts itself still works but is not recorded; the host's own permission prompt stays the real stop.
+`roj mcp` is a server for hosts without a terminal, such as Claude Desktop's chat tab; it refuses a tool that acts outside the machine, because no yes can be recorded there.
+Roj is not an MCP client and connects to no MCP server.
 Add `--format json` for stable keys or `--agent` for compact lines; Roj prints paths with forward slashes on Windows.
 
 ## Files
@@ -63,7 +71,7 @@ This is the engine core, updates, lookup, routing and the journal: `add` with `-
 `roj route "<need>"` ranks your registered skills offline, with no model, and lifts the ones you used and finished here.
 Each profile (work, personal, ...) keeps its own journal: on this machine only, in a private Git repository you name (`roj setup --profile personal --memory sync --remote github.com/you/roj-memory`), or in the project.
 `roj route` also returns the matching playbook of the five that ship (idea, feature, bug, refactor, review).
-The `/roj` skill, run ledgers (`roj ledger`), `roj check` and host setup (`roj setup` writes the skill for Claude Code and VS Code Copilot, and the crew agent file for Claude Code) are in too; see [docs/](docs/tech-spec.md) for the plan.
+The `/roj` skill, run ledgers (`roj ledger`), `roj check` and host setup (`roj setup` writes the skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code), `roj run` and `roj mcp` are in too; see [docs/](docs/tech-spec.md) for the plan.
 
 ## Build and test
 
