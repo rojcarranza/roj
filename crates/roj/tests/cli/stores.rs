@@ -212,6 +212,19 @@ fn forget_finds_runs_that_only_another_machine_holds() {
     run_once(&b, &dir_b, "personal", "only-b");
     sync(&b, &dir_b);
 
+    // Without --yes the question must not say there is nothing to remove: this machine's copy
+    // holds none, but the repository does.
+    let asked = roj_in(&a, &dir_a, "personal")
+        .args(["forget", "--project", "app"])
+        .output()
+        .unwrap();
+    let message = json(&asked.stdout)["error"]["message"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(message.contains("every machine's file"), "{message}");
+    assert!(!message.starts_with("Remove 0 journal lines"), "{message}");
+
     let out = ok_json(roj_in(&a, &dir_a, "personal").args(["forget", "--project", "app", "--yes"]));
     assert_eq!(out["runs"], 1, "{out}");
     assert_eq!(
