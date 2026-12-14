@@ -198,14 +198,35 @@ pub fn assert_unchanged(
     assert!(diff.is_empty(), "{}", diff.join("\n"));
 }
 
-/// A PATH of `first` and the installed git's folder only, so a test decides which other
-/// programs are found.
+/// A PATH of `first` and a folder holding only the installed git, so a test decides which
+/// other programs are found. Git's own folder is often a shared one such as `/usr/bin` or a
+/// system profile's `bin`, which can hold the very programs a test expects to be missing.
 pub fn path_with_git(first: &Path) -> std::ffi::OsString {
     let git_name = if cfg!(windows) { "git.exe" } else { "git" };
-    let git_dir = std::env::split_paths(&std::env::var_os("PATH").unwrap())
-        .find(|d| d.join(git_name).is_file())
+    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|d| d.join(git_name))
+        .find(|g| g.is_file())
         .expect("git on the PATH");
-    std::env::join_paths([first.to_path_buf(), git_dir]).unwrap()
+    std::env::join_paths([first.to_path_buf(), git_only(first, &git)]).unwrap()
+}
+
+/// A folder beside `first` with a link to `git`.
+#[cfg(unix)]
+fn git_only(first: &Path, git: &Path) -> PathBuf {
+    let dir = first.parent().unwrap().join("git-only");
+    let link = dir.join("git");
+    if !link.exists() {
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(git, &link).unwrap();
+    }
+    dir
+}
+
+/// Git for Windows' `git.exe` finds its installation from the folder it sits in, so a link
+/// elsewhere would not start; there the test keeps git's own folder.
+#[cfg(windows)]
+fn git_only(_first: &Path, git: &Path) -> PathBuf {
+    git.parent().unwrap().to_path_buf()
 }
 
 /// An empty program named `name` in `dir` that the PATH lookup finds.
