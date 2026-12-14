@@ -29,7 +29,8 @@ pub trait Report: Serialize {
 }
 
 /// A result ready to print in any format. `json` is built through `serde_json::Value`,
-/// whose object keys are sorted, so the printed key order does not follow the fields.
+/// whose object keys keep the order they were inserted in (`preserve_order`, which the MCP
+/// config merge needs), so the printed key order follows the fields.
 #[derive(Debug)]
 pub struct Output {
     json: Value,

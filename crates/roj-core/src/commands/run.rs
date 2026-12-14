@@ -82,7 +82,12 @@ impl Tail {
 
 pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> {
     let tools = tool::all_tools(ctx)?;
-    let t = tool::find_tool(&tools, &args.tool)?;
+    let t = tool::find_tool(&tools, &args.tool).map_err(|mut e| {
+        if e.kind == Kind::NotFound {
+            e.kind = Kind::NotRegistered;
+        }
+        e
+    })?;
     let program = ready(t)?;
     let led = match &args.run {
         Some(id) => ledger::find_ledger(ctx, id)?,
@@ -131,23 +136,24 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
     })
 }
 
-/// The program to start, once the tool can run at all: found on the path and, for a script,
-/// stored and allowed at this exact version.
+/// The program to start, once the tool can run at all: found on the path, stored as the lock
+/// names it and, for a script, allowed at this exact version. A tool whose stored entry is
+/// missing or changed reads as not outside, so it must stop here, before the yes check.
 fn ready(t: &ToolInfo) -> Result<std::path::PathBuf> {
+    if !t.stored {
+        return Err(Error::new(
+            Kind::State,
+            format!(
+                "the stored copy of {} is missing or differs from the version the lock names",
+                t.name
+            ),
+        )
+        .next(format!(
+            "roj remove {}, then roj add it again",
+            t.source.as_deref().unwrap_or(&t.name)
+        )));
+    }
     if t.kind == ToolKind::Script {
-        if !t.stored {
-            return Err(Error::new(
-                Kind::State,
-                format!(
-                    "the stored copy of {} is missing or differs from the version the lock names",
-                    t.name
-                ),
-            )
-            .next(format!(
-                "roj remove {}, then roj add it again",
-                t.source.as_deref().unwrap_or(&t.name)
-            )));
-        }
         match t.allowed {
             Some(Allowed::Allowed) => {}
             other => {
@@ -170,7 +176,7 @@ fn ready(t: &ToolInfo) -> Result<std::path::PathBuf> {
             |hint| format!("install it: {hint}"),
         );
         Error::new(
-            Kind::State,
+            Kind::Io,
             format!(
                 "{} is registered but {} is not on the path",
                 t.name, t.program
@@ -288,7 +294,7 @@ fn known_run(ctx: &Ctx, id: &str, has_ledger: bool) -> Result<()> {
 fn start(command: &mut Command, name: &str, sink: &mut dyn Sink, tail: &mut Tail) -> Result<i32> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|e| {
-        Error::new(Kind::State, format!("could not start {name}: {e}"))
+        Error::new(Kind::Io, format!("could not start {name}: {e}"))
             .next("check that the program runs by itself, then try again")
     })?;
     let streams = (child.stdout.take(), child.stderr.take());

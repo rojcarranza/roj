@@ -192,8 +192,14 @@ fn route_load_and_done_answer_as_the_commands_do() {
     );
     let (failed, loaded) = client.tool("load", &json!({"names": ["pack/systematic-debugging"]}));
     assert!(!failed, "{loaded}");
+    assert_eq!(
+        loaded["loaded"][0]["name"], "pack/systematic-debugging",
+        "{loaded}"
+    );
     let id = loaded["run"].as_str().unwrap().to_string();
     let (failed, done) = client.tool("done", &json!({"run": id, "outcome": "done"}));
     assert!(!failed, "{done}");
+    assert_eq!(done["run"], id.as_str());
+    assert_eq!(done["outcome"], "done");
     assert!(client.finish().success());
 }

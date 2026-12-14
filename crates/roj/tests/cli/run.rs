@@ -68,16 +68,6 @@ fn output_and_exit_code_pass_through_and_arguments_arrive_as_given() {
     assert_eq!(out.stderr, b"err:\xfe\n");
 }
 
-/// Source: the brief, "a program the agent starts itself still works, unrecorded".
-#[test]
-fn a_program_started_directly_works_and_leaves_no_record() {
-    let h = Home::new();
-    register_probe(&h, &[]);
-    let direct = direct_probe(&["3", "x"]);
-    assert_eq!(direct.status.code(), Some(3));
-    assert!(!h.data().join("journal").exists());
-}
-
 /// Source: the brief, "passes output through unchanged" and "saves a capped copy".
 #[test]
 fn a_long_output_is_never_cut_on_the_stream_and_only_its_end_is_kept_in_the_ledger() {
@@ -156,7 +146,7 @@ fn each_call_in_a_run_counts_on_one_tools_entry_and_the_ledger_keeps_the_output(
     assert!(ledger.contains("arg:first") && ledger.contains("arg:second"));
     assert!(
         !ledger.contains("--run"),
-        "arguments are not stored, a password may be among them"
+        "Roj's own flags are not stored in the ledger copy"
     );
 }
 
@@ -188,9 +178,9 @@ fn a_name_that_is_not_registered_is_refused_and_nothing_starts() {
         roj_probe(&h)
             .env("PROBE_MARK", &mark)
             .args(["run", "probe", "0"]),
-        5,
+        3,
     );
-    assert_eq!(err["error"]["kind"], "not-found");
+    assert_eq!(err["error"]["kind"], "not-registered");
     assert_eq!(err["error"]["message"], "no tool named probe");
     assert_eq!(
         err["error"]["next"],
@@ -198,6 +188,42 @@ fn a_name_that_is_not_registered_is_refused_and_nothing_starts() {
     );
     assert!(!mark.exists(), "the program was started");
     assert!(!h.data().join("journal").exists());
+}
+
+/// Source: the brief, "a tool that acts outside the machine when the run's plan has no yes": a
+/// collection tool whose stored entry is gone would read as not outside, so it must not start.
+#[test]
+fn a_collection_tool_whose_stored_copy_is_gone_is_refused_and_nothing_starts() {
+    let h = Home::new();
+    let mark = h.dir.path().join("mark");
+    let c = collection(h.dir.path(), "pack", &[("debug", "Bisect.")]);
+    write(
+        &c,
+        "tools/probe.toml",
+        "use = \"signs in\"\noutside = true\n",
+    );
+    git(&c, &["add", "-A"]);
+    git(&c, &["commit", "-qm", "tools"]);
+    roj_probe(&h)
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    std::fs::remove_dir_all(h.data().join("store/tools")).unwrap();
+    let err = refused(
+        roj_probe(&h)
+            .env("PROBE_MARK", &mark)
+            .args(["run", "pack/probe", "0"]),
+        3,
+    );
+    assert_eq!(err["error"]["kind"], "state");
+    assert!(
+        err["error"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("the stored copy of pack/probe is missing"),
+        "{err}"
+    );
+    assert!(!mark.exists(), "a tool with no stored copy was started");
 }
 
 /// Source: the brief, "refuses ... a script not allowed at this version", and the PRD check

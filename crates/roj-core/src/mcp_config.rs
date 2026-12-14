@@ -29,7 +29,8 @@ pub(crate) fn with_entry(file: &Path, old: Option<&str>, roj: &Path) -> Result<S
         .ok_or_else(|| not_an_object(file, "mcpServers"))?;
     let entry = json!({ "command": display(roj), "args": ["mcp"] });
     match servers.get(SERVER) {
-        // An older entry of Roj's own, such as one for a program that has since moved.
+        // An entry named roj is replaced only when it already runs `roj mcp`, such as one for a program
+        // that has since moved; any other is the person's and stops setup.
         Some(have) if have != &entry && !is_roj_mcp(have) => {
             return Err(Error::new(
                 Kind::Refused,

@@ -269,7 +269,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
             }
             Target::Mcp { config, text, plan } => {
                 if *plan != Write::Same {
-                    atomic_file::write_atomic(config, text)?;
+                    atomic_file::write_person_file(config, text)?;
                 }
                 rows.push(HostRow {
                     host: p.host.id,
@@ -406,7 +406,11 @@ impl Report for SetupResult {
         }
         let mut lines = vec![head, format!("file: {}", self.file)];
         if self.hosts.is_empty() {
-            lines.push("hosts: none found on this machine; name them with --hosts, one of: claude-code, copilot-vscode, copilot-jetbrains, shared-agents, claude-desktop-chat".into());
+            let ids: Vec<&str> = crate::host::HOSTS.iter().map(|h| h.id).collect();
+            lines.push(format!(
+                "hosts: none found on this machine; name them with --hosts, one of: {}",
+                ids.join(", ")
+            ));
         } else {
             lines.push(format!("hosts[{}]:", self.hosts.len()));
             for h in &self.hosts {

@@ -293,7 +293,7 @@ fn skill_files(h: &Home) -> Vec<String> {
 const DESKTOP: &str = ".config/Claude/claude_desktop_config.json";
 
 /// Source: the brief, "write the roj skill to the fewest folders for the hosts it finds":
-/// five hosts are found, two folders are written.
+/// four folder hosts are found, two folders are written.
 #[test]
 fn setup_writes_the_fewest_folders_for_the_hosts_it_finds() {
     let h = Home::new();
@@ -373,4 +373,39 @@ fn an_mcp_config_that_is_not_json_stops_setup_with_nothing_changed() {
     assert_eq!(err["error"]["kind"], "parse");
     assert!(err["error"]["next"].as_str().unwrap().contains("roj setup"));
     assert_unchanged(&before, &snapshot(h.dir.path()));
+}
+
+/// Source: the brief, "a file Roj did not write is never replaced", applied to a config the
+/// person links from a dotfiles folder and keeps private: setup writes through the link and
+/// keeps the file's mode, so other servers' tokens do not become readable by others.
+#[cfg(unix)]
+#[test]
+fn a_linked_private_mcp_config_stays_linked_and_private() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let h = Home::new();
+    let real = h.dir.path().join("dotfiles/claude_desktop_config.json");
+    write(
+        h.dir.path(),
+        "dotfiles/claude_desktop_config.json",
+        "{\"mcpServers\":{\"other\":{\"command\":\"x\"}}}",
+    );
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let link = h.dir.path().join(DESKTOP);
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    setup(&h, &[]);
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::metadata(&real).unwrap().mode() & 0o777, 0o600);
+    let config: serde_json::Value =
+        serde_json::from_str(&read(&h, "dotfiles/claude_desktop_config.json")).unwrap();
+    assert_eq!(config["mcpServers"]["other"]["command"], "x");
+    assert_eq!(
+        config["mcpServers"]["roj"]["args"],
+        serde_json::json!(["mcp"])
+    );
 }

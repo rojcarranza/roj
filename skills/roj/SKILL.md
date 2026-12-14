@@ -139,7 +139,7 @@ Never send before the yes.
 ## Tools
 
 `roj tool list` shows registered tools.
-Start one with `roj run <tool> [arguments]`, adding `--run <id> --step <n>` when a ledger step names it.
+Start one with `roj run [--run <id>] [--step <n>] <tool> [arguments]`; add `--run` and `--step` when a ledger step names it, and put them before the tool, because everything after it goes to the tool.
 Roj passes your arguments as given, through no shell, and returns the tool's output and exit code unchanged; it keeps a capped copy on the ledger and counts the tool in the journal.
 It refuses a name that is not registered, a script not allowed at this version, and a tool that acts outside this machine while the plan has no yes, and names the next step.
 Show the user what a refusal asks for and wait; never start the program yourself to get round it.

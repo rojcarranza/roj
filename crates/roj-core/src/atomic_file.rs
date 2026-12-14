@@ -20,6 +20,30 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
+/// Like `write_atomic` for a file the person owns and may have linked or locked down: a link is
+/// written through to its target, and the new file keeps the old one's permissions, so a
+/// config holding other programs' tokens does not become readable by others.
+pub(crate) fn write_person_file(path: &Path, text: &str) -> Result<()> {
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let permissions = std::fs::metadata(&target).ok().map(|m| m.permissions());
+    if let Some(parent) = target.parent() {
+        create_dir_all(parent)?;
+    }
+    let tmp = target.with_extension(format!("tmp{}", std::process::id()));
+    write(&tmp, text)?;
+    if let Some(permissions) = permissions
+        && let Err(e) = std::fs::set_permissions(&tmp, permissions)
+    {
+        let _ = remove_file(&tmp);
+        return Err(Error::io(display(&tmp), &e));
+    }
+    if let Err(e) = rename(&tmp, &target) {
+        let _ = remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
+}
+
 /// Moves that can be taken back, so a failure part-way leaves everything where it was.
 #[derive(Default)]
 pub(crate) struct Moves(Vec<(PathBuf, PathBuf)>);

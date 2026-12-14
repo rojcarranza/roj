@@ -1,6 +1,7 @@
 //! `roj mcp`: serves four tools, `route`, `load`, `done` and `run`, over standard input and
 //! output, for a host that has no terminal (ADR-0023). Each tool calls the same function the
-//! command does and returns the same typed result, so a refusal reads the same in both.
+//! command does. `route`, `load` and `done` return its result as JSON text, and `run` returns the
+//! tool's own streams; a refusal reads the same in both.
 //!
 //! This is the only place an async runtime starts, and it is a current-thread one, built only
 //! when this command runs. Roj connects to no MCP server: it is never a client.
