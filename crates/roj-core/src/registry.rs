@@ -1,14 +1,14 @@
 //! What is registered in a scope, with each skill's derived state.
 
+use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
-use crate::fsx;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::paths::{Dirs, Scope, ScopeKind, find_project_root};
 use crate::skill;
 use crate::state::{Facts, LockFact, ManifestFact, State, WorkFact, derive};
 use crate::store::Store;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Where commands run: the folders on this machine and the project, if any.
 pub struct Ctx {
@@ -42,7 +42,7 @@ impl Ctx {
             None => find_project_root(&self.cwd).or_else(|| create.then(|| self.cwd.clone()))?,
         };
         // Canonical, so `--root ..`, a symbolic link or another drive-letter case gives the same scope id.
-        let root = fsx::canonicalize(&root)
+        let root = atomic_file::canonicalize(&root)
             .or_else(|_| std::path::absolute(&root))
             .unwrap_or(root);
         let scope = Scope::project(&root);
@@ -60,12 +60,11 @@ impl Ctx {
 }
 
 #[derive(Debug, Clone)]
-pub struct SkillInfo {
+pub(crate) struct SkillInfo {
     pub name: String,
     pub source: String,
     pub skill: String,
     pub scope: ScopeKind,
-    pub scope_id: String,
     pub repo: String,
     pub commit: Option<String>,
     pub state: State,
@@ -76,11 +75,11 @@ pub struct SkillInfo {
     pub work_dir: PathBuf,
 }
 
-pub fn short(commit: &str) -> &str {
+pub(crate) fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
 
-pub fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
+pub(crate) fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
     let manifest = Manifest::load(&scope.manifest)?;
     let lock = Lock::load(&scope.lock)?;
     let store = ctx.store();
@@ -147,7 +146,6 @@ pub fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
             source: source.into(),
             skill: skill_name.into(),
             scope: scope.kind,
-            scope_id: scope.id.clone(),
             repo: entry
                 .map(|e| e.repo.clone())
                 .or_else(|| covering.map(|s| s.repo.clone()))
@@ -192,7 +190,7 @@ pub(crate) fn pristine_in_use(
 }
 
 /// Finds one skill by `source/skill` in the scopes a command may touch.
-pub fn find<'a>(
+pub(crate) fn find<'a>(
     all: &'a [(Scope, Vec<SkillInfo>)],
     name: &str,
     only: Option<ScopeKind>,
@@ -211,8 +209,4 @@ pub fn find<'a>(
         )
         .next("add --scope machine or --scope project")),
     }
-}
-
-pub fn exists_dir(p: &Path) -> bool {
-    p.is_dir()
 }

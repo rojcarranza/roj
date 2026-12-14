@@ -44,7 +44,7 @@ fn env_path(name: &str) -> Result<PathBuf> {
 }
 
 /// Prints a path with forward slashes on every system, so agents in Git Bash can use it.
-pub fn display(path: &Path) -> String {
+pub(crate) fn display(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
@@ -96,7 +96,7 @@ impl Scope {
 }
 
 /// The nearest ancestor holding `roj.toml` or `.git`.
-pub fn find_project_root(start: &Path) -> Option<PathBuf> {
+pub(crate) fn find_project_root(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
         .find(|dir| dir.join("roj.toml").is_file() || dir.join(".git").exists())

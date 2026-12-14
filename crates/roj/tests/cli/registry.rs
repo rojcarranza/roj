@@ -3,8 +3,7 @@
 //! edited one, and a fetch pinned to one commit. Each test names its source.
 //! Layer: end to end, because each fact is about files the real program writes.
 
-mod common;
-use common::*;
+use super::support::*;
 
 /// Source: the old tool refused a second skill of the same name (spec chapter 10, gap 1).
 #[test]

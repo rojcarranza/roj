@@ -5,10 +5,10 @@
 
 mod undo;
 
+use crate::atomic_file;
+use crate::atomic_file::{Scratch, batch_id};
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
-use crate::fsx;
-use crate::fsx::{Scratch, batch_id};
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
 use crate::merge::{self, Action, Clash, Resolve, Tree};
@@ -32,6 +32,69 @@ pub struct UpdateArgs {
     pub resolve: Option<Resolve>,
     pub yes: bool,
     pub scope: Option<ScopeKind>,
+}
+
+pub fn update(
+    ctx: &Ctx,
+    args: &UpdateArgs,
+    confirm: &mut dyn FnMut(&str) -> bool,
+) -> Result<Output> {
+    if args.undo {
+        return undo::undo(ctx, args.scope);
+    }
+    if args.resolve.is_some() && !args.target.as_deref().is_some_and(|t| t.contains('/')) {
+        return Err(
+            Error::new(Kind::Usage, "--resolve settles one skill at a time")
+                .next("roj update <source>/<skill> --resolve mine, or --resolve theirs"),
+        );
+    }
+    let mut all = Vec::new();
+    for scope in ctx.scopes() {
+        if args.scope.is_none_or(|k| k == scope.kind) {
+            let infos = skills_in(ctx, &scope)?;
+            all.push((scope, infos));
+        }
+    }
+    let groups = groups(&all, args.target.as_deref(), args.scope)?;
+    let mut planner = Planner::new(ctx, args.resolve)?;
+    for group in &groups {
+        planner.plan_group(&all, group)?;
+    }
+    let plan = &planner.plan;
+
+    if !plan.conflicts.is_empty() && (args.strict || plan.planned.is_empty()) {
+        return Err(conflict_error(
+            &plan.conflicts,
+            args.strict && !plan.planned.is_empty(),
+        ));
+    }
+    let summary = trust_summary(plan);
+    let scripts: Vec<String> = plan
+        .planned
+        .iter()
+        .flat_map(|p| p.scripts.iter().map(move |s| format!("{} {s}", p.name())))
+        .collect();
+    if !scripts.is_empty()
+        && !args.yes
+        && !confirm(&format!(
+            "{summary}\nscripts changed: {}",
+            scripts.join(", ")
+        ))
+    {
+        return Err(Error::new(
+            Kind::Refused,
+            format!(
+                "changed scripts need your yes: {} ({summary})",
+                scripts.join(", ")
+            ),
+        )
+        .next("read the changed scripts, then run it again with --yes"));
+    }
+    if !plan.planned.is_empty() {
+        let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
+        apply(ctx, &scopes, &plan.planned)?;
+    }
+    Ok(output(plan, &summary))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,69 +175,6 @@ struct Group {
     scope: usize,
     source: Source,
     only: Option<String>,
-}
-
-pub fn update(
-    ctx: &Ctx,
-    args: &UpdateArgs,
-    confirm: &mut dyn FnMut(&str) -> bool,
-) -> Result<Output> {
-    if args.undo {
-        return undo::undo(ctx, args.scope);
-    }
-    if args.resolve.is_some() && !args.target.as_deref().is_some_and(|t| t.contains('/')) {
-        return Err(
-            Error::new(Kind::Usage, "--resolve settles one skill at a time")
-                .next("roj update <source>/<skill> --resolve mine, or --resolve theirs"),
-        );
-    }
-    let mut all = Vec::new();
-    for scope in ctx.scopes() {
-        if args.scope.is_none_or(|k| k == scope.kind) {
-            let infos = skills_in(ctx, &scope)?;
-            all.push((scope, infos));
-        }
-    }
-    let groups = groups(&all, args.target.as_deref(), args.scope)?;
-    let mut planner = Planner::new(ctx, args.resolve)?;
-    for group in &groups {
-        planner.plan_group(&all, group)?;
-    }
-    let plan = &planner.plan;
-
-    if !plan.conflicts.is_empty() && (args.strict || plan.planned.is_empty()) {
-        return Err(conflict_error(
-            &plan.conflicts,
-            args.strict && !plan.planned.is_empty(),
-        ));
-    }
-    let summary = trust_summary(plan);
-    let scripts: Vec<String> = plan
-        .planned
-        .iter()
-        .flat_map(|p| p.scripts.iter().map(move |s| format!("{} {s}", p.name())))
-        .collect();
-    if !scripts.is_empty()
-        && !args.yes
-        && !confirm(&format!(
-            "{summary}\nscripts changed: {}",
-            scripts.join(", ")
-        ))
-    {
-        return Err(Error::new(
-            Kind::Refused,
-            format!(
-                "changed scripts need your yes: {} ({summary})",
-                scripts.join(", ")
-            ),
-        )
-        .next("read the changed scripts, then run it again with --yes"));
-    }
-    if !plan.planned.is_empty() {
-        let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
-        apply(ctx, &scopes, &plan.planned)?;
-    }
-    Ok(output(plan, &summary))
 }
 
 fn groups(all: &Seen, target: Option<&str>, only: Option<ScopeKind>) -> Result<Vec<Group>> {
@@ -604,7 +604,7 @@ struct Item {
 /// Writes every planned skill and the undo record; on any failure puts everything back.
 fn apply(ctx: &Ctx, scopes: &[&Scope], planned: &[Planned]) -> Result<()> {
     let batch = batch_id();
-    let mut rollback = fsx::Rollback::default();
+    let mut rollback = atomic_file::Rollback::default();
     let mut scope_ids: Vec<usize> = planned.iter().map(|p| p.scope).collect();
     scope_ids.sort_unstable();
     scope_ids.dedup();
@@ -624,14 +624,14 @@ fn apply_scope(
     si: usize,
     planned: &[Planned],
     batch: u128,
-    rollback: &mut fsx::Rollback,
+    rollback: &mut atomic_file::Rollback,
 ) -> Result<()> {
     let store = ctx.store();
     let mut lock = Lock::load(&scope.lock)?;
     let record_dir = undo_dir(ctx, scope);
     if record_dir.exists() {
         let aside = record_dir.with_extension(format!("old{batch}"));
-        fsx::rename(&record_dir, &aside)?;
+        atomic_file::rename(&record_dir, &aside)?;
         rollback.parked.push((record_dir.clone(), aside));
     }
     rollback.created.push(record_dir.clone());
@@ -639,7 +639,7 @@ fn apply_scope(
     let mut items = Vec::new();
     for (n, p) in ours.iter().enumerate() {
         let slot = record_dir.join("skills").join(n.to_string());
-        fsx::create_dir_all(&slot)?;
+        atomic_file::create_dir_all(&slot)?;
         let work = store.work(&scope.id, &p.source, &p.skill);
         let meta = store.meta_file(&scope.id, &p.source, &p.skill);
         let had_work = work.is_dir();
@@ -694,10 +694,11 @@ fn apply_scope(
     }
     let text = serde_json::to_string_pretty(&Record { batch, items })
         .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
-    crate::fsx::write_atomic(&record_dir.join("record.json"), &text)?;
-    rollback
-        .saved
-        .push((scope.lock.clone(), fsx::read_to_string(&scope.lock).ok()));
+    crate::atomic_file::write_atomic(&record_dir.join("record.json"), &text)?;
+    rollback.saved.push((
+        scope.lock.clone(),
+        atomic_file::read_to_string(&scope.lock).ok(),
+    ));
     lock.save(&scope.lock)?;
     Ok(())
 }

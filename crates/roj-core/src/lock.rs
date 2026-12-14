@@ -1,15 +1,15 @@
 //! `roj.lock`: the exact commit and hash of every registered skill.
 
+use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::fetch::is_full_commit;
-use crate::fsx;
 use crate::paths::display;
 use crate::skill::ensure_clean_name;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Entry {
+pub(crate) struct Entry {
     /// `source/skill`
     pub name: String,
     pub repo: String,
@@ -27,7 +27,7 @@ pub struct Entry {
 impl Entry {
     /// A lock arrives with a cloned repository, so every value is untrusted: names
     /// become folder names, the commit and repo reach `git`, the path joins a folder.
-    pub fn validate(&self) -> std::result::Result<(), String> {
+    pub(crate) fn validate(&self) -> std::result::Result<(), String> {
         let bad = |what: &str| Err(format!("{}: {what} is not safe", self.name));
         let Some((source, skill)) = self.name.split_once('/') else {
             return bad("name");
@@ -48,11 +48,11 @@ impl Entry {
         Ok(())
     }
 
-    pub fn source(&self) -> &str {
+    pub(crate) fn source(&self) -> &str {
         self.name.split_once('/').map_or(&self.name, |(s, _)| s)
     }
 
-    pub fn skill(&self) -> &str {
+    pub(crate) fn skill(&self) -> &str {
         self.name.split_once('/').map_or("", |(_, k)| k)
     }
 }
@@ -65,13 +65,13 @@ struct File {
 }
 
 #[derive(Debug, Default, Clone)]
-pub struct Lock {
+pub(crate) struct Lock {
     pub entries: Vec<Entry>,
 }
 
 impl Lock {
-    pub fn load(path: &Path) -> Result<Lock> {
-        let Some(text) = fsx::read_to_string_if_exists(path)? else {
+    pub(crate) fn load(path: &Path) -> Result<Lock> {
+        let Some(text) = atomic_file::read_to_string_if_exists(path)? else {
             return Ok(Lock::default());
         };
         let file: File = toml::from_str(&text)
@@ -85,7 +85,7 @@ impl Lock {
         })
     }
 
-    pub fn save(&mut self, path: &Path) -> Result<()> {
+    pub(crate) fn save(&mut self, path: &Path) -> Result<()> {
         self.entries.sort_by(|a, b| a.name.cmp(&b.name));
         let file = File {
             version: 1,
@@ -93,31 +93,31 @@ impl Lock {
         };
         let text =
             toml::to_string(&file).map_err(|e| Error::new(Kind::Internal, format!("lock: {e}")))?;
-        crate::fsx::write_atomic(path, &text)
+        crate::atomic_file::write_atomic(path, &text)
     }
 
-    pub fn find(&self, name: &str) -> Option<&Entry> {
+    pub(crate) fn find(&self, name: &str) -> Option<&Entry> {
         self.entries.iter().find(|e| e.name == name)
     }
 
-    pub fn remove(&mut self, name: &str) -> Option<Entry> {
+    pub(crate) fn remove(&mut self, name: &str) -> Option<Entry> {
         let i = self.entries.iter().position(|e| e.name == name)?;
         Some(self.entries.remove(i))
     }
 
-    pub fn put(&mut self, entry: Entry) {
+    pub(crate) fn put(&mut self, entry: Entry) {
         self.remove(&entry.name);
         self.entries.push(entry);
     }
 }
 
 /// A repository address that cannot be read by `git` as an option.
-pub fn safe_address(repo: &str) -> bool {
+pub(crate) fn safe_address(repo: &str) -> bool {
     !repo.is_empty() && !repo.starts_with('-')
 }
 
 /// A folder inside a repository: forward slashes, nothing absolute, no `..`.
-pub fn safe_rel_path(path: &str) -> bool {
+pub(crate) fn safe_rel_path(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
         && !path.contains(['\\', ':'])

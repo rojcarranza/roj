@@ -1,6 +1,5 @@
 //! Shared fixtures: a real Git repository of real-shaped skills, and a scratch home.
-#![allow(dead_code)]
-// Each test crate includes this file as a private module, so `pub` here reaches no one else.
+// This file is a private module of the test binary, so `pub` here reaches no one else.
 #![allow(unreachable_pub)]
 // Fixture helpers are not #[test] functions; a broken fixture should stop the test with a panic.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

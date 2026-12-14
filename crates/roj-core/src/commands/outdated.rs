@@ -2,9 +2,9 @@
 //! how many of its registered files changed and how many skills the user edited. It
 //! fetches history without file contents into a scratch folder and changes nothing.
 
+use crate::atomic_file::Scratch;
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
-use crate::fsx::Scratch;
 use crate::lock::Entry;
 use crate::lock::Lock;
 use crate::manifest::{Manifest, Source};
@@ -19,16 +19,6 @@ use std::path::Path;
 pub struct OutdatedArgs {
     pub source: Option<String>,
     pub scope: Option<ScopeKind>,
-}
-
-struct Row {
-    source: String,
-    scope: ScopeKind,
-    upstream: String,
-    /// `None` when a locked commit is not in the source's history any more.
-    behind: Option<u64>,
-    changed: Vec<String>,
-    edited: usize,
 }
 
 pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<Output> {
@@ -85,6 +75,16 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<Output> {
     }
 
     Ok(report(&rows, &current, &failed))
+}
+
+struct Row {
+    source: String,
+    scope: ScopeKind,
+    upstream: String,
+    /// `None` when a locked commit is not in the source's history any more.
+    behind: Option<u64>,
+    changed: Vec<String>,
+    edited: usize,
 }
 
 enum Compared {

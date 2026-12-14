@@ -1,13 +1,13 @@
 //! Fetching a source with the installed `git`, at one pinned commit.
 //! The machine's own sign-in, proxy and certificates are reused (ADR-0012).
 
+use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
-use crate::fsx;
 use std::path::Path;
 use std::process::Command;
 
 #[derive(Debug, Clone, Copy)]
-pub enum Rev<'a> {
+pub(crate) enum Rev<'a> {
     /// The repository's default branch.
     Default,
     Ref(&'a str),
@@ -15,7 +15,7 @@ pub enum Rev<'a> {
     Commit(&'a str),
 }
 
-pub fn is_full_commit(s: &str) -> bool {
+pub(crate) fn is_full_commit(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -93,7 +93,7 @@ fn classify(stderr: &str) -> Error {
 }
 
 /// Fetches `url` at `rev` into the empty folder `into` and returns the commit checked out.
-pub fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
+pub(crate) fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
     let spec_text = match rev {
         Rev::Default => "HEAD",
         Rev::Ref(r) | Rev::Commit(r) => r,
@@ -104,7 +104,7 @@ pub fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
             "an address or ref may not start with '-'",
         ));
     }
-    fsx::create_dir_all(into)?;
+    atomic_file::create_dir_all(into)?;
     run(into, &["init", "-q"])?;
     let spec = match rev {
         Rev::Default => "HEAD",
@@ -143,7 +143,7 @@ pub fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
 /// The address `git` fetches for a source's `repo` value, and whether it is a folder on
 /// this machine. `owner/repo` means GitHub. A path from the root stays a folder after the
 /// folder is gone, so its fetch fails here instead of asking GitHub for a made-up name.
-pub fn address(repo: &str) -> (String, bool) {
+pub(crate) fn address(repo: &str) -> (String, bool) {
     let path = Path::new(repo);
     let local = path.is_dir() || path.has_root();
     if local || repo.contains("://") || repo.starts_with("git@") {
@@ -155,7 +155,7 @@ pub fn address(repo: &str) -> (String, bool) {
 
 /// Fetches the commits and folders of `rev` without file contents into the empty folder
 /// `into`, for counting what changed upstream, and returns the commit at its tip.
-pub fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
+pub(crate) fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
     let spec = match rev {
         Rev::Default => "HEAD",
         Rev::Ref(r) | Rev::Commit(r) => r,
@@ -166,7 +166,7 @@ pub fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Result<St
             "an address or ref may not start with '-'",
         ));
     }
-    fsx::create_dir_all(into)?;
+    atomic_file::create_dir_all(into)?;
     run(into, &["init", "-q", "--bare"])?;
     // A named remote, because older Git refuses a partial fetch from a bare address.
     run(into, &["remote", "add", "origin", url])?;
@@ -182,7 +182,7 @@ pub fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Result<St
 
 /// Commits from `old` up to `new` in a fetched history; `None` when `old` is not in it,
 /// as after a force push.
-pub fn commits_between(dir: &Path, old: &str, new: &str) -> Option<u64> {
+pub(crate) fn commits_between(dir: &Path, old: &str, new: &str) -> Option<u64> {
     // Asking Git about a commit the history lacks would make a partial clone fetch it,
     // and then its parents one by one; so look for it among the fetched commits first.
     let history = run(dir, &["rev-list", new]).ok()?;
@@ -197,14 +197,19 @@ pub fn commits_between(dir: &Path, old: &str, new: &str) -> Option<u64> {
 
 /// Files below `paths` that differ between two commits of a fetched history; `old` must
 /// be in it (see `commits_between`).
-pub fn changed_files(dir: &Path, old: &str, new: &str, paths: &[&str]) -> Option<Vec<String>> {
+pub(crate) fn changed_files(
+    dir: &Path,
+    old: &str,
+    new: &str,
+    paths: &[&str],
+) -> Option<Vec<String>> {
     let mut args = vec!["diff", "--name-only", "--no-renames", old, new, "--"];
     args.extend(paths);
     let out = run(dir, &args).ok()?;
     Some(out.lines().map(str::to_string).collect())
 }
 
-pub fn git_version() -> Option<String> {
+pub(crate) fn git_version() -> Option<String> {
     let out = Command::new("git").arg("--version").output().ok()?;
     out.status
         .success()

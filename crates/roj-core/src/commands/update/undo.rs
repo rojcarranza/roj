@@ -2,8 +2,8 @@
 //! A working copy edited after the update is kept aside, never deleted.
 
 use super::{Item, Record, undo_dir};
+use crate::atomic_file::{self, Moves};
 use crate::error::{Error, Kind, Result};
-use crate::fsx::{self, Moves};
 use crate::lock::Lock;
 use crate::output::Output;
 use crate::paths::{Scope, ScopeKind, display};
@@ -13,7 +13,7 @@ use serde_json::json;
 use std::path::PathBuf;
 
 fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
-    let text = fsx::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
+    let text = atomic_file::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
     serde_json::from_str(&text).ok()
 }
 
@@ -79,7 +79,7 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<Restored> {
     let dir = undo_dir(ctx, scope);
     let store = ctx.store();
     let mut lock = Lock::load(&scope.lock)?;
-    let old_lock = fsx::read_to_string(&scope.lock).ok();
+    let old_lock = atomic_file::read_to_string(&scope.lock).ok();
     let mut moves = Moves::default();
     let mut kept: Vec<(String, String)> = Vec::new();
     let result = (|| -> Result<()> {
@@ -135,12 +135,12 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<Restored> {
     if let Err(e) = result {
         moves.rollback();
         let _ = match &old_lock {
-            Some(text) => fsx::write(&scope.lock, text),
-            None => fsx::remove_file(&scope.lock),
+            Some(text) => atomic_file::write(&scope.lock, text),
+            None => atomic_file::remove_file(&scope.lock),
         };
         return Err(e);
     }
-    fsx::remove_dir_all(&dir)?;
+    atomic_file::remove_dir_all(&dir)?;
     let names = record
         .items
         .iter()

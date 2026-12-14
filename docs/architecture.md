@@ -98,6 +98,26 @@ Each command returns one typed result in a library, and the program only prints 
 The command line, the MCP mode and the skill's agent output all give the same answer because they print the same value.
 See ADR-0005.
 
+### Code map
+
+Where each kind of thing lives.
+Each command has a file of the same name in both crates.
+
+| Kind of thing | Where |
+|---|---|
+| Program start, output format choice, printing, exit code | `crates/roj/src/main.rs` |
+| Flags every command accepts | `crates/roj/src/cli.rs` |
+| The command list and the dispatch to the core | `crates/roj/src/commands.rs` |
+| One command's flags and their conversion into the core's arguments | `crates/roj/src/commands/<name>.rs` |
+| One command's rule: its arguments type, its function, its typed result | `crates/roj-core/src/commands/<name>.rs` |
+| Rules shared by commands: manifest, lock, store, skill, state, registry, paths, fetch, merge, atomic file writes | `crates/roj-core/src/<name>.rs` |
+| What the library offers the program | `crates/roj-core/src/lib.rs`, the only place with `pub use`; every other module is crate-private |
+| End-to-end tests of the real program | `crates/roj/tests/cli/`, one test binary: `main.rs` lists the files, `support.rs` holds the shared fixtures |
+
+`roj-core` never prints: only `crates/roj` writes to the terminal, and the lints `print_stdout` and `print_stderr` enforce it.
+A new command adds one file in each crate, one line in each `commands.rs`, and one test file.
+Each file starts with its public item, then the helpers it uses.
+
 ## 4. Registry: registering, updating, removing, conflicts
 
 ### Registering

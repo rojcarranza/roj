@@ -6,8 +6,7 @@
 // Fixture helpers are not #[test] functions; a broken fixture should stop the test with a panic.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod common;
-use common::*;
+use super::support::*;
 use std::path::{Path, PathBuf};
 
 /// A skill long enough that edits to its description, its steps and its notes sit apart.

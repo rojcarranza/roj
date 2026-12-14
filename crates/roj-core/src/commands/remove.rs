@@ -1,9 +1,9 @@
 //! `roj remove` and `roj remove --undo`. A removal keeps everything it took out,
 //! edited copies included, so one undo puts it all back.
 
+use crate::atomic_file;
+use crate::atomic_file::{Moves, batch_id};
 use crate::error::{Error, Kind, Result};
-use crate::fsx;
-use crate::fsx::{Moves, batch_id};
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
 use crate::output::Output;
@@ -19,6 +19,27 @@ pub struct RemoveArgs {
     pub force: bool,
     pub undo: bool,
     pub scope: Option<ScopeKind>,
+}
+
+pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
+    if args.undo {
+        return undo(ctx, args);
+    }
+    if args.targets.is_empty() {
+        return Err(Error::new(Kind::Usage, "name a skill or a source to remove").next("roj list"));
+    }
+    let mut all = Vec::new();
+    for scope in ctx.scopes() {
+        if args.scope.is_some_and(|k| k != scope.kind) {
+            continue;
+        }
+        let infos = skills_in(ctx, &scope)?;
+        all.push((scope, infos));
+    }
+    let chosen = resolve_targets(&all, &args.targets)?;
+    check_removable(&chosen, args.force)?;
+    let (removed_names, kept_edited) = apply_removal(ctx, &chosen)?;
+    Ok(report_removal(&removed_names, kept_edited))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -58,27 +79,6 @@ fn undo_dir(ctx: &Ctx, scope: &Scope) -> PathBuf {
 }
 
 type Chosen<'a> = Vec<(&'a Scope, &'a SkillInfo)>;
-
-pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<Output> {
-    if args.undo {
-        return undo(ctx, args);
-    }
-    if args.targets.is_empty() {
-        return Err(Error::new(Kind::Usage, "name a skill or a source to remove").next("roj list"));
-    }
-    let mut all = Vec::new();
-    for scope in ctx.scopes() {
-        if args.scope.is_some_and(|k| k != scope.kind) {
-            continue;
-        }
-        let infos = skills_in(ctx, &scope)?;
-        all.push((scope, infos));
-    }
-    let chosen = resolve_targets(&all, &args.targets)?;
-    check_removable(&chosen, args.force)?;
-    let (removed_names, kept_edited) = apply_removal(ctx, &chosen)?;
-    Ok(report_removal(&removed_names, kept_edited))
-}
 
 /// Turns each target (`source/skill` or a whole source) into the skills it names, in a
 /// stable order without repeats, before anything changes.
@@ -148,7 +148,7 @@ fn check_removable(chosen: &Chosen<'_>, force: bool) -> Result<()> {
 /// Removes the chosen skills scope by scope; on any failure everything is put back.
 fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool)> {
     let batch = batch_id();
-    let mut rollback = fsx::Rollback::default();
+    let mut rollback = atomic_file::Rollback::default();
     let mut removed_names = Vec::new();
     let mut kept_edited = false;
     for (scope, items) in group_by_scope(chosen) {
@@ -184,7 +184,7 @@ fn remove_in_scope(
     scope: &Scope,
     items: &[&SkillInfo],
     batch: u128,
-    rollback: &mut fsx::Rollback,
+    rollback: &mut atomic_file::Rollback,
 ) -> Result<(Vec<String>, bool)> {
     let mut manifest = Manifest::load(&scope.manifest)?;
     let mut lock = Lock::load(&scope.lock)?;
@@ -192,11 +192,11 @@ fn remove_in_scope(
     let record_dir = undo_dir(ctx, scope);
     if record_dir.exists() {
         let aside = record_dir.with_extension(format!("old{batch}"));
-        fsx::rename(&record_dir, &aside)?;
+        atomic_file::rename(&record_dir, &aside)?;
         rollback.parked.push((record_dir.clone(), aside));
     }
     rollback.created.push(record_dir.clone());
-    fsx::create_dir_all(record_dir.join("skills"))?;
+    atomic_file::create_dir_all(record_dir.join("skills"))?;
 
     let touched: Vec<Source> = manifest
         .sources()
@@ -232,14 +232,15 @@ fn remove_in_scope(
     }
     let text = serde_json::to_string_pretty(&record)
         .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
-    crate::fsx::write_atomic(&record_dir.join("record.json"), &text)?;
-    rollback
-        .saved
-        .push((scope.lock.clone(), fsx::read_to_string(&scope.lock).ok()));
+    crate::atomic_file::write_atomic(&record_dir.join("record.json"), &text)?;
+    rollback.saved.push((
+        scope.lock.clone(),
+        atomic_file::read_to_string(&scope.lock).ok(),
+    ));
     lock.save(&scope.lock)?;
     rollback.saved.push((
         scope.manifest.clone(),
-        fsx::read_to_string(&scope.manifest).ok(),
+        atomic_file::read_to_string(&scope.manifest).ok(),
     ));
     manifest.save()?;
     Ok((items.iter().map(|i| i.name.clone()).collect(), kept_edited))
@@ -254,7 +255,7 @@ fn take_out_skills(
     record_dir: &std::path::Path,
     lock: &mut Lock,
     record: &mut Record,
-    rollback: &mut fsx::Rollback,
+    rollback: &mut atomic_file::Rollback,
 ) -> Result<bool> {
     let store = ctx.store();
     let mut kept_edited = false;
@@ -263,7 +264,7 @@ fn take_out_skills(
         let edited = info.edited;
         kept_edited |= edited;
         let slot = record_dir.join("skills").join(n.to_string());
-        fsx::create_dir_all(&slot)?;
+        atomic_file::create_dir_all(&slot)?;
         if info.work_dir.is_dir() {
             rollback.moves.mv(&info.work_dir, &slot.join("work"))?;
         }
@@ -349,7 +350,7 @@ fn report_removal(removed_names: &[String], kept_edited: bool) -> Output {
 }
 
 fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
-    let text = fsx::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
+    let text = atomic_file::read_to_string(undo_dir(ctx, scope).join("record.json")).ok()?;
     serde_json::from_str(&text).ok()
 }
 
@@ -401,8 +402,8 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
         }
     }
     let mut moves = Moves::default();
-    let old_lock = fsx::read_to_string(&scope.lock).ok();
-    let old_manifest = fsx::read_to_string(&scope.manifest).ok();
+    let old_lock = atomic_file::read_to_string(&scope.lock).ok();
+    let old_manifest = atomic_file::read_to_string(&scope.manifest).ok();
     let result = (|| -> Result<()> {
         for (n, item) in record.items.iter().enumerate() {
             let slot = dir.join("skills").join(n.to_string());
@@ -467,16 +468,16 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
         for (path, old) in [(&scope.lock, old_lock), (&scope.manifest, old_manifest)] {
             match old {
                 Some(text) => {
-                    let _ = fsx::write(path, text);
+                    let _ = atomic_file::write(path, text);
                 }
                 None => {
-                    let _ = fsx::remove_file(path);
+                    let _ = atomic_file::remove_file(path);
                 }
             }
         }
         return Err(e);
     }
-    fsx::remove_dir_all(&dir)?;
+    atomic_file::remove_dir_all(&dir)?;
     Ok((
         record.items.iter().map(|i| i.name.clone()).collect(),
         record.items.iter().any(|i| i.edited),

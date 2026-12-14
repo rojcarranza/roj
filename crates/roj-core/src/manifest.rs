@@ -1,21 +1,16 @@
 //! `roj.toml`: what the user asked for. Edited through `toml_edit` so the
 //! user's comments and unknown keys survive (tech spec, chapter 2).
 
+use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
-use crate::fsx;
 use crate::lock::safe_address;
 use crate::paths::display;
 use crate::skill::ensure_clean_name;
 use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 
-const KNOWN_KEYS: &[&str] = &[
-    "version", "ask", "profile", "source", "tool", "prefer", "profiles", "memory", "plan",
-    "checks", "advise", "safety",
-];
-
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Source {
+pub(crate) struct Source {
     pub name: String,
     pub repo: String,
     pub git_ref: Option<String>,
@@ -23,22 +18,27 @@ pub struct Source {
     pub skills: Vec<String>,
 }
 
+const KNOWN_KEYS: &[&str] = &[
+    "version", "ask", "profile", "source", "tool", "prefer", "profiles", "memory", "plan",
+    "checks", "advise", "safety",
+];
+
 impl Source {
-    pub fn covers(&self, skill: &str) -> bool {
+    pub(crate) fn covers(&self, skill: &str) -> bool {
         self.skills.iter().any(|s| s == "*" || s == skill)
     }
 }
 
-pub struct Manifest {
+pub(crate) struct Manifest {
     path: PathBuf,
     doc: DocumentMut,
 }
 
 impl Manifest {
     /// A missing file is an empty manifest; an unreadable one is a `parse` error with its file.
-    pub fn load(path: &Path) -> Result<Manifest> {
-        let text =
-            fsx::read_to_string_if_exists(path)?.unwrap_or_else(|| "version = 1\n".to_string());
+    pub(crate) fn load(path: &Path) -> Result<Manifest> {
+        let text = atomic_file::read_to_string_if_exists(path)?
+            .unwrap_or_else(|| "version = 1\n".to_string());
         let doc = text
             .parse::<DocumentMut>()
             .map_err(|e| Error::new(Kind::Parse, format!("{}: {e}", display(path))))?;
@@ -71,23 +71,23 @@ impl Manifest {
         Ok(())
     }
 
-    pub fn save(&self) -> Result<()> {
-        crate::fsx::write_atomic(&self.path, &self.doc.to_string())
+    pub(crate) fn save(&self) -> Result<()> {
+        crate::atomic_file::write_atomic(&self.path, &self.doc.to_string())
     }
 
-    pub fn sources(&self) -> Vec<Source> {
+    pub(crate) fn sources(&self) -> Vec<Source> {
         let Some(tables) = self.doc.get("source").and_then(Item::as_array_of_tables) else {
             return Vec::new();
         };
         tables.iter().filter_map(read_source).collect()
     }
 
-    pub fn source(&self, name: &str) -> Option<Source> {
+    pub(crate) fn source(&self, name: &str) -> Option<Source> {
         self.sources().into_iter().find(|s| s.name == name)
     }
 
     /// Adds the source, or replaces the one with the same name in place.
-    pub fn put_source(&mut self, source: &Source) -> Result<()> {
+    pub(crate) fn put_source(&mut self, source: &Source) -> Result<()> {
         let mut table = Table::new();
         table["name"] = value(source.name.clone());
         table["repo"] = value(source.repo.clone());
@@ -120,11 +120,11 @@ impl Manifest {
 
     /// Fails when `source` is not `[[source]]` tables, so a command can refuse before it
     /// changes anything.
-    pub fn check_sources_editable(&mut self) -> Result<()> {
+    pub(crate) fn check_sources_editable(&mut self) -> Result<()> {
         self.source_tables().map(|_| ())
     }
 
-    pub fn remove_source(&mut self, name: &str) -> Result<()> {
+    pub(crate) fn remove_source(&mut self, name: &str) -> Result<()> {
         let tables = self.source_tables()?;
         let keep: Vec<Table> = tables
             .iter()
@@ -162,7 +162,7 @@ impl Manifest {
     }
 
     /// The skills a `[prefer]` job names, for the remove guard.
-    pub fn preferred_jobs_naming(&self, skill: &str) -> Vec<String> {
+    pub(crate) fn preferred_jobs_naming(&self, skill: &str) -> Vec<String> {
         let mut jobs = Vec::new();
         collect_prefer(self.doc.get("prefer"), skill, "[prefer]", &mut jobs);
         if let Some(profiles) = self.doc.get("profiles").and_then(Item::as_table_like) {
@@ -174,7 +174,7 @@ impl Manifest {
         jobs
     }
 
-    pub fn unknown_keys(&self) -> Vec<String> {
+    pub(crate) fn unknown_keys(&self) -> Vec<String> {
         self.doc
             .iter()
             .map(|(k, _)| k.to_string())

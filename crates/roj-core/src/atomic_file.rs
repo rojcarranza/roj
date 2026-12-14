@@ -7,7 +7,7 @@ use crate::paths::display;
 use std::path::{Path, PathBuf};
 
 /// Writes beside the target and renames over it, so a reader sees the old file or the new one.
-pub fn write_atomic(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
         create_dir_all(parent)?;
     }
