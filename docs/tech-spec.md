@@ -605,7 +605,7 @@ Works offline; calls no model.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest).
 An empty registry is success with `none_fits: true` and `next: roj add`.
 **Built.**
-`--host` (or `ROJ_HOST`) names the asking agent and is echoed back.
+`--host` (or `ROJ_HOST`) names the asking agent and is echoed back; in an Infinitary crew task (a shell carrying `INFINITARY_AXI_KEY`) the host is always `infinitary`.
 Ranking is the `bm25` crate with its English tokenizer over each skill's name, description and job; an item that shares no word with the need is left out, so an unrelated need answers `none_fits: true`.
 The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
 A step names the skill that its job's preference gives, else the registered skill named like the job, else the best text match.
@@ -630,7 +630,7 @@ next: roj load superpowers/systematic-debugging
 `roj load <name>... [--run <id>] [--step <n>] [--need "<text>"] [--kind <kind>] [--host <host>]`
 
 **Inputs.**
-One or more source-qualified skill names. `--run` and `--step` tie the load to a ledger step. `--need`, `--kind`, `--host` fill the journal line when the skill has not already given them through `roj route`.
+One or more source-qualified skill names. `--run` and `--step` tie the load to a ledger step. `--need`, `--kind`, `--host` fill the journal line when the skill has not already given them through `roj route`; in an Infinitary crew task the line's host is `infinitary` whatever `--host` says.
 **Output.**
 For each skill, the path in the store's working copy, the file list and the skill's header.
 The host agent reads the files by path.
@@ -675,7 +675,7 @@ Roj sends nothing to Infinitary and keeps no copy of its tasks or its skill (ADR
 The agent runs `infinitary-axi say "<words>" --wait` itself after the user's yes, and `record` writes the journal line.
 
 **Inputs.** `check`: none. `record`: the user's words as sent, optionally a kind (default `other`), a host, `done` (the first mate replied, the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
-**Output.** `check` says whether a handoff may be offered. It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design), or when `infinitary-axi` is not on the path. It also prints where `infinitary-axi setup` wrote its skill (`~/.claude/skills` or `~/.agents/skills`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
+**Output.** `check` says whether a handoff may be offered. It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design), or when `infinitary-axi` is not on the path. It also prints where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
 **Hosts.** In a crew task, `route` and `load` write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
 **Failures.** `refused` (`record` where `check` offers none); `usage` (an outcome or kind that does not exist).
 **Agent output.**

@@ -3,7 +3,7 @@
 //! no `infinitary-axi`, and the user's own shell with it is offered one whose journal line has
 //! mode `handoff`. Roj itself runs nothing of Infinitary's and writes no skill of its own for it.
 //! Layer: end to end, because the facts are the environment the real program reads and the
-//! journal line it writes. A stand-in `infinitary-axi` file only has to be found on the path;
+//! journal line it writes. A stand-in `infinitary-axi` file only has to be found and runnable on the path;
 //! the real command refuses a crew's shell by design and the user sends the real handoff.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -14,6 +14,15 @@ use std::path::{Path, PathBuf};
 fn path_with_axi(h: &Home) -> PathBuf {
     let bin = h.dir.path().join("bin-with-axi");
     write(&bin, "infinitary-axi", "#!/bin/sh\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            bin.join("infinitary-axi"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
     bin
 }
 
@@ -120,6 +129,15 @@ fn the_users_shell_is_offered_a_handoff_that_points_at_the_skill_infinitary_wrot
     assert!(before["skill"].is_null());
     assert!(before["next"].as_str().unwrap().contains("setup"));
 
+    // Setup writes only to the Claude folder, so a file elsewhere is not its skill.
+    write(
+        h.dir.path(),
+        ".agents/skills/infinitary-axi/SKILL.md",
+        "---\nname: infinitary-axi\n---\n",
+    );
+    let elsewhere = ok_json(on_path(&h, &bin).args(["handoff", "check"]));
+    assert!(elsewhere["skill"].is_null());
+
     write(
         h.dir.path(),
         ".claude/skills/infinitary-axi/SKILL.md",
@@ -133,7 +151,6 @@ fn the_users_shell_is_offered_a_handoff_that_points_at_the_skill_infinitary_wrot
             .ends_with("infinitary-axi/SKILL.md")
     );
     assert!(after["next"].as_str().unwrap().contains("say"));
-    assert!(!h.dir.path().join(".agents/skills/infinitary-axi").exists());
 }
 
 /// Source: flows chapter 11, step 5, "the journal gets a line with host and mode `handoff`".

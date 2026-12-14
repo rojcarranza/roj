@@ -27,19 +27,13 @@ pub(crate) fn resolve_host(flag: Option<&str>) -> String {
     }
 }
 
-/// `infinitary-axi` on the path, as a shell would find it.
+/// `infinitary-axi` on the path.
 pub(crate) fn program() -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|d| d.join(PROGRAM))
-        .find(|p| p.is_file())
+    crate::tool::find_program(PROGRAM)
 }
 
-/// The thin skill `infinitary-axi setup` writes, in the two folders it and the personal
-/// skills switch read. A `--dir` of the person's own is not searched.
+/// The thin skill `infinitary-axi setup` writes: `~/.claude/skills` unless the person gave
+/// `--dir`, which is not searched. Infinitary never lists it to a crewmate.
 pub(crate) fn thin_skill(home: &Path) -> Option<PathBuf> {
-    [".claude/skills", ".agents/skills"]
-        .iter()
-        .map(|d| home.join(d).join(PROGRAM).join("SKILL.md"))
-        .find(|p| p.is_file())
+    Some(home.join(".claude/skills").join(PROGRAM).join("SKILL.md")).filter(|p| p.is_file())
 }
