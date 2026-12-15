@@ -524,9 +524,11 @@ Rows are from each vendor's documentation as read on 9 December 2026.
 
 #### The four points settled
 
-Read from the vendors' pages on 14 December 2026. A point they do not settle is not claimed.
+Read from the vendors' pages on 14 December 2026.
+A point they do not settle is not claimed.
 
-1. **Does VS Code list the skill twice when it sits in two folders? Yes, probably.**
+1. **Does VS Code list the skill twice when it sits in two folders?
+   Yes, probably.**
    VS Code's agent skills page says: "If another supported location contains a skill with the same name, both skills appear on the Skills page."
    Its skill locations reference lists `~/.copilot/skills`, `~/.claude/skills` and `~/.agents/skills` as personal folders, and says local sessions read the last two.
    It names no precedence between personal folders, and it does not name this exact pair.
@@ -534,16 +536,19 @@ Read from the vendors' pages on 14 December 2026. A point they do not settle is 
    Both copies are the same file, so the result is a second row, not a conflict.
    Roj still writes both: `~/.agents/skills` is the folder the default Copilot harness reads once the Local harness is removed in February 2027, and the other hosts above read it too.
    The way to settle it is to open VS Code's Skills page on such a machine.
-2. **Which folders does JetBrains Copilot read? Not documented.**
+2. **Which folders does JetBrains Copilot read?
+   Not documented.**
    GitHub says personal skills live in `~/.copilot/skills` or `~/.agents/skills` and work in "Agent mode in Visual Studio Code, Visual Studio, and JetBrains IDEs", with support depending on the plugin version.
    No page names the folders for JetBrains and none says it reads `~/.claude/skills`.
    Roj writes `~/.agents/skills`, which the documents do name for it.
    A recent plugin with the skill in each folder, one at a time, would settle it.
-3. **Does Claude Desktop's chat tab accept the local MCP server? The file and shape are documented; the tab itself is untested.**
+3. **Does Claude Desktop's chat tab accept the local MCP server?
+   The file and shape are documented; the tab itself is untested.**
    The MCP project's guide for local servers has Claude Desktop read `claude_desktop_config.json` (`~/Library/Application Support/Claude/` on macOS, `%APPDATA%\Claude\` on Windows, `~/.config/Claude/` on Linux) with an `mcpServers` object of `command`, `args` and `env`.
    Anthropic's own support page presents extension bundles as the easier route and does not mention that file.
    `roj setup` writes the documented entry; whether the chat tab starts it needs one run on a machine with the app.
-4. **Where does Copilot read personal skills when VS Code is connected to WSL? Not documented.**
+4. **Where does Copilot read personal skills when VS Code is connected to WSL?
+   Not documented.**
    The pages never mention remote windows.
    Copilot Chat runs in the remote extension host, so `~` is probably the WSL home, which is where the Linux `roj setup` writes; that is an inference.
    Putting a uniquely named skill only in the Windows folder, then only in the WSL folder, and opening the Skills page would settle it.
