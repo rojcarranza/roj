@@ -309,7 +309,7 @@ Roj:   Sent. Your first mate replied: "Starting three tasks, one per service."
 4. Status is read live with `infinitary-axi card list` and `infinitary-axi task list`; nothing is copied.
 5. `roj handoff record` writes a journal line with host and mode `handoff`.
 
-The handoff is not offered inside a crew task, on a computer with no `infinitary-axi`, or on a computer that is not where the first mate lives, such as a work computer: the command works only through the local door the first mate's app writes there.
+The handoff is not offered inside a crew task, on a computer with no `infinitary-axi`, or where Infinitary's local door is not open, such as a work computer or a first mate's computer with the app closed: the command works only through that door.
 
 **A crew task uses Roj.**
 

@@ -218,8 +218,12 @@ fn the_app_folder_counts_as_installed_and_only_the_first_mates_computer_is_offer
         off["reason"]
             .as_str()
             .unwrap()
-            .contains("where Infinitary's first mate lives")
+            .contains("local door is not open")
     );
+    // A computer with no door and no copy of the command is told about the door first.
+    let mut bare = without_door(&h, on_path(&h, &path_without_axi(&h)));
+    let bare = ok_json(bare.args(["handoff", "check"]));
+    assert!(bare["reason"].as_str().unwrap().contains("local door"));
     let record = without_door(&h, on_path(&h, &app))
         .args(["handoff", "record", "--need", "move the services"])
         .output()

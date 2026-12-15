@@ -23,18 +23,20 @@ pub fn handoff_check() -> HandoffCheckResult {
         .as_deref()
         .and_then(infinitary::thin_skill)
         .map(|p| display(&p));
+    // The door comes before the program: it is the one fact that holds on every computer, and
+    // a computer with no open door is told so whether or not it holds a copy of the command.
     let reason = if infinitary::in_crew_task() {
         Some("this is an Infinitary crew task, and infinitary-axi never serves a crew".to_string())
-    } else if program.is_none() {
-        Some("infinitary-axi was not found on the path or in Infinitary's app folders".to_string())
     } else if !home
         .as_deref()
         .is_some_and(|h| infinitary::door_address(h).is_file())
     {
         Some(
-            "this is not the computer where Infinitary's first mate lives, and infinitary-axi works only there"
+            "Infinitary's local door is not open here: its app is closed, or its first mate lives on another computer"
                 .to_string(),
         )
+    } else if program.is_none() {
+        Some("infinitary-axi was not found on the path or in Infinitary's app folders".to_string())
     } else {
         None
     };

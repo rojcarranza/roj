@@ -679,8 +679,8 @@ The agent runs the printed program as `<program> say "<words>" --wait` itself af
 It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design).
 It is not offered when `infinitary-axi` is found neither on the path nor in Infinitary's app folders (on a Mac `/Applications/Infinitary.app` and `~/Applications/Infinitary.app`, `Contents/Resources/axi-bin`; on Linux `/opt/infinitary/resources/axi-bin`).
 `ROJ_INFINITARY_BIN_DIRS` replaces those folders.
-It is offered only on the first mate's computer, where Infinitary's local door has written its `address` file (`local-door/address` in `INFINITARY_DATA`, else `~/Library/Application Support/infinitary` on a Mac, else `$XDG_CONFIG_HOME/infinitary` or `~/.config/infinitary`).
-Roj reads that file's presence and never the key beside it.
+It is offered only while Infinitary is open on the first mate's computer, where its local door has written the `address` file (`local-door/address` in `INFINITARY_DATA`, else `~/Library/Application Support/infinitary` on a Mac, else `$XDG_CONFIG_HOME/infinitary` or `~/.config/infinitary`).
+Roj reads that file's presence and never the key beside it; the app removes the folder when it quits, and the reason says the door is not open here.
 It also prints the program it found, and where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
 **Hosts.**
 In a crew task, `route` and `load` write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.

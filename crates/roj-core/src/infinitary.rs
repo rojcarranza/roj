@@ -27,8 +27,9 @@ pub(crate) fn resolve_host(flag: Option<&str>) -> String {
     }
 }
 
-/// Where Infinitary keeps its data and the local door's folder, as `infinitary-axi` itself
-/// finds it: `INFINITARY_DATA`, else the app's own folder for the system.
+/// Where Roj looks for Infinitary's data and the local door's folder: `INFINITARY_DATA`, else
+/// the app's own folder for the system. The command has one more fallback, from
+/// `INFINITARY_INBOX`, which Roj does not read.
 fn data_dir(home: &Path) -> PathBuf {
     if let Some(d) = std::env::var_os("INFINITARY_DATA").filter(|v| !v.is_empty()) {
         return PathBuf::from(d);
@@ -42,8 +43,8 @@ fn data_dir(home: &Path) -> PathBuf {
         .join("infinitary")
 }
 
-/// The computer where Infinitary's first mate lives is the one whose app wrote a local
-/// door's `address`. Only the file's presence is read, never the key beside it: the command
+/// A computer has an open door while Infinitary's app runs there as the first mate's: the app
+/// writes the local door's `address` then and removes the folder when it quits. Only the file's presence is read, never the key beside it: the command
 /// works through that door and nowhere else, whatever else is installed.
 pub(crate) fn door_address(home: &Path) -> PathBuf {
     data_dir(home).join("local-door/address")
