@@ -359,25 +359,22 @@ fn run_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
 mod tests {
     use super::*;
 
-    /// Source: the captain's choice, "also send each skill's SKILL.md text, with a size limit".
+    /// Source: docs/tech-spec.md, `roj mcp` Output: `load` adds the `SKILL.md` text, cut at 32 KiB.
     #[test]
     fn a_skill_text_over_the_limit_is_cut_at_32_kib_and_says_so() {
-        let dir = std::env::temp_dir().join(format!("roj-skill-text-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("SKILL.md"), "a".repeat(40 * 1024)).unwrap();
-        let (text, cut) = skill_text(&dir).unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("SKILL.md"), "a".repeat(40 * 1024)).unwrap();
+        let (text, cut) = skill_text(dir.path()).unwrap();
         assert_eq!(text.len(), 32 * 1024);
         assert!(cut);
     }
 
+    /// Source: docs/tech-spec.md, `roj mcp` Output: `text_cut` is true only when the text was cut.
     #[test]
     fn a_skill_text_within_the_limit_comes_whole() {
-        let dir = std::env::temp_dir().join(format!("roj-skill-small-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("SKILL.md"), "---\nname: x\n---\n").unwrap();
-        let (text, cut) = skill_text(&dir).unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("SKILL.md"), "---\nname: x\n---\n").unwrap();
+        let (text, cut) = skill_text(dir.path()).unwrap();
         assert_eq!(text, "---\nname: x\n---\n");
         assert!(!cut);
     }
