@@ -279,3 +279,133 @@ fn a_refused_setup_changes_nothing_at_all() {
         assert_unchanged(&before, &snapshot(h.dir.path()));
     }
 }
+
+fn skill_files(h: &Home) -> Vec<String> {
+    let mut found: Vec<String> = snapshot(h.dir.path())
+        .keys()
+        .filter(|k| k.ends_with("skills/roj/SKILL.md"))
+        .cloned()
+        .collect();
+    found.sort();
+    found
+}
+
+const DESKTOP: &str = ".config/Claude/claude_desktop_config.json";
+
+/// Source: the brief, "write the roj skill to the fewest folders for the hosts it finds":
+/// four folder hosts are found, two folders are written.
+#[test]
+fn setup_writes_the_fewest_folders_for_the_hosts_it_finds() {
+    let h = Home::new();
+    for dir in [".claude", ".vscode", ".config/JetBrains", ".codex"] {
+        std::fs::create_dir_all(h.dir.path().join(dir)).unwrap();
+    }
+    let out = setup(&h, &[]);
+    assert_eq!(out["hosts"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        skill_files(&h),
+        [".agents/skills/roj/SKILL.md", ".claude/skills/roj/SKILL.md"]
+    );
+    let written: Vec<(&str, &str)> = out["hosts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["host"].as_str().unwrap(), r["written"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        written,
+        [
+            ("claude-code", "new"),
+            ("copilot-vscode", "new"),
+            ("copilot-jetbrains", "shared"),
+            ("shared-agents", "shared")
+        ]
+    );
+}
+
+/// Source: the brief, "the mcp mode serving ... hosts with no terminal"; a host is one entry in
+/// setup. The config's other entries and key order stay as the person had them.
+#[test]
+fn an_mcp_host_gets_a_roj_entry_and_keeps_the_rest_of_its_config() {
+    let h = Home::new();
+    write(
+        h.dir.path(),
+        DESKTOP,
+        "{\"theme\":\"dark\",\"mcpServers\":{\"other\":{\"command\":\"x\"}}}",
+    );
+    let out = setup(&h, &[]);
+    assert_eq!(out["hosts"][0]["host"], "claude-desktop-chat");
+    assert_eq!(out["hosts"][0]["via"], "mcp");
+    assert!(
+        skill_files(&h).is_empty(),
+        "a host with no terminal gets no skill folder"
+    );
+    let config: serde_json::Value = serde_json::from_str(&read(&h, DESKTOP)).unwrap();
+    assert_eq!(config["theme"], "dark");
+    assert_eq!(config["mcpServers"]["other"]["command"], "x");
+    let entry = &config["mcpServers"]["roj"];
+    assert_eq!(entry["args"], serde_json::json!(["mcp"]));
+    assert_eq!(
+        Path::new(entry["command"].as_str().unwrap())
+            .file_stem()
+            .unwrap(),
+        "roj"
+    );
+    let keys: Vec<&String> = config.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["theme", "mcpServers"]);
+
+    let before = snapshot(h.dir.path());
+    let again = setup(&h, &[]);
+    assert_eq!(again["hosts"][0]["written"], "unchanged");
+    assert_unchanged(&before, &snapshot(h.dir.path()));
+}
+
+/// Source: the brief, "a file Roj did not write is never replaced": a config that is not JSON
+/// stops setup, and the other hosts are not written either.
+#[test]
+fn an_mcp_config_that_is_not_json_stops_setup_with_nothing_changed() {
+    let h = Home::new();
+    std::fs::create_dir_all(h.dir.path().join(".claude")).unwrap();
+    write(h.dir.path(), DESKTOP, "{bad");
+    let before = snapshot(h.dir.path());
+    let (code, err) = fails(h.roj().arg("setup"));
+    assert_eq!(code, 1);
+    assert_eq!(err["error"]["kind"], "parse");
+    assert!(err["error"]["next"].as_str().unwrap().contains("roj setup"));
+    assert_unchanged(&before, &snapshot(h.dir.path()));
+}
+
+/// Source: the brief, "a file Roj did not write is never replaced", applied to a config the
+/// person links from a dotfiles folder and keeps private: setup writes through the link and
+/// keeps the file's mode, so other servers' tokens do not become readable by others.
+#[cfg(unix)]
+#[test]
+fn a_linked_private_mcp_config_stays_linked_and_private() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let h = Home::new();
+    let real = h.dir.path().join("dotfiles/claude_desktop_config.json");
+    write(
+        h.dir.path(),
+        "dotfiles/claude_desktop_config.json",
+        "{\"mcpServers\":{\"other\":{\"command\":\"x\"}}}",
+    );
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let link = h.dir.path().join(DESKTOP);
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    setup(&h, &[]);
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::metadata(&real).unwrap().mode() & 0o777, 0o600);
+    let config: serde_json::Value =
+        serde_json::from_str(&read(&h, "dotfiles/claude_desktop_config.json")).unwrap();
+    assert_eq!(config["mcpServers"]["other"]["command"], "x");
+    assert_eq!(
+        config["mcpServers"]["roj"]["args"],
+        serde_json::json!(["mcp"])
+    );
+}

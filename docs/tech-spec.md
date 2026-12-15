@@ -40,10 +40,9 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check` and `version`; `host` (the hosts `roj setup` writes to and the files it writes) and `propose` (checks proposed from a project's files) sit beside them.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `mcp` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
-The rest (`run`, `mcp`) are later pieces.
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
 The async runtime is used only inside `roj mcp`.
 
@@ -363,7 +362,7 @@ Every command returns one typed result that is printed in the chosen format, so 
 - `agent`: compact `key: value` lines, arrays as `name[n]:` with one indented line per item, at most five candidates in a list, always a final `next:` line when an action follows, and no decoration.
   On success a command prints only the result; on failure it prints `error: <kind>`, `message:` and `next:`.
 
-**Exit codes.** `0` success; `1` failed (I/O, network, Git); `2` usage; `3` refused by a rule (not registered, not allowed, no yes, a dependency); `4` conflict (a merge conflict or a recorded conflict); `5` not found. `roj run` exits with the tool's own code once the tool has started; Roj's own refusals use `3` and say `refused:`; with `--format json` the result states whether the tool started, so a tool's own exit `3` cannot be mistaken for a refusal.
+**Exit codes.** `0` success; `1` failed (I/O, network, Git); `2` usage; `3` refused by a rule (not registered, not allowed, no yes, a dependency); `4` conflict (a merge conflict or a recorded conflict); `5` not found. `roj run` exits with the tool's own code once the tool has started; Roj's own refusals use `3`, and a refusal is told apart from a tool's own exit `3` by its error object (`kind`, `message`, `next`) on standard output with `--format json`, or the error and `next:` lines on standard error otherwise.
 
 **Global flags.** `--profile <name>`, `--scope machine|project`, `--root <dir>` (project root; default the nearest ancestor with `roj.toml` or `.git`), `--format`, `--agent`, `--quiet`, `--no-color`.
 Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
@@ -782,13 +781,15 @@ profile: work      local, not synced
 The profile name for this machine; a host list to limit to; `--start-line` writes one sentence into each host's instruction file; `--checks` proposes `[checks]` for the project.
 **Built.**
 `--profile` sets this machine's profile in the machine `roj.toml`; with `--memory` (and `--remote` for `sync`) it records where that profile keeps its journal in `[profiles.<name>]`; other keys of that table stay as they are, and running it again changes nothing.
-`--hosts` limits the hosts (`claude-code`, `copilot-vscode`); by default it writes where a host is found.
+`--hosts` limits the hosts (`claude-code`, `copilot-vscode`, `copilot-jetbrains`, `shared-agents`, `claude-desktop-chat`); by default it writes where a host is found.
+Hosts that read the same skill file share one write.
+A host with no terminal (`claude-desktop-chat`) gets no skill: Roj merges a `roj` entry that runs `roj mcp` into its `claude_desktop_config.json`, keeping every other key and entry in the person's order, writing through a symlink and keeping the file's permissions, and refuses a file that is not a JSON object or a `roj` entry that runs something else.
 Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write.
-The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
+The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`; the shared-agents hosts: the project's `AGENTS.md`; none for the chat tab) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
 The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
 Re-running changes nothing.
-**Failures.** `io` (a host folder not writable: names it); `refused` (a file of the same name exists that Roj did not write: stops and asks); `usage`.
+**Failures.** `io` (a host folder not writable: names it); `refused` (a file of the same name exists that Roj did not write, or a `roj` MCP entry that runs something else: stops and asks); `parse` (an MCP config that is not JSON: names it); `usage`.
 **Agent output.**
 ```text
 profile: work
@@ -833,13 +834,15 @@ next: chrome-devtools-axi --help
 
 ### `roj run`
 
-`roj run <name> [--run <id>] [--step <n>] [--] [args...]`
+`roj run [--run <id>] [--step <n>] <name> [args...]`
+
+Roj's own flags go before the name; everything after the name is the tool's.
 
 **Inputs.**
 A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
 **Output.**
 Resolves the name; for a script, checks the allow; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
-**Failures.** `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
+**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names `roj remove`, then `roj add`). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
 A tool's own failure is its own exit code.
 **Agent output.**
 On success: the tool's own output.
@@ -856,7 +859,7 @@ next: show the plan and wait for a yes
 **Inputs.**
 None; speaks MCP over standard input and output.
 **Output.**
-Four tools, `route`, `load`, `done` and `run`, each returning the same typed result as the command, as structured content. `run` goes through the same three checks.
+Four tools, `route`, `load`, `done` and `run`. `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
 No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
 Roj connects to no other MCP server.
 A current-thread async runtime starts only for this command.
@@ -865,7 +868,7 @@ A tool's refusal is an MCP tool error carrying `kind`, `message` and `next`, not
 A malformed request is an MCP protocol error.
 Standard input closing ends the program with `0`.
 **Agent output.**
-Structured content equal to `--format json` of the command, plus the `next` text.
+The command's `--format json` text, which holds the `next` text on a refusal.
 
 ### `roj learn`
 
@@ -956,7 +959,7 @@ A voice program, if built, shares `roj-core` and is never linked into `roj`.
 | Skill headers | `serde-saphyr` 3.0 | The skills standard puts a YAML header in each skill; no unsafe code, which suits files written by other people | `yaml_serde` | ADR-0021 |
 | The journal | `serde_json` and `std::fs::File::lock` (stable since Rust 1.89) | Each use is one whole line written under a lock, so two agents cannot interleave; reading the latest snapshot and appending the next `seq` share one lock; no extra library | `fs4` for the lock | ADR-0022 |
 | Routing | `bm25` 2.3 | Real text ranking with no network and no model; Codex uses the same crate for tool search | About a hundred lines written by hand | ADR-0013 |
-| MCP mode | `rmcp` 3.13 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
+| MCP mode | `rmcp` 3.14 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
 | Releases | `dist` (cargo-dist) 0.34 | One settings file builds five targets on GitHub's own runners with checksums and one shell installer that also runs in Git Bash and WSL Ubuntu; uv ships with it | A hand-written workflow like jj's | ADR-0024 |
 | Tests and the gate | `assert_cmd`, `insta`, `tempfile`, `cargo-nextest`, `clippy`, `rustfmt`, `cargo-deny` | Tests run the real program in a scratch home; the gate checks style, lints, licences and known flaws; nextest is 1.37 to 3.38 times faster than `cargo test` in its own benchmarks | n/a | ADR-0025 |
 | Hashes | `sha2` | The lock's `sha256:` line, with line endings made equal first | n/a | ADR-0034 |
@@ -971,7 +974,7 @@ Expected Windows file size is 4 to 6 MiB, going by a similar tool's 4.73 MiB wit
 Each command returns its own struct, and one small trait turns it into the printed output.
 The JSON comes from `Serialize` on the struct and the text and agent lines from `lines`, so a fact is written once.
 `State`, `ScopeKind` and `Kind` serialise as their kebab-case names.
-`Output::of` is the one place that builds the printed output from any `Report`; it serialises through `serde_json::Value`, so JSON keys print sorted, as before.
+`Output::of` is the one place that builds the printed output from any `Report`; it serialises through `serde_json::Value` with `preserve_order` on (the MCP config merge needs it to keep the person's key order), so JSON keys print in the order the fields are declared.
 The built shape, in `crates/roj-core`:
 
 ```rust

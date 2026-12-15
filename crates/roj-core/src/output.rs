@@ -29,7 +29,8 @@ pub trait Report: Serialize {
 }
 
 /// A result ready to print in any format. `json` is built through `serde_json::Value`,
-/// whose object keys are sorted, so the printed key order does not follow the fields.
+/// whose object keys keep the order they were inserted in (`preserve_order`, which the MCP
+/// config merge needs), so the printed key order follows the fields.
 #[derive(Debug)]
 pub struct Output {
     json: Value,
@@ -48,6 +49,11 @@ impl Output {
             next: report.next(),
             exit: report.exit(),
         })
+    }
+
+    /// Adds fields to the JSON only; the lines, `next` and the exit code stay as the command's.
+    pub fn amend_json(&mut self, change: impl FnOnce(&mut Value)) {
+        change(&mut self.json);
     }
 
     pub fn exit_code(&self) -> u8 {
