@@ -672,20 +672,24 @@ done: 01JF4Z  outcome: done  profile: work
 `roj handoff check ; roj handoff record --need "<words>" [--kind <kind>] [--host <host>] [--outcome done|dropped] [--note "<text>"]`
 
 Roj sends nothing to Infinitary and keeps no copy of its tasks or its skill (ADR-0019).
-The agent runs `infinitary-axi say "<words>" --wait` itself after the user's yes, and `record` writes the journal line.
+The agent runs the printed program as `<program> say "<words>" --wait` itself after the user's yes, and `record` writes the journal line.
 
 **Inputs.** `check`: none. `record`: the user's words as sent, optionally a kind (default `other`), a host, `done` (the words were sent, with or without a reply yet; the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
 **Output.** `check` says whether a handoff may be offered.
-It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design), or when `infinitary-axi` is not on the path.
-It also prints where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
+It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design).
+It is not offered when `infinitary-axi` is found neither on the path nor in Infinitary's app folders (on a Mac `/Applications/Infinitary.app` and `~/Applications/Infinitary.app`, `Contents/Resources/axi-bin`; on Linux `/opt/infinitary/resources/axi-bin`).
+`ROJ_INFINITARY_BIN_DIRS` replaces those folders.
+It is offered only on the first mate's computer, where Infinitary's local door has written its `address` file (`local-door/address` in `INFINITARY_DATA`, else `~/Library/Application Support/infinitary` on a Mac, else `$XDG_CONFIG_HOME/infinitary` or `~/.config/infinitary`).
+Roj reads that file's presence and never the key beside it.
+It also prints the program it found, and where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
 **Hosts.**
 In a crew task, `route` and `load` write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
 **Failures.** `refused` (`record` where `check` offers none); `usage` (an outcome or kind that does not exist).
 **Agent output.**
 ```text
-handoff: offered  program: /usr/local/bin/infinitary-axi
+handoff: offered  program: /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi
 skill: ~/.claude/skills/infinitary-axi/SKILL.md
-next: after the user's yes: infinitary-axi say "<their words>" --wait
+next: after the user's yes: /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi say "<their words>" --wait
 ```
 
 ### `roj ledger`

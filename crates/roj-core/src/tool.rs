@@ -244,7 +244,7 @@ pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&path)
         .filter(|dir| !dir.as_os_str().is_empty())
         .flat_map(|dir| exts.iter().map(move |ext| dir.join(format!("{name}{ext}"))))
-        .find(|p| runnable(p))
+        .find(|p| is_runnable(p))
 }
 
 /// One registered tool as every command sees it.
@@ -421,7 +421,7 @@ fn collection_tool(ctx: &Ctx, scope: &Scope, entry: &ToolEntry, allow: &AllowLis
 
 /// A runnable file: on Windows any file (its extension came from `PATHEXT`), elsewhere a
 /// file with an executable bit.
-fn runnable(path: &Path) -> bool {
+pub(crate) fn is_runnable(path: &Path) -> bool {
     let Ok(meta) = atomic_file::metadata(path) else {
         return false;
     };

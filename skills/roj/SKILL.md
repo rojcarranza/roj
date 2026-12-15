@@ -137,9 +137,9 @@ Offer it for work that needs several sessions, parallel work, pull requests thro
 First run `roj handoff check`.
 When `offered` is false, offer nothing and do not mention Infinitary.
 Otherwise show the plan with the handoff marked outside and wait for the yes, whatever `ask` says.
-Then run `infinitary-axi say "<the user's words, unchanged>" --wait` and print the reply line; with no reply line within the wait, say it was sent and read `infinitary-axi card list` later.
-If `skill` is set, read that file for the command, the only copy; if not, tell the user `infinitary-axi setup` writes it.
-Read status live with `infinitary-axi card list` and `infinitary-axi task list`; copy nothing.
+Then run the `program` it printed, as `<program> say "<the user's words, unchanged>" --wait`, and print the reply line; with no reply line within the wait, say it was sent and read `<program> card list` later.
+If `skill` is set, read that file for the command, the only copy; if not, tell the user `<program> setup` writes it.
+Read status live with `<program> card list` and `<program> task list`; copy nothing.
 Finish with `roj handoff record --need "<the user's words>" --kind <kind> --host <host> --note "<the reply line, or sent with no reply yet>"`; add `--outcome dropped` if nothing was sent.
 
 ## Tools

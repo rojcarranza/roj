@@ -17,15 +17,24 @@ use crate::sync;
 use serde::Serialize;
 
 pub fn handoff_check() -> HandoffCheckResult {
-    let program = infinitary::program();
-    let skill = host::home()
-        .ok()
-        .and_then(|h| infinitary::thin_skill(&h))
+    let home = host::home().ok();
+    let program = home.as_deref().and_then(infinitary::program);
+    let skill = home
+        .as_deref()
+        .and_then(infinitary::thin_skill)
         .map(|p| display(&p));
     let reason = if infinitary::in_crew_task() {
         Some("this is an Infinitary crew task, and infinitary-axi never serves a crew".to_string())
     } else if program.is_none() {
-        Some("infinitary-axi is not installed on this computer".to_string())
+        Some("infinitary-axi was not found on the path or in Infinitary's app folders".to_string())
+    } else if !home
+        .as_deref()
+        .is_some_and(|h| infinitary::door_address(h).is_file())
+    {
+        Some(
+            "this is not the computer where Infinitary's first mate lives, and infinitary-axi works only there"
+                .to_string(),
+        )
     } else {
         None
     };
@@ -68,11 +77,11 @@ impl Report for HandoffCheckResult {
         if !self.offered {
             return None;
         }
+        let program = self.program.as_deref().unwrap_or("infinitary-axi");
         Some(if self.skill.is_some() {
-            "after the user's yes: infinitary-axi say \"<their words>\" --wait".into()
+            format!("after the user's yes: {program} say \"<their words>\" --wait")
         } else {
-            "infinitary-axi setup writes its skill; run it once, then ask the user for the yes"
-                .into()
+            format!("tell the user that {program} setup writes its skill, then ask for the yes")
         })
     }
 }

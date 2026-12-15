@@ -1,7 +1,8 @@
 //! Intent: the Infinitary bridge (PRD INF-1, INF-2; ADR-0019): a crew task leaves a journal
 //! line with host `infinitary`, no handoff is offered inside a crew task or on a computer with
-//! no `infinitary-axi`, and the user's own shell with it is offered one whose journal line has
-//! mode `handoff`. Roj itself runs nothing of Infinitary's and writes no skill of its own for it.
+//! no `infinitary-axi` or no local door (the command works only on the first mate's computer,
+//! through that door, and may sit in the app's folder with nothing on the path), and the user's
+//! own shell there is offered one whose journal line has mode `handoff`. Roj itself runs nothing of Infinitary's and writes no skill of its own for it.
 //! Layer: end to end, because the facts are the environment the real program reads and the
 //! journal line it writes. A stand-in `infinitary-axi` file only has to be found and runnable on the path;
 //! the real command refuses a crew's shell by design and the user sends the real handoff.
@@ -32,9 +33,22 @@ fn path_without_axi(h: &Home) -> PathBuf {
     bin
 }
 
+/// The user's shell on the first mate's computer: `infinitary-axi` is found on `bin`, no app
+/// folder holds it, and Infinitary's data folder has the local door's address file.
 fn on_path(h: &Home, bin: &Path) -> assert_cmd::Command {
+    let data = h.dir.path().join("infinitary-data");
+    write(&data, "local-door/address", "127.0.0.1:1\n");
     let mut cmd = roj_in(h, &project(h, "app"), "work");
-    cmd.env("PATH", bin).env_remove("INFINITARY_AXI_KEY");
+    cmd.env("PATH", bin)
+        .env("INFINITARY_DATA", data)
+        .env("ROJ_INFINITARY_BIN_DIRS", path_without_axi(h))
+        .env_remove("INFINITARY_AXI_KEY");
+    cmd
+}
+
+/// The same shell on a computer where Infinitary runs no first mate, so no door was written.
+fn without_door(h: &Home, mut cmd: assert_cmd::Command) -> assert_cmd::Command {
+    cmd.env("INFINITARY_DATA", h.dir.path().join("no-infinitary-data"));
     cmd
 }
 
@@ -97,7 +111,7 @@ fn no_handoff_is_offered_in_a_crew_task_or_without_infinitary_axi() {
 
     let absent = ok_json(on_path(&h, &path_without_axi(&h)).args(["handoff", "check"]));
     assert_eq!(absent["offered"], false);
-    assert!(absent["reason"].as_str().unwrap().contains("not installed"));
+    assert!(absent["reason"].as_str().unwrap().contains("not found"));
 }
 
 #[test]
@@ -177,4 +191,38 @@ fn a_recorded_handoff_is_one_journal_line_with_the_users_words_and_mode_handoff(
     assert_eq!(lines[0]["need"], words);
     assert_eq!(lines[0]["outcome"], "done");
     assert_eq!(lines[0]["skills"], serde_json::json!([]));
+}
+
+/// Source: the captain's answer on the review of where Roj can hand work to the first mate,
+/// "look in Infinitary's app folders and offer only where the door is".
+#[test]
+fn the_app_folder_counts_as_installed_and_only_the_first_mates_computer_is_offered() {
+    let h = Home::new();
+    let app = path_with_axi(&h);
+
+    let mut cmd = on_path(&h, &path_without_axi(&h));
+    cmd.env("ROJ_INFINITARY_BIN_DIRS", &app);
+    let found = ok_json(cmd.args(["handoff", "check"]));
+    assert_eq!(found["offered"], true);
+    let program = found["program"].as_str().unwrap().to_string();
+    assert!(
+        program.ends_with("bin-with-axi/infinitary-axi"),
+        "{program}"
+    );
+    assert!(found["next"].as_str().unwrap().contains(&program));
+
+    let mut other = without_door(&h, on_path(&h, &app));
+    let off = ok_json(other.args(["handoff", "check"]));
+    assert_eq!(off["offered"], false);
+    assert!(
+        off["reason"]
+            .as_str()
+            .unwrap()
+            .contains("where Infinitary's first mate lives")
+    );
+    let record = without_door(&h, on_path(&h, &app))
+        .args(["handoff", "record", "--need", "move the services"])
+        .output()
+        .unwrap();
+    assert!(!record.status.success());
 }
