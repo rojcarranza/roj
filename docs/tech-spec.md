@@ -858,7 +858,7 @@ next: show the plan and wait for a yes
 **Inputs.**
 None; speaks MCP over standard input and output.
 **Output.**
-Four tools, `route`, `load`, `done` and `run`. `route`, `load` and `done` return the command's `--format json` text. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
+Four tools, `route`, `load`, `done` and `run`. `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
 No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
 Roj connects to no other MCP server.
 A current-thread async runtime starts only for this command.

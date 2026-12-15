@@ -196,6 +196,9 @@ fn route_load_and_done_answer_as_the_commands_do() {
         loaded["loaded"][0]["name"], "pack/systematic-debugging",
         "{loaded}"
     );
+    let text = loaded["loaded"][0]["text"].as_str().unwrap_or_default();
+    assert!(text.starts_with("---"), "SKILL.md text missing: {loaded}");
+    assert_eq!(loaded["loaded"][0]["text_cut"], false, "{loaded}");
     let id = loaded["run"].as_str().unwrap().to_string();
     let (failed, done) = client.tool("done", &json!({"run": id, "outcome": "done"}));
     assert!(!failed, "{done}");

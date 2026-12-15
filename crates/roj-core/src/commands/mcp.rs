@@ -26,6 +26,11 @@ use std::sync::Arc;
 /// What a call may return of each stream. A model reads this, so it is bounded.
 const STREAM_CAP: usize = 256 * 1024;
 
+/// What `load` returns of each skill's `SKILL.md`. The chat tab has no way to open the path,
+/// so the text is the only way the skill reaches the model there; the rest of the skill's
+/// files stay behind the path.
+const SKILL_TEXT_CAP: usize = 32 * 1024;
+
 pub fn mcp(ctx: Ctx) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
@@ -75,7 +80,7 @@ fn tools() -> Vec<Tool> {
         ),
         Tool::new(
             "load",
-            "Print where registered skills' files are, so you can read them, and start or extend a run.",
+            "Return each registered skill's SKILL.md text (cut at 32 KiB) and where its files are, and start or extend a run.",
             schema(&json!({
                 "type": "object",
                 "properties": {
@@ -227,7 +232,31 @@ fn load_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
             mode: string(args, "mode"),
         },
     )?;
-    Ok(text_result(&Output::of(&result)?))
+    let mut out = Output::of(&result)?;
+    out.amend_json(|json| {
+        let skills = json.get_mut("loaded").and_then(Value::as_array_mut);
+        for (entry, skill) in skills.into_iter().flatten().zip(&result.loaded) {
+            let Some(entry) = entry.as_object_mut() else {
+                continue;
+            };
+            let path = std::path::Path::new(&skill.path).join("SKILL.md");
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    let cut = bytes.len() > SKILL_TEXT_CAP;
+                    let kept = &bytes[..bytes.len().min(SKILL_TEXT_CAP)];
+                    entry.insert("text".into(), json!(String::from_utf8_lossy(kept)));
+                    entry.insert("text_cut".into(), json!(cut));
+                }
+                Err(e) => {
+                    entry.insert(
+                        "text_error".into(),
+                        json!(format!("cannot read SKILL.md: {e}")),
+                    );
+                }
+            }
+        }
+    });
+    Ok(text_result(&out))
 }
 
 fn done_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {

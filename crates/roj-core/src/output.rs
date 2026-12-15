@@ -51,6 +51,11 @@ impl Output {
         })
     }
 
+    /// Adds fields to the JSON only; the lines, `next` and the exit code stay as the command's.
+    pub fn amend_json(&mut self, change: impl FnOnce(&mut Value)) {
+        change(&mut self.json);
+    }
+
     pub fn exit_code(&self) -> u8 {
         self.exit
     }
