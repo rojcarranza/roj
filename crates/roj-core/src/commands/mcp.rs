@@ -239,12 +239,9 @@ fn load_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
             let Some(entry) = entry.as_object_mut() else {
                 continue;
             };
-            let path = std::path::Path::new(&skill.path).join("SKILL.md");
-            match std::fs::read(&path) {
-                Ok(bytes) => {
-                    let cut = bytes.len() > SKILL_TEXT_CAP;
-                    let kept = &bytes[..bytes.len().min(SKILL_TEXT_CAP)];
-                    entry.insert("text".into(), json!(String::from_utf8_lossy(kept)));
+            match skill_text(std::path::Path::new(&skill.path)) {
+                Ok((text, cut)) => {
+                    entry.insert("text".into(), json!(text));
                     entry.insert("text_cut".into(), json!(cut));
                 }
                 Err(e) => {
@@ -257,6 +254,14 @@ fn load_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
         }
     });
     Ok(text_result(&out))
+}
+
+/// A skill's `SKILL.md` cut at `SKILL_TEXT_CAP` bytes, and whether it was cut.
+fn skill_text(dir: &std::path::Path) -> std::io::Result<(String, bool)> {
+    let bytes = std::fs::read(dir.join("SKILL.md"))?;
+    let cut = bytes.len() > SKILL_TEXT_CAP;
+    let kept = &bytes[..bytes.len().min(SKILL_TEXT_CAP)];
+    Ok((String::from_utf8_lossy(kept).into_owned(), cut))
 }
 
 fn done_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
@@ -348,4 +353,32 @@ fn run_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
         "record_error": done.record_error,
     }));
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Source: the captain's choice, "also send each skill's SKILL.md text, with a size limit".
+    #[test]
+    fn a_skill_text_over_the_limit_is_cut_at_32_kib_and_says_so() {
+        let dir = std::env::temp_dir().join(format!("roj-skill-text-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), "a".repeat(40 * 1024)).unwrap();
+        let (text, cut) = skill_text(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(text.len(), 32 * 1024);
+        assert!(cut);
+    }
+
+    #[test]
+    fn a_skill_text_within_the_limit_comes_whole() {
+        let dir = std::env::temp_dir().join(format!("roj-skill-small-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), "---\nname: x\n---\n").unwrap();
+        let (text, cut) = skill_text(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(text, "---\nname: x\n---\n");
+        assert!(!cut);
+    }
 }
