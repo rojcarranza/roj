@@ -1,6 +1,14 @@
 [advisories]
 version = 2
-ignore = []
+# cargo-deny 0.22 narrowed the default to workspace crates; keep checking the
+# whole graph so every version applies the same scope.
+unmaintained = "all"
+# fxhash is flagged only as unmaintained (no vulnerability). It is a plain hash
+# function reached through bm25, whose newest release (2.3.2) still depends on
+# it. Drop this entry when bm25 moves to rustc-hash.
+ignore = [
+    { id = "RUSTSEC-2025-0057", reason = "unmaintained only; pulled in by bm25 2.3.2, no fixed release" },
+]
 
 [licenses]
 version = 2

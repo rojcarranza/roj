@@ -11,7 +11,7 @@ pub(crate) struct Args {
     /// The private repository a syncing profile uses, such as github.com/you/roj-memory
     #[arg(long)]
     remote: Option<String>,
-    /// The hosts to write the roj skill to (claude-code, copilot-vscode); default the ones found
+    /// The hosts to write the roj skill to (claude-code, copilot-vscode, copilot-jetbrains, shared-agents, claude-desktop-chat); default the ones found
     #[arg(long, value_delimiter = ',')]
     hosts: Vec<String>,
     /// Write one sentence into each host's instruction file so the agent asks Roj first

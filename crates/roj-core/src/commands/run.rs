@@ -1,0 +1,424 @@
+//! `roj run`: starts a registered tool, after three checks, with the arguments as given and
+//! no shell in between (architecture, "Running a tool"; ADR-0017). The tool's output and exit
+//! code pass through unchanged; Roj keeps a capped copy in the run's ledger and one tools
+//! entry per tool in the run's journal line.
+
+use crate::allow::Allowed;
+use crate::clock;
+use crate::commands::load::KINDS;
+use crate::error::{Error, Kind, Result};
+use crate::journal::{self, Journal, Line, ToolUse};
+use crate::ledger::{self, Ledger, RunState};
+use crate::paths::display;
+use crate::profile;
+use crate::registry::{Ctx, short};
+use crate::tool::{self, ToolInfo, ToolKind};
+use serde::Serialize;
+use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::io::Read as _;
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+
+/// Where the tool's standard input comes from. A host that talks to Roj over its own standard
+/// input, as `roj mcp` does, gives the tool none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    Inherit,
+    Null,
+}
+
+pub struct RunArgs {
+    /// The registered name, or the tool's own part of `source/tool` when that is unambiguous.
+    pub tool: String,
+    /// Passed on exactly as given.
+    pub args: Vec<OsString>,
+    /// The run to record this call in; a ledger's id is also its run's id.
+    pub run: Option<String>,
+    /// The plan step this call belongs to, when the tool has several.
+    pub step: Option<usize>,
+    pub host: Option<String>,
+    pub input: Input,
+    /// The caller is a host with no terminal: no yes can be recorded there, so a tool that
+    /// acts outside this machine is refused.
+    pub no_terminal: bool,
+}
+
+/// Where the tool's bytes go. The core never prints; the program decides.
+pub trait Sink: Send {
+    fn stdout(&mut self, bytes: &[u8]);
+    fn stderr(&mut self, bytes: &[u8]);
+}
+
+#[derive(Debug, Serialize)]
+pub struct RunResult {
+    pub tool: String,
+    /// The tool's own exit code; 128 plus the signal when a signal ended it.
+    pub exit_code: i32,
+    pub run: Option<String>,
+    /// The plan step whose proof holds the capped copy of the output.
+    pub ledger_step: Option<usize>,
+    /// Why the record could not be written; the tool had already run, so this never changes
+    /// the exit code.
+    pub record_error: Option<String>,
+}
+
+/// The newest bytes of the tool's output, at most the ledger's cap.
+struct Tail {
+    bytes: Vec<u8>,
+}
+
+impl Tail {
+    const KEEP: usize = ledger::PROOF_CAP;
+
+    fn push(&mut self, chunk: &[u8]) {
+        self.bytes.extend_from_slice(chunk);
+        if self.bytes.len() > 2 * Self::KEEP {
+            let cut = self.bytes.len() - Self::KEEP;
+            self.bytes.drain(..cut);
+        }
+    }
+}
+
+pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> {
+    let tools = tool::all_tools(ctx)?;
+    let t = tool::find_tool(&tools, &args.tool).map_err(|mut e| {
+        if e.kind == Kind::NotFound {
+            e.kind = Kind::NotRegistered;
+        }
+        e
+    })?;
+    let program = ready(t)?;
+    let led = match &args.run {
+        Some(id) => ledger::find_ledger(ctx, id)?,
+        None => None,
+    };
+    let step = match &led {
+        Some(l) => pick_step(l, t, args.step)?,
+        None => None,
+    };
+    if t.outside {
+        require_yes(t, led.as_ref(), step, args)?;
+    }
+    if let Some(id) = &args.run {
+        known_run(ctx, id, led.is_some())?;
+    }
+
+    let mut command = Command::new(&program);
+    if t.kind == ToolKind::Script {
+        let script =
+            t.script.as_ref().map(|p| display(p)).ok_or_else(|| {
+                Error::new(Kind::State, format!("{} has no stored script", t.name))
+            })?;
+        command.arg(script);
+        command.args(t.run.iter().skip(2));
+    }
+    command.args(&args.args);
+    command.stdin(match args.input {
+        Input::Inherit => Stdio::inherit(),
+        Input::Null => Stdio::null(),
+    });
+    let mut tail = Tail { bytes: Vec::new() };
+    let exit_code = start(&mut command, &t.program, sink, &mut tail)?;
+
+    let output = String::from_utf8_lossy(&tail.bytes).into_owned();
+    let record = record(ctx, args, t, exit_code, step, &output);
+    let (run_id, ledger_step, record_error) = match record {
+        Ok((run_id, saved)) => (args.run.is_some().then_some(run_id), saved, None),
+        Err(e) => (None, None, Some(e.message)),
+    };
+    Ok(RunResult {
+        tool: t.name.clone(),
+        exit_code,
+        run: run_id,
+        ledger_step,
+        record_error,
+    })
+}
+
+/// The program to start, once the tool can run at all: found on the path, stored as the lock
+/// names it and, for a script, allowed at this exact version. A tool whose stored entry is
+/// missing or changed reads as not outside, so it must stop here, before the yes check.
+fn ready(t: &ToolInfo) -> Result<std::path::PathBuf> {
+    if !t.stored {
+        return Err(Error::new(
+            Kind::State,
+            format!(
+                "the stored copy of {} is missing or differs from the version the lock names",
+                t.name
+            ),
+        )
+        .next(format!(
+            "roj remove {}, then roj add it again",
+            t.source.as_deref().unwrap_or(&t.name)
+        )));
+    }
+    if t.kind == ToolKind::Script {
+        match t.allowed {
+            Some(Allowed::Allowed) => {}
+            other => {
+                let at = t.commit.as_deref().map(short).unwrap_or_default();
+                let what = if other == Some(Allowed::Changed) {
+                    format!("script {} changed since the version you allowed", t.name)
+                } else {
+                    format!("script {} is new at {at} and was never allowed", t.name)
+                };
+                return Err(Error::new(Kind::Refused, what).next(format!(
+                    "roj show {0}, read the script, then roj tool allow {0}",
+                    t.name
+                )));
+            }
+        }
+    }
+    t.found.clone().ok_or_else(|| {
+        let next = t.install.as_ref().map_or_else(
+            || format!("install {} so it is on the path", t.program),
+            |hint| format!("install it: {hint}"),
+        );
+        Error::new(
+            Kind::Io,
+            format!(
+                "{} is registered but {} is not on the path",
+                t.name, t.program
+            ),
+        )
+        .next(next)
+    })
+}
+
+/// The plan step this call belongs to: the one `--step` names, else the first step of the run
+/// that uses the tool and is not finished, else the last one that does.
+fn pick_step(led: &Ledger, t: &ToolInfo, wanted: Option<usize>) -> Result<Option<usize>> {
+    let uses = |s: &ledger::Step| {
+        s.tool
+            .as_deref()
+            .is_some_and(|n| n == t.name || n == t.short())
+    };
+    if let Some(n) = wanted {
+        return match led.steps.get(n.wrapping_sub(1)) {
+            Some(s) if uses(s) => Ok(Some(n)),
+            Some(_) => Err(Error::new(
+                Kind::Refused,
+                format!("step {n} of run {} does not use {}", led.id, t.name),
+            )
+            .next(format!("roj ledger show {}", led.id))),
+            None => Err(Error::new(
+                Kind::NotFound,
+                format!("the plan has steps 1 to {}, not {n}", led.steps.len()),
+            )),
+        };
+    }
+    let open = led
+        .steps
+        .iter()
+        .position(|s| uses(s) && !s.state.finished());
+    let last = led.steps.iter().rposition(uses);
+    Ok(open.or(last).map(|i| i + 1))
+}
+
+/// The third check: a tool that acts outside this machine runs only inside a plan whose
+/// yes covers its step.
+fn require_yes(
+    t: &ToolInfo,
+    led: Option<&Ledger>,
+    step: Option<usize>,
+    args: &RunArgs,
+) -> Result<()> {
+    let refuse = |why: String, next: String| Err(Error::new(Kind::Refused, why).next(next));
+    let what = format!("{} acts outside this machine", t.name);
+    if args.no_terminal {
+        return refuse(
+            format!("{what}, and a host with no terminal cannot record a yes"),
+            "run it from an agent that has a terminal, after the plan has the user's yes".into(),
+        );
+    }
+    let (Some(led), Some(n)) = (led, step) else {
+        return refuse(
+            format!("{what}, and the plan has no step for it"),
+            "show the plan with a step for this tool, wait for a yes, then roj ledger approve and roj run --run <id>".into(),
+        );
+    };
+    let id = &led.id;
+    if led.state.closed() || led.state == RunState::Planned || !led.run_approved() {
+        return refuse(
+            format!("{what}, and the plan has no yes"),
+            format!("show the plan and wait for a yes, then roj ledger approve {id}"),
+        );
+    }
+    if let Some(m) = led.step_without_yes()
+        && m <= n
+    {
+        return refuse(
+            format!("{what}, and step {m} was added or changed after the yes"),
+            format!("show the changed plan, wait for a yes, then roj ledger approve {id}"),
+        );
+    }
+    if !led.steps[n - 1].outside {
+        return refuse(
+            format!("{what}, and step {n} of the plan is not marked as acting outside it"),
+            format!("revise the plan so step {n} is outside, then roj ledger show {id}"),
+        );
+    }
+    if !led.step_approved(n) {
+        return refuse(
+            format!("{what}, and step {n} has no yes of its own"),
+            format!("show the plan, wait for a yes, then roj ledger approve {id} --step {n}"),
+        );
+    }
+    Ok(())
+}
+
+/// A run named with `--run` must exist before the tool starts, so a mistyped id never costs
+/// a run of the tool.
+fn known_run(ctx: &Ctx, id: &str, has_ledger: bool) -> Result<()> {
+    if has_ledger {
+        return Ok(());
+    }
+    let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+    let journal = Journal::open(ctx, &memory)?;
+    if journal.read()?.runs.iter().any(|r| r.latest.id == id) {
+        return Ok(());
+    }
+    Err(Error::new(
+        Kind::NotFound,
+        format!(
+            "no run {id} in the {} journal of this machine",
+            memory.profile
+        ),
+    )
+    .next("roj load <skill> starts a run and prints its id"))
+}
+
+/// Starts the program and passes its two streams on as they arrive. Both are drained to the
+/// end whatever the sink does with them, so a closed pipe never stalls the tool.
+fn start(command: &mut Command, name: &str, sink: &mut dyn Sink, tail: &mut Tail) -> Result<i32> {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|e| {
+        Error::new(Kind::Io, format!("could not start {name}: {e}"))
+            .next("check that the program runs by itself, then try again")
+    })?;
+    let streams = (child.stdout.take(), child.stderr.take());
+    let shared = Mutex::new((sink, tail));
+    std::thread::scope(|scope| {
+        let pump = |pipe: Option<Box<dyn std::io::Read + Send>>, is_err: bool| {
+            let shared = &shared;
+            move || {
+                let Some(mut pipe) = pipe else { return };
+                let mut buf = vec![0u8; 16 * 1024];
+                while let Ok(n) = pipe.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    let Ok(mut guard) = shared.lock() else { break };
+                    let (sink, tail) = &mut *guard;
+                    if is_err {
+                        sink.stderr(&buf[..n]);
+                    } else {
+                        sink.stdout(&buf[..n]);
+                    }
+                    tail.push(&buf[..n]);
+                }
+            }
+        };
+        let out: Option<Box<dyn std::io::Read + Send>> = streams.0.map(|p| Box::new(p) as _);
+        let err: Option<Box<dyn std::io::Read + Send>> = streams.1.map(|p| Box::new(p) as _);
+        scope.spawn(pump(out, false));
+        scope.spawn(pump(err, true));
+    });
+    let status = child
+        .wait()
+        .map_err(|e| Error::io(format!("waiting for {name}"), &e))?;
+    Ok(exit_code(status))
+}
+
+fn exit_code(status: std::process::ExitStatus) -> i32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return 128 + signal;
+        }
+    }
+    status.code().unwrap_or(1)
+}
+
+/// The ledger's capped copy and the journal's count. Returns the run's id and the step that
+/// holds the copy.
+fn record(
+    ctx: &Ctx,
+    args: &RunArgs,
+    t: &ToolInfo,
+    exit_code: i32,
+    step: Option<usize>,
+    output: &str,
+) -> Result<(String, Option<usize>)> {
+    let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+    let journal = Journal::open(ctx, &memory)?;
+    let seeded = if let Some(id) = &args.run {
+        ledger::find_ledger(ctx, id)?
+    } else {
+        None
+    };
+    let line = journal.append(args.run.as_deref(), |previous| {
+        let mut line = if let Some(prev) = previous {
+            let mut next = prev.clone();
+            next.seq += 1;
+            next
+        } else {
+            {
+                let mut first = Line {
+                    id: clock::new_id(),
+                    seq: 1,
+                    t: String::new(),
+                    project: journal::project_id(ctx),
+                    host: args.host.clone().unwrap_or_else(|| "unknown".into()),
+                    profile: memory.profile.clone(),
+                    kind: KINDS[8].into(),
+                    need: String::new(),
+                    playbook: None,
+                    mode: "direct".into(),
+                    skills: Vec::new(),
+                    tools: Vec::new(),
+                    // A call with no run of its own is a whole run.
+                    outcome: if exit_code == 0 { "done" } else { "partial" }.into(),
+                    note: None,
+                };
+                if let (Some(id), Some(led)) = (&args.run, &seeded) {
+                    first.id.clone_from(id);
+                    first.kind.clone_from(&led.kind);
+                    first.need.clone_from(&led.words);
+                    first.mode.clone_from(&led.mode);
+                    first.outcome = "started".into();
+                }
+                first
+            }
+        };
+        line.t = clock::now();
+        match line.tools.iter_mut().find(|u| u.name == t.name) {
+            Some(u) => u.count += 1,
+            None => line.tools.push(ToolUse {
+                name: t.name.clone(),
+                count: 1,
+            }),
+        }
+        Ok(line)
+    })?;
+    let mut saved = None;
+    if let (Some(mut led), Some(n)) = (seeded, step) {
+        let mut text = led.proofs.get(n - 1).cloned().unwrap_or_default();
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        let _ = write!(text, "[{} exited {exit_code}]\n{output}", t.name);
+        led.set_proof(n, &text);
+        led.save()?;
+        saved = Some(n);
+    }
+    Ok((line.id, saved))
+}
+
+impl crate::output::Report for RunResult {
+    fn lines(&self) -> Vec<String> {
+        vec![format!("{} exited {}", self.tool, self.exit_code)]
+    }
+}

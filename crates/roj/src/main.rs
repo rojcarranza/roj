@@ -71,6 +71,20 @@ fn main() -> ExitCode {
         FormatArg::Text => "text",
     });
     let format = pick_format(cli.agent, flag);
+    if let Some(result) = commands::raw_stdout(&cli) {
+        return match result {
+            // A tool's own exit code, including a Windows code above 255, passes through as is.
+            Ok(code) => std::process::exit(code),
+            Err(err) => {
+                if format == Format::Json {
+                    print!("{}", render_error(&err, format));
+                } else {
+                    eprint!("{}", render_error(&err, format));
+                }
+                ExitCode::from(err.kind.exit_code())
+            }
+        };
+    }
     match commands::run(&cli) {
         Ok(out) => {
             if !cli.quiet || out.exit_code() != 0 {

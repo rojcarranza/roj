@@ -220,7 +220,12 @@ fn git_only(first: &Path, git: &Path) -> PathBuf {
     let link = dir.join("git");
     if !link.exists() {
         std::fs::create_dir_all(&dir).unwrap();
-        std::os::unix::fs::symlink(git, &link).unwrap();
+        // Tests run in parallel and share this folder: the link may appear between the check
+        // and here.
+        match std::os::unix::fs::symlink(git, &link) {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => panic!("{e}"),
+            _ => {}
+        }
     }
     dir
 }
@@ -376,4 +381,71 @@ pub fn ledger_file(h: &Home, id: &str) -> PathBuf {
         }
     }
     panic!("no ledger {id}");
+}
+
+/// The folder holding `probe`, a real program (see `probe_program.rs`), and `shim`, a command
+/// that starts it, in the folder cargo keeps for integration tests.
+///
+/// A runner such as nextest starts every test in its own process, so the build is guarded by a
+/// file lock and skipped when the files are newer than their source: rewriting a program that
+/// another test is running fails on Windows, and fails with "text file busy" on Linux. A new
+/// file is written under another name and renamed, so a reader never sees half of one.
+pub fn probe_dir() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("probe");
+        std::fs::create_dir_all(&dir).unwrap();
+        let lock = std::fs::File::create(dir.join("build.lock")).unwrap();
+        lock.lock().unwrap();
+        let exe = dir.join(if cfg!(windows) { "probe.exe" } else { "probe" });
+        let shim = dir.join(if cfg!(windows) { "shim.cmd" } else { "shim" });
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cli/probe_program.rs");
+        let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        let fresh = |p: &Path| modified(p) >= modified(&source) && modified(p).is_some();
+        if !(fresh(&exe) && fresh(&shim)) {
+            let building = dir.join(if cfg!(windows) {
+                "probe-new.exe"
+            } else {
+                "probe-new"
+            });
+            let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+            let status = Std::new(rustc)
+                .args(["--edition", "2021", "-O", "-o"])
+                .arg(&building)
+                .arg(&source)
+                .status()
+                .unwrap();
+            assert!(status.success(), "the probe program did not compile");
+            std::fs::rename(&building, &exe).unwrap();
+            let text = if cfg!(windows) {
+                format!("@echo off\r\n\"{}\" %*\r\n", exe.display())
+            } else {
+                format!("#!/bin/sh\nexec '{}' \"$@\"\n", exe.display())
+            };
+            let writing = dir.join("shim-new");
+            std::fs::write(&writing, text).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&writing, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            std::fs::rename(&writing, &shim).unwrap();
+        }
+        dir
+    })
+}
+
+/// `roj` with the probe program on its PATH, as a tool would be.
+pub fn roj_probe(h: &Home) -> Command {
+    let mut cmd = h.roj();
+    cmd.env("PATH", path_with_git(probe_dir()));
+    cmd
+}
+
+/// What starting the probe by hand gives, to compare with what `roj run` passes on.
+pub fn direct_probe(args: &[&str]) -> std::process::Output {
+    Std::new(probe_dir().join(if cfg!(windows) { "probe.exe" } else { "probe" }))
+        .args(args)
+        .output()
+        .unwrap()
 }

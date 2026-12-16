@@ -15,6 +15,7 @@ mod journal;
 mod ledger;
 mod lock;
 mod manifest;
+mod mcp_config;
 mod merge;
 mod output;
 mod paths;
@@ -54,6 +55,7 @@ pub use commands::ledger::{
 };
 pub use commands::list::{ListArgs, ListResult, SkillRow, list};
 pub use commands::load::{LoadArgs, LoadResult, LoadedSkill, load};
+pub use commands::mcp::mcp;
 pub use commands::outdated::{FailedSource, OutdatedArgs, OutdatedResult, OutdatedRow, outdated};
 pub use commands::remove::{
     Kept, RemoveArgs, RemoveResult, RemoveUndoResult, RemoveUnusedArgs, RemoveUnusedResult, remove,
@@ -62,6 +64,7 @@ pub use commands::remove::{
 pub use commands::route::{
     Candidate, PlaybookPick, RouteArgs, RouteResult, StepPick, ToolCandidate, Uses, route,
 };
+pub use commands::run::{Input, RunArgs, RunResult, Sink, run};
 pub use commands::search::{Match, SearchArgs, SearchResult, search};
 pub use commands::setup::{HostRow, SetupArgs, SetupResult, setup};
 pub use commands::show::{ShowArgs, ShowResult, SkillDetail, ToolDetail, show};

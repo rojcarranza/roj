@@ -10,9 +10,11 @@ mod history;
 mod ledger;
 mod list;
 mod load;
+mod mcp;
 mod outdated;
 mod remove;
 mod route;
+mod run;
 mod search;
 mod setup;
 mod show;
@@ -72,6 +74,10 @@ pub(crate) enum Cmd {
     Ledger(ledger::Args),
     /// Register, list, remove and allow tools
     Tool(tool::Args),
+    /// Serve route, load, done and run over standard input and output, for hosts with no terminal
+    Mcp(mcp::Args),
+    /// Start a registered tool after three checks; its output and exit code pass through
+    Run(run::Args),
     /// Offer and record a handoff of big work to Infinitary's first mate
     Handoff(handoff::Args),
     /// Print the version, commit and target
@@ -144,12 +150,42 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
             ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(&ctx, &n.to_remove(scope))?),
             ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(&ctx, &n.to_allow())?),
         },
+        // The tool's own output is the result, so `main` runs it through `run_tool`.
+        Cmd::Run(_) => Err(Error::new(Kind::Internal, "roj run is started by main")),
+        Cmd::Mcp(_) => Err(Error::new(Kind::Internal, "roj mcp is started by main")),
         Cmd::Handoff(h) => match &h.command {
             HandoffCmd::Check => Output::of(&roj_core::handoff_check()),
             HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(&ctx, &r.to_core())?),
         },
         Cmd::Version => Output::of(&version::result()),
     }
+}
+
+/// The two commands whose standard output is not a Roj result: `roj run`, where it is the
+/// tool's own, and `roj mcp`, where it is the protocol. Returns the exit code, or none for any
+/// other command. What Roj itself has to say about a run goes to standard error.
+pub(crate) fn raw_stdout(cli: &Cli) -> Option<Result<i32, Error>> {
+    let command = cli.command.as_ref()?;
+    if !matches!(command, Cmd::Run(_) | Cmd::Mcp(_)) {
+        return None;
+    }
+    Some(
+        Ctx::new(cli.root.clone(), profile_override(cli)).and_then(|ctx| match command {
+            Cmd::Run(args) => {
+                let done = roj_core::run(&ctx, &args.to_core(), &mut run::Passthrough)?;
+                if let Some(why) = &done.record_error {
+                    warn(&format!("roj could not record this run: {why}"));
+                }
+                Ok(done.exit_code)
+            }
+            _ => roj_core::mcp(ctx).map(|()| 0),
+        }),
+    )
+}
+
+#[allow(clippy::print_stderr)] // a notice about the run goes to standard error
+fn warn(line: &str) {
+    eprintln!("{line}");
 }
 
 /// The profile the flag or `ROJ_PROFILE` names. Read here and not by clap so that `roj setup`
