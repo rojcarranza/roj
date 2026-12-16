@@ -132,11 +132,12 @@ A direct run has no ledger: its run id is the one the first `roj load` printed.
 
 ## Handoff
 
-Offer it for work that needs several sessions, parallel work, pull requests through review, hours of running or more than one repository or computer, or when the user says "ask the first mate".
-First run `roj handoff check`.
-When `offered` is false, offer nothing and do not mention Infinitary. Otherwise show the plan with the handoff marked outside and wait for the yes, whatever `ask` says.
+Offer it for work that needs several sessions, parallel work, pull requests through review, hours of running or more than one repository or computer, or when the user says "ask the first mate"; first run `roj handoff check`.
+When `offered` is false, offer nothing and do not mention Infinitary.
+Otherwise show the plan with the handoff marked outside and wait for the yes, whatever `ask` says.
 Then run the `program` it printed, as `<program> say "<the user's words, unchanged>" --wait`, and print the reply line; with no reply line within the wait, say it was sent and read `<program> card list` later.
-If `skill` is set, read that file for the command, the only copy; if not, tell the user `<program> setup` writes it. Read status live with `<program> card list` and `<program> task list`; copy nothing. Finish with `roj handoff record --need "<the user's words>" --kind <kind> --host <host> --note "<the reply line, or sent with no reply yet>"`; add `--outcome dropped` if nothing was sent.
+If `skill` is set, read that file for the command, the only copy; if not, tell the user `<program> setup` writes it; read status live with `<program> card list` and `<program> task list`, and copy nothing.
+Finish with `roj handoff record --need "<the user's words>" --kind <kind> --host <host> --note "<the reply line, or sent with no reply yet>"`; add `--outcome dropped` if nothing was sent.
 
 ## Tools
 
@@ -146,4 +147,3 @@ Roj passes your arguments as given, through no shell, and returns the tool's out
 It refuses a name that is not registered, a script not allowed at this version, and a tool that acts outside this machine while the plan has no yes, and names the next step.
 Show the user what a refusal asks for and wait; never start the program yourself to get round it (it would work, unrecorded, behind only the host's own permission prompt).
 Where there is no terminal, the host may offer Roj's `run` tool (the `mcp` mode): the same, but it refuses every tool that acts outside this machine.
-Roj installs and updates no tool.
