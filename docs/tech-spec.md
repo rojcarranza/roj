@@ -682,7 +682,7 @@ It is offered only while Infinitary is open on the first mate's computer, where 
 Roj reads that file's presence and never the key beside it; the app removes the folder when it quits, and the reason says the door is not open here.
 It also prints the program it found, and where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
 **Hosts.**
-In a crew task, `route` and `load` write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
+In a crew task, `route`, `load` and a `run` that starts its own journal line write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
 **Failures.** `refused` (`record` where `check` offers none); `usage` (an outcome or kind that does not exist).
 **Agent output.**
 ```text
