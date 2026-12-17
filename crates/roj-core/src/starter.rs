@@ -6,7 +6,7 @@
 pub(crate) struct Group {
     /// The index's short name, which is also the source name the skills register under.
     pub source: &'static str,
-    /// A full commit id: the pack never follows a branch.
+    /// A full commit id, never a branch name: the first install is exact, and the source then follows its default branch.
     pub commit: &'static str,
     pub skills: &'static [&'static str],
 }

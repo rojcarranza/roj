@@ -935,7 +935,7 @@ noted: OPINIONS.md  profile: personal  place: sync (root of the memory repositor
 `roj starter [--dry-run] [--yes]`
 
 **Inputs.** `--dry-run` says what would register and fetches nothing; `--yes` accepts every collection's trust summary.
-**Output.** Registers the nineteen skills of [architecture.md, chapter 13](architecture.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the same steps as `roj add --ref <commit> --skill <name>`.
+**Output.** Registers the nineteen skills of [architecture.md, chapter 13](architecture.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
 A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
 A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
 `kun` has no licence, so it needs a yes.

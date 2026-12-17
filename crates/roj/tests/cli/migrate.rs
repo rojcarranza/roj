@@ -390,3 +390,31 @@ fn a_manifest_without_its_lock_says_so() {
         "{out}"
     );
 }
+
+/// Source: a failed import row registered nothing, so its skills list is empty (as the
+/// starter's is); the old names stay in the manifest, not in the result.
+#[test]
+fn a_failed_import_row_lists_no_skills() {
+    let h = Home::new();
+    let gh = h.dir.path().join("github");
+    collection(&gh, "mattpocock/skills.git", &[("grill-me", "Ask.")]);
+    let old = h.dir.path().join("old");
+    old_files(
+        &old,
+        "version: 1\nskills:\n  grill-me:\n    source: github:mattpocock/skills//skills/grill-me\n",
+        &format!(
+            "{{\"version\": 1, \"skills\": {{\"grill-me\": {{\"source\": \"x\", \"path\": \"skills/grill-me\", \"ref\": \"\", \"commit\": \"{}\", \"tree\": \"t\"}}}}}}\n",
+            "0123456789abcdef0123456789abcdef01234567"
+        ),
+    );
+    let out = h
+        .roj_github(&gh)
+        .args(["import", "--from-old", &path_arg(&old), "--yes"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let out = json(&out.stdout);
+    assert!(out["rows"][0]["failed"].is_string(), "{out}");
+    assert_eq!(out["rows"][0]["skills"], json!([]));
+    assert_eq!(out["registered"], 0);
+}

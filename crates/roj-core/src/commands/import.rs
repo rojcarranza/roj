@@ -345,6 +345,8 @@ fn register_group(
                 row.already = names.len() - r.registered;
             }
             Err(e) => {
+                row.skills.clear();
+                row.already = 0;
                 row.failed = Some(match e.next {
                     Some(n) => format!("{}; {n}", e.message),
                     None => e.message,
