@@ -303,7 +303,7 @@ Roj:   Sent. Your first mate replied: "Starting three tasks, one per service."
        One card is open in Infinitary. Ask me for its status and I will read the cards and tasks from here.
 ```
 
-0. The skill runs `roj handoff check`; if it says `offered: false` the handoff is not mentioned.
+0. The skill runs `roj handoff check`; if it says `offered: false` the handoff is not mentioned, unless the user asked for the first mate by name, who then gets the check's reason and nothing more.
 1. The skill sees a job that needs several sessions, parallel work, pull requests through review, hours of running or more than one repository or computer, or the user says "ask the first mate".
 2. It asks for a yes, always.
 3. It runs `roj handoff begin`, which writes a `started` journal line, then `infinitary-axi say` with the user's words unchanged and prints the reply line (`--wait`), reading the skill that `infinitary-axi setup` wrote; Roj adds no copy. If `say` fails, it reads `infinitary-axi card list` before sending again.
@@ -311,6 +311,23 @@ Roj:   Sent. Your first mate replied: "Starting three tasks, one per service."
 5. `roj handoff record --run` ends that line (host and mode `handoff`); it works after the app has quit.
 
 The handoff is not offered inside a crew task, on a computer with no `infinitary-axi`, or where Infinitary's local door is not open, such as a work computer or a first mate's computer with the app closed: the command works only through that door.
+
+**Handoff, from Claude Duet.**
+It needs the `call-roj` skill on the user's Claude account and a session opened with `claude --remote-control roj` on the computer where the first mate lives.
+
+```text
+You:   Call Roj: add a dark mode to the docs site and open a pull request.
+Duet:  asks before it messages your session roj, unless you chose to always allow it
+Roj:   One handoff to your first mate, words unchanged. It acts outside this machine. Go, change a step, or stop?
+You:   go
+Duet:  Your first mate replied: "Filed as a new task. Its plan card waits for you."
+```
+
+1. Duet finds the user's own session named `roj`, never a cloud session; with none, it says how to open one and stops.
+2. It sends one message, `/roj ask the first mate: <the user's words, unchanged>`, and adds nothing read from mail, pages or files.
+3. The session's `/roj` runs the handoff steps above; Duet shows each answer word for word.
+4. Duet sends back the user's own answer to the plan and nothing else.
+5. Duet reports the reply line as Roj printed it, or Roj's reason when the handoff is not offered, and stops.
 
 **A crew task uses Roj.**
 

@@ -32,6 +32,7 @@ crates/roj/                the program: reads arguments, prints a result
 crates/roj-core/           the library: every rule, every typed result
 crates/roj-voice/          later, a second program that shares roj-core
 skills/roj/SKILL.md        the orchestrator skill, under 150 lines
+skills/call-roj/SKILL.md   the account skill that lets Claude Duet call Roj
 agents/roj-crew.md         the crew agent file
 playbooks/*.toml           the five built-in playbooks, embedded in the binary
 crates/roj/tests/cli/      end-to-end tests that run the real program, one test binary
@@ -827,15 +828,16 @@ profile: work      local, not synced
 
 ### `roj setup`
 
-`roj setup [--profile <name>] [--memory local|sync|project] [--remote <repository>] [--hosts <list>] [--start-line | --remove-start-line] [--checks] [--yes]`
+`roj setup [--profile <name>] [--memory local|sync|project] [--remote <repository>] [--hosts <list>] [--dir <folder>] [--start-line | --remove-start-line] [--checks] [--yes]`
 
 **Inputs.**
 The profile name for this machine; a host list to limit to; `--start-line` writes one sentence into each host's instruction file; `--checks` proposes `[checks]` for the project.
 **Built.**
 `--profile` sets this machine's profile in the machine `roj.toml`; with `--memory` (and `--remote` for `sync`) it records where that profile keeps its journal in `[profiles.<name>]`; other keys of that table stay as they are, and running it again changes nothing.
-`--hosts` limits the hosts (`claude-code`, `copilot-vscode`, `copilot-jetbrains`, `shared-agents`, `claude-desktop-chat`); by default it writes where a host is found.
+`--hosts` limits the hosts (`claude-code`, `copilot-vscode`, `copilot-jetbrains`, `shared-agents`, `claude-desktop-chat`, `claude-duet`); by default it writes where a host is found. `--host` is the same flag.
 Hosts that read the same skill file share one write.
 A host with no terminal (`claude-desktop-chat`) gets no skill: Roj merges a `roj` entry that runs `roj mcp` into its `claude_desktop_config.json`, keeping every other key and entry in the person's order, writing through a symlink and keeping the file's permissions, and refuses a file that is not a JSON object or a `roj` entry that runs something else.
+`claude-duet` reads no folder on the computer, so it is never found and only a named run writes it: `--dir` names a folder, Roj writes `call-roj/SKILL.md` into it, and the output says what is left (zip the `call-roj` folder, add the zip in Claude under Customize, Skills). `claude-duet` without `--dir`, or `--dir` without it, is a `usage` error.
 Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write.
 The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`; the shared-agents hosts: the project's `AGENTS.md`; none for the chat tab) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**

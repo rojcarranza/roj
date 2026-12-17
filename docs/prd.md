@@ -385,7 +385,7 @@ Piece 9.
 Sources: T5, N13.
 
 ### HST-2 More hosts later
-A host is one entry in `roj setup`: a folder to write the skill to, or the MCP mode.
+A host is one entry in `roj setup`: a folder to write the skill to, the MCP mode, or a skill to upload.
 Adding a host changes no other part.
 Acceptance: a test adds a fake host entry and changes no other module.
 Piece 9.

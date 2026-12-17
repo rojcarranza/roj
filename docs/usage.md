@@ -102,6 +102,14 @@ Roj is not an MCP client and connects to no MCP server.
 `roj handoff` offers and records a handoff of big work to Infinitary's first mate; it is absent where `infinitary-axi` is not installed and off inside a crew task.
 `roj setup` writes the `roj` skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code.
 
+## Calling Roj from Claude Duet
+
+Claude Duet can call Roj through a Claude Code session on the computer where Infinitary's first mate lives.
+`roj setup --host claude-duet --dir <folder>` writes a `call-roj` skill into that folder; zip the `call-roj` folder and add it in Claude under Customize, Skills (where Claude shows Plugins instead: Plugins, Add, Upload plugin).
+Then open a session with `claude --remote-control roj` on that computer and tell Duet "call Roj", followed by what you want done.
+Roj shows its plan and waits for your yes, which you give in Duet.
+The route has not been tried from Claude Duet with this skill yet.
+
 ## Memory
 
 Each profile (work, personal, ...) keeps its own journal: on this machine only, in a private Git repository you name (`roj setup --profile personal --memory sync --remote github.com/you/roj-memory`), or in the project.

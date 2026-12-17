@@ -1,10 +1,11 @@
 //! `roj setup`: this machine's profile, where each profile keeps its journal, the `roj` skill
 //! and crew agent file in each host's folders, the optional start line and a project's
-//! `[checks]`. Running it again changes nothing.
+//! `[checks]`, and the `call-roj` skill in a folder the user names. Running it again changes
+//! nothing.
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
-use crate::host::{self, Host, Write};
+use crate::host::{self, Host, Via, Write};
 use crate::manifest::Manifest;
 use crate::mcp_config;
 use crate::output::Report;
@@ -14,6 +15,7 @@ use crate::propose;
 use crate::registry::Ctx;
 use serde::Serialize;
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 #[allow(clippy::struct_excessive_bools)] // one flag per independent setup action
 pub struct SetupArgs {
@@ -25,6 +27,8 @@ pub struct SetupArgs {
     pub remote: Option<String>,
     /// Hosts to write to; none means the hosts found on this machine.
     pub hosts: Vec<String>,
+    /// Where the `claude-duet` skill folder goes.
+    pub dir: Option<PathBuf>,
     /// Write the one-sentence start line into each host's instruction file.
     pub start_line: bool,
     /// Take that sentence out again.
@@ -38,9 +42,10 @@ pub struct SetupArgs {
 #[derive(Debug, Serialize)]
 pub struct HostRow {
     pub host: &'static str,
-    /// `folder` for a host that reads the skill, `mcp` for one that reaches Roj through `roj mcp`.
+    /// `folder` for a host that reads the skill, `mcp` for one that reaches Roj through `roj mcp`,
+    /// `upload` for one whose skill the user adds to their account.
     pub via: &'static str,
-    /// The skill file a folder host reads.
+    /// The skill file a folder host reads, or the one to upload.
     pub skill: Option<String>,
     /// The config file an MCP host reads, which now holds Roj's entry.
     pub mcp_config: Option<String>,
@@ -49,6 +54,9 @@ pub struct HostRow {
     pub shared_with: Option<&'static str>,
     /// `new`, `replaced`, `unchanged`, or `shared` when an earlier host wrote the same folder.
     pub written: &'static str,
+    /// What is left for the user to do before the host has the skill.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -173,6 +181,11 @@ enum Target {
         roj: std::path::PathBuf,
         plan: Write,
     },
+    Upload {
+        skill_file: PathBuf,
+        skill: String,
+        plan: Write,
+    },
 }
 
 fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>> {
@@ -180,7 +193,36 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
     let skill = host::skill_text(&roj);
     let crew = host::crew_text();
     let mut plans: Vec<HostPlan> = Vec::new();
-    for h in chosen_hosts(args, home)? {
+    let chosen = chosen_hosts(args, home)?;
+    if args.dir.is_some() && !chosen.iter().any(|h| h.via == Via::Upload) {
+        return Err(Error::new(
+            Kind::Usage,
+            "--dir goes with --hosts claude-duet",
+        ));
+    }
+    for h in chosen {
+        if h.via == Via::Upload {
+            let Some(dir) = &args.dir else {
+                return Err(Error::new(
+                    Kind::Usage,
+                    format!("{} reads no folder here, so name one for its skill", h.id),
+                )
+                .next(format!("roj setup --hosts {} --dir <folder>", h.id)));
+            };
+            let dir = std::path::absolute(dir).map_err(|e| Error::io("the --dir folder", &e))?;
+            let skill_file = host::call_roj_file(&dir);
+            let skill = host::call_roj_text();
+            let plan = host::plan_write(&skill_file, &skill)?;
+            plans.push(HostPlan {
+                host: h,
+                target: Target::Upload {
+                    skill_file,
+                    skill,
+                    plan,
+                },
+            });
+            continue;
+        }
         if let Some(config) = h.mcp_config(home) {
             let old = mcp_config::read(&config)?;
             let text = mcp_config::with_entry(&config, old.as_deref(), &roj)?;
@@ -270,6 +312,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     crew_file: crew.as_ref().map(|(f, _, _)| display(f)),
                     shared_with: *shared_with,
                     written,
+                    steps: Vec::new(),
                 });
             }
             Target::Mcp { config, roj, plan } => {
@@ -298,6 +341,30 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     crew_file: None,
                     shared_with: None,
                     written: label(plan),
+                    steps: Vec::new(),
+                });
+            }
+            Target::Upload {
+                skill_file,
+                skill,
+                plan,
+            } => {
+                if *plan != Write::Same {
+                    atomic_file::write_atomic(skill_file, skill)?;
+                }
+                let folder = skill_file.parent().map(display).unwrap_or_default();
+                rows.push(HostRow {
+                    host: p.host.id,
+                    via: "upload",
+                    skill: Some(display(skill_file)),
+                    mcp_config: None,
+                    crew_file: None,
+                    shared_with: None,
+                    written: label(*plan),
+                    steps: vec![
+                        format!("zip the folder {folder}"),
+                        "add the zip in Claude under Customize, Skills (where Claude shows Plugins instead: Plugins, Add, Upload plugin)".into(),
+                    ],
                 });
             }
         }
@@ -473,6 +540,9 @@ impl Report for SetupResult {
                     let _ = write!(line, "  crew file: {c}");
                 }
                 lines.push(line);
+                for (n, step) in h.steps.iter().enumerate() {
+                    lines.push(format!("    {}. {step}", n + 1));
+                }
             }
         }
         lines.push(format!("start-line: {}", self.start_line));

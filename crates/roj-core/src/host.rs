@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 /// The skill, with a line saying where Roj's own program is.
 const SKILL: &str = include_str!("../../../skills/roj/SKILL.md");
 const CREW: &str = include_str!("../../../agents/roj-crew.md");
+const CALL_ROJ: &str = include_str!("../../../skills/call-roj/SKILL.md");
 const PATH_LINE: &str = "<!-- roj-path -->";
 /// Present in every file `roj setup` writes, so a later run knows the file is its own to
 /// replace and never replaces one it did not write.
@@ -19,8 +20,8 @@ pub(crate) const START_LINE: &str = "For any task a skill or tool could help wit
 const START_OPEN: &str = "<!-- roj:start-line -->";
 const START_CLOSE: &str = "<!-- /roj:start-line -->";
 
-/// How a host reaches Roj: a folder it reads skills from, or the MCP mode for a host that has
-/// no terminal and so cannot run `roj` itself.
+/// How a host reaches Roj: a folder it reads skills from, the MCP mode for a host that has
+/// no terminal and so cannot run `roj` itself, or a skill the user uploads to an account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Via {
     Folder {
@@ -31,6 +32,9 @@ pub(crate) enum Via {
     },
     /// A JSON config file, below the home folder, with an `mcpServers` object.
     Mcp { config: &'static [&'static str] },
+    /// Claude Duet reads skills from the user's Claude account and no folder on this computer,
+    /// so the skill goes where the user says and they upload it.
+    Upload,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +57,7 @@ enum StartLine {
 /// The folder the shared `agents` layout reads; every host that is not Claude reads it.
 const SHARED_SKILLS: &str = ".agents/skills";
 
-pub(crate) const HOSTS: [Host; 5] = [
+pub(crate) const HOSTS: [Host; 6] = [
     // Also the Claude Desktop Code tab, and the Claude plugins of VS Code and JetBrains.
     Host {
         id: "claude-code",
@@ -127,6 +131,13 @@ pub(crate) const HOSTS: [Host; 5] = [
         },
         start_line: None,
     },
+    // Nothing on this computer says a person uses it, so it is written only when named.
+    Host {
+        id: "claude-duet",
+        detect: &[],
+        via: Via::Upload,
+        start_line: None,
+    },
 ];
 
 pub(crate) fn find(id: &str) -> Result<Host> {
@@ -159,14 +170,14 @@ impl Host {
     pub(crate) fn skill_file(&self, home: &Path) -> Option<PathBuf> {
         match self.via {
             Via::Folder { skill_dir, .. } => Some(home.join(skill_dir).join("roj/SKILL.md")),
-            Via::Mcp { .. } => None,
+            Via::Mcp { .. } | Via::Upload => None,
         }
     }
 
     pub(crate) fn crew_path(&self, home: &Path) -> Option<PathBuf> {
         match self.via {
             Via::Folder { crew_file, .. } => crew_file.map(|f| home.join(f)),
-            Via::Mcp { .. } => None,
+            Via::Mcp { .. } | Via::Upload => None,
         }
     }
 
@@ -214,6 +225,15 @@ pub(crate) fn skill_text(roj: &Path) -> String {
     text.push_str(WRITTEN);
     text.push('\n');
     text
+}
+
+/// The account skill, in the folder a zip of it needs: the folder's name is the skill's name.
+pub(crate) fn call_roj_file(dir: &Path) -> PathBuf {
+    dir.join("call-roj/SKILL.md")
+}
+
+pub(crate) fn call_roj_text() -> String {
+    format!("{CALL_ROJ}{WRITTEN}\n")
 }
 
 pub(crate) fn crew_text() -> String {
