@@ -10,6 +10,7 @@ mod journal;
 mod ledger;
 mod mcp;
 mod merge_oracle;
+mod migrate;
 mod names;
 mod profiles;
 mod registry;

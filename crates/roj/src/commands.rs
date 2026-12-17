@@ -7,6 +7,7 @@ mod done;
 mod forget;
 mod handoff;
 mod history;
+mod import;
 mod ledger;
 mod list;
 mod load;
@@ -18,6 +19,7 @@ mod run;
 mod search;
 mod setup;
 mod show;
+mod starter;
 mod stats;
 mod sync;
 mod tool;
@@ -80,6 +82,10 @@ pub(crate) enum Cmd {
     Run(run::Args),
     /// Offer and record a handoff of big work to Infinitary's first mate
     Handoff(handoff::Args),
+    /// Register the starter pack: nineteen skills, one per job, each at a pinned commit
+    Starter(starter::Args),
+    /// Move the old tool's manifest and lock into Roj
+    Import(import::Args),
     /// Print the version, commit and target
     Version,
 }
@@ -157,6 +163,8 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
             HandoffCmd::Check => Output::of(&roj_core::handoff_check()),
             HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(&ctx, &r.to_core())?),
         },
+        Cmd::Starter(s) => Output::of(&roj_core::starter(&ctx, &s.to_core(), &mut Terminal)?),
+        Cmd::Import(i) => Output::of(&roj_core::import(&ctx, &i.to_core(), &mut Terminal)?),
         Cmd::Version => Output::of(&version::result()),
     }
 }

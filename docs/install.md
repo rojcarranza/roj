@@ -1,0 +1,67 @@
+# Install
+
+Roj is one program with no runtime.
+The installer puts it in `~/.local/bin`; add that folder to your `PATH` if your shell does not already have it.
+
+## The one command
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh
+roj --version
+```
+
+It needs `curl` and Git.
+The installer picks the file for the system it runs on:
+
+| Where you run it | File installed |
+|---|---|
+| macOS, Apple silicon or Intel | the macOS file |
+| Linux, 64-bit x86 or Arm | the Linux file |
+| WSL Ubuntu | the Linux file |
+| Git Bash on Windows | the Windows file, a `tar.gz`, so nothing beyond Git Bash is needed |
+
+## Git Bash or WSL Ubuntu
+
+Install Roj where your editor runs.
+A Windows editor opening a Windows folder uses Git Bash; an editor opened in WSL uses WSL Ubuntu.
+The two are separate installs with separate stores, because a Windows-side editor does not read WSL's folders; `roj doctor` says which one is running.
+Roj prints paths with forward slashes on Windows, so agents in Git Bash can use them.
+
+## The first releases are unsigned
+
+A program fetched with `curl` carries no download mark, so macOS and Linux run it without a prompt.
+Windows may still ask you to confirm the first run of an unsigned file.
+
+A company-managed Windows computer may refuse an unsigned file outright.
+Roj cannot see your employer's policy, so this is only known by trying.
+If it refuses, use WSL Ubuntu first: the Linux file runs there and needs no signature.
+Signing the Windows file costs money and a certificate; building Roj on that computer with Rust's GNU toolchain is the other route.
+Open an issue if you need Roj on the Windows side of a managed computer.
+
+## First steps after installing
+
+```sh
+roj starter     # nineteen skills, each at a pinned commit
+roj setup       # write the /roj skill to the agent folders found here
+roj doctor
+```
+
+## Moving from the old tool
+
+The old tool is the Go program in `rojcarranza/cali`.
+Install Roj beside it, then:
+
+```sh
+roj import --from-old --dry-run   # what would register, at which commits
+roj import --from-old             # register the same skills at the same commits
+roj setup
+roj doctor
+```
+
+`roj import` reads the old `cali.yaml` and `cali.lock` from the old tool's config folder and from the project, and registers each skill at the commit the lock pins.
+It reports fields Roj has no use for (`targets`, `requires`, `load`), skills it cannot register with the reason, the old skill and any `using-superpowers` start rule it finds; it removes nothing.
+Delete the old skill folder and the start rule yourself once `roj doctor` is clean.
+
+## Uninstall
+
+Delete the program (`~/.local/bin/roj`) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).

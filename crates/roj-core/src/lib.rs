@@ -25,6 +25,7 @@ mod propose;
 mod rank;
 mod registry;
 mod skill;
+mod starter;
 mod state;
 mod store;
 mod sync;
@@ -47,6 +48,7 @@ pub use commands::handoff::{
 pub use commands::history::{
     Count, HistoryArgs, HistoryResult, ProfileHistory, ProjectHistory, history,
 };
+pub use commands::import::{ImportArgs, ImportResult, ImportRow, import};
 pub use commands::ledger::{
     LedgerApproveArgs, LedgerDesignArgs, LedgerIdArgs, LedgerListArgs, LedgerListResult,
     LedgerNewArgs, LedgerPageResult, LedgerResult, LedgerReviseArgs, LedgerRow, LedgerStateArgs,
@@ -68,6 +70,7 @@ pub use commands::run::{Input, RunArgs, RunResult, Sink, run};
 pub use commands::search::{Match, SearchArgs, SearchResult, search};
 pub use commands::setup::{HostRow, SetupArgs, SetupResult, setup};
 pub use commands::show::{ShowArgs, ShowResult, SkillDetail, ToolDetail, show};
+pub use commands::starter::{StarterArgs, StarterResult, StarterRow, starter};
 pub use commands::stats::{DEFAULT_UNUSED_DAYS, StatsArgs, StatsResult, UnusedRow, UseRow, stats};
 pub use commands::sync::{SyncArgs, SyncResult, SyncRow, sync};
 pub use commands::tool::{
