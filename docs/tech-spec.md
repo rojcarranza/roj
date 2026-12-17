@@ -384,6 +384,7 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 | [`roj route`](#roj-route) | 6 | Shortlist for a need |
 | [`roj load`](#roj-load) | 3, 6 | Read a chosen skill; write the journal line |
 | [`roj done`](#roj-done) | 6 | Record the outcome |
+| [`roj handoff`](#roj-handoff) | 8 | Offer and record a handoff to Infinitary |
 | [`roj ledger`](#roj-ledger) | 6, 7 | Create, move, show, approve and page a run ledger |
 | [`roj check`](#roj-check) | 7 | Run the project's checks |
 | [`roj history`](#roj-history) | 6 | Show the journal |
@@ -603,7 +604,7 @@ Works offline; calls no model.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest).
 An empty registry is success with `none_fits: true` and `next: roj add`.
 **Built.**
-`--host` (or `ROJ_HOST`) names the asking agent and is echoed back.
+`--host` (or `ROJ_HOST`) names the asking agent and is echoed back; in an Infinitary crew task (a shell carrying `INFINITARY_AXI_KEY`) the host is always `infinitary`.
 Ranking is the `bm25` crate with its English tokenizer over each skill's name, description and job; an item that shares no word with the need is left out, so an unrelated need answers `none_fits: true`.
 The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
 A step names the skill that its job's preference gives, else the registered skill named like the job, else the best text match.
@@ -628,7 +629,7 @@ next: roj load superpowers/systematic-debugging
 `roj load <name>... [--run <id>] [--step <n>] [--need "<text>"] [--kind <kind>] [--host <host>]`
 
 **Inputs.**
-One or more source-qualified skill names. `--run` and `--step` tie the load to a ledger step. `--need`, `--kind`, `--host` fill the journal line when the skill has not already given them through `roj route`.
+One or more source-qualified skill names. `--run` and `--step` tie the load to a ledger step. `--need`, `--kind`, `--host` fill the journal line when the skill has not already given them through `roj route`; in an Infinitary crew task the line's host is `infinitary` whatever `--host` says.
 **Output.**
 For each skill, the path in the store's working copy, the file list and the skill's header.
 The host agent reads the files by path.
@@ -663,6 +664,31 @@ If the run has a ledger, moves it to its final state: `done` ends it `done`; `pa
 **Agent output.**
 ```text
 done: 01JF4Z  outcome: done  profile: work
+```
+
+### `roj handoff`
+
+`roj handoff check ; roj handoff record --need "<words>" [--kind <kind>] [--host <host>] [--outcome done|dropped] [--note "<text>"]`
+
+Roj sends nothing to Infinitary and keeps no copy of its tasks or its skill (ADR-0019).
+The agent runs the printed program as `<program> say "<words>" --wait` itself after the user's yes, and `record` writes the journal line.
+
+**Inputs.** `check`: none. `record`: the user's words as sent, optionally a kind (default `other`), a host, `done` (the words were sent, with or without a reply yet; the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
+**Output.** `check` says whether a handoff may be offered.
+It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design).
+It is not offered when `infinitary-axi` is found neither on the path nor in Infinitary's app folders (on a Mac `/Applications/Infinitary.app` and `~/Applications/Infinitary.app`, `Contents/Resources/axi-bin`; on Linux `/opt/infinitary/resources/axi-bin`).
+`ROJ_INFINITARY_BIN_DIRS` replaces those folders.
+It is offered only while Infinitary is open on the first mate's computer, where its local door has written the `address` file (`local-door/address` in `INFINITARY_DATA`, else `~/Library/Application Support/infinitary` on a Mac, else `$XDG_CONFIG_HOME/infinitary` or `~/.config/infinitary`).
+Roj reads that file's presence and never the key beside it; the app removes the folder when it quits, and the reason says the door is not open here.
+It also prints the program it found, and where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
+**Hosts.**
+In a crew task, `route`, `load` and a `run` that starts its own journal line write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
+**Failures.** `refused` (`record` where `check` offers none); `usage` (an outcome or kind that does not exist).
+**Agent output.**
+```text
+handoff: offered  program: /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi
+skill: ~/.claude/skills/infinitary-axi/SKILL.md
+next: after the user's yes: /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi say "<their words>" --wait
 ```
 
 ### `roj ledger`

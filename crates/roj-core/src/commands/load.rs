@@ -3,6 +3,7 @@
 
 use crate::clock;
 use crate::error::{Error, Kind, Result};
+use crate::infinitary;
 use crate::journal::{self, Journal, Line};
 use crate::ledger;
 use crate::output::Report;
@@ -171,7 +172,7 @@ fn started(ctx: &Ctx, args: &LoadArgs, profile: &str, names: &[String]) -> Line 
         seq: 1,
         t: clock::now(),
         project: journal::project_id(ctx),
-        host: args.host.clone().unwrap_or_else(|| "unknown".into()),
+        host: infinitary::resolve_host(args.host.as_deref()),
         profile: profile.to_string(),
         kind: args.kind.clone().unwrap_or_else(|| "other".into()),
         need: args.need.clone().unwrap_or_default(),

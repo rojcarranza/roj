@@ -5,6 +5,7 @@ mod check;
 mod doctor;
 mod done;
 mod forget;
+mod handoff;
 mod history;
 mod ledger;
 mod list;
@@ -25,6 +26,7 @@ mod update;
 mod version;
 
 use crate::cli::Cli;
+use handoff::HandoffCmd;
 use ledger::LedgerCmd;
 use roj_core::{Ask, Ctx, Error, Kind, Output};
 use std::io::{IsTerminal, Write};
@@ -76,6 +78,8 @@ pub(crate) enum Cmd {
     Mcp(mcp::Args),
     /// Start a registered tool after three checks; its output and exit code pass through
     Run(run::Args),
+    /// Offer and record a handoff of big work to Infinitary's first mate
+    Handoff(handoff::Args),
     /// Print the version, commit and target
     Version,
 }
@@ -149,6 +153,10 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         // The tool's own output is the result, so `main` runs it through `run_tool`.
         Cmd::Run(_) => Err(Error::new(Kind::Internal, "roj run is started by main")),
         Cmd::Mcp(_) => Err(Error::new(Kind::Internal, "roj mcp is started by main")),
+        Cmd::Handoff(h) => match &h.command {
+            HandoffCmd::Check => Output::of(&roj_core::handoff_check()),
+            HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(&ctx, &r.to_core())?),
+        },
         Cmd::Version => Output::of(&version::result()),
     }
 }

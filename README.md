@@ -71,7 +71,7 @@ This is the engine core, updates, lookup, routing and the journal: `add` with `-
 `roj route "<need>"` ranks your registered skills offline, with no model, and lifts the ones you used and finished here.
 Each profile (work, personal, ...) keeps its own journal: on this machine only, in a private Git repository you name (`roj setup --profile personal --memory sync --remote github.com/you/roj-memory`), or in the project.
 `roj route` also returns the matching playbook of the five that ship (idea, feature, bug, refactor, review).
-The `/roj` skill, run ledgers (`roj ledger`), `roj check` and host setup (`roj setup` writes the skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code), `roj run` and `roj mcp` are in too; see [docs/](docs/tech-spec.md) for the plan.
+The `/roj` skill, run ledgers (`roj ledger`), `roj check`, the Infinitary handoff (`roj handoff`) and host setup (`roj setup` writes the skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code), `roj run` and `roj mcp` are in too; see [docs/](docs/tech-spec.md) for the plan.
 
 ## Build and test
 

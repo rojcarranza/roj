@@ -5,6 +5,7 @@ mod check;
 mod conflicts;
 mod history;
 mod hosts;
+mod infinitary;
 mod journal;
 mod ledger;
 mod mcp;

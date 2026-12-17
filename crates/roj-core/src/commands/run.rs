@@ -7,6 +7,7 @@ use crate::allow::Allowed;
 use crate::clock;
 use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
+use crate::infinitary;
 use crate::journal::{self, Journal, Line, ToolUse};
 use crate::ledger::{self, Ledger, RunState};
 use crate::paths::display;
@@ -371,7 +372,7 @@ fn record(
                     seq: 1,
                     t: String::new(),
                     project: journal::project_id(ctx),
-                    host: args.host.clone().unwrap_or_else(|| "unknown".into()),
+                    host: infinitary::resolve_host(args.host.as_deref()),
                     profile: memory.profile.clone(),
                     kind: KINDS[8].into(),
                     need: String::new(),

@@ -593,15 +593,16 @@ When a job needs several sessions or parallel work, a pull request through revie
 It also hands off when the user says so ("ask the first mate").
 It never hands off without a yes, whatever the ask setting, because the handoff acts as the user and spends their allowance.
 It keeps no copy of Infinitary's tasks: status is read live with the same command.
-The handoff job registers the thin skill that `infinitary-axi setup` already writes, and adds no second copy.
+The handoff job points at the thin skill that `infinitary-axi setup` already writes, and adds no second copy: `roj handoff check` names its file.
 
 **Infinitary to Roj.**
 With the "Global instructions and skills" switch on, Infinitary lists skills from `~/.agents/skills` and `~/.claude/skills` to each crewmate; the `roj` skill lands there through `roj setup`.
 A crewmate runs `roj route` like any other host and the journal records host `infinitary`.
 
 **Limits.** `infinitary-axi` is for the person and refuses a crew, by design, so the handoff is one-way from the user's own chats.
-Inside a crew task the handoff is switched off.
-The bridge is for the computer where the first mate lives and is not offered on a computer with no Infinitary.
+Inside a crew task, which `roj handoff check` reads from the task key its shell carries, the handoff is switched off.
+The bridge is for the computer where the first mate lives and is not offered anywhere else.
+`roj handoff check` finds the command on the path or in the app's own folder, and offers only while Infinitary is open on the first mate's computer, where its local door has written its address file.
 It rests on `infinitary-axi` as documented for one app version, so piece 8 first reads the installed copy of the documents and the user tries one handoff.
 
 See ADR-0019.

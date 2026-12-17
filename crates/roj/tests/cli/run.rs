@@ -169,6 +169,29 @@ fn a_call_outside_any_run_is_its_own_run_in_the_journal() {
     assert_eq!(lines[0]["outcome"], "partial");
 }
 
+/// Source: PRD INF-2, "a crew task leaves a journal line with host `infinitary`", for the line a
+/// call outside any run starts.
+#[test]
+fn a_call_in_a_crew_task_is_journalled_with_host_infinitary_whatever_host_it_names() {
+    let h = Home::new();
+    register_probe(&h, &[]);
+    roj_probe(&h)
+        .env("ROJ_PROFILE", "work")
+        .env("INFINITARY_AXI_KEY", "a-task-key")
+        .args(["run", "--host", "claude-code", "probe", "0"])
+        .assert()
+        .success();
+    roj_probe(&h)
+        .env("ROJ_PROFILE", "personal")
+        .args(["run", "--host", "claude-code", "probe", "0"])
+        .assert()
+        .success();
+    let crew = journal_lines(&h.data().join("journal/work.jsonl"));
+    assert_eq!(crew[0]["host"], "infinitary");
+    let own = journal_lines(&h.data().join("journal/personal.jsonl"));
+    assert_eq!(own[0]["host"], "claude-code");
+}
+
 /// Source: the brief, "refuses a name that is not registered ... and names the next step".
 #[test]
 fn a_name_that_is_not_registered_is_refused_and_nothing_starts() {
