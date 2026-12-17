@@ -58,7 +58,7 @@ roj doctor                    # what is wrong and the way out; --fix repairs the
 ```
 
 Add `--format json` for stable keys or `--agent` for compact lines.
-Every command, with inputs, output and failures: [docs/usage.md](docs/usage.md).
+Every command: [docs/usage.md](docs/usage.md).
 
 ## Documentation
 

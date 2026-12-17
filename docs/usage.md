@@ -1,7 +1,7 @@
 # Usage
 
 Every command takes `--format json` for stable keys or `--agent` for compact lines, and prints paths with forward slashes on Windows.
-The full inputs, outputs and failure cases of each command are in [tech-spec.md](tech-spec.md#roj-add).
+Every command is listed here; its inputs, output and failure cases are in [tech-spec.md](tech-spec.md#roj-add).
 
 ## Commands
 
@@ -27,6 +27,15 @@ roj route "<need>"                # at most five skills and tools for a need, a 
 roj setup                         # write the skill to the folders the hosts here read, or the MCP entry for a host with no terminal
 roj mcp                           # serve route, load, done and run over MCP, for a host that has no terminal
 roj import --from-old             # register the old tool's skills at the commits its lock pins
+roj done                          # close the run a load started, with how it ended
+roj history                       # what this profile used, by project
+roj stats                         # how often each skill and tool was used, and what was not
+roj forget                        # delete journal lines this profile kept
+roj sync                          # push and pull this profile's journal through its private repository
+roj check                         # run the project's format, lint and test commands from [checks]
+roj ledger new|show|revise|design|step|state|approve|page|list   # the plan of a multi-step run, kept in a file that outlives the chat
+roj handoff check|record          # offer and record a handoff of big work to Infinitary's first mate
+roj version                       # the version, commit and target
 ```
 
 The short names are `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic` and `awesome-copilot`.
@@ -80,6 +89,12 @@ Otherwise it starts the tool with your arguments as given and no shell, passes i
 A program an agent starts itself still works but is not recorded; the host's own permission prompt stays the real stop.
 `roj mcp` is a server for hosts without a terminal, such as Claude Desktop's chat tab; it refuses a tool that acts outside the machine, because no yes can be recorded there.
 Roj is not an MCP client and connects to no MCP server.
+
+## Runs, checks and handoff
+
+`/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
+`roj handoff` offers and records a handoff of big work to Infinitary's first mate; it is absent where `infinitary-axi` is not installed and off inside a crew task.
+`roj setup` writes the `roj` skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code.
 
 ## Memory
 

@@ -11,7 +11,7 @@ One model, one run per cell: this shows how the skills behave, not how often.
 | Fix, 1 line | 0 findings, ship; about 190 words | 2 optional or FYI, approve; about 370 words |
 | Feature, 628 lines | 3 findings (1 defect, 1 test gap, 1 opinion); about 720 words | 8 findings (3 plausible defects, 5 opinions); about 900 words |
 | Feature, core source | 6 findings, all with a concrete case (4 defects); about 1,050 words | 12 findings (about 5 defects, 7 opinions); about 1,500 words |
-| Findings with a concrete failing case | 8 of 9 | about 9 of 20 |
+| Findings with a concrete failing case | 8 of 9 | about 9 of 22 |
 
 Both found the blocking call inside the MCP server and the briefly readable config file.
 Only the first found that `setup` drops settings a person added to the `roj` entry and the lost step proof when two writers share a ledger.

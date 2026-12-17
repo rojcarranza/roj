@@ -517,7 +517,7 @@ Piece 2.
 Sources: G2.
 
 ### BLT-1 The built-in set
-First run registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
+`roj starter` registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
 Roj's own two files come with every install: the `roj` skill and the crew agent file.
 Acceptance: the pack matches [architecture.md, chapter 13](architecture.md#13-the-built-in-set).
 Piece 10.

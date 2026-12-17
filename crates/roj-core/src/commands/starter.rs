@@ -4,6 +4,7 @@
 use super::add::{AddArgs, add};
 use crate::ask::Ask;
 use crate::error::Result;
+use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::registry::Ctx;
@@ -20,7 +21,11 @@ pub struct StarterArgs {
 #[derive(Debug, Serialize)]
 pub struct StarterRow {
     pub source: String,
+    /// The commit the source is registered at: the pack's, unless the source was registered
+    /// before at another one, which a lock line then keeps.
     pub commit: String,
+    /// The source already sat at another commit than the pack's; `roj update` moves it.
+    pub held_elsewhere: bool,
     /// The skills this run registered, or with `--dry-run` the ones it would.
     pub skills: Vec<String>,
     /// Skills of the pack that were registered before this run.
@@ -34,6 +39,15 @@ pub struct StarterResult {
     pub dry_run: bool,
     pub registered: usize,
     pub rows: Vec<StarterRow>,
+}
+
+/// The commit a registered source's lock lines hold, if it has any.
+fn locked_commit(ctx: &Ctx, source: &str) -> Option<String> {
+    let lock = Lock::load(&ctx.machine().lock).ok()?;
+    lock.entries
+        .iter()
+        .find(|e| e.source() == source)
+        .map(|e| e.commit.clone())
 }
 
 pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<StarterResult> {
@@ -51,20 +65,20 @@ pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<Start
         let already = group.skills.len() - wanted.len();
         let mut row = StarterRow {
             source: group.source.into(),
-            commit: group.commit.into(),
+            commit: locked_commit(ctx, group.source).unwrap_or_else(|| group.commit.into()),
+            held_elsewhere: false,
             skills: wanted.clone(),
             already,
             failed: None,
         };
         if !wanted.is_empty() && !args.dry_run {
-            // A source the person already registered keeps the ref it follows.
-            let git_ref = existing.is_none().then(|| group.commit.to_string());
             let added = add(
                 ctx,
                 &AddArgs {
                     target: group.source.into(),
                     project: false,
-                    git_ref,
+                    git_ref: None,
+                    pin: Some(group.commit.into()),
                     skills: wanted,
                     prefer: Vec::new(),
                     yes: args.yes,
@@ -73,6 +87,7 @@ pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<Start
             );
             match added {
                 Ok(r) => {
+                    row.commit.clone_from(&r.commit);
                     row.skills = r
                         .skills
                         .iter()
@@ -88,6 +103,7 @@ pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<Start
                 }
             }
         }
+        row.held_elsewhere = row.failed.is_none() && row.commit != group.commit;
         rows.push(row);
     }
     Ok(StarterResult {
@@ -110,8 +126,13 @@ impl Report for StarterResult {
             let line = match &r.failed {
                 Some(why) => format!("  {}  left out: {why}", r.source),
                 None => format!(
-                    "  {}  {short}  {} new, {} already  {}",
+                    "  {}  {short}{}  {} new, {} already  {}",
                     r.source,
+                    if r.held_elsewhere {
+                        " (not the pack's commit)"
+                    } else {
+                        ""
+                    },
                     r.skills.len(),
                     r.already,
                     r.skills.join(" ")

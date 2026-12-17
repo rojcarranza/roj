@@ -194,13 +194,26 @@ fn the_dry_run_of_the_starter_pack_lists_nineteen_skills_and_fetches_nothing() {
     assert!(!h.config().join("roj.toml").exists());
 }
 
-/// Source: BLT-1 "at a pinned commit": a pinned commit the repository does not hold is a
-/// named failure per collection, and nothing is registered.
+/// Source: BLT-1 "at a pinned commit": the pack fetches the commit it carries, never the
+/// branch head. A repository without that commit leaves its collection out with git's
+/// reason, though it holds every skill of the pack's superpowers group.
 #[test]
 fn a_pinned_commit_that_cannot_be_fetched_leaves_the_collection_out() {
     let h = Home::new();
     let gh = h.dir.path().join("github");
-    collection(&gh, "obra/superpowers.git", &[("brainstorming", "Ask.")]);
+    let all = [
+        "brainstorming",
+        "writing-plans",
+        "executing-plans",
+        "subagent-driven-development",
+        "test-driven-development",
+        "systematic-debugging",
+        "receiving-code-review",
+        "verification-before-completion",
+        "finishing-a-development-branch",
+    ];
+    let skills: Vec<(&str, &str)> = all.iter().map(|n| (*n, "Skill.")).collect();
+    collection(&gh, "obra/superpowers.git", &skills);
     let out = h
         .roj_github(&gh)
         .args(["starter", "--yes"])
@@ -209,10 +222,171 @@ fn a_pinned_commit_that_cannot_be_fetched_leaves_the_collection_out() {
     assert_eq!(out.status.code(), Some(1));
     let out = json(&out.stdout);
     assert_eq!(out["registered"], 0);
+    let why = out["rows"][0]["failed"].as_str().unwrap();
     assert!(
-        out["rows"][0]["failed"].as_str().unwrap().len() > 5,
+        why.contains("522986dabe61efd8bee711a6ffe30df679cf6195"),
+        "{why}"
+    );
+    assert_eq!(ok_json(h.roj().arg("list"))["skills"], json!([]));
+}
+
+/// Fixture: an upstream with two skills at an older commit and a newer one on top, and the
+/// branch the old tool's manifest followed.
+fn upstream_with_newer(h: &Home) -> (std::path::PathBuf, std::path::PathBuf, String, String) {
+    let gh = h.dir.path().join("github");
+    let repo = collection(
+        &gh,
+        "obra/superpowers.git",
+        &[("brainstorming", "Ask first."), ("writing-plans", "Plan.")],
+    );
+    let pinned = head(&repo);
+    let branch = git(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]);
+    write(
+        &repo,
+        "skills/writing-plans/SKILL.md",
+        &skill_md("writing-plans", "Plan later."),
+    );
+    git(&repo, &["commit", "-q", "-am", "newer"]);
+    (gh, repo, pinned, branch)
+}
+
+fn old_lock(commit: &str) -> String {
+    format!(
+        "{{\"version\": 1, \"skills\": {{\"brainstorming\": {{\"source\": \"x\", \"path\": \"skills/brainstorming\", \"ref\": \"\", \"commit\": \"{commit}\", \"tree\": \"t\"}}, \"writing-plans\": {{\"source\": \"x\", \"path\": \"skills/writing-plans\", \"ref\": \"\", \"commit\": \"{commit}\", \"tree\": \"t\"}}}}}}\n"
+    )
+}
+
+/// Source: the starter pack and the move both promise newer commits arrive through
+/// `roj update`: an imported source keeps the ref the old manifest followed, not its commit.
+#[test]
+fn an_imported_source_follows_its_old_ref_and_can_be_updated() {
+    let h = Home::new();
+    let (gh, _repo, pinned, branch) = upstream_with_newer(&h);
+    let old = h.dir.path().join("old");
+    old_files(
+        &old,
+        &format!(
+            "version: 1\nskills:\n  brainstorming:\n    source: github:obra/superpowers//skills/brainstorming@{branch}\n  writing-plans:\n    source: github:obra/superpowers//skills/writing-plans@{branch}\n"
+        ),
+        &old_lock(&pinned),
+    );
+    ok_json(
+        h.roj_github(&gh)
+            .args(["import", "--from-old", &path_arg(&old), "--yes"]),
+    );
+    let toml = std::fs::read_to_string(h.config().join("roj.toml")).unwrap();
+    assert!(toml.contains(&format!("ref = \"{branch}\"")), "{toml}");
+    assert!(!toml.contains(&pinned), "{toml}");
+    let out = ok_json(h.roj_github(&gh).arg("outdated"));
+    assert_eq!(out["outdated"][0]["behind"], 1, "{out}");
+}
+
+/// Source: the spec's "same commits" when a source is already registered: the row names the
+/// commit used, counts what was registered before and lists the skill held at another commit.
+#[test]
+fn an_already_registered_source_reports_the_commit_it_is_held_at() {
+    let h = Home::new();
+    let (gh, _repo, pinned, _branch) = upstream_with_newer(&h);
+    ok_json(h.roj_github(&gh).args(["add", "superpowers", "--yes"]));
+    let old = h.dir.path().join("old");
+    old_files(
+        &old,
+        "version: 1\nskills:\n  brainstorming:\n    source: github:obra/superpowers//skills/brainstorming\n  writing-plans:\n    source: github:obra/superpowers//skills/writing-plans\n",
+        &old_lock(&pinned),
+    );
+    let out = ok_json(
+        h.roj_github(&gh)
+            .args(["import", "--from-old", &path_arg(&old), "--yes"]),
+    );
+    let row = &out["rows"][0];
+    assert_ne!(row["commit"], pinned.as_str());
+    assert_eq!(row["already"], 2);
+    assert_eq!(out["registered"], 0);
+    assert_eq!(out["moved_commits"].as_array().unwrap().len(), 2, "{out}");
+}
+
+/// Source: the old tool's own skill is retired by `/roj`; the old `sources:` repositories are
+/// what its `cali load` searched, which `roj add` now registers (spec verdict on issue #77).
+#[test]
+fn the_old_tools_own_skill_and_sources_are_named_not_registered() {
+    let h = Home::new();
+    let old = h.dir.path().join("old");
+    old_files(
+        &old,
+        "version: 1\nsources:\n  - github:acme/team-skills\nskills:\n  cali:\n    source: github:rojcarranza/cali//skills/cali\n",
+        "{\"version\": 1, \"skills\": {}}\n",
+    );
+    let out = ok_json(
+        h.roj()
+            .args(["import", "--from-old", &path_arg(&old), "--dry-run"]),
+    );
+    assert_eq!(out["rows"], json!([]));
+    assert!(
+        out["unmapped_skills"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("cali: the old tool's own skill")
+    );
+    assert_eq!(out["old_sources"], json!(["roj add acme/team-skills"]));
+    assert_eq!(out["unmapped_fields"], json!([]));
+}
+
+/// Source: the old tool follows a symlinked or `CALI_MANIFEST`-named manifest and keeps its
+/// lock beside the real file; without that the skills would register at branch heads.
+#[cfg(unix)]
+#[test]
+fn a_linked_or_named_manifest_finds_the_lock_beside_the_real_file() {
+    let h = Home::new();
+    let (gh, _repo, pinned, _branch) = upstream_with_newer(&h);
+    let real = h.dir.path().join("skills-repo");
+    old_files(
+        &real,
+        "version: 1\nskills:\n  brainstorming:\n    source: github:obra/superpowers//skills/brainstorming\n  writing-plans:\n    source: github:obra/superpowers//skills/writing-plans\n",
+        &old_lock(&pinned),
+    );
+    let linked = h.dir.path().join("linked");
+    std::fs::create_dir_all(&linked).unwrap();
+    std::os::unix::fs::symlink(real.join("cali.yaml"), linked.join("cali.yaml")).unwrap();
+    let out =
+        ok_json(
+            h.roj_github(&gh)
+                .args(["import", "--from-old", &path_arg(&linked), "--yes"]),
+        );
+    assert_eq!(out["rows"][0]["commit"], pinned.as_str());
+    assert_eq!(out["no_lock"], json!([]));
+
+    let h2 = Home::new();
+    let (gh2, _r, pinned2, _b) = upstream_with_newer(&h2);
+    let real2 = h2.dir.path().join("elsewhere");
+    old_files(
+        &real2,
+        "version: 1\nskills:\n  brainstorming:\n    source: github:obra/superpowers//skills/brainstorming\n",
+        &old_lock(&pinned2),
+    );
+    let out = ok_json(
+        h2.roj_github(&gh2)
+            .env("CALI_MANIFEST", path_arg(&real2.join("cali.yaml")))
+            .args(["import", "--from-old", "--yes"]),
+    );
+    assert_eq!(out["rows"][0]["commit"], pinned2.as_str());
+}
+
+/// Source: a manifest with no lock must say so, not silently register at branch heads.
+#[test]
+fn a_manifest_without_its_lock_says_so() {
+    let h = Home::new();
+    let old = h.dir.path().join("old");
+    write(
+        &old,
+        "cali.yaml",
+        "version: 1\nskills:\n  grill-me:\n    source: github:mattpocock/skills//skills/grill-me\n",
+    );
+    let out = ok_json(
+        h.roj()
+            .args(["import", "--from-old", &path_arg(&old), "--dry-run"]),
+    );
+    assert!(
+        out["no_lock"][0].as_str().unwrap().contains("not found"),
         "{out}"
     );
-    let listed = ok_json(h.roj().arg("list"));
-    assert_eq!(listed["skills"], json!([]));
 }

@@ -5,6 +5,7 @@ use super::add::{AddArgs, add};
 use crate::ask::Ask;
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
+use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::paths::display;
@@ -63,8 +64,13 @@ pub struct ImportRow {
     pub scope: String,
     pub source: String,
     pub repo: String,
+    /// The commit the source is registered at, or with `--dry-run` would be; none when the
+    /// old lock pinned none and the source follows its branch.
     pub commit: Option<String>,
+    /// Every skill of the source that is registered after the run.
     pub skills: Vec<String>,
+    /// How many of those were registered before this run.
+    pub already: usize,
     pub failed: Option<String>,
 }
 
@@ -80,6 +86,10 @@ pub struct ImportResult {
     pub unmapped_skills: Vec<String>,
     /// Skills registered at the group's commit although the old lock pinned another.
     pub moved_commits: Vec<String>,
+    /// The old `sources:` repositories, each with the command that registers it.
+    pub old_sources: Vec<String>,
+    /// A manifest whose lock was not found, so its skills follow their refs' heads.
+    pub no_lock: Vec<String>,
     pub old_skill: Vec<String>,
     pub start_rule: Vec<String>,
 }
@@ -100,6 +110,8 @@ pub fn import(ctx: &Ctx, args: &ImportArgs, ask: &mut dyn Ask) -> Result<ImportR
         unmapped_fields: Vec::new(),
         unmapped_skills: Vec::new(),
         moved_commits: Vec::new(),
+        old_sources: Vec::new(),
+        no_lock: Vec::new(),
         old_skill: Vec::new(),
         start_rule: Vec::new(),
     };
@@ -109,9 +121,26 @@ pub fn import(ctx: &Ctx, args: &ImportArgs, ask: &mut dyn Ask) -> Result<ImportR
     }
     out.unmapped_fields = fields.into_iter().collect();
     out.sources = out.rows.len();
-    out.registered = out.rows.iter().map(|r| r.skills.len()).sum();
+    out.registered = out
+        .rows
+        .iter()
+        .filter(|r| r.failed.is_none())
+        .map(|r| r.skills.len() - r.already)
+        .sum();
     find_old(&mut out);
     Ok(out)
+}
+
+/// A manifest and its lock. The old tool keeps the lock beside the real file, so a symlinked
+/// manifest (its setups linked `cali.yaml` into a skills repository) is followed first.
+fn place(yaml: &Path, project: bool) -> Where {
+    let real = atomic_file::canonicalize(yaml).unwrap_or_else(|_| yaml.to_path_buf());
+    let lock = real.with_file_name("cali.lock");
+    Where {
+        yaml: real,
+        lock,
+        project,
+    }
 }
 
 fn places(ctx: &Ctx, path: Option<&Path>) -> Result<Vec<Where>> {
@@ -128,31 +157,26 @@ fn places(ctx: &Ctx, path: Option<&Path>) -> Result<Vec<Where>> {
             )
             .next("roj import --from-old <path to cali.yaml>"));
         }
-        let dir = yaml.parent().map(Path::to_path_buf).unwrap_or_default();
-        let dir = atomic_file::canonicalize(&dir).unwrap_or(dir);
-        let project = ctx.has_project_root() && dir == ctx.project_root();
-        return Ok(vec![Where {
-            lock: dir.join("cali.lock"),
-            yaml,
-            project,
-        }]);
+        let found = place(&yaml, false);
+        let project = ctx.has_project_root() && found.yaml.parent() == Some(&ctx.project_root());
+        return Ok(vec![Where { project, ..found }]);
     }
     let mut found = Vec::new();
-    let global = old_config_dir();
-    if let Some(dir) = global.filter(|d| d.join("cali.yaml").is_file()) {
-        found.push(Where {
-            yaml: dir.join("cali.yaml"),
-            lock: dir.join("cali.lock"),
-            project: false,
-        });
+    // `CALI_MANIFEST` is the old tool's own way to name the machine's manifest file.
+    let named = std::env::var_os("CALI_MANIFEST")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from);
+    let global = named.filter(|f| f.is_file()).or_else(|| {
+        old_config_dir()
+            .map(|d| d.join("cali.yaml"))
+            .filter(|f| f.is_file())
+    });
+    if let Some(yaml) = global {
+        found.push(place(&yaml, false));
     }
     let root = ctx.project_root();
     if ctx.has_project_root() && root.join("cali.yaml").is_file() {
-        found.push(Where {
-            yaml: root.join("cali.yaml"),
-            lock: root.join("cali.lock"),
-            project: true,
-        });
+        found.push(place(&root.join("cali.yaml"), true));
     }
     if found.is_empty() {
         return Err(Error::new(
@@ -209,18 +233,25 @@ fn import_one(
     let text = atomic_file::read_to_string(&place.yaml)?;
     let manifest: OldManifest = serde_saphyr::from_str(&text)
         .map_err(|e| Error::new(Kind::Parse, format!("{}: {e}", display(&place.yaml))))?;
-    let lock: OldLock = match atomic_file::read_to_string_if_exists(&place.lock)? {
-        Some(t) => serde_json::from_str(&t)
-            .map_err(|e| Error::new(Kind::Parse, format!("{}: {e}", display(&place.lock))))?,
-        None => OldLock::default(),
+    let lock: OldLock = if let Some(t) = atomic_file::read_to_string_if_exists(&place.lock)? {
+        serde_json::from_str(&t)
+            .map_err(|e| Error::new(Kind::Parse, format!("{}: {e}", display(&place.lock))))?
+    } else {
+        if !manifest.skills.is_empty() {
+            out.no_lock.push(format!(
+                "{}: not found, so these skills register at the head of their refs",
+                display(&place.lock)
+            ));
+        }
+        OldLock::default()
     };
     if !manifest.targets.is_empty() {
         fields.insert("targets".into());
     }
-    if !manifest.sources.is_empty() {
-        fields.insert("sources".into());
+    for spec in &manifest.sources {
+        let repo = split_spec(spec).map_or_else(|_| spec.clone(), |(r, _, _)| r);
+        out.old_sources.push(format!("roj add {repo}"));
     }
-    let scope = if place.project { "project" } else { "machine" };
     // Skills of one repository register as one source, at the first skill's commit.
     let mut groups: BTreeMap<String, Vec<Mapped>> = BTreeMap::new();
     for (name, old) in &manifest.skills {
@@ -240,59 +271,14 @@ fn import_one(
         }
     }
     for (key, skills) in groups {
-        let first = skills.iter().find_map(|m| m.commit.clone());
-        for m in &skills {
-            if let (Some(a), Some(b)) = (&m.commit, &first)
-                && a != b
-            {
-                out.moved_commits
-                    .push(format!("{}: pinned {a}, registered at {b}", m.skill));
-            }
-        }
-        let repo = skills[0].repo.clone();
-        let source = crate::index::name_for_repo(&repo);
-        let git_ref = first
-            .clone()
-            .or_else(|| skills.iter().find_map(|m| m.git_ref.clone()));
-        let names: Vec<String> = skills.iter().map(|m| m.skill.clone()).collect();
-        let mut row = ImportRow {
-            scope: scope.into(),
-            source: source.clone(),
-            repo: key,
-            commit: first,
-            skills: names.clone(),
-            failed: None,
-        };
-        if !args.dry_run {
-            let scope = super::add::target_scope(ctx, place.project)?;
-            let registered = Manifest::load(&scope.manifest)?.source(&source);
-            let git_ref = if registered.is_some() { None } else { git_ref };
-            let added = add(
-                ctx,
-                &AddArgs {
-                    target: repo,
-                    project: place.project,
-                    git_ref,
-                    skills: names,
-                    prefer: Vec::new(),
-                    yes: args.yes,
-                },
-                ask,
-            );
-            match added {
-                Ok(r) => {
-                    row.skills = r
-                        .skills
-                        .iter()
-                        .map(|n| n.rsplit('/').next().unwrap_or(n).to_string())
-                        .collect();
-                }
-                Err(e) => {
-                    row.skills.clear();
-                    row.failed = Some(match e.next {
-                        Some(n) => format!("{}; {n}", e.message),
-                        None => e.message,
-                    });
+        let row = register_group(ctx, place, args, ask, &key, &skills)?;
+        if row.failed.is_none()
+            && let Some(at) = &row.commit
+        {
+            for m in &skills {
+                if let Some(p) = m.commit.as_ref().filter(|p| *p != at) {
+                    out.moved_commits
+                        .push(format!("{}: pinned {p}, registered at {at}", m.skill));
                 }
             }
         }
@@ -301,12 +287,85 @@ fn import_one(
     Ok(())
 }
 
+/// Registers the skills of one repository as one source, at the first pinned commit.
+fn register_group(
+    ctx: &Ctx,
+    place: &Where,
+    args: &ImportArgs,
+    ask: &mut dyn Ask,
+    key: &str,
+    skills: &[Mapped],
+) -> Result<ImportRow> {
+    let scope = if place.project { "project" } else { "machine" };
+    let pinned = skills.iter().find_map(|m| m.commit.clone());
+    let repo = skills[0].repo.clone();
+    let source = crate::index::name_for_repo(&repo);
+    let git_ref = skills.iter().find_map(|m| m.git_ref.clone());
+    let names: Vec<String> = skills.iter().map(|m| m.skill.clone()).collect();
+    let scope_files = super::add::target_scope(ctx, place.project)?;
+    let registered = Manifest::load(&scope_files.manifest)?.source(&source);
+    // A source registered before keeps the commit its lock line holds.
+    let held = registered.as_ref().and_then(|_| {
+        Lock::load(&scope_files.lock)
+            .ok()?
+            .entries
+            .iter()
+            .find(|e| e.source() == source)
+            .map(|e| e.commit.clone())
+    });
+    let mut row = ImportRow {
+        scope: scope.into(),
+        source: source.clone(),
+        repo: key.to_string(),
+        commit: held.or_else(|| pinned.clone()),
+        skills: names.clone(),
+        already: names
+            .iter()
+            .filter(|n| registered.as_ref().is_some_and(|r| r.covers(n)))
+            .count(),
+        failed: None,
+    };
+    if !args.dry_run {
+        let added = add(
+            ctx,
+            &AddArgs {
+                target: repo,
+                project: place.project,
+                git_ref: registered.is_none().then_some(git_ref).flatten(),
+                pin: registered.is_none().then(|| pinned.clone()).flatten(),
+                skills: names.clone(),
+                prefer: Vec::new(),
+                yes: args.yes,
+            },
+            ask,
+        );
+        match added {
+            Ok(r) => {
+                row.commit = Some(r.commit);
+                row.already = names.len() - r.registered;
+            }
+            Err(e) => {
+                row.failed = Some(match e.next {
+                    Some(n) => format!("{}; {n}", e.message),
+                    None => e.message,
+                });
+            }
+        }
+    }
+    Ok(row)
+}
+
 fn map_skill(
     name: &str,
     old: &OldSkill,
     locked: Option<&OldEntry>,
 ) -> std::result::Result<Mapped, String> {
     let (repo, spec_path, spec_ref) = split_spec(&old.source)?;
+    if repo.eq_ignore_ascii_case("rojcarranza/cali") {
+        return Err(
+            "the old tool's own skill; /roj replaces it, so Roj does not register it".into(),
+        );
+    }
     let path = locked
         .map(|l| l.path.clone())
         .filter(|p| !p.is_empty())
@@ -423,14 +482,17 @@ impl Report for ImportResult {
             lines.push(match &r.failed {
                 Some(why) => format!("  {} ({})  left out: {why}", r.source, r.scope),
                 None => format!(
-                    "  {} ({})  {commit}  {}",
+                    "  {} ({})  {commit}  {} already  {}",
                     r.source,
                     r.scope,
+                    r.already,
                     r.skills.join(" ")
                 ),
             });
         }
         for (label, list) in [
+            ("sources", &self.old_sources),
+            ("no-lock-found", &self.no_lock),
             ("unmapped-skills", &self.unmapped_skills),
             ("moved-commits", &self.moved_commits),
         ] {

@@ -59,7 +59,8 @@ roj doctor
 ```
 
 `roj import` reads the old `cali.yaml` and `cali.lock` from the old tool's config folder and from the project, and registers each skill at the commit the lock pins.
-It reports fields Roj has no use for (`targets`, `requires`, `load`), skills it cannot register with the reason, the old skill and any `using-superpowers` start rule it finds; it removes nothing.
+It reports fields Roj has no use for (`targets`, `requires`, `load`), skills it cannot register with the reason (the old tool's own `cali` skill among them), the old `sources:` repositories each with the `roj add` that registers it, the old skill and any `using-superpowers` start rule it finds; it removes nothing.
+A source Roj already holds, such as one from `roj starter`, keeps its commit; the row says so.
 Delete the old skill folder and the start rule yourself once `roj doctor` is clean.
 
 ## Uninstall

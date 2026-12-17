@@ -679,7 +679,7 @@ Starting an agent from a terminal, or by voice, both start a model, so both belo
 
 ## 13. The built-in set
 
-A starter pack of nineteen skills, one per job, registered on first run, pinned and loaded only when chosen.
+A starter pack of nineteen skills, one per job, registered by `roj starter`, pinned and loaded only when chosen.
 Each is fetched from its own repository.
 Where collections overlap one is picked and the runner-up named.
 The pack is fixed in piece 10, after the review comparison.

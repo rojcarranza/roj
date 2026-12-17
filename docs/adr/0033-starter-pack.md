@@ -8,13 +8,13 @@ Whole collections give three skills for tests-first and three for debugging, so 
 
 ## Decision
 
-First run registers one skill per job (nineteen), pinned and loaded on demand, each fetched from its own repository with the runner-up named in the architecture.
+`roj starter` registers one skill per job (nineteen), pinned and loaded on demand, each fetched from its own repository with the runner-up named in the architecture.
 Roj’s own `roj` skill and crew file come with every install.
 
 ## Update, 17 December 2026
 
-`roj starter` registers the pack: each collection at the commit the program carries, so the same release gives the same skills.
-The review pick is `ponytail-review`, registered from its source as it is; the comparison with `code-review-and-quality` on three real changes is in the 1.0 release notes.
+`roj starter` registers the pack: each collection is fetched at the commit the program carries, so the same release gives the same skills, and recorded with no ref, so it follows its default branch.
+The review pick is `ponytail-review`, registered from its source as it is; the comparison with `code-review-and-quality` on three real changes is in [review-comparison.md](../review-comparison.md).
 A newer commit reaches a person only through `roj update`.
 
 ## Alternatives considered
