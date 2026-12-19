@@ -31,9 +31,11 @@ impl Resampler {
         while self.pos + self.step <= self.mono.len() as f64 {
             let (start, end) = (self.pos, self.pos + self.step);
             let mut sum = 0.0_f64;
-            for i in (start as usize)..(end.ceil() as usize) {
+            let first = start as usize;
+            for (i, v) in self.mono[first..end.ceil() as usize].iter().enumerate() {
+                let i = first + i;
                 let overlap = end.min((i + 1) as f64) - start.max(i as f64);
-                sum += f64::from(self.mono[i]) * overlap;
+                sum += f64::from(*v) * overlap;
             }
             out.push((sum / self.step) as f32);
             self.pos = end;
