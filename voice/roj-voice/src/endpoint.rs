@@ -70,7 +70,7 @@ mod tests {
         last
     }
 
-    // Intent: a request ends after 0.8 s of silence or 30 s (PRD VOI-2, docs/voice.md).
+    // Intent: a request ends after 0.8 s of silence or 30 s (docs/voice.md, Use step 2).
     #[test]
     fn ends_after_point_eight_seconds_of_silence_following_speech() {
         let mut e = Endpointer::new(0.8, 30.0);

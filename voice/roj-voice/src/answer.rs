@@ -35,7 +35,7 @@ pub fn is_clear_yes(transcript: &str) -> bool {
 mod tests {
     use super::is_clear_yes;
 
-    // Intent: permission prompts are asked aloud and anything but a clear yes is no (PRD VOI-2, docs/voice.md).
+    // Intent: permission prompts are asked aloud and anything but a clear yes is no (docs/voice.md, Use step 4).
     #[test]
     fn only_a_short_plain_yes_allows() {
         for yes in ["Yes.", "yes please", "Yeah", "Go ahead.", "do it"] {

@@ -110,7 +110,7 @@ pub fn chime() {
 mod tests {
     use super::*;
 
-    // Intent: the first sentence is spoken as soon as it arrives (PRD VOI-2, docs/voice.md).
+    // Intent: the first sentence is spoken as soon as it arrives (docs/voice.md, Use step 3).
     #[test]
     fn a_sentence_is_released_when_the_next_word_shows_it_ended() {
         let (done, rest) = take_sentences("It is sunny. Tomorrow rain");

@@ -159,7 +159,7 @@ impl Drop for Session {
 mod tests {
     use super::*;
 
-    // Intent: one long-lived stream-json conversation; replies are spoken as they stream (PRD VOI-2, docs/voice.md).
+    // Intent: one long-lived stream-json conversation; replies are spoken as they stream (docs/voice.md, Use step 3).
     #[test]
     fn streamed_text_delta_becomes_text_and_other_events_are_ignored() {
         let delta = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello there."}}}"#;
@@ -174,7 +174,7 @@ mod tests {
         );
     }
 
-    // Intent: permission prompts are asked aloud with what the tool will do (PRD VOI-2, docs/voice.md).
+    // Intent: permission prompts are asked aloud with what the tool will do (docs/voice.md, Use step 4).
     #[test]
     fn a_tool_permission_request_carries_its_id_and_a_speakable_summary() {
         let req = r#"{"type":"control_request","request_id":"req_7","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"roj list"}}}"#;

@@ -1,4 +1,5 @@
-//! Which answers may be spoken. A turn is open from a request sent until its result.
+//! Which answers may be spoken. A turn is open from a request sent until its result, and
+//! also whenever Claude Code sends answer text or a permission prompt.
 //! Interrupting an open turn with the wake word keeps that turn's answer silent.
 //! One flag, not a count: Claude Code may fold a queued message into the running turn,
 //! so a count could stay above zero and silence every later answer.
@@ -38,7 +39,7 @@ impl Turns {
 mod tests {
     use super::Turns;
 
-    // Intent: saying the wake word again stops the speech and the rest of that answer (PRD VOI-2, docs/voice.md step 5).
+    // Intent: saying the wake word again stops the speech and the rest of that answer (docs/voice.md, Use step 1).
     #[test]
     fn an_interrupted_answer_stays_silent_and_the_next_is_spoken() {
         let mut t = Turns::default();

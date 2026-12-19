@@ -56,7 +56,7 @@ impl Mic {
 mod tests {
     use super::*;
 
-    // Intent: the microphone is read as 16 kHz mono whatever the device gives (PRD VOI-2, docs/voice.md).
+    // Intent: the microphone is read as 16 kHz mono whatever the device gives (architecture chapter 12).
     #[test]
     fn stereo_48k_becomes_mono_16k_with_a_third_of_the_samples() {
         let stereo: Vec<f32> = (0..960).flat_map(|i| [i as f32, i as f32 + 2.0]).collect();

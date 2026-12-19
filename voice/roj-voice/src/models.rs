@@ -115,7 +115,7 @@ fn ensure_from(models_dir: &Path, model: &Model, url: &str) -> Result<PathBuf, S
 mod tests {
     use super::*;
 
-    // Intent: models are fetched on first run and checksummed (PRD VOI-2, docs/voice.md).
+    // Intent: models are fetched on first run and checksummed (architecture chapter 12).
     #[test]
     fn sha256_matches_the_known_digest_of_abc() {
         let dir = std::env::temp_dir().join(format!("roj-voice-test-{}", std::process::id()));
@@ -177,7 +177,7 @@ mod tests {
         (model, format!("file://{}", tar.display()))
     }
 
-    // Intent: a model that fails its checksum installs nothing (PRD VOI-2, docs/voice.md).
+    // Intent: a model that fails its checksum installs nothing (architecture chapter 12).
     #[test]
     fn a_wrong_checksum_installs_nothing() {
         let dir = scratch("sum");
