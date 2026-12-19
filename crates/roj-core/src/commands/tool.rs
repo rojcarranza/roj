@@ -211,7 +211,12 @@ impl Report for ToolListResult {
         self.tools
             .iter()
             .find(|t| t.allowed.is_some_and(|a| a != Allowed::Allowed))
-            .map(|t| format!("roj show {}, then roj tool allow {}", t.name, t.name))
+            .map(|t| {
+                format!(
+                    "roj show {0}, then roj tool allow {0} --version <the version it printed>",
+                    t.name
+                )
+            })
     }
 }
 

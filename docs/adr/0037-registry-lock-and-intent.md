@@ -10,7 +10,7 @@ Both were reproduced with the real program.
 
 ## Decision
 
-- `roj add`, `roj add --prefer`, `roj update` (and `--undo`), `roj remove` (with `--unused` and `--undo`), `roj doctor --fix`, `roj tool add` and `remove`, and `roj setup` take the registry lock, a lock on `registry.lock` in the data folder, for their writes.
+- `roj add`, `roj add --prefer`, `roj update` (and `--undo`), `roj remove` (with `--unused` and `--undo`), `roj doctor --fix`, `roj tool add`, `remove` and `allow`, and `roj setup` take the registry lock, a lock on `registry.lock` in the data folder, for their writes.
   The operating system frees it when the program ends however it ends, so there is no stale lock file.
   A command waits up to two minutes, then fails with a `state` error that says what it waited for.
 - `roj add`, `roj update` and `roj remove --unused` plan, fetch and ask without the lock, so a slow fetch or an open question holds no other command.

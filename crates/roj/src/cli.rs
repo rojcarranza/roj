@@ -1,4 +1,5 @@
-//! The program's own flags, which every command accepts.
+//! The program's own flags, which every command accepts except `--version`, which only
+//! `roj --version` takes.
 
 use crate::commands::Cmd;
 use clap::{Parser, ValueEnum};

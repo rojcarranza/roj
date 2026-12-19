@@ -75,7 +75,7 @@ data/
   registry.intent                             what a registry command is doing, present only while it runs; a kill leaves it
 ```
 
-Every command that changes the registry (`add`, `update` and `--undo`, `remove` and `--unused` and `--undo`, `doctor --fix`, `tool add` and `tool remove`, `setup`) holds the registry lock while it writes, so two of them never save over each other; `add`, `update` and `remove --unused` fetch and ask before they take it, then read the registry again and fail with `conflict` if another command changed what they planned.
+Every command that changes the registry (`add`, `update` and `--undo`, `remove` and `--unused` and `--undo`, `doctor --fix`, `tool add`, `tool remove` and `tool allow`, `setup`) holds the registry lock while it writes, so two of them never save over each other; `add`, `update` and `remove --unused` fetch and ask before they take it, then read the registry again and fail with `conflict` if another command changed what they planned.
 A command that cannot get the lock within two minutes fails with `state`.
 `add`, `update` and `remove` write each step to `registry.intent` before they do it and delete it last; the next command of any kind first undoes what a leftover one lists, and fails with `io` naming the step if one cannot be undone (ADR-0037).
 
@@ -553,7 +553,7 @@ next: roj show superpowers/test-driven-development
 A skill or tool name. `--files` lists the files.
 **Output.**
 Source, commit, the day the commit was copied here (`copied`, when the lock records it), licence, scripts, tools its collection brings, `requires` (other registered skills its files name as `source/skill` or `source:skill`), state, the job it fills, the preference lines and playbooks that name it, and a flag when its text tells the agent to use the host's own skill tool.
-For a tool: kind, use line, the program or a script's interpreter and where it is found, the install hint, and for a script its stored text, whether the stored copy matches the lock, and whether this version is allowed.
+For a tool: kind, use line, the program or a script's interpreter and where it is found, the install hint, and for a script its stored text, whether the stored copy matches the lock, and whether this version is allowed. A script's version (the hash an allow names) is printed on a `version:` line, and the next step for a script not yet allowed is `roj tool allow <name> --version <version>`.
 `roj add` and `roj update` record the copy day in `roj.lock`.
 The licence is the one recorded when the skill was stored; a copy stored before Roj recorded it says `unknown`.
 **Failures.** `not-found` (lists neighbours); `parse` (an unreadable skill header).
@@ -606,7 +606,7 @@ merged[1]:
 scripts-changed[1]:
   superpowers/hooks-check  check.sh
 tools-changed[1]:
-  superpowers/pr-checks  changed  script: scripts/pr-checks.sh  allow withdrawn; read it, then roj tool allow again
+  superpowers/pr-checks  changed  script: scripts/pr-checks.sh  allow withdrawn; read it, then roj tool allow superpowers/pr-checks --version <the version roj show prints>
     scripts/pr-checks.sh:
     @@ -3 +3 @@
     -gh pr checks "$1"
@@ -901,8 +901,8 @@ Roj's own flags go before the name; everything after the name is the tool's.
 **Inputs.**
 A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
 **Output.**
-Resolves the name; for a script, copies the entry and script into a private scratch folder, checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
-**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names `roj remove`, then `roj add`). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
+Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
+**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow <name> --version <version>`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names `roj remove`, then `roj add`), or whose script changed between the early check and the private copy (`changed while it was starting`; run it again). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
 A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
 A tool's own failure is its own exit code.
 **Agent output.**

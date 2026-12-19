@@ -215,7 +215,11 @@ impl Report for UpdateResult {
                     let _ = write!(head, "  script: {s}");
                 }
                 if t.allow_lost {
-                    head.push_str("  allow withdrawn; read it, then roj tool allow again");
+                    let _ = write!(
+                        head,
+                        "  allow withdrawn; read it, then roj tool allow {} --version <the version roj show prints>",
+                        t.tool
+                    );
                 }
                 lines.push(head);
                 lines.extend(t.diff.iter().map(|d| format!("    {d}")));

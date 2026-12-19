@@ -171,7 +171,7 @@ registered 2 skills, 3 tools
 scripts: 2, not allowed yet
 $ roj run pr-checks 412
 refused: script pr-checks is new at 9f2c1ab
-next: roj show pr-checks, then roj tool allow pr-checks
+next: roj show pr-checks, then roj tool allow pr-checks --version sha256:4c2e...
 $ roj tool allow pr-checks --version sha256:4c2e...
 allowed pr-checks at 9f2c1ab
 ```

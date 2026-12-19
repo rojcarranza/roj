@@ -153,11 +153,10 @@ pub(super) struct ToolItem {
     /// records have none, and undo then leaves the allow list alone.
     #[serde(default)]
     pub allow_before: Option<Vec<AllowEntry>>,
-}
-
-/// The names of every tool the update touches, before or after.
-fn names_of(before: &[ToolEntry], after: &[ToolEntry]) -> Vec<String> {
-    before.iter().chain(after).map(|e| e.name.clone()).collect()
+    /// The tools the update added, changed or removed: undo restores only their allows, so
+    /// an allow given meanwhile to a tool the update left alone stays.
+    #[serde(default)]
+    pub changed_tools: Vec<String>,
 }
 
 /// Writes one plan's stored folder and lock lines, keeping the old folder in the record.
@@ -179,8 +178,10 @@ pub(super) fn apply(
     }
     lock.set_tools(&plan.source, plan.after.clone());
     let allow = AllowList::load(&ctx.dirs)?;
+    let changed: Vec<String> = plan.changes.iter().map(|c| c.tool.clone()).collect();
     Ok(ToolItem {
-        allow_before: Some(allow.entries_of(&names_of(&plan.before, &plan.after))),
+        allow_before: Some(allow.entries_of(&changed)),
+        changed_tools: changed,
         source: plan.source.clone(),
         before: plan.before.clone(),
         after: plan.after.clone(),
@@ -208,7 +209,7 @@ pub(super) fn undo(
     if let Some(kept) = &item.allow_before {
         let mut allow = AllowList::load(&ctx.dirs)?;
         rollback.will_save(allow.path())?;
-        allow.restore(&names_of(&item.before, &item.after), kept);
+        allow.restore(&item.changed_tools, kept);
         allow.save()?;
     }
     Ok(())

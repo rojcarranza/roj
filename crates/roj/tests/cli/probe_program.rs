@@ -16,14 +16,12 @@ fn main() {
     if code.is_some() {
         args.remove(0);
     }
-    // The caller's view of the script while a test changes it: say the program has started,
-    // wait for the go file, then print what the first argument holds now.
-    if let Some(started) = std::env::var_os("PROBE_STARTED") {
-        std::fs::write(started, b"started").unwrap();
-        let go = std::env::var_os("PROBE_WAIT_FOR").unwrap();
-        while !std::path::Path::new(&go).exists() {
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+    // A test changes the script while the program waits: it says it started, then blocks until
+    // the test writes a line to its standard input, which `roj run` passes through.
+    if std::env::var_os("PROBE_PAUSE").is_some() {
+        println!("started");
+        std::io::stdout().flush().unwrap();
+        std::io::stdin().read_line(&mut String::new()).unwrap();
     }
     let mut out = std::io::stdout().lock();
     if std::env::var_os("PROBE_READ_FIRST").is_some() {

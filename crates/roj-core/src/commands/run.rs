@@ -142,7 +142,44 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
 /// checked.
 struct PrivateCopy {
     script: std::path::PathBuf,
+    // Declared before the folder so the lock is released first; a folder that holds an open
+    // file cannot be removed on Windows.
+    _lock: std::fs::File,
     _scratch: Scratch,
+}
+
+/// Names a run's private folders in `data/tmp`; each holds `RUN_LOCK`.
+const COPY_FOLDER: &str = "tool-run";
+const RUN_LOCK: &str = "run.lock";
+
+/// Removes the private folders of runs that were killed: the folder is removed on a normal
+/// end, but a signal or a kill ends the program with no chance to clean up. The operating
+/// system frees a run's lock whenever it ends, so a lock this command can take belongs to a
+/// run that is gone, and one it cannot take belongs to a run still going.
+fn sweep_dead_copies(data: &std::path::Path) {
+    let tmp = data.join("tmp");
+    let Ok(entries) = std::fs::read_dir(&tmp) else {
+        return;
+    };
+    for entry in entries.filter_map(std::result::Result::ok) {
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(COPY_FOLDER) {
+            continue;
+        }
+        let Ok(file) = std::fs::OpenOptions::new()
+            .write(true)
+            .open(entry.path().join(RUN_LOCK))
+        else {
+            continue;
+        };
+        let dead = file.try_lock().is_ok();
+        drop(file);
+        if dead {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+    // Fails, and stays, while any other command still has a folder there.
+    let _ = std::fs::remove_dir(&tmp);
 }
 
 /// Copies the stored entry and script into a private folder, hashes that copy and starts
@@ -157,12 +194,22 @@ fn private_copy(ctx: &Ctx, t: &ToolInfo) -> Result<PrivateCopy> {
     else {
         return Err(missing());
     };
-    let scratch = Scratch::new(&ctx.dirs.data, "run")?;
+    sweep_dead_copies(&ctx.dirs.data);
+    let scratch = Scratch::new(&ctx.dirs.data, COPY_FOLDER)?;
+    let lock_path = scratch.path().join(RUN_LOCK);
+    let lock = std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&lock_path)
+        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    lock.lock()
+        .map_err(|e| Error::io(display(&lock_path), &e))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         atomic_file::set_permissions(scratch.path(), std::fs::Permissions::from_mode(0o700))?;
     }
+    pause_before_copy();
     for part in [path.as_str(), script] {
         let target = scratch.path().join(part);
         if let Some(parent) = target.parent() {
@@ -188,9 +235,25 @@ fn private_copy(ctx: &Ctx, t: &ToolInfo) -> Result<PrivateCopy> {
     }
     Ok(PrivateCopy {
         script: scratch.path().join(script),
+        _lock: lock,
         _scratch: scratch,
     })
 }
+
+/// Holds a run just before it copies the script, after its early checks, so a test can
+/// update the collection in that gap: it says so on standard error and waits for a line on
+/// standard input. Not in release builds.
+#[cfg(debug_assertions)]
+fn pause_before_copy() {
+    use std::io::Write as _;
+    if std::env::var_os("ROJ_TEST_PAUSE_BEFORE_COPY").is_some() {
+        let _ = writeln!(std::io::stderr(), "roj-test: paused before the copy");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn pause_before_copy() {}
 
 /// The refusal of a script that is new or changed since its allow.
 fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {
@@ -201,8 +264,9 @@ fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {
         format!("script {} is new at {at} and was never allowed", t.name)
     };
     Error::new(Kind::Refused, what).next(format!(
-        "roj show {0}, read the script, then roj tool allow {0}",
-        t.name
+        "roj show {0}, read the script, then roj tool allow {0} --version {1}",
+        t.name,
+        t.hash.as_deref().unwrap_or("<version>")
     ))
 }
 

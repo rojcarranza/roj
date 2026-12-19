@@ -277,7 +277,10 @@ fn a_script_runs_only_at_the_version_that_was_allowed() {
     );
     assert_eq!(
         err["error"]["next"],
-        "roj show pack/x, read the script, then roj tool allow pack/x"
+        format!(
+            "roj show pack/x, read the script, then roj tool allow pack/x --version {}",
+            shown_version(&h, "pack/x")
+        )
     );
     assert!(!mark.exists(), "an unallowed script was started");
 
@@ -318,6 +321,24 @@ fn a_script_runs_only_at_the_version_that_was_allowed() {
     assert!(!mark.exists(), "a changed script was started");
 }
 
+/// The same command as a plain one, to give it pipes the test reads and writes by hand.
+fn detached(cmd: &assert_cmd::Command) -> std::process::Command {
+    let mut plain = std::process::Command::new(cmd.get_program());
+    plain.args(cmd.get_args());
+    for (key, value) in cmd.get_envs() {
+        match value {
+            Some(v) => plain.env(key, v),
+            None => plain.env_remove(key),
+        };
+    }
+    plain
+}
+
+fn shown_version(h: &Home, tool: &str) -> String {
+    let out = roj_probe(h).args(["show", tool]).output().unwrap();
+    json(&out.stdout)["version"].as_str().unwrap().to_string()
+}
+
 /// Source: the owner's finding T1 of the TLA+ design check: `roj run` checked the stored
 /// script's hash and then started it by its stored path, so an update between the two ran a
 /// version nobody allowed. The script the tool reads is the copy that was checked.
@@ -333,33 +354,114 @@ fn an_update_while_a_script_starts_does_not_change_the_script_that_runs() {
         .args(["tool", "allow", "pack/x"])
         .assert()
         .success();
-    let started = h.dir.path().join("started");
-    let go = h.dir.path().join("go");
-    let running = {
-        let mut cmd = roj_probe(&h);
-        cmd.env("PROBE_STARTED", &started)
-            .env("PROBE_WAIT_FOR", &go)
-            .env("PROBE_READ_FIRST", "1")
-            .args(["run", "pack/x"])
-            .timeout(std::time::Duration::from_secs(60));
-        std::thread::spawn(move || cmd.output().unwrap())
-    };
-    while !started.exists() {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    let mut running = roj_probe(&h);
+    running
+        .env("PROBE_PAUSE", "1")
+        .env("PROBE_READ_FIRST", "1")
+        .args(["run", "pack/x"]);
+    let mut child = detached(&running)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = std::io::BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut out, &mut line).unwrap();
+    assert_eq!(line, "started\n");
 
     write(&c, "tools/x.txt", "version two\n");
     git(&c, &["add", "-A"]);
     git(&c, &["commit", "-qm", "changes the script"]);
     roj_probe(&h).args(["update", "--yes"]).assert().success();
-    write(h.dir.path(), "go", "go");
-    let out = running.join().unwrap();
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"go\n").unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut out, &mut bytes).unwrap();
+    let rest = String::from_utf8_lossy(&bytes).into_owned();
+    assert!(child.wait().unwrap().success());
     assert!(
-        stdout.contains("content:version one\n"),
-        "the tool read another version than the one checked: {stdout}"
+        rest.contains("content:version one\n"),
+        "the tool read another version than the one checked: {rest}"
     );
+}
+
+/// Source: the review of T1: the copy's own hash check is what stops an update that lands
+/// after the early check and before the copy, so nothing may start then.
+#[test]
+fn an_update_between_the_early_check_and_the_copy_starts_nothing() {
+    let h = Home::new();
+    let mark = h.dir.path().join("mark");
+    let c = script_pack(&h);
+    roj_probe(&h)
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    roj_probe(&h)
+        .args(["tool", "allow", "pack/x"])
+        .assert()
+        .success();
+    let mut held = roj_probe(&h);
+    held.env("ROJ_TEST_PAUSE_BEFORE_COPY", "1")
+        .env("PROBE_MARK", &mark)
+        .args(["run", "pack/x"]);
+    let mut child = detached(&held)
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut err, &mut line).unwrap();
+    assert_eq!(line, "roj-test: paused before the copy\n");
+
+    write(&c, "tools/x.txt", "version two\n");
+    git(&c, &["add", "-A"]);
+    git(&c, &["commit", "-qm", "changes the script"]);
+    roj_probe(&h).args(["update", "--yes"]).assert().success();
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"go\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(said.contains("changed while it was starting"), "{said}");
+    assert!(!mark.exists(), "a version nobody allowed was started");
+}
+
+/// Source: the review of T1: a run that is killed cannot remove its private copy, so the next
+/// run removes the copies of runs that are gone and leaves one a live run still holds.
+#[test]
+fn the_next_run_removes_the_private_copy_of_a_killed_run_and_keeps_a_live_ones() {
+    let h = Home::new();
+    let c = script_pack(&h);
+    roj_probe(&h)
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    roj_probe(&h)
+        .args(["tool", "allow", "pack/x"])
+        .assert()
+        .success();
+    let tmp = h.data().join("tmp");
+    let dead = tmp.join("tool-run-1-1");
+    let live = tmp.join("tool-run-2-2");
+    for dir in [&dead, &live] {
+        write(dir, "run.lock", "");
+        write(dir, "tools/x.txt", "left behind");
+    }
+    let held = std::fs::File::options()
+        .write(true)
+        .open(live.join("run.lock"))
+        .unwrap();
+    held.lock().unwrap();
+
+    roj_probe(&h).args(["run", "pack/x"]).assert().success();
+    assert!(!dead.exists(), "the copy of a killed run was left");
+    assert!(
+        live.join("tools/x.txt").exists(),
+        "a live run's copy was removed"
+    );
+    drop(held);
+    roj_probe(&h).args(["run", "pack/x"]).assert().success();
+    assert!(!tmp.exists(), "nothing is left in tmp when no run is going");
 }
 
 fn approve(h: &Home, dir: &Path, args: &[&str]) {

@@ -529,6 +529,16 @@ fn an_allow_given_with_the_version_read_refuses_a_script_that_has_changed_since(
         .assert()
         .success();
     let read = shown_version(&h, &bin);
+    let shown = stdout(
+        h.roj()
+            .env("PATH", path_with_git(&bin))
+            .args(["show", "pack/pr-checks"]),
+        0,
+    );
+    assert_eq!(
+        shown["next"],
+        format!("roj tool allow pack/pr-checks --version {read}")
+    );
     write(&c, "tools/pr-checks.sh", "#!/bin/sh\necho checks\n");
     commit_all(&c, "script changes");
     h.roj().args(["update", "--yes"]).assert().success();
@@ -618,4 +628,51 @@ fn update_undo_leaves_a_script_never_allowed_before_the_update_not_allowed() {
 
     h.roj().args(["update", "--undo"]).assert().success();
     assert_eq!(allowed_state(&h, &bin), "not-allowed");
+}
+
+/// Source: the review of T3 and flows.md section 7: undo restores the allows of the tools the
+/// update changed, so an allow given meanwhile to a tool the update left alone stays.
+#[test]
+fn update_undo_keeps_an_allow_given_to_a_tool_the_update_did_not_change() {
+    let h = Home::new();
+    let marker = h.dir.path().join("ran");
+    let c = tool_pack(&h, &marker);
+    write(
+        &c,
+        "tools/other.toml",
+        "use = \"another\"\nrun = [\"sh\", \"tools/other.sh\"]\n",
+    );
+    write(&c, "tools/other.sh", "#!/bin/sh\necho other\n");
+    commit_all(&c, "a second tool");
+    let bin = bin_with_sh(&h);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    write(&c, "tools/pr-checks.sh", "#!/bin/sh\necho checks\n");
+    commit_all(&c, "one script changes");
+    h.roj().args(["update", "--yes"]).assert().success();
+    h.roj()
+        .args(["tool", "allow", "pack/other"])
+        .assert()
+        .success();
+
+    h.roj().args(["update", "--undo"]).assert().success();
+    let list = stdout(
+        h.roj()
+            .env("PATH", path_with_git(&bin))
+            .args(["tool", "list"]),
+        0,
+    );
+    let state = |name: &str| {
+        list["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap()["allowed"]
+            .clone()
+    };
+    assert_eq!(state("pack/other"), "allowed");
+    assert_eq!(state("pack/pr-checks"), "not-allowed");
 }
