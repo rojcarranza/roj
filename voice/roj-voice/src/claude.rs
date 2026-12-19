@@ -68,6 +68,15 @@ pub fn describe(tool: &str, input: &Value) -> String {
     }
 }
 
+/// Tools whose effect stays in the user's own files. Anything else (a shell, the network, an
+/// outside service, a tool this list does not know) acts beyond the machine or cannot be told,
+/// so its yes must be typed: any voice in the room could otherwise approve it.
+const LOCAL_TOOLS: [&str; 6] = ["Read", "Glob", "Grep", "LS", "Edit", "Write"];
+
+pub fn spoken_yes_allowed(tool: &str) -> bool {
+    LOCAL_TOOLS.contains(&tool)
+}
+
 pub fn user_message(text: &str) -> String {
     json!({"type":"user","message":{"role":"user","content":text}}).to_string()
 }
@@ -160,6 +169,24 @@ impl Drop for Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Intent: a tool that can act outside the machine is never approved by a spoken yes, because any voice in the room could say it (docs/voice.md, Use step 4).
+    #[test]
+    fn only_file_tools_may_be_approved_by_voice() {
+        for tool in ["Read", "Glob", "Grep", "Edit", "Write"] {
+            assert!(spoken_yes_allowed(tool), "{tool}");
+        }
+        for tool in [
+            "Bash",
+            "WebFetch",
+            "WebSearch",
+            "mcp__github__create_issue",
+            "Task",
+            "",
+        ] {
+            assert!(!spoken_yes_allowed(tool), "{tool}");
+        }
+    }
 
     // Intent: one long-lived stream-json conversation; replies are spoken as they stream (docs/voice.md, Use step 3).
     #[test]

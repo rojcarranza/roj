@@ -676,7 +676,7 @@ Its native code comes from `sherpa-onnx-sys`, which downloads the speech library
 | Listen | `cpal` reads the microphone at 16 kHz mono; the zh-en 3M int8 keyword spotter listens for the wake phrase (default "First Mate", threshold 0.3, boost 1.0); a chime plays on a wake |
 | Request | The Silero detector ends the request after 0.8 s of silence or 30 s; Parakeet TDT 0.6B v2 int8 turns it into text on the Mac; no audio is kept |
 | Think | One long-lived `claude -p` in stream-json mode, the user's own Claude Code and sign-in, never `--bare`, with `ROJ_HOST=voice` and a prompt asking for short spoken answers; Manual permission mode |
-| Ask | A permission prompt is read aloud and the answer is listened for; anything but a clear yes, silence included, is no |
+| Ask | A permission prompt is read aloud. For a tool that only touches the user's files the answer is listened for, and anything but a clear yes, silence included, is no; for any other tool a spoken yes is never taken, only a typed one |
 | Speak | The first sentence goes to the macOS `say` voice as soon as it arrives; the wake word stops the speech |
 | Terminal | Typed lines join the same conversation and the replies print |
 

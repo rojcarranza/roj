@@ -1,7 +1,7 @@
 //! The listening loop: wake, take a request, ask Claude Code, speak the answer.
 use crate::answer::is_clear_yes;
 use crate::audio::Mic;
-use crate::claude::{Event, Session};
+use crate::claude::{self, Event, Session};
 use crate::config::{Config, Paths};
 use crate::endpoint::Turn;
 use crate::engines::{Transcriber, Vad, WakeSpotter};
@@ -25,6 +25,8 @@ struct Pending {
     tool: String,
     summary: String,
     input: String,
+    /// A yes for this tool is taken from the keyboard only, never from speech.
+    typed_only: bool,
 }
 
 /// What a capture is for.
@@ -102,12 +104,32 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
             && !speaker.is_speaking()
             && let Some(p) = asks.pop_front()
         {
-            speaker.say(&format!("May I use {}? Say yes or no.", p.summary));
             println!("[permission] {}: {}", p.tool, p.input);
-            asking = Some(p);
+            if !p.typed_only {
+                speaker.say(&format!("May I use {}? Say yes or no.", p.summary));
+                asking = Some(p);
+            } else if headless {
+                println!("[refused {}]", p.tool);
+                speaker.say(&format!(
+                    "I refused {}: it needs a typed yes and nobody can type here.",
+                    p.summary
+                ));
+                session
+                    .answer_permission(&p.id, false)
+                    .map_err(|e| e.to_string())?;
+            } else {
+                speaker.say(&format!(
+                    "May I use {}? Type yes in the terminal; speech cannot allow it.",
+                    p.summary
+                ));
+                asking = Some(p);
+            }
         }
         // The question is spoken first; the answer is listened for once it has finished.
-        if asking.is_some() && !pipeline.is_capturing() && !speaker.is_speaking() {
+        if asking.as_ref().is_some_and(|p| !p.typed_only)
+            && !pipeline.is_capturing()
+            && !speaker.is_speaking()
+        {
             purpose = Purpose::Permission;
             pipeline.begin_capture();
         }
@@ -206,6 +228,7 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
                 turns.answering();
                 asks.push_back(Pending {
                     id,
+                    typed_only: !claude::spoken_yes_allowed(&tool),
                     tool,
                     summary,
                     input,
