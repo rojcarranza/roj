@@ -276,7 +276,7 @@ $ roj stats --unused
 ![Flow of install and setup.](diagrams/install.svg)
 
 1. Run the one shell command in the shell where the editor runs: Git Bash for VS Code on Windows, WSL Ubuntu for projects opened inside WSL.
-2. The installer detects the system, downloads the release file, checks its checksum and puts `roj` on the path of that shell.
+2. The installer detects the system, downloads the release file, checks its checksum and adds `~/.local/bin` to that shell's start-up files; open a new shell, or run `export PATH="$HOME/.local/bin:$PATH"` in the same one.
 3. Both shells can have Roj at once; each is its own Roj with its own skills and journal.
 4. On Windows, Roj prints paths with forward slashes, so a path survives a Git Bash command line.
 

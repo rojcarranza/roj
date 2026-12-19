@@ -1,8 +1,8 @@
 # Install
 
 Roj is one program with no runtime.
-The installer puts it in `~/.local/bin`; add that folder to your `PATH` if your shell does not already have it.
-The installer also adds that folder to your shell's start-up file, so a new terminal finds `roj` by itself.
+The installer puts it in `~/.local/bin` and adds that folder to the start-up files of `sh`, `bash`, `zsh` and `fish`, so a new Git Bash, bash, zsh or fish window finds `roj`.
+The shell you ran it in does not change, and PowerShell and cmd do not read those files.
 
 ## The one command
 
