@@ -81,12 +81,31 @@ pub fn user_message(text: &str) -> String {
     json!({"type":"user","message":{"role":"user","content":text}}).to_string()
 }
 
-pub fn permission_reply(id: &str, allow: bool) -> String {
-    let behavior = if allow {
+/// What the user decided, which decides the words Claude Code reads when it is refused.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Answer {
+    Allow,
+    /// No yes was heard or typed.
+    Silence,
+    /// The tool needs a typed yes and nobody can type, so asking again would only be refused again.
+    NeedsTyping,
+}
+
+impl Answer {
+    pub fn from_yes(yes: bool) -> Answer {
+        if yes { Answer::Allow } else { Answer::Silence }
+    }
+}
+
+pub fn permission_reply(id: &str, answer: Answer) -> String {
+    let behavior = match answer {
         // No updatedInput: Claude Code keeps the input it asked about, and rejects a non-object.
-        json!({"behavior":"allow"})
-    } else {
-        json!({"behavior":"deny","message":"The user did not say a clear yes."})
+        Answer::Allow => json!({"behavior":"allow"}),
+        Answer::Silence => {
+            json!({"behavior":"deny","message":"The user did not say a clear yes."})
+        }
+        Answer::NeedsTyping => json!({"behavior":"deny","message":
+            "This tool needs a yes typed at a terminal and cannot be approved by voice here. Do not retry it; tell the user plainly that it was not run."}),
     };
     json!({"type":"control_response","response":{"subtype":"success","request_id":id,"response":behavior}}).to_string()
 }
@@ -150,8 +169,8 @@ impl Session {
         self.send(&user_message(text))
     }
 
-    pub fn answer_permission(&mut self, id: &str, allow: bool) -> std::io::Result<()> {
-        self.send(&permission_reply(id, allow))
+    pub fn answer_permission(&mut self, id: &str, answer: Answer) -> std::io::Result<()> {
+        self.send(&permission_reply(id, answer))
     }
 
     pub fn is_alive(&mut self) -> bool {
@@ -220,18 +239,32 @@ mod tests {
 
     #[test]
     fn replies_are_one_json_line_each_and_a_refusal_never_allows() {
-        let allow: Value = serde_json::from_str(&permission_reply("req_7", true)).unwrap();
+        let allow: Value = serde_json::from_str(&permission_reply("req_7", Answer::Allow)).unwrap();
         assert_eq!(
             allow.pointer("/response/response/behavior").unwrap(),
             "allow"
         );
         assert_eq!(allow.pointer("/response/request_id").unwrap(), "req_7");
         assert!(allow.pointer("/response/response/updatedInput").is_none());
-        let deny: Value = serde_json::from_str(&permission_reply("req_7", false)).unwrap();
+        let deny: Value = serde_json::from_str(&permission_reply("req_7", Answer::Silence)).unwrap();
         assert_eq!(deny.pointer("/response/response/behavior").unwrap(), "deny");
+        assert_eq!(
+            deny.pointer("/response/response/message").unwrap(),
+            "The user did not say a clear yes."
+        );
         let user: Value = serde_json::from_str(&user_message("hi\nthere")).unwrap();
         assert_eq!(user.pointer("/message/content").unwrap(), "hi\nthere");
         assert!(!user_message("hi\nthere").contains('\n'));
+    }
+
+    // Intent: a refusal because a tool needs a typed yes tells Claude Code that reason, not the silence message that invites a retry (docs/voice.md, Use step 4; V5 of the review of this change).
+    #[test]
+    fn a_typed_only_refusal_says_so_and_does_not_invite_a_retry() {
+        let v: Value = serde_json::from_str(&permission_reply("r", Answer::NeedsTyping)).unwrap();
+        assert_eq!(v.pointer("/response/response/behavior").unwrap(), "deny");
+        let msg = v.pointer("/response/response/message").unwrap().as_str().unwrap();
+        assert!(msg.contains("typed") && msg.contains("Do not retry"), "{msg}");
+        assert!(!msg.contains("did not say a clear yes"));
     }
 
     // Intent: the journal must say the request came by voice; roj's --host flag beats ROJ_HOST (docs/voice.md, journal host).

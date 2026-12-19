@@ -36,6 +36,25 @@ enum Purpose {
     Permission,
 }
 
+/// How a permission ask is answered.
+#[derive(Debug, PartialEq)]
+enum AskRoute {
+    /// Open a capture for a spoken yes or no.
+    Listen,
+    /// Wait for a yes typed in the terminal; speech cannot allow this tool.
+    WaitForTyping,
+    /// Nobody can type (login item), so refuse at once.
+    Refuse,
+}
+
+fn ask_route(tool: &str, headless: bool) -> AskRoute {
+    match (claude::spoken_yes_allowed(tool), headless) {
+        (true, _) => AskRoute::Listen,
+        (false, true) => AskRoute::Refuse,
+        (false, false) => AskRoute::WaitForTyping,
+    }
+}
+
 const COULD_NOT_ANSWER: &str = "Claude Code could not answer.";
 
 pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String> {
@@ -105,17 +124,18 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
             && let Some(p) = asks.pop_front()
         {
             println!("[permission] {}: {}", p.tool, p.input);
-            if !p.typed_only {
+            let route = ask_route(&p.tool, headless);
+            if route == AskRoute::Listen {
                 speaker.say(&format!("May I use {}? Say yes or no.", p.summary));
                 asking = Some(p);
-            } else if headless {
+            } else if route == AskRoute::Refuse {
                 println!("[refused {}]", p.tool);
                 speaker.say(&format!(
                     "I refused {}: it needs a typed yes and nobody can type here.",
                     p.summary
                 ));
                 session
-                    .answer_permission(&p.id, false)
+                    .answer_permission(&p.id, claude::Answer::NeedsTyping)
                     .map_err(|e| e.to_string())?;
             } else {
                 speaker.say(&format!(
@@ -295,10 +315,24 @@ fn answer(
                 let allow = is_clear_yes(heard);
                 println!("[{} {}]", if allow { "allowed" } else { "refused" }, p.tool);
                 session
-                    .answer_permission(&p.id, allow)
+                    .answer_permission(&p.id, claude::Answer::from_yes(allow))
                     .map_err(|e| e.to_string())?;
             }
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Intent: a spoken yes is taken only for file tools; any other tool waits for typing, or is refused where nobody can type (docs/voice.md, Use step 4).
+    #[test]
+    fn an_ask_listens_only_for_file_tools_and_otherwise_waits_for_typing_or_refuses() {
+        assert_eq!(ask_route("Edit", false), AskRoute::Listen);
+        assert_eq!(ask_route("Edit", true), AskRoute::Listen);
+        assert_eq!(ask_route("Bash", false), AskRoute::WaitForTyping);
+        assert_eq!(ask_route("Bash", true), AskRoute::Refuse);
+    }
 }
