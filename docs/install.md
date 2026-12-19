@@ -41,10 +41,13 @@ Open an issue if you need Roj on the Windows side of a managed computer.
 ## First steps after installing
 
 ```sh
-roj starter     # nineteen skills, each at a pinned commit
+roj starter     # nineteen skills, each at a pinned commit; say y to its three questions
 roj setup       # write the /roj skill to the agent folders found here
 roj doctor
 ```
+
+`roj starter` asks for your yes before it registers `superpowers`, `anthropic` and `kun`, because they carry scripts or have no licence.
+Where no terminal can ask, such as an agent's shell, it registers the other eight, exits 1 and names `roj starter --yes`, which registers the rest.
 
 ## Moving from the old tool
 

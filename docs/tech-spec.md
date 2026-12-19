@@ -938,7 +938,8 @@ noted: OPINIONS.md  profile: personal  place: sync (root of the memory repositor
 **Output.** Registers the nineteen skills of [architecture.md, chapter 13](architecture.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
 A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
 A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
-`kun` has no licence, so it needs a yes.
+`superpowers` and `anthropic` carry scripts, and `anthropic` and `kun` have no licence, so each of the three asks for a yes that names it (`Register kun anyway?`).
+With no terminal every answer is no: a plain run registers the other eight and exits `1`, and `--yes` registers the rest.
 **Failures.** None as a whole; each collection's `git`, `refused` or `conflict` is reported on its own row.
 **Agent output.**
 ```text

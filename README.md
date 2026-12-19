@@ -34,10 +34,13 @@ Other ways, WSL versus Git Bash, and the unsigned Windows file: [docs/install.md
 ## Quick start
 
 ```sh
-roj starter        # register the nineteen starter skills at pinned commits
+roj starter        # register the nineteen starter skills; say y to its three questions
 roj setup          # write the /roj skill to the agent folders found here
 roj doctor         # expect: nothing wrong
 ```
+
+`roj starter` asks for your yes before it registers `superpowers`, `anthropic` and `kun`, because they carry scripts or have no licence.
+Where no terminal can ask, such as an agent's shell, it registers the other eight, exits 1 and names `roj starter --yes`, which registers the rest.
 
 Then type `/roj` in your agent and say what you want done.
 Coming from the old tool? Run `roj import --from-old`.

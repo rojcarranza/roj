@@ -67,7 +67,8 @@ The short names are `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic
 | Second opinion | `kun` | `kun` |
 
 The run is safe to repeat: skills already registered are left as they are, and a source you registered yourself keeps the ref it follows.
-`kun` has no licence, so `roj starter` asks for your yes to register it; pass `--yes` where no terminal can ask.
+`superpowers`, `anthropic` and `kun` carry scripts or have no licence, so `roj starter` shows each one's trust summary and asks `Register <collection> anyway?`; y to all three registers the nineteen.
+Where no terminal can ask, such as an agent's shell, every answer is no: the other eight register, the exit code is 1, and `roj starter --yes` registers the rest.
 Ponytail's main skill, its hooks and its status band are not registered; `roj add ponytail` brings its other skills.
 A newer commit of any of them reaches you only through `roj update`.
 
