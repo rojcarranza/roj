@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::support::*;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn listed(h: &Home) -> serde_json::Value {
     json(&h.roj().arg("list").assert().success().get_output().stdout)
@@ -67,6 +67,7 @@ fn registry(h: &Home) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
 #[cfg(unix)]
 mod concurrent {
     use super::*;
+    use std::path::PathBuf;
     use std::process::Output;
     use std::sync::mpsc;
 
@@ -364,7 +365,7 @@ fn aborted(out: &std::process::Output) -> bool {
     }
     #[cfg(windows)]
     {
-        out.status.code() == Some(0xC000_0409_u32 as i32)
+        out.status.code() == Some(i32::from_ne_bytes(0xC000_0409_u32.to_ne_bytes()))
     }
 }
 
@@ -512,6 +513,7 @@ fn a_command_in_the_middle_of_its_writes_keeps_another_one_waiting() {
     assert_eq!(skill(&l, "beta/beta-skill").unwrap()["state"], "current");
 }
 
+#[cfg(unix)]
 fn conflict(out: &std::process::Output) {
     assert!(!out.status.success(), "{out:?}");
     assert_eq!(json(&out.stdout)["error"]["kind"], "conflict", "{out:?}");
