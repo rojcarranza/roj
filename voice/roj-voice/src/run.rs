@@ -55,8 +55,8 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
         &paths.data_dir().join("keywords.txt"),
     )?;
     let mut pipeline = Pipeline::new(
-        spotter,
-        Vad::new(&vad_file)?,
+        Box::new(spotter),
+        Box::new(Vad::new(&vad_file)?),
         config.silence_secs,
         config.max_request_secs,
     );

@@ -10,6 +10,36 @@ pub const SAMPLE_RATE: i32 = 16_000;
 /// Window size the Silero detector reads at 16 kHz.
 pub const VAD_WINDOW: usize = 512;
 
+/// What the pipeline needs from a wake spotter, so its timing can be tested in memory.
+pub trait Spotter {
+    fn feed(&mut self, samples: &[f32]) -> Option<f32>;
+    fn reset(&mut self);
+}
+
+/// What the pipeline needs from a voice detector.
+pub trait Detector {
+    fn is_speech(&mut self, window: &[f32]) -> bool;
+    fn reset(&mut self);
+}
+
+impl Spotter for WakeSpotter {
+    fn feed(&mut self, samples: &[f32]) -> Option<f32> {
+        WakeSpotter::feed(self, samples)
+    }
+    fn reset(&mut self) {
+        WakeSpotter::reset(self)
+    }
+}
+
+impl Detector for Vad {
+    fn is_speech(&mut self, window: &[f32]) -> bool {
+        Vad::is_speech(self, window)
+    }
+    fn reset(&mut self) {
+        Vad::reset(self)
+    }
+}
+
 pub struct WakeSpotter {
     spotter: KeywordSpotter,
     stream: OnlineStream,

@@ -91,8 +91,8 @@ fn replay(
         &paths.data_dir().join("keywords-replay.txt"),
     )?;
     let mut pipeline = pipeline::Pipeline::new(
-        spotter,
-        engines::Vad::new(&vad_file)?,
+        Box::new(spotter),
+        Box::new(engines::Vad::new(&vad_file)?),
         config.silence_secs,
         config.max_request_secs,
     );
