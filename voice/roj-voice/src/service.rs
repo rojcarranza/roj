@@ -3,15 +3,20 @@ use crate::config::Paths;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Folder names such as "R&D" are legal in the program, log and PATH values, and a raw `&` or `<`
+/// makes the plist unreadable to launchd.
+fn xml(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 pub const LABEL: &str = "dev.roj.voice";
 
 /// launchd gives a login item only /usr/bin:/bin:/usr/sbin:/sbin, which finds neither `claude` nor
 /// `roj` where their installers put them, so the PATH of the shell that ran `install` is kept.
 pub fn plist(program: &str, log: &str, path_env: &str) -> String {
-    let path_env = path_env
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;");
+    let (program, log, path_env) = (xml(program), xml(log), xml(path_env));
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -132,10 +137,12 @@ mod tests {
         assert!(p.contains("<key>Label</key><string>dev.roj.voice</string>"));
     }
 
-    // Intent: the login item must find claude and roj where their installers put them (docs/voice.md, Install; review R1).
+    // Intent: the login item is a plist launchd can read whatever the folder names are (docs/voice.md, Install).
     #[test]
-    fn the_login_item_path_is_xml_escaped() {
-        let p = plist("/p", "/l", "/a&b:/c<d");
+    fn program_log_and_path_are_xml_escaped() {
+        let p = plist("/Users/x/R&D/roj-voice", "/Users/x/<log>", "/a&b:/c<d");
+        assert!(p.contains("<string>/Users/x/R&amp;D/roj-voice</string>"));
+        assert!(p.contains("<string>/Users/x/&lt;log&gt;</string>"));
         assert!(p.contains("<string>/a&amp;b:/c&lt;d</string>"));
     }
 
