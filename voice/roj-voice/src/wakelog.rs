@@ -47,7 +47,7 @@ pub fn append(path: &Path, threshold: f32) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    // Intent: the wake log records time and score only (ROJ-55 spec item 7).
+    // Intent: the wake log records time and score only (PRD VOI-2, docs/voice.md).
     #[test]
     fn line_has_only_a_utc_time_and_the_threshold() {
         // 2026-12-19T13:05:09Z

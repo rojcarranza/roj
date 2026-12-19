@@ -107,7 +107,7 @@ pub fn is_ours(pid: &str) -> bool {
 mod tests {
     use super::*;
 
-    // Intent: roj-voice starts at login, headless, and logs where the user can read it (ROJ-55 spec item 7).
+    // Intent: roj-voice starts at login, headless, and logs where the user can read it (PRD VOI-2, docs/voice.md).
     #[test]
     fn the_login_item_runs_the_program_headless_at_load() {
         let p = plist("/Users/x/.local/bin/roj-voice", "/Users/x/roj-voice.log");

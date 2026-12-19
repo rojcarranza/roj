@@ -170,6 +170,7 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
                 }
             }
             Msg::Claude(Event::Text(piece)) => {
+                turns.answering();
                 if !turns.may_speak() {
                     continue;
                 }
@@ -201,12 +202,15 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
                 tool,
                 summary,
                 input,
-            }) => asks.push_back(Pending {
-                id,
-                tool,
-                summary,
-                input,
-            }),
+            }) => {
+                turns.answering();
+                asks.push_back(Pending {
+                    id,
+                    tool,
+                    summary,
+                    input,
+                });
+            }
         }
     }
 }

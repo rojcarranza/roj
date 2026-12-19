@@ -159,7 +159,7 @@ impl Drop for Session {
 mod tests {
     use super::*;
 
-    // Intent: one long-lived stream-json conversation; replies are spoken as they stream (ROJ-55 spec items 4, 5).
+    // Intent: one long-lived stream-json conversation; replies are spoken as they stream (PRD VOI-2, docs/voice.md).
     #[test]
     fn streamed_text_delta_becomes_text_and_other_events_are_ignored() {
         let delta = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello there."}}}"#;
@@ -174,7 +174,7 @@ mod tests {
         );
     }
 
-    // Intent: permission prompts are asked aloud with what the tool will do (ROJ-55 spec item 4).
+    // Intent: permission prompts are asked aloud with what the tool will do (PRD VOI-2, docs/voice.md).
     #[test]
     fn a_tool_permission_request_carries_its_id_and_a_speakable_summary() {
         let req = r#"{"type":"control_request","request_id":"req_7","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"roj list"}}}"#;
@@ -205,7 +205,7 @@ mod tests {
         assert!(!user_message("hi\nthere").contains('\n'));
     }
 
-    // Intent: the journal must say the request came by voice; roj's --host flag beats ROJ_HOST (review finding).
+    // Intent: the journal must say the request came by voice; roj's --host flag beats ROJ_HOST (docs/voice.md, journal host).
     #[test]
     fn the_prompt_tells_claude_to_pass_host_voice_to_roj() {
         assert!(SYSTEM_PROMPT.contains("--host voice"));

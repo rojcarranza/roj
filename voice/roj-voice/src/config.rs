@@ -137,14 +137,14 @@ impl Paths {
 mod tests {
     use super::*;
 
-    // Intent: the captain's wake word is First Mate, at threshold 0.3 and boost 1.0 (ROJ-55 plan card).
+    // Intent: the wake word is First Mate, at threshold 0.3 and boost 1.0 (PRD VOI-2, docs/voice.md).
     #[test]
     fn default_wake_line_is_first_mate_with_its_phones() {
         let line = Wake::default().keyword_line().unwrap();
         assert_eq!(line, "F ER1 S T M EY1 T :1 #0.3 @First_Mate");
     }
 
-    // Intent: the phrase "can be changed in the listener's config" (ROJ-55 plan card).
+    // Intent: the phrase "can be changed in the listener's config" (PRD VOI-2, docs/voice.md).
     #[test]
     fn hey_first_mate_is_known_and_an_unknown_phrase_needs_phones() {
         let hey = Wake {

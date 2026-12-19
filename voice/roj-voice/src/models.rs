@@ -115,7 +115,7 @@ fn ensure_from(models_dir: &Path, model: &Model, url: &str) -> Result<PathBuf, S
 mod tests {
     use super::*;
 
-    // Intent: models are fetched on first run and checksummed (ROJ-55 spec item 3).
+    // Intent: models are fetched on first run and checksummed (PRD VOI-2, docs/voice.md).
     #[test]
     fn sha256_matches_the_known_digest_of_abc() {
         let dir = std::env::temp_dir().join(format!("roj-voice-test-{}", std::process::id()));
@@ -177,7 +177,7 @@ mod tests {
         (model, format!("file://{}", tar.display()))
     }
 
-    // Intent: a model that fails its checksum installs nothing (ROJ-55 spec item 3).
+    // Intent: a model that fails its checksum installs nothing (PRD VOI-2, docs/voice.md).
     #[test]
     fn a_wrong_checksum_installs_nothing() {
         let dir = scratch("sum");
@@ -192,7 +192,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    // Intent: an interrupted first run must not leave a half-unpacked model that later runs use (review finding F8).
+    // Intent: an interrupted first run must not leave a half-unpacked model that later runs use (an interrupted unpack).
     #[test]
     fn a_leftover_unpacking_folder_never_counts_as_the_model() {
         let dir = scratch("stage");

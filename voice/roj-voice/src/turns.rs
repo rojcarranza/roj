@@ -14,6 +14,11 @@ impl Turns {
         self.open = true;
     }
 
+    /// Claude Code sent text or a permission prompt: an answer is under way, so a wake interrupts it.
+    pub fn answering(&mut self) {
+        self.open = true;
+    }
+
     pub fn interrupted(&mut self) {
         self.silenced = self.open;
     }
@@ -33,7 +38,7 @@ impl Turns {
 mod tests {
     use super::Turns;
 
-    // Intent: saying the wake word again stops the speech and the rest of that answer (ROJ-55 spec item 5).
+    // Intent: saying the wake word again stops the speech and the rest of that answer (PRD VOI-2, docs/voice.md step 5).
     #[test]
     fn an_interrupted_answer_stays_silent_and_the_next_is_spoken() {
         let mut t = Turns::default();
@@ -46,7 +51,7 @@ mod tests {
         assert!(t.finished());
     }
 
-    // Intent: a folded-in queued request must not silence the session (review finding N2).
+    // Intent: a folded-in queued request must not silence the session (a result must close the turn so the next wake is not silenced).
     #[test]
     fn a_wake_with_no_open_turn_silences_nothing_and_a_fold_costs_one_answer() {
         let mut t = Turns::default();
@@ -59,5 +64,32 @@ mod tests {
         assert!(!t.finished());
         t.asked();
         assert!(t.finished(), "the next answer is spoken again");
+    }
+
+    // Intent: a wake after a fold's result silences nothing it should not, and the next answer is spoken.
+    #[test]
+    fn a_wake_after_a_result_does_not_silence_the_next_answer() {
+        let mut t = Turns::default();
+        t.asked();
+        t.asked(); // folded in: one result for two requests
+        assert!(t.finished());
+        t.interrupted();
+        t.asked();
+        assert!(t.may_speak(), "nothing was running at the wake");
+        assert!(t.finished());
+    }
+
+    // Intent: every answer can be interrupted, including the one asked during an interrupted turn.
+    #[test]
+    fn the_answer_to_a_request_asked_during_an_interrupted_turn_can_be_interrupted() {
+        let mut t = Turns::default();
+        t.asked();
+        t.interrupted();
+        t.asked();
+        assert!(!t.finished(), "the interrupted answer stays silent");
+        t.answering(); // the queued request's answer starts
+        t.interrupted();
+        assert!(!t.may_speak());
+        assert!(!t.finished());
     }
 }

@@ -110,7 +110,7 @@ pub fn chime() {
 mod tests {
     use super::*;
 
-    // Intent: the first sentence is spoken as soon as it arrives (ROJ-55 spec item 5).
+    // Intent: the first sentence is spoken as soon as it arrives (PRD VOI-2, docs/voice.md).
     #[test]
     fn a_sentence_is_released_when_the_next_word_shows_it_ended() {
         let (done, rest) = take_sentences("It is sunny. Tomorrow rain");
@@ -121,7 +121,7 @@ mod tests {
         assert_eq!(rest, " Bring");
     }
 
-    // Intent: numbers and file names are not misread (review finding F5).
+    // Intent: numbers and file names are not misread (3.5 and SKILL.md stay whole).
     #[test]
     fn a_stop_at_the_end_of_a_chunk_waits_for_the_next_character() {
         let (done, rest) = take_sentences("It is 3.");
