@@ -434,7 +434,7 @@ Built in the voice listener piece. Sources: N5, N14, D4.
 ### VOI-3 The wake word is tested, not assumed
 The wake word was chosen by test: "First Mate" at threshold 0.3 and boost 1.0 on the zh-en 3M int8 keyword spotter, with "Hey First Mate" as the safer phrase. The phrase is a setting. The wake word belongs to the listener only; the skill's description keeps the name Roj and lists the mishearings Raj and Rodge.
 Plan test result (259 synthetic voices, 130 sentences that mention a first mate, 21.25 hours of LibriSpeech): "First Mate" wakes for 87% of voices in a quiet room and 56% with a second talker, wakes on 61% of the mention sentences, and woke by mistake 5 times in 21.25 hours of speech; "Hey First Mate" wakes for 78% of voices, on none of the mentions, and never by mistake.
-Acceptance: the listener's replay of the same clips and recordings lands within 3 points of those numbers (recorded in [docs/voice.md](voice.md)).
+Acceptance: the listener's replay of the same clips and recordings lands within 3 points of those numbers (recorded in the Results section of [docs/voice.md](voice.md)).
 Sources: N14.
 
 ### 4.11 Distribution and engineering

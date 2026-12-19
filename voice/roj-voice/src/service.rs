@@ -92,7 +92,7 @@ pub fn stop(paths: &Paths) -> Result<String, String> {
 }
 
 /// A stale pid file must never make `stop` signal an unrelated program.
-fn is_ours(pid: &str) -> bool {
+pub fn is_ours(pid: &str) -> bool {
     if pid.is_empty() || !pid.chars().all(|c| c.is_ascii_digit()) {
         return false;
     }

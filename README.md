@@ -81,6 +81,7 @@ Every command: [docs/usage.md](docs/usage.md).
 ## Contributing
 
 Run `scripts/quick-check.sh` for format, lints, tests, licences and advisories; it needs Rust, `cargo-nextest` and `cargo-deny`.
+The voice listener is a separate workspace: `cd voice` and run the same four checks (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`, `cargo deny check`); `.github/workflows/voice.yml` runs them on a Mac.
 The gate runs on macOS, Linux and Windows; the Windows test machine is described in [docs/windows-vm.md](docs/windows-vm.md).
 
 ## License

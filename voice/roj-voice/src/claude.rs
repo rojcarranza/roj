@@ -7,8 +7,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::Sender;
 
 pub const SYSTEM_PROMPT: &str = "The user is speaking to you aloud and your reply is read aloud by a speech voice. \
-Answer in short plain sentences, at most three unless asked for more. No markdown, lists, code blocks or file paths read out in full. \
-Say what you did and what you found. For a request to plan, route or pick skills, run /roj.";
+The user's words may begin with the wake phrase, such as First Mate; it is the user calling you, so ignore it. Answer in short plain sentences, at most three unless asked for more. No markdown, lists, code blocks or file paths read out in full. \
+Say what you did and what you found. For a request to plan, route or pick skills, run /roj, and pass --host voice to every roj command, because roj's --host flag beats the environment and the journal must say the request came by voice.";
 
 #[derive(Debug, PartialEq)]
 pub enum Event {
@@ -19,9 +19,11 @@ pub enum Event {
         id: String,
         tool: String,
         summary: String,
+        /// The whole tool input, for the terminal: a typed yes must see what it approves.
+        input: String,
     },
-    /// The turn is over.
-    Done,
+    /// The turn is over; `is_error` when it ended in failure (usage limit, failed turn).
+    Done { is_error: bool },
 }
 
 pub fn parse_line(line: &str) -> Option<Event> {
@@ -44,10 +46,13 @@ pub fn parse_line(line: &str) -> Option<Event> {
             Some(Event::Permission {
                 id: v.get("request_id")?.as_str()?.to_string(),
                 summary: describe(&tool, &input),
+                input: serde_json::to_string_pretty(&input).unwrap_or_default(),
                 tool,
             })
         }
-        "result" => Some(Event::Done),
+        "result" => Some(Event::Done {
+            is_error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+        }),
         _ => None,
     }
 }
@@ -69,7 +74,8 @@ pub fn user_message(text: &str) -> String {
 
 pub fn permission_reply(id: &str, allow: bool) -> String {
     let behavior = if allow {
-        json!({"behavior":"allow","updatedInput":null})
+        // No updatedInput: Claude Code keeps the input it asked about, and rejects a non-object.
+        json!({"behavior":"allow"})
     } else {
         json!({"behavior":"deny","message":"The user did not say a clear yes."})
     };
@@ -164,7 +170,7 @@ mod tests {
         assert_eq!(parse_line("not json"), None);
         assert_eq!(
             parse_line(r#"{"type":"result","subtype":"success"}"#),
-            Some(Event::Done)
+            Some(Event::Done { is_error: false })
         );
     }
 
@@ -177,7 +183,8 @@ mod tests {
             Some(Event::Permission {
                 id: "req_7".into(),
                 tool: "Bash".into(),
-                summary: "Bash: roj list".into()
+                summary: "Bash: roj list".into(),
+                input: "{\n  \"command\": \"roj list\"\n}".into()
             })
         );
     }
@@ -190,10 +197,23 @@ mod tests {
             "allow"
         );
         assert_eq!(allow.pointer("/response/request_id").unwrap(), "req_7");
+        assert!(allow.pointer("/response/response/updatedInput").is_none());
         let deny: Value = serde_json::from_str(&permission_reply("req_7", false)).unwrap();
         assert_eq!(deny.pointer("/response/response/behavior").unwrap(), "deny");
         let user: Value = serde_json::from_str(&user_message("hi\nthere")).unwrap();
         assert_eq!(user.pointer("/message/content").unwrap(), "hi\nthere");
         assert!(!user_message("hi\nthere").contains('\n'));
+    }
+
+    // Intent: the journal must say the request came by voice; roj's --host flag beats ROJ_HOST (review finding).
+    #[test]
+    fn the_prompt_tells_claude_to_pass_host_voice_to_roj() {
+        assert!(SYSTEM_PROMPT.contains("--host voice"));
+    }
+
+    #[test]
+    fn a_failed_turn_is_marked_as_an_error() {
+        let failed = r#"{"type":"result","subtype":"error_during_execution","is_error":true}"#;
+        assert_eq!(parse_line(failed), Some(Event::Done { is_error: true }));
     }
 }

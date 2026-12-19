@@ -13,7 +13,12 @@ pub const VAD_WINDOW: usize = 512;
 pub struct WakeSpotter {
     spotter: KeywordSpotter,
     stream: OnlineStream,
+    /// Samples fed since the stream was last reset.
+    fed: usize,
 }
+
+/// Audio kept from before the phrase's first sound.
+const LEAD_SECS: f32 = 0.1;
 
 impl WakeSpotter {
     /// `dir` holds the unpacked zh-en spotter; `keywords_file` is where the keyword line is written.
@@ -32,30 +37,40 @@ impl WakeSpotter {
         let spotter =
             KeywordSpotter::create(&cfg).ok_or("could not start the wake word spotter")?;
         let stream = spotter.create_stream();
-        Ok(WakeSpotter { spotter, stream })
+        Ok(WakeSpotter {
+            spotter,
+            stream,
+            fed: 0,
+        })
     }
 
-    /// Feed audio; returns the number of wakes heard in it.
-    pub fn feed(&mut self, samples: &[f32]) -> usize {
+    /// Feed audio. On a wake, returns how many seconds of audio to take back from the phrase's start:
+    /// the spotter decides well after the last sound, so the request has already begun by then.
+    pub fn feed(&mut self, samples: &[f32]) -> Option<f32> {
         self.stream.accept_waveform(SAMPLE_RATE, samples);
-        let mut wakes = 0;
+        self.fed += samples.len();
+        let mut woke = None;
         while self.spotter.is_ready(&self.stream) {
             self.spotter.decode(&self.stream);
             if let Some(res) = self.spotter.get_result(&self.stream)
                 && !res.keyword.is_empty()
             {
-                wakes += 1;
+                // Timestamps count from the last reset of the stream, as `fed` does. The
+                // request is taken from just before the phrase's first sound: the spotter's
+                // end-of-phrase times are too uncertain to cut at without losing the first
+                // words, so the phrase travels with the request and Claude is told to ignore it.
+                let start = (res.timestamps.first().copied().unwrap_or(0.0) - LEAD_SECS).max(0.0);
+                woke = Some((self.fed as f32 / SAMPLE_RATE as f32 - start).max(0.0));
                 self.spotter.reset(&self.stream);
+                self.fed = 0;
             }
         }
-        wakes
+        woke
     }
 
-    /// Flush the tail of a file so a keyword at its very end still counts.
-    pub fn finish(&mut self) -> usize {
-        let wakes = self.feed(&[0.0; 10_560]);
-        self.stream.input_finished();
-        wakes + self.feed(&[])
+    pub fn reset(&mut self) {
+        self.fed = 0;
+        self.spotter.reset(&self.stream);
     }
 }
 
@@ -68,7 +83,8 @@ impl Vad {
         let mut cfg = VadModelConfig::default();
         cfg.silero_vad.model = Some(model.display().to_string());
         cfg.silero_vad.threshold = 0.5;
-        cfg.silero_vad.min_silence_duration = 0.25;
+        // The endpointer owns the silence rule; Silero's own hold-over would add to it.
+        cfg.silero_vad.min_silence_duration = 0.032;
         cfg.silero_vad.min_speech_duration = 0.1;
         cfg.silero_vad.window_size = VAD_WINDOW as i32;
         cfg.sample_rate = SAMPLE_RATE;

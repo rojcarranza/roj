@@ -11,8 +11,9 @@ pub fn take_sentences(buffer: &str) -> (Vec<String>, String) {
             continue;
         }
         let next = chars.get(i + 1).map(|&(_, n)| n);
-        // "3.5" and "e.g." stay whole: a stop counts only before a space, a newline or the end.
-        if matches!(c, '.' | '!' | '?') && next.is_some_and(|n| !n.is_whitespace()) {
+        // "3.5" and "SKILL.md" stay whole: a stop counts only once the next character is seen
+        // and is white space. The last sentence of an answer is flushed when the turn ends.
+        if matches!(c, '.' | '!' | '?') && !next.is_some_and(char::is_whitespace) {
             continue;
         }
         let end = pos + c.len_utf8();
@@ -111,20 +112,25 @@ mod tests {
 
     // Intent: the first sentence is spoken as soon as it arrives (ROJ-55 spec item 5).
     #[test]
-    fn a_sentence_is_released_when_its_stop_arrives_and_the_rest_waits() {
+    fn a_sentence_is_released_when_the_next_word_shows_it_ended() {
         let (done, rest) = take_sentences("It is sunny. Tomorrow rain");
         assert_eq!(done, ["It is sunny."]);
         assert_eq!(rest, " Tomorrow rain");
-        let (done, rest) = take_sentences(&format!("{rest} is likely!"));
+        let (done, rest) = take_sentences(&format!("{rest} is likely! Bring"));
         assert_eq!(done, ["Tomorrow rain is likely!"]);
-        assert_eq!(rest, "");
+        assert_eq!(rest, " Bring");
     }
 
+    // Intent: numbers and file names are not misread (review finding F5).
     #[test]
-    fn a_decimal_point_does_not_end_a_sentence() {
-        let (done, rest) = take_sentences("It is 3.5 degrees");
+    fn a_stop_at_the_end_of_a_chunk_waits_for_the_next_character() {
+        let (done, rest) = take_sentences("It is 3.");
+        assert!(done.is_empty());
+        let (done, rest) = take_sentences(&format!("{rest}5 degrees"));
         assert!(done.is_empty());
         assert_eq!(rest, "It is 3.5 degrees");
+        let (done, _) = take_sentences("Open SKILL.");
+        assert!(done.is_empty());
     }
 
     #[test]

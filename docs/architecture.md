@@ -656,7 +656,7 @@ This works from the first release in any host that has dictation.
 ![Diagram: the parts of the separate Roj voice program.](diagrams/voice-parts.svg)
 
 Parts 1, 2 and 4 exist as open tools for macOS, Windows and Linux.
-Part 3 is the open question: what does the thinking and who pays.
+Part 3 was the open question, what does the thinking and who pays; the table below holds the answer and the listener section the pick.
 
 | What does the thinking | What you pay | Finding |
 |---|---|---|
@@ -692,7 +692,7 @@ Result on the zh-en spotter at threshold 0.3 (259 synthetic voices, 130 sentence
 "Hey First Mate" wakes for 78%, on none of the mentions, and had no false wake.
 "Captain" woke 94 times in the same speech and "Okay Roj" proved little because the recordings never say Roj.
 The phrase is a setting; docs/voice.md says how to change it.
-Because this app's own desktop assistant is also called the first mate, talking about it aloud near the Mac can wake the listener; "Hey First Mate" avoids that.
+Because Infinitary, the app that runs the author's coding agents, calls its desktop assistant the first mate, talking about it aloud near the Mac can wake the listener; "Hey First Mate" avoids that.
 The wake word belongs to the listener only; the skill's description keeps the name Roj and lists the mishearings Raj and Rodge, so dictated requests still reach `/roj`.
 
 ### Kun's notes on voice

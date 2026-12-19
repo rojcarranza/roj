@@ -53,4 +53,4 @@ All take effect when they merge.
 
 The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0038 (voice listener).
 
-The research behind them was read on 10 December 2026 from each crate's registry page and repository; no measurement was run and nothing was built.
+The research behind them was read on 10 December 2026 from each crate's registry page and repository; no measurement was run and nothing was built. ADR-0020 (revised) and ADR-0038 were written when the voice listener was built and measured.

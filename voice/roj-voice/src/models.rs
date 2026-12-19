@@ -50,6 +50,10 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
 
 /// Where the model lives once present, fetching it first when it is not.
 pub fn ensure(models_dir: &Path, model: &Model) -> Result<PathBuf, String> {
+    ensure_from(models_dir, model, &url_of(model))
+}
+
+fn ensure_from(models_dir: &Path, model: &Model, url: &str) -> Result<PathBuf, String> {
     let target = models_dir.join(model.dir_name);
     if target.exists() {
         return Ok(target);
@@ -66,11 +70,11 @@ pub fn ensure(models_dir: &Path, model: &Model) -> Result<PathBuf, String> {
             "--output",
         ])
         .arg(&download)
-        .arg(url_of(model))
+        .arg(url)
         .status()
         .map_err(|e| format!("curl: {e}"))?;
     if !status.success() {
-        return Err(format!("could not fetch {}", url_of(model)));
+        return Err(format!("could not fetch {url}"));
     }
     let got = sha256_file(&download).map_err(|e| e.to_string())?;
     if got != model.sha256 {
@@ -81,17 +85,26 @@ pub fn ensure(models_dir: &Path, model: &Model) -> Result<PathBuf, String> {
         ));
     }
     if model.archive {
+        // Unpack beside the target and rename it into place, so an interrupted unpack leaves
+        // nothing that a later run would mistake for a finished model.
+        let staging = models_dir.join(format!("{}.unpacking", model.dir_name));
+        let _ = std::fs::remove_dir_all(&staging);
+        std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
         let status = Command::new("tar")
             .arg("xjf")
             .arg(&download)
             .arg("-C")
-            .arg(models_dir)
+            .arg(&staging)
             .status()
             .map_err(|e| format!("tar: {e}"))?;
         let _ = std::fs::remove_file(&download);
-        if !status.success() || !target.exists() {
+        let unpacked = staging.join(model.dir_name);
+        if !status.success() || !unpacked.exists() {
+            let _ = std::fs::remove_dir_all(&staging);
             return Err(format!("could not unpack {}", model.dir_name));
         }
+        std::fs::rename(&unpacked, &target).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_dir_all(&staging);
     } else {
         std::fs::rename(&download, &target).map_err(|e| e.to_string())?;
     }
@@ -126,5 +139,73 @@ mod tests {
             );
             assert!(url_of(m).contains(m.dir_name));
         }
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("roj-voice-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A one-folder archive served from disk, with the model description that matches it.
+    fn archive_in(dir: &Path, sum: Option<&str>) -> (Model, String) {
+        let src = dir.join("src/tiny-model");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("tokens.txt"), "a\nb\n").unwrap();
+        let tar = dir.join("tiny-model.tar.bz2");
+        let ok = Command::new("tar")
+            .arg("cjf")
+            .arg(&tar)
+            .arg("-C")
+            .arg(dir.join("src"))
+            .arg("tiny-model")
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+        let sum: &'static str = Box::leak(
+            sum.map_or_else(|| sha256_file(&tar).unwrap(), str::to_string)
+                .into_boxed_str(),
+        );
+        let model = Model {
+            dir_name: "tiny-model",
+            release_path: "unused",
+            sha256: sum,
+            archive: true,
+        };
+        (model, format!("file://{}", tar.display()))
+    }
+
+    // Intent: a model that fails its checksum installs nothing (ROJ-55 spec item 3).
+    #[test]
+    fn a_wrong_checksum_installs_nothing() {
+        let dir = scratch("sum");
+        let (model, url) = archive_in(&dir, Some(&"0".repeat(64)));
+        let models = dir.join("models");
+        assert!(
+            ensure_from(&models, &model, &url)
+                .unwrap_err()
+                .contains("checksum")
+        );
+        assert!(!models.join("tiny-model").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Intent: an interrupted first run must not leave a half-unpacked model that later runs use (review finding F8).
+    #[test]
+    fn a_leftover_unpacking_folder_never_counts_as_the_model() {
+        let dir = scratch("stage");
+        let (model, url) = archive_in(&dir, None);
+        let models = dir.join("models");
+        std::fs::create_dir_all(models.join("tiny-model.unpacking/tiny-model")).unwrap();
+        assert!(!models.join("tiny-model").exists());
+        let got = ensure_from(&models, &model, &url).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(got.join("tokens.txt")).unwrap(),
+            "a\nb\n"
+        );
+        assert!(!models.join("tiny-model.unpacking").exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

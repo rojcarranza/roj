@@ -7,6 +7,7 @@ mod config;
 mod endpoint;
 mod engines;
 mod models;
+mod pipeline;
 mod run;
 mod service;
 mod speech;
@@ -72,6 +73,8 @@ fn go(cli: Cli) -> Result<(), String> {
     }
 }
 
+/// Replay files through the listener's own wake, capture, end-of-turn and speech-to-text path,
+/// in the 100 ms chunks the microphone delivers, then print one JSON line per file.
 fn replay(
     config: &Config,
     paths: &Paths,
@@ -79,8 +82,19 @@ fn replay(
     transcribe: bool,
 ) -> Result<(), String> {
     let wake_dir = models::ensure(&paths.models_dir(), &models::WAKE)?;
-    let keywords = paths.data_dir().join("keywords-replay.txt");
+    let vad_file = models::ensure(&paths.models_dir(), &models::VAD)?;
     std::fs::create_dir_all(paths.data_dir()).map_err(|e| e.to_string())?;
+    let spotter = engines::WakeSpotter::new(
+        &wake_dir,
+        &config.wake,
+        &paths.data_dir().join("keywords-replay.txt"),
+    )?;
+    let mut pipeline = pipeline::Pipeline::new(
+        spotter,
+        engines::Vad::new(&vad_file)?,
+        config.silence_secs,
+        config.max_request_secs,
+    );
     let stt = if transcribe {
         Some(engines::Transcriber::new(&models::ensure(
             &paths.models_dir(),
@@ -89,15 +103,32 @@ fn replay(
     } else {
         None
     };
+    // Long enough to end a capture left open at the end of a file.
+    let tail = vec![0.0_f32; 16_000 * 6];
     for file in files {
+        // Each file starts from a clean spotter so results do not depend on file order.
+        pipeline.reset();
         let samples = read_wav(file)?;
-        // A fresh spotter per file: replay results must not depend on file order.
-        let mut spotter = engines::WakeSpotter::new(&wake_dir, &config.wake, &keywords)?;
-        let wakes = spotter.feed(&samples) + spotter.finish();
-        let text = stt.as_ref().map(|s| s.transcribe(&samples));
+        let (mut wakes, mut texts) = (0, Vec::new());
+        for chunk in samples.chunks(1600).chain(tail.chunks(1600)) {
+            match pipeline.feed(chunk) {
+                Some(pipeline::Output::Woke) => wakes += 1,
+                Some(pipeline::Output::Turn { turn, samples, .. }) => {
+                    if let Some(s) = &stt {
+                        let text = if turn == endpoint::Turn::NoSpeech {
+                            String::new()
+                        } else {
+                            s.transcribe(&samples)
+                        };
+                        texts.push(text);
+                    }
+                }
+                None => {}
+            }
+        }
         println!(
             "{}",
-            serde_json::json!({"file": file, "wakes": wakes, "text": text})
+            serde_json::json!({"file": file, "wakes": wakes, "text": texts.first()})
         );
     }
     Ok(())

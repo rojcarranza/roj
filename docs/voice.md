@@ -18,20 +18,20 @@ The design is in [architecture chapter 12](architecture.md#12-voice), with the r
 cd voice
 cargo build --release
 cp target/release/roj-voice ~/.local/bin/
-roj-voice            # first run: fetches about 520 MB of models, then listens
-roj-voice install    # start at every login
+roj-voice            # first run: fetches about 520 MB of models, then listens; stop it with Ctrl-C
+roj-voice install    # start at every login (stop a running listener first)
 roj-voice stop       # stop it and remove the login item
 ```
 
 The build downloads the speech library's native archive (`sherpa-onnx-sys`), so the first build needs the network.
 Models are fetched once into `~/Library/Application Support/roj-voice/models` and each file is checked against a pinned SHA-256 sum; a wrong sum installs nothing.
-macOS asks for the microphone for `roj-voice` itself, because the program carries its own `Info.plist`.
+The login item gets its own microphone permission for `roj-voice`, because the program carries an `Info.plist`. A run started from a terminal is attributed to that terminal app, which macOS asks instead.
 No audio is kept.
 
 ## Use
 
 1. Say **First Mate**. A chime means it heard you; speech that is still playing stops.
-2. Speak your request. It ends after 0.8 seconds of silence, or at 30 seconds.
+2. Speak your request. It ends after 0.8 seconds of silence, or at 30 seconds. The request reaches Claude Code together with the wake phrase, which it is told to ignore: the spotter decides after the phrase ends, and cutting at its guess lost the first words of the request.
 3. The words go to one long-lived `claude -p` conversation started with `ROJ_HOST=voice`, so a run of `/roj` leaves a journal line with host `voice`. The first sentence of the answer is spoken as it arrives.
 4. When Claude Code wants to use a tool, `roj-voice` asks aloud ("May I use ...? Say yes or no.") and listens. Anything but a clear yes, silence included, is no. Typing `yes` in the terminal works too.
 
@@ -68,17 +68,31 @@ Results from the plan on the zh-en spotter at threshold 0.3: 259 synthetic voice
 | First Mate | 87% | 56% | 5 in 21.25 h | 61% |
 | Hey First Mate | 78% | 49% | 0 | 0% |
 
-Talking about "the first mate" aloud near the Mac can wake the default phrase; this app also calls its desktop assistant the first mate.
+Talking about "the first mate" aloud near the Mac can wake the default phrase; Infinitary, the app that runs the author's coding agents, also calls its desktop assistant the first mate.
 Set `phrase = "Hey First Mate"` to avoid that at the cost of fewer wakes.
+
+## Files
+
+- `~/Library/Application Support/roj-voice/wake.log`: one line per wake, time and threshold.
+- `~/Library/Application Support/roj-voice/roj-voice.log`: what the login item prints, including each transcript, answer and permission request with its full tool input. Delete it when you like; no audio is ever kept.
+- `~/Library/Application Support/roj-voice/models`: the fetched models.
 
 ## Checks
 
-The gate for `voice/` is `.github/workflows/voice.yml` on a Mac: format, clippy with warnings denied, tests and `cargo deny`.
-Live checks need audio, a microphone-free replay and a signed-in Claude Code, so they run on a Mac by hand:
+The gate for `voice/` is `.github/workflows/voice.yml` on a Mac, and by hand from the repository root:
 
 ```sh
-roj-voice replay clips/*.wav --transcribe   # 16 kHz mono WAV files; one JSON line per file
+cd voice
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo nextest run --workspace --locked
+cargo deny check
 ```
 
-The replay uses the same spotter and speech to text as the listener.
-The replay of the plan's clips and the LibriSpeech recordings, the speech to text check, the recorded spoken `/roj` session, the refused silent prompt and the end-of-speech to first-word time are recorded in the pull request that added the listener.
+Live checks need audio and a signed-in Claude Code, so they run on a Mac by hand.
+`roj-voice replay clips/*.wav --transcribe` feeds 16 kHz mono WAV files through the same wake, capture, end-of-turn and speech-to-text path as the listener, in 100 ms chunks, and prints one JSON line per file.
+
+### Results
+
+Replay of 40 synthetic "First mate, ..." clips (one voice model, 0.7 s of lead-in): the spotter woke on 33 of them, and the transcript carried the command's first two words after the wake phrase for 21 of those 33.
+The plan's full replay (259 clips, 130 mention sentences, 21.25 hours of LibriSpeech), the speech-to-text check on 120 clips, a spoken `/roj` leaving a journal line with host `voice`, a silent permission prompt being refused and the end-of-speech to first-word time are recorded here when they have been run; none is recorded yet.

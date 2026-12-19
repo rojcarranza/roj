@@ -1,5 +1,5 @@
-//! Embeds Info.plist in the program so macOS asks for the microphone for roj-voice itself,
-//! not for the terminal or login item that started it.
+//! Embeds Info.plist in the program so the login item has its own microphone permission and
+//! usage text. A run started from a terminal is still attributed to the terminal app by macOS.
 fn main() {
     let dir = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     println!("cargo:rerun-if-changed=Info.plist");
