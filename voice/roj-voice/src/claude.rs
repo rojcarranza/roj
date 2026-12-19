@@ -73,38 +73,45 @@ pub fn describe(tool: &str, input: &Value) -> String {
 /// so its yes must be typed: any voice in the room could otherwise approve it.
 const LOCAL_TOOLS: [&str; 6] = ["Read", "Glob", "Grep", "LS", "Edit", "Write"];
 
-/// The local roj commands /roj's request flow runs. They only read and journal on this Mac, and
-/// Claude Code still asks about anything chained to them. Never `roj run` or `roj ledger`.
+/// The roj commands /roj's single-skill flow runs (route, load, done). Claude Code still asks about
+/// anything chained to them. Never `roj run` or `roj ledger`.
 pub const ALLOWED_ROJ_COMMANDS: &str = "Bash(roj route:*),Bash(roj load:*),Bash(roj done:*)";
 
-/// Files whose edit later lets something act beyond the user's files: Claude Code's own settings
-/// (which can pre-allow shell commands), SSH keys, Git hooks, login items and shell start files.
+/// Places whose edit later lets something act beyond the user's files: Claude Code's own settings
+/// (which can pre-allow shell commands), SSH keys, Git hooks and Git's user settings (a pager or
+/// alias runs a command), login items, and shell start and logout files. Compared lowercase: the
+/// default macOS volume ignores case.
 const SENSITIVE_DIRS: [&str; 6] = [
     ".claude",
     ".ssh",
     ".git",
-    "LaunchAgents",
-    "LaunchDaemons",
+    "launchagents",
+    "launchdaemons",
     "fish",
 ];
-const SENSITIVE_FILES: [&str; 9] = [
+const SENSITIVE_FILES: [&str; 12] = [
     ".claude.json",
+    ".gitconfig",
     ".zshrc",
     ".zshenv",
     ".zprofile",
     ".zlogin",
+    ".zlogout",
     ".bashrc",
     ".bash_profile",
     ".bash_login",
+    ".bash_logout",
     ".profile",
 ];
 
 fn is_sensitive_path(path: &str) -> bool {
-    let p = Path::new(path);
-    p.components().any(|c| {
-        let c = c.as_os_str().to_string_lossy();
-        c == ".." || SENSITIVE_DIRS.contains(&c.as_ref()) || SENSITIVE_FILES.contains(&c.as_ref())
-    })
+    let parts: Vec<String> = Path::new(path)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+        .collect();
+    parts.iter().any(|c| {
+        c == ".." || SENSITIVE_DIRS.contains(&c.as_str()) || SENSITIVE_FILES.contains(&c.as_str())
+    }) || parts.windows(2).any(|w| w[0] == ".config" && w[1] == "git")
 }
 
 /// `input` is the tool input as the terminal shows it (JSON). An edit or write whose path cannot
@@ -272,6 +279,13 @@ mod tests {
             "/Users/x/.zshrc",
             "/Users/x/.config/fish/config.fish",
             "/Users/x/notes/../.zshenv",
+            "/Users/x/.gitconfig",
+            "/Users/x/.config/git/config",
+            "/Users/x/.zlogout",
+            "/Users/x/.bash_logout",
+            "/Users/x/.SSH/authorized_keys",
+            "/Users/x/.ZSHRC",
+            "/Users/x/Library/launchagents/a.plist",
         ] {
             let input = format!(r#"{{"file_path":"{path}"}}"#);
             assert!(!spoken_yes_allowed("Edit", &input), "{path}");

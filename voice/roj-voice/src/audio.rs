@@ -3,8 +3,8 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::mpsc::Sender;
 
 /// Turns device chunks (interleaved, any rate) into 16 kHz mono. Each output sample is the mean of
-/// the input over its own 1/16000 s window, so sound above 8 kHz is attenuated instead of folding
-/// into the speech band, and the unused tail of a chunk is kept so the next chunk continues without a
+/// the input over its own 1/16000 s window. That weakens sound above 8 kHz (a third of a 12 kHz
+/// tone at 48 kHz) but does not remove it, and what remains still folds into the speech band. The unused tail of a chunk is kept so the next chunk continues without a
 /// click.
 pub struct Resampler {
     channels: usize,

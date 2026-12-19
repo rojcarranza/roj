@@ -5,7 +5,13 @@ use std::process::Command;
 
 pub const LABEL: &str = "dev.roj.voice";
 
-pub fn plist(program: &str, log: &str) -> String {
+/// launchd gives a login item only /usr/bin:/bin:/usr/sbin:/sbin, which finds neither `claude` nor
+/// `roj` where their installers put them, so the PATH of the shell that ran `install` is kept.
+pub fn plist(program: &str, log: &str, path_env: &str) -> String {
+    let path_env = path_env
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -13,6 +19,7 @@ pub fn plist(program: &str, log: &str) -> String {
 <dict>
   <key>Label</key><string>{LABEL}</string>
   <key>ProgramArguments</key><array><string>{program}</string><string>run</string><string>--headless</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>{path_env}</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><false/>
   <key>StandardErrorPath</key><string>{log}</string>
@@ -46,7 +53,11 @@ pub fn install(paths: &Paths) -> Result<(), String> {
     std::fs::create_dir_all(path.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
     std::fs::write(
         &path,
-        plist(&program.display().to_string(), &log.display().to_string()),
+        plist(
+            &program.display().to_string(),
+            &log.display().to_string(),
+            &std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".into()),
+        ),
     )
     .map_err(|e| e.to_string())?;
     let _ = Command::new("launchctl")
@@ -110,10 +121,22 @@ mod tests {
     // Intent: roj-voice starts at login, headless, and logs where the user can read it (docs/voice.md, login item).
     #[test]
     fn the_login_item_runs_the_program_headless_at_load() {
-        let p = plist("/Users/x/.local/bin/roj-voice", "/Users/x/roj-voice.log");
+        let p = plist(
+            "/Users/x/.local/bin/roj-voice",
+            "/Users/x/roj-voice.log",
+            "/Users/x/.local/bin:/usr/bin",
+        );
+        assert!(p.contains("<key>PATH</key><string>/Users/x/.local/bin:/usr/bin</string>"));
         assert!(p.contains("<key>RunAtLoad</key><true/>"));
         assert!(p.contains("<string>/Users/x/.local/bin/roj-voice</string><string>run</string><string>--headless</string>"));
         assert!(p.contains("<key>Label</key><string>dev.roj.voice</string>"));
+    }
+
+    // Intent: the login item must find claude and roj where their installers put them (docs/voice.md, Install; review R1).
+    #[test]
+    fn the_login_item_path_is_xml_escaped() {
+        let p = plist("/p", "/l", "/a&b:/c<d");
+        assert!(p.contains("<string>/a&amp;b:/c&lt;d</string>"));
     }
 
     #[test]
