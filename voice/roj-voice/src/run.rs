@@ -47,8 +47,8 @@ enum AskRoute {
     Refuse,
 }
 
-fn ask_route(tool: &str, headless: bool) -> AskRoute {
-    match (claude::spoken_yes_allowed(tool), headless) {
+fn ask_route(tool: &str, input: &str, headless: bool) -> AskRoute {
+    match (claude::spoken_yes_allowed(tool, input), headless) {
         (true, _) => AskRoute::Listen,
         (false, true) => AskRoute::Refuse,
         (false, false) => AskRoute::WaitForTyping,
@@ -124,7 +124,7 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
             && let Some(p) = asks.pop_front()
         {
             println!("[permission] {}: {}", p.tool, p.input);
-            let route = ask_route(&p.tool, headless);
+            let route = ask_route(&p.tool, &p.input, headless);
             if route == AskRoute::Listen {
                 speaker.say(&format!("May I use {}? Say yes or no.", p.summary));
                 asking = Some(p);
@@ -248,7 +248,7 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
                 turns.answering();
                 asks.push_back(Pending {
                     id,
-                    typed_only: !claude::spoken_yes_allowed(&tool),
+                    typed_only: !claude::spoken_yes_allowed(&tool, &input),
                     tool,
                     summary,
                     input,
@@ -330,9 +330,14 @@ mod tests {
     // Intent: a spoken yes is taken only for file tools; any other tool waits for typing, or is refused where nobody can type (docs/voice.md, Use step 4).
     #[test]
     fn an_ask_listens_only_for_file_tools_and_otherwise_waits_for_typing_or_refuses() {
-        assert_eq!(ask_route("Edit", false), AskRoute::Listen);
-        assert_eq!(ask_route("Edit", true), AskRoute::Listen);
-        assert_eq!(ask_route("Bash", false), AskRoute::WaitForTyping);
-        assert_eq!(ask_route("Bash", true), AskRoute::Refuse);
+        const F: &str = r#"{"file_path":"/Users/x/a.md"}"#;
+        assert_eq!(ask_route("Edit", F, false), AskRoute::Listen);
+        assert_eq!(
+            ask_route("Edit", r#"{"file_path":"/Users/x/.zshrc"}"#, true),
+            AskRoute::Refuse
+        );
+        assert_eq!(ask_route("Edit", F, true), AskRoute::Listen);
+        assert_eq!(ask_route("Bash", F, false), AskRoute::WaitForTyping);
+        assert_eq!(ask_route("Bash", F, true), AskRoute::Refuse);
     }
 }

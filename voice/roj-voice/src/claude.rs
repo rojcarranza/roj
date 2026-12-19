@@ -68,13 +68,63 @@ pub fn describe(tool: &str, input: &Value) -> String {
     }
 }
 
-/// Tools whose effect stays in the user's own files. Anything else (a shell, the network, an
+/// Tools whose effect stays in the user's own files (an edit of a sensitive file is judged apart). Anything else (a shell, the network, an
 /// outside service, a tool this list does not know) acts beyond the machine or cannot be told,
 /// so its yes must be typed: any voice in the room could otherwise approve it.
 const LOCAL_TOOLS: [&str; 6] = ["Read", "Glob", "Grep", "LS", "Edit", "Write"];
 
-pub fn spoken_yes_allowed(tool: &str) -> bool {
-    LOCAL_TOOLS.contains(&tool)
+/// The local roj commands /roj's request flow runs. They only read and journal on this Mac, and
+/// Claude Code still asks about anything chained to them. Never `roj run` or `roj ledger`.
+pub const ALLOWED_ROJ_COMMANDS: &str = "Bash(roj route:*),Bash(roj load:*),Bash(roj done:*)";
+
+/// Files whose edit later lets something act beyond the user's files: Claude Code's own settings
+/// (which can pre-allow shell commands), SSH keys, Git hooks, login items and shell start files.
+const SENSITIVE_DIRS: [&str; 6] = [
+    ".claude",
+    ".ssh",
+    ".git",
+    "LaunchAgents",
+    "LaunchDaemons",
+    "fish",
+];
+const SENSITIVE_FILES: [&str; 9] = [
+    ".claude.json",
+    ".zshrc",
+    ".zshenv",
+    ".zprofile",
+    ".zlogin",
+    ".bashrc",
+    ".bash_profile",
+    ".bash_login",
+    ".profile",
+];
+
+fn is_sensitive_path(path: &str) -> bool {
+    let p = Path::new(path);
+    p.components().any(|c| {
+        let c = c.as_os_str().to_string_lossy();
+        c == ".." || SENSITIVE_DIRS.contains(&c.as_ref()) || SENSITIVE_FILES.contains(&c.as_ref())
+    })
+}
+
+/// `input` is the tool input as the terminal shows it (JSON). An edit or write whose path cannot
+/// be read, or is a sensitive place, needs a typed yes like any outside step. A list of places can
+/// miss one; it covers the routes that turn a spoken yes into an outside step later.
+pub fn spoken_yes_allowed(tool: &str, input: &str) -> bool {
+    if !LOCAL_TOOLS.contains(&tool) {
+        return false;
+    }
+    if !matches!(tool, "Edit" | "Write") {
+        return true;
+    }
+    serde_json::from_str::<Value>(input)
+        .ok()
+        .and_then(|v| {
+            v.get("file_path")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .is_some_and(|p| !is_sensitive_path(&p))
 }
 
 pub fn user_message(text: &str) -> String {
@@ -137,6 +187,8 @@ impl Session {
                 "manual",
                 "--permission-prompt-tool",
                 "stdio",
+                "--allowedTools",
+                ALLOWED_ROJ_COMMANDS,
                 "--append-system-prompt",
                 SYSTEM_PROMPT,
             ])
@@ -192,8 +244,9 @@ mod tests {
     // Intent: a tool that can act outside the machine is never approved by a spoken yes, because any voice in the room could say it (docs/voice.md, Use step 4).
     #[test]
     fn only_file_tools_may_be_approved_by_voice() {
+        let file = r#"{"file_path":"/Users/x/notes/todo.md"}"#;
         for tool in ["Read", "Glob", "Grep", "Edit", "Write"] {
-            assert!(spoken_yes_allowed(tool), "{tool}");
+            assert!(spoken_yes_allowed(tool, file), "{tool}");
         }
         for tool in [
             "Bash",
@@ -203,8 +256,42 @@ mod tests {
             "Task",
             "",
         ] {
-            assert!(!spoken_yes_allowed(tool), "{tool}");
+            assert!(!spoken_yes_allowed(tool, file), "{tool}");
         }
+    }
+
+    // Intent: an edit that would let an outside step run later needs a typed yes too (docs/voice.md, Use step 4; the captain's choice protect-settings-paths).
+    #[test]
+    fn edits_of_claude_ssh_git_login_and_shell_settings_need_a_typed_yes() {
+        for path in [
+            "/Users/x/.claude/settings.json",
+            "/Users/x/.claude.json",
+            "/Users/x/.ssh/authorized_keys",
+            "/Users/x/proj/.git/hooks/pre-commit",
+            "/Users/x/Library/LaunchAgents/a.plist",
+            "/Users/x/.zshrc",
+            "/Users/x/.config/fish/config.fish",
+            "/Users/x/notes/../.zshenv",
+        ] {
+            let input = format!(r#"{{"file_path":"{path}"}}"#);
+            assert!(!spoken_yes_allowed("Edit", &input), "{path}");
+            assert!(!spoken_yes_allowed("Write", &input), "{path}");
+        }
+        assert!(!spoken_yes_allowed("Edit", "{}"), "no readable path");
+        assert!(spoken_yes_allowed(
+            "Edit",
+            r#"{"file_path":"/Users/x/proj/src/main.rs"}"#
+        ));
+    }
+
+    // Intent: a spoken /roj from the login item routes and journals, so roj route, load and done run unasked and nothing else does (docs/voice.md, Use step 3; the captain's choice allow-roj-commands).
+    #[test]
+    fn only_the_three_request_flow_roj_commands_run_unasked() {
+        let rules: Vec<&str> = ALLOWED_ROJ_COMMANDS.split(',').collect();
+        assert_eq!(
+            rules,
+            ["Bash(roj route:*)", "Bash(roj load:*)", "Bash(roj done:*)"]
+        );
     }
 
     // Intent: one long-lived stream-json conversation; replies are spoken as they stream (docs/voice.md, Use step 3).
@@ -246,7 +333,8 @@ mod tests {
         );
         assert_eq!(allow.pointer("/response/request_id").unwrap(), "req_7");
         assert!(allow.pointer("/response/response/updatedInput").is_none());
-        let deny: Value = serde_json::from_str(&permission_reply("req_7", Answer::Silence)).unwrap();
+        let deny: Value =
+            serde_json::from_str(&permission_reply("req_7", Answer::Silence)).unwrap();
         assert_eq!(deny.pointer("/response/response/behavior").unwrap(), "deny");
         assert_eq!(
             deny.pointer("/response/response/message").unwrap(),
@@ -262,8 +350,15 @@ mod tests {
     fn a_typed_only_refusal_says_so_and_does_not_invite_a_retry() {
         let v: Value = serde_json::from_str(&permission_reply("r", Answer::NeedsTyping)).unwrap();
         assert_eq!(v.pointer("/response/response/behavior").unwrap(), "deny");
-        let msg = v.pointer("/response/response/message").unwrap().as_str().unwrap();
-        assert!(msg.contains("typed") && msg.contains("Do not retry"), "{msg}");
+        let msg = v
+            .pointer("/response/response/message")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        assert!(
+            msg.contains("typed") && msg.contains("Do not retry"),
+            "{msg}"
+        );
         assert!(!msg.contains("did not say a clear yes"));
     }
 
