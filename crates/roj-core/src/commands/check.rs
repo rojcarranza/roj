@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 const TAIL_LINES: usize = 40;
 
 pub struct CheckArgs {
-    /// Names from `[checks]`; none means all, in the order written.
+    /// Names from `[checks]`; none means all, in the order written, or with `run` the step's own checks.
     pub names: Vec<String>,
     pub run: Option<String>,
     pub step: Option<usize>,

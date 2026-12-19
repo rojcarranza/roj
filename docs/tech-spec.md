@@ -731,7 +731,7 @@ The ledger is read again under its lock when the checks end: a run that ended me
 Stops at the first failure unless `--keep-going`.
 Each check runs in its own process group; a timeout stops the whole group and the check counts as failed.
 An interrupt, terminate or hang-up sent to Roj stops the group too, keeps the output as proof and records an `interrupted` event; the result is `interrupted` with a non-zero exit, and the step and run keep their states.
-**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them); `usage` (`--step` without `--run`; with `--run` and no names, a named step that lists no checks, or a plan where no step does, so nothing runs); `refused` (a check fails; exit `3`: the step is marked failed and the run is `stopped` with the check named as the reason); a check that cannot start, or that runs past the timeout, counts as a failed check.
+**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them); `usage` (`--step` without `--run`; with `--run`: no `--step` on a plan where no step lists checks, or no names for a step that lists none; nothing runs); `refused` (a check fails; exit `3`: the step is marked failed and the run is `stopped` with the check named as the reason); a check that cannot start, or that runs past the timeout, counts as a failed check.
 **Agent output.**
 ```text
 checks[3]:
