@@ -504,3 +504,118 @@ fn a_collections_tools_come_back_with_remove_undo_and_update_undo() {
     assert_eq!(allowed_state(&h, &bin), "allowed");
     assert!(!marker.exists(), "a script ran");
 }
+
+/// The version `roj show` prints for the stored script, the one a person reads before an allow.
+fn shown_version(h: &Home, bin: &Path) -> String {
+    let out = stdout(
+        h.roj()
+            .env("PATH", path_with_git(bin))
+            .args(["show", "pack/pr-checks"]),
+        0,
+    );
+    out["version"].as_str().unwrap().to_string()
+}
+
+/// Source: the owner's finding T2 of the TLA+ design check: `roj tool allow` covered whatever
+/// was stored when it ran, so a script updated after the person read it was allowed unread.
+#[test]
+fn an_allow_given_with_the_version_read_refuses_a_script_that_has_changed_since() {
+    let h = Home::new();
+    let marker = h.dir.path().join("ran");
+    let c = tool_pack(&h, &marker);
+    let bin = bin_with_sh(&h);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    let read = shown_version(&h, &bin);
+    write(&c, "tools/pr-checks.sh", "#!/bin/sh\necho checks\n");
+    commit_all(&c, "script changes");
+    h.roj().args(["update", "--yes"]).assert().success();
+
+    let err = stdout(
+        h.roj()
+            .args(["tool", "allow", "pack/pr-checks", "--version", &read]),
+        3,
+    );
+    assert_eq!(err["error"]["kind"], "refused");
+    assert_eq!(
+        err["error"]["message"],
+        "pack/pr-checks is not the version you read: the stored script changed since"
+    );
+    assert_eq!(
+        err["error"]["next"],
+        "roj show pack/pr-checks, read it, then allow it with its new --version"
+    );
+    assert_eq!(allowed_state(&h, &bin), "not-allowed");
+
+    let now = shown_version(&h, &bin);
+    assert_ne!(now, read);
+    let out = stdout(
+        h.roj()
+            .args(["tool", "allow", "pack/pr-checks", "--version", &now]),
+        0,
+    );
+    assert_eq!(out["version"], now.as_str());
+    assert_eq!(allowed_state(&h, &bin), "allowed");
+}
+
+/// Source: the owner's finding T3 and docs/flows.md section 7, "`roj update --undo` restores
+/// the lock, the store and the allow state as they were": an allow given to the updated
+/// script replaces the one the person gave before, and undo must bring the old one back.
+#[test]
+fn update_undo_puts_the_allows_back_as_they_were_before_the_update() {
+    let h = Home::new();
+    let marker = h.dir.path().join("ran");
+    let c = tool_pack(&h, &marker);
+    let bin = bin_with_sh(&h);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    h.roj()
+        .args(["tool", "allow", "pack/pr-checks"])
+        .assert()
+        .success();
+    let before = std::fs::read_to_string(h.data().join("allow.toml")).unwrap();
+
+    write(&c, "tools/pr-checks.sh", "#!/bin/sh\necho checks\n");
+    commit_all(&c, "script changes");
+    h.roj().args(["update", "--yes"]).assert().success();
+    h.roj()
+        .args(["tool", "allow", "pack/pr-checks"])
+        .assert()
+        .success();
+    assert_eq!(allowed_state(&h, &bin), "allowed");
+
+    h.roj().args(["update", "--undo"]).assert().success();
+    assert_eq!(allowed_state(&h, &bin), "allowed");
+    assert_eq!(
+        std::fs::read_to_string(h.data().join("allow.toml")).unwrap(),
+        before
+    );
+}
+
+/// Source: the same finding: a script nobody allowed before the update has no allow after
+/// its undo, even though an allow was given to the updated version meanwhile.
+#[test]
+fn update_undo_leaves_a_script_never_allowed_before_the_update_not_allowed() {
+    let h = Home::new();
+    let marker = h.dir.path().join("ran");
+    let c = tool_pack(&h, &marker);
+    let bin = bin_with_sh(&h);
+    h.roj()
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    write(&c, "tools/pr-checks.sh", "#!/bin/sh\necho checks\n");
+    commit_all(&c, "script changes");
+    h.roj().args(["update", "--yes"]).assert().success();
+    h.roj()
+        .args(["tool", "allow", "pack/pr-checks"])
+        .assert()
+        .success();
+
+    h.roj().args(["update", "--undo"]).assert().success();
+    assert_eq!(allowed_state(&h, &bin), "not-allowed");
+}

@@ -2,7 +2,7 @@
 //! staged beside the skills, named with what changed, and never run. A script that changed
 //! loses its allow, because an allow names one version by its hash.
 
-use crate::allow::AllowList;
+use crate::allow::{AllowEntry, AllowList};
 use crate::atomic_file;
 use crate::error::Result;
 use crate::lock::{Lock, ToolEntry};
@@ -148,6 +148,16 @@ pub(super) struct ToolItem {
     pub after: Vec<ToolEntry>,
     /// A stored folder existed before; it waits in the record's `tools/<source>`.
     pub had_dir: bool,
+    /// The allows of this source's tools as they were before the update, which undo puts
+    /// back: an allow given to the updated script replaces the old one in `allow.toml`. Old
+    /// records have none, and undo then leaves the allow list alone.
+    #[serde(default)]
+    pub allow_before: Option<Vec<AllowEntry>>,
+}
+
+/// The names of every tool the update touches, before or after.
+fn names_of(before: &[ToolEntry], after: &[ToolEntry]) -> Vec<String> {
+    before.iter().chain(after).map(|e| e.name.clone()).collect()
 }
 
 /// Writes one plan's stored folder and lock lines, keeping the old folder in the record.
@@ -168,7 +178,9 @@ pub(super) fn apply(
         rollback.mv(&plan.staged, &stored)?;
     }
     lock.set_tools(&plan.source, plan.after.clone());
+    let allow = AllowList::load(&ctx.dirs)?;
     Ok(ToolItem {
+        allow_before: Some(allow.entries_of(&names_of(&plan.before, &plan.after))),
         source: plan.source.clone(),
         before: plan.before.clone(),
         after: plan.after.clone(),
@@ -193,5 +205,11 @@ pub(super) fn undo(
         rollback.mv(&record_dir.join("tools").join(&item.source), &stored)?;
     }
     lock.set_tools(&item.source, item.before.clone());
+    if let Some(kept) = &item.allow_before {
+        let mut allow = AllowList::load(&ctx.dirs)?;
+        rollback.will_save(allow.path())?;
+        allow.restore(&names_of(&item.before, &item.after), kept);
+        allow.save()?;
+    }
     Ok(())
 }

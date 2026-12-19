@@ -318,6 +318,50 @@ fn a_script_runs_only_at_the_version_that_was_allowed() {
     assert!(!mark.exists(), "a changed script was started");
 }
 
+/// Source: the owner's finding T1 of the TLA+ design check: `roj run` checked the stored
+/// script's hash and then started it by its stored path, so an update between the two ran a
+/// version nobody allowed. The script the tool reads is the copy that was checked.
+#[test]
+fn an_update_while_a_script_starts_does_not_change_the_script_that_runs() {
+    let h = Home::new();
+    let c = script_pack(&h);
+    roj_probe(&h)
+        .args(["add", &path_arg(&c), "--yes"])
+        .assert()
+        .success();
+    roj_probe(&h)
+        .args(["tool", "allow", "pack/x"])
+        .assert()
+        .success();
+    let started = h.dir.path().join("started");
+    let go = h.dir.path().join("go");
+    let running = {
+        let mut cmd = roj_probe(&h);
+        cmd.env("PROBE_STARTED", &started)
+            .env("PROBE_WAIT_FOR", &go)
+            .env("PROBE_READ_FIRST", "1")
+            .args(["run", "pack/x"])
+            .timeout(std::time::Duration::from_secs(60));
+        std::thread::spawn(move || cmd.output().unwrap())
+    };
+    while !started.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    write(&c, "tools/x.txt", "version two\n");
+    git(&c, &["add", "-A"]);
+    git(&c, &["commit", "-qm", "changes the script"]);
+    roj_probe(&h).args(["update", "--yes"]).assert().success();
+    write(h.dir.path(), "go", "go");
+    let out = running.join().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        stdout.contains("content:version one\n"),
+        "the tool read another version than the one checked: {stdout}"
+    );
+}
+
 fn approve(h: &Home, dir: &Path, args: &[&str]) {
     roj_in(h, dir, "work")
         .args(["ledger", "approve"])

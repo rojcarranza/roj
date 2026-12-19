@@ -17,7 +17,7 @@ pub(crate) enum ToolCmd {
     /// Forget a program registered with roj tool add
     Remove(NameArg),
     /// Allow the stored version of a collection's script
-    Allow(NameArg),
+    Allow(AllowArgs),
 }
 
 #[derive(clap::Args)]
@@ -44,6 +44,24 @@ pub(crate) struct NameArg {
     name: String,
 }
 
+#[derive(clap::Args)]
+pub(crate) struct AllowArgs {
+    /// The tool's name, or its short name when only one tool has it
+    name: String,
+    /// The version roj show printed; refused if the stored script is another version now
+    #[arg(long, value_name = "VERSION")]
+    version: Option<String>,
+}
+
+impl AllowArgs {
+    pub(crate) fn to_core(&self) -> ToolAllowArgs {
+        ToolAllowArgs {
+            name: self.name.clone(),
+            version: self.version.clone(),
+        }
+    }
+}
+
 impl AddArgs {
     pub(crate) fn to_core(&self, scope: Option<ScopeKind>) -> ToolAddArgs {
         ToolAddArgs {
@@ -65,12 +83,6 @@ impl NameArg {
         ToolRemoveArgs {
             name: self.name.clone(),
             scope,
-        }
-    }
-
-    pub(crate) fn to_allow(&self) -> ToolAllowArgs {
-        ToolAllowArgs {
-            name: self.name.clone(),
         }
     }
 }

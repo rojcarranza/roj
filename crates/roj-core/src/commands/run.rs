@@ -3,7 +3,8 @@
 //! code pass through unchanged; Roj keeps a capped copy in the run's ledger and one tools
 //! entry per tool in the run's journal line.
 
-use crate::allow::Allowed;
+use crate::allow::{AllowList, Allowed};
+use crate::atomic_file::{self, Scratch};
 use crate::clock;
 use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
@@ -106,12 +107,11 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
     }
 
     let mut command = Command::new(&program);
+    // Held until the tool ends: the private copy is deleted with it.
+    let copy;
     if t.kind == ToolKind::Script {
-        let script =
-            t.script.as_ref().map(|p| display(p)).ok_or_else(|| {
-                Error::new(Kind::State, format!("{} has no stored script", t.name))
-            })?;
-        command.arg(script);
+        copy = private_copy(ctx, t)?;
+        command.arg(display(&copy.script));
         command.args(t.run.iter().skip(2));
     }
     command.args(&args.args);
@@ -138,6 +138,74 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
     })
 }
 
+/// A script copied into a folder only this run uses, where the script started is the script
+/// checked.
+struct PrivateCopy {
+    script: std::path::PathBuf,
+    _scratch: Scratch,
+}
+
+/// Copies the stored entry and script into a private folder, hashes that copy and starts
+/// nothing unless the copy is the version the lock names and the allow list allows. Starting
+/// the stored path after hashing it would let an update or an edit in between run a version
+/// nobody allowed, because the interpreter opens the path after the check, not the bytes
+/// that were checked.
+fn private_copy(ctx: &Ctx, t: &ToolInfo) -> Result<PrivateCopy> {
+    let missing = || Error::new(Kind::State, format!("{} has no stored script", t.name));
+    let (Some(dir), Some(path), Some(script), Some(locked)) =
+        (&t.dir, &t.path, t.script_rel(), &t.hash)
+    else {
+        return Err(missing());
+    };
+    let scratch = Scratch::new(&ctx.dirs.data, "run")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        atomic_file::set_permissions(scratch.path(), std::fs::Permissions::from_mode(0o700))?;
+    }
+    for part in [path.as_str(), script] {
+        let target = scratch.path().join(part);
+        if let Some(parent) = target.parent() {
+            atomic_file::create_dir_all(parent)?;
+        }
+        atomic_file::write(&target, atomic_file::read(dir.join(part))?)?;
+    }
+    let hash = tool::hash(scratch.path(), path, Some(script))?;
+    if &hash != locked {
+        return Err(Error::new(
+            Kind::State,
+            format!(
+                "the stored copy of {} changed while it was starting and differs from the version the lock names",
+                t.name
+            ),
+        )
+        .next("run it again"));
+    }
+    let allow = AllowList::load(&ctx.dirs)?;
+    let state = allow.check(&t.name, &hash);
+    if state != Allowed::Allowed {
+        return Err(not_allowed(t, state));
+    }
+    Ok(PrivateCopy {
+        script: scratch.path().join(script),
+        _scratch: scratch,
+    })
+}
+
+/// The refusal of a script that is new or changed since its allow.
+fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {
+    let at = t.commit.as_deref().map(short).unwrap_or_default();
+    let what = if state == Allowed::Changed {
+        format!("script {} changed since the version you allowed", t.name)
+    } else {
+        format!("script {} is new at {at} and was never allowed", t.name)
+    };
+    Error::new(Kind::Refused, what).next(format!(
+        "roj show {0}, read the script, then roj tool allow {0}",
+        t.name
+    ))
+}
+
 /// The program to start, once the tool can run at all: found on the path, stored as the lock
 /// names it and, for a script, allowed at this exact version. A tool whose stored entry is
 /// missing or changed reads as not outside, so it must stop here, before the yes check.
@@ -155,22 +223,11 @@ fn ready(t: &ToolInfo) -> Result<std::path::PathBuf> {
             t.source.as_deref().unwrap_or(&t.name)
         )));
     }
-    if t.kind == ToolKind::Script {
-        match t.allowed {
-            Some(Allowed::Allowed) => {}
-            other => {
-                let at = t.commit.as_deref().map(short).unwrap_or_default();
-                let what = if other == Some(Allowed::Changed) {
-                    format!("script {} changed since the version you allowed", t.name)
-                } else {
-                    format!("script {} is new at {at} and was never allowed", t.name)
-                };
-                return Err(Error::new(Kind::Refused, what).next(format!(
-                    "roj show {0}, read the script, then roj tool allow {0}",
-                    t.name
-                )));
-            }
-        }
+    if t.kind == ToolKind::Script
+        && let Some(state) = t.allowed
+        && state != Allowed::Allowed
+    {
+        return Err(not_allowed(t, state));
     }
     t.found.clone().ok_or_else(|| {
         let next = t.install.as_ref().map_or_else(

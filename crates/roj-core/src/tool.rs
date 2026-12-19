@@ -267,6 +267,10 @@ pub(crate) struct ToolInfo {
     pub found: Option<PathBuf>,
     /// The stored script, for a script.
     pub script: Option<PathBuf>,
+    /// The folder the collection's tools are stored in, for a collection's tool.
+    pub dir: Option<PathBuf>,
+    /// The collection's `tools/<file>.toml` inside `dir`, for a collection's tool.
+    pub path: Option<String>,
     /// The stored copy exists and is the version the lock names; always true for a
     /// `[[tool]]` line, which has no stored copy.
     pub stored: bool,
@@ -281,6 +285,11 @@ impl ToolInfo {
     /// The tool's own part of its name, without its source.
     pub(crate) fn short(&self) -> &str {
         self.name.rsplit('/').next().unwrap_or(&self.name)
+    }
+
+    /// The script's path inside the stored folder, for a script.
+    pub(crate) fn script_rel(&self) -> Option<&str> {
+        self.run.get(1).map(String::as_str)
     }
 
     /// Ready to start: its program is on the path and a script's copy is stored.
@@ -309,6 +318,8 @@ pub(crate) fn tools_in(ctx: &Ctx, scope: &Scope, allow: &AllowList) -> Result<Ve
             install: t.install,
             run: Vec::new(),
             script: None,
+            dir: None,
+            path: None,
             stored: true,
             hash: None,
             allowed: None,
@@ -412,6 +423,8 @@ fn collection_tool(ctx: &Ctx, scope: &Scope, entry: &ToolEntry, allow: &AllowLis
         found: find_program(&program),
         program,
         script: entry.script.as_ref().map(|s| dir.join(s)),
+        path: Some(entry.path.clone()),
+        dir: Some(dir),
         stored,
         hash: Some(entry.hash.clone()),
         allowed,
