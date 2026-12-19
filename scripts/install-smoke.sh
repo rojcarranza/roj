@@ -22,6 +22,15 @@ home=$(mktemp -d)
 export HOME="$home" USERPROFILE="$home"
 ROJ_DOWNLOAD_URL="$url" sh target/distrib/roj-installer.sh
 
+# A person's next step is a fresh login shell, which finds roj only through the
+# start-up files the installer wrote; check that before this script sets PATH itself.
+# It must be the roj just installed, not one already on the inherited PATH.
+found=$(bash -lc 'command -v roj' || true)
+if [ -z "$found" ] || [ "$(dirname "$found")" != "$home/.local/bin" ]; then
+  echo "a fresh login shell does not find the installed roj (found: ${found:-nothing})" >&2
+  exit 1
+fi
+
 export PATH="$home/.local/bin:$PATH"
 out=$(roj --version)
 echo "$out"

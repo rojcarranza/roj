@@ -28,7 +28,7 @@ If the owner already has a Windows VM, use that one instead.
 
 ## What is run there
 
-In Git Bash and in WSL Ubuntu: the one install command, then `roj --version`, `roj add` for the four named collections in a scratch `ROJ_HOME`, `roj list`, `roj remove` and `roj remove --undo`, and `roj doctor`.
+In Git Bash and in WSL Ubuntu: the one install command, then a new Git Bash window (or `export PATH="$HOME/.local/bin:$PATH"` in WSL's same shell), then `roj --version`, `roj add` for the four named collections in a scratch `ROJ_HOME`, `roj list`, `roj remove` and `roj remove --undo`, and `roj doctor`.
 Record what Windows shows for the unsigned file.
 
 ## What it cannot show
