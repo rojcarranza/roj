@@ -31,7 +31,7 @@ No audio is kept.
 ## Use
 
 1. Say **First Mate**. A chime means it heard you; speech that is still playing stops.
-2. Speak your request. It ends after 0.8 seconds of silence, or at 30 seconds. The request reaches Claude Code together with the wake phrase, which it is told to ignore: the spotter decides after the phrase ends, and cutting at its guess lost the first words of the request. The request starts 0.1 seconds before the phrase's first sound.
+2. Speak your request. It ends after 0.8 seconds of silence, or at 30 seconds. The silence clock and the 4 second wait for a first word start at the chime, so you may pause for it. The transcript still begins 0.1 seconds before the phrase's first sound and reaches Claude Code with the wake phrase, which it is told to ignore: the spotter decides about half a second after the phrase ends, and cutting at its guess lost the first words of the request. A wake followed by silence sends nothing. A command spoken entirely within that half second is not heard as a request; say it again after the chime.
 3. The words go to one long-lived `claude -p` conversation started with `ROJ_HOST=voice`, so a run of `/roj` leaves a journal line with host `voice`. The first sentence of the answer is spoken as it arrives.
 4. When Claude Code wants to use a tool, `roj-voice` asks aloud ("May I use ...? Say yes or no.") and listens. Anything but a clear yes, silence included, is no. Typing `yes` in the terminal works too.
 
@@ -94,5 +94,5 @@ Live checks need audio and a signed-in Claude Code, so they run on a Mac by hand
 
 ### Results
 
-Replay of 40 synthetic "First mate, ..." clips (one voice model, 0.7 s of lead-in): the spotter woke on 33 of them, all 33 transcripts began with the wake phrase, and the command's first two words after it were right in 29 of the 33.
+Replay of 40 synthetic "First mate, ..." clips (one voice model, 0.7 s of lead-in): the spotter woke on 33 of them, 27 sent a request that began with the wake phrase, and 6 were spoken so close to the phrase that they ended before the spotter decided and sent nothing, as the timer rule says. With a 1.2 second pause after the phrase, the two of four clips that woke (voices of the Mac's own speech synthesiser) both sent the whole request.
 The plan's full replay (259 clips, 130 mention sentences, 21.25 hours of LibriSpeech), the speech-to-text check on 120 clips, a spoken `/roj` leaving a journal line with host `voice`, a silent permission prompt being refused and the end-of-speech to first-word time are recorded here when they have been run; none is recorded yet.

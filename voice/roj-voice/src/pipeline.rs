@@ -1,6 +1,6 @@
 //! Wake, capture, end of turn: the one path both the listener and `replay` take, so a replayed
 //! clip reaches speech to text exactly as live audio does: the request is the audio from just
-//! before the wake phrase's first sound, so the phrase itself travels with it.
+//! before the wake phrase's first sound, so the phrase itself travels with it. The endpointer hears only what follows the wake.
 use crate::endpoint::{Endpointer, Turn};
 use crate::engines::{SAMPLE_RATE, VAD_WINDOW, Vad, WakeSpotter};
 use std::collections::VecDeque;
@@ -89,8 +89,9 @@ impl Pipeline {
             let start = self.recent.len() - keep;
             let heard: Vec<f32> = self.recent.iter().skip(start).copied().collect();
             if let Some(cap) = self.capture.as_mut() {
+                // Only the transcript gets the lead: the silence clock and the first-word wait
+                // start now, at the chime, because the spotter decides about 0.5 s after the phrase.
                 cap.samples.extend_from_slice(&heard);
-                cap.pending.extend_from_slice(&heard);
             }
             self.recent.clear();
             return Some(Output::Woke);
