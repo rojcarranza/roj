@@ -378,5 +378,5 @@ Works from the first release in any host with dictation; a listener of its own i
 
 ![Sequence of a spoken request.](diagrams/spoken-request.svg)
 
-With the listener (`roj-voice`, [docs/voice.md](voice.md)): wake word, speech to text, the user's own Claude Code given the words, `/roj` runs as in flow 1, a short spoken summary at the end.
+With the listener (`roj-voice`, [docs/voice.md](voice.md)): wake word, speech to text, the user's own Claude Code given the words, `/roj` runs as in flow 1 for a single skill (a playbook run needs a terminal, because `roj ledger` and `roj check` need a typed yes), a short spoken summary at the end.
 Typing stays better for precise code and commands.
