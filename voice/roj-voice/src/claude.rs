@@ -74,7 +74,9 @@ pub fn describe(tool: &str, input: &Value) -> String {
 const LOCAL_TOOLS: [&str; 6] = ["Read", "Glob", "Grep", "LS", "Edit", "Write"];
 
 /// The roj commands /roj's single-skill flow runs (route, load, done). Claude Code still asks about
-/// anything chained to them. Never `roj run` or `roj ledger`.
+/// anything chained to them. Never `roj run` or `roj ledger`. `roj done` ends by syncing the journal:
+/// for a profile whose journal store is sync it runs `git pull --rebase` and `git push` to the
+/// user's own journal repository, so a voice that wakes the listener can cause that push unasked.
 pub const ALLOWED_ROJ_COMMANDS: &str = "Bash(roj route:*),Bash(roj load:*),Bash(roj done:*)";
 
 /// Places whose edit later lets something act beyond the user's files: Claude Code's own settings
