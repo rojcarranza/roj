@@ -16,6 +16,7 @@ mod names;
 mod notes;
 mod profiles;
 mod registry;
+mod registry_race;
 mod results;
 mod route;
 mod run;

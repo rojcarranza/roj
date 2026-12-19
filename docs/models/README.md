@@ -3,7 +3,7 @@
 Seven small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models check every order of steps in parts of Roj's design, looking for orders that reach a bad state.
 They came from a review of the design at commit `808f378`; 20 kinds of bad order were found, 11 of them reproduced with the real program in scratch homes.
 The models here are in their **fixed form**: each one models the design change that removes the bad orders, and TLC finds no violation.
-None of the fixes is built yet, so the fixed form describes the intended design, not the current code.
+The fixes for `RegistryRace` ([ADR 0037](../adr/0037-registry-lock-and-intent.md)) and `RojSetup` are built, so their fixed form describes the current code; for the other models it is still the intended design.
 
 ## Rerun them
 
@@ -19,7 +19,7 @@ Seven configs named `*.probe-*.cfg` are reachability probes. Each states an orde
 
 ## What each model checks
 
-Each model has a switch: `FIX = FALSE` (`Fixed = FALSE` in `RegistryRace` and `ToolAllowRun`, `LEVEL = 0` in `RojVoice`) models the code as built or designed.
+Each model has a switch: `FIX = FALSE` (`Fixed = FALSE` in `RegistryRace` and `ToolAllowRun`, `LEVEL = 0` in `RojVoice`) models the code before its fix (or, for `RojVoice`, the plain design).
 Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
 
 | Model | Configs | Part of Roj | Bad orders found in the as-built form | Fix it models |

@@ -37,6 +37,7 @@ pub fn tool_add(ctx: &Ctx, args: &ToolAddArgs) -> Result<ToolAddResult> {
             )),
         );
     }
+    let _registry = ctx.registry_lock()?;
     let scope = crate::commands::add::target_scope(ctx, args.project)?;
     let line = ToolLine {
         name: args.name.clone(),
@@ -220,6 +221,7 @@ pub struct ToolRemoveArgs {
 }
 
 pub fn tool_remove(ctx: &Ctx, args: &ToolRemoveArgs) -> Result<ToolRemoveResult> {
+    let _registry = ctx.registry_lock()?;
     let tools: Vec<ToolInfo> = tool::all_tools(ctx)?
         .into_iter()
         .filter(|t| args.scope.is_none_or(|k| k == t.scope))

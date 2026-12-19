@@ -13,14 +13,14 @@
 (* Rollback only runs on an error return, never on a kill, so a kill       *)
 (* leaves the files exactly as the last step wrote them.                   *)
 (*                                                                         *)
-(* Fixed = FALSE models the code as written: no inter-process lock around  *)
-(* manifest/lock/store, and each command saves the copy it loaded first.   *)
-(* Fixed = TRUE models the proposed design: (1) an exclusive registry lock *)
-(* file taken AFTER the fetch and the person's yes, (2) manifest and lock  *)
-(* re-read and re-checked under that lock, (3) an intent record written    *)
-(* under the lock before the first change and removed after the last, and *)
-(* (4) the next Roj command that takes the lock rolls back an intent left  *)
-(* by a killed process.                                                    *)
+(* Fixed = FALSE models the code before ADR 0037: no inter-process lock    *)
+(* around manifest/lock/store, and each command saves the copy it loaded   *)
+(* first.  Fixed = TRUE models the built design: (1) an exclusive registry *)
+(* lock file taken AFTER the fetch and the person's yes, (2) manifest and  *)
+(* lock re-read and re-checked under that lock, (3) an intent record       *)
+(* written under the lock before the first change and removed after the    *)
+(* last, and (4) the next Roj command that takes the lock rolls back an    *)
+(* intent left by a killed process.                                        *)
 (*                                                                         *)
 (* Abstraction: one source per skill; commits c1 (installed / pinned) and  *)
 (* c2 (upstream after an update); a skill's working copy is represented by *)
@@ -31,7 +31,7 @@ EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Scenario,  \* which commands run at once (see Scenarios below)
           Crash,     \* may a process be killed between steps?
-          Fixed      \* FALSE = code as written, TRUE = proposed design
+          Fixed      \* FALSE = code before ADR 0037, TRUE = built design
 
 Skills == {"a", "b"}
 None == "none"

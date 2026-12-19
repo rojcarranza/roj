@@ -26,6 +26,7 @@ mod profile;
 mod propose;
 mod rank;
 mod registry;
+mod registry_lock;
 mod skill;
 mod starter;
 mod state;

@@ -3,7 +3,7 @@
 
 use crate::ask::Ask;
 use crate::atomic_file;
-use crate::atomic_file::{Moves, batch_id};
+use crate::atomic_file::{Rollback, batch_id};
 use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::jobs;
@@ -29,6 +29,7 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<RemoveResult> {
     if args.targets.is_empty() {
         return Err(Error::new(Kind::Usage, "name a skill or a source to remove").next("roj list"));
     }
+    let _registry = ctx.registry_lock()?;
     let mut all = Vec::new();
     for scope in ctx.scopes() {
         if args.scope.is_some_and(|k| k != scope.kind) {
@@ -123,14 +124,7 @@ pub fn remove_unused(
     let memory = profile::memory(ctx, &profile)?;
     let used = usage::of(&Journal::open(ctx, &memory)?.read()?);
     let cutoff = clock::now_secs() - i64::from(args.days) * 86_400;
-    let mut all = Vec::new();
-    for scope in ctx.scopes() {
-        if args.scope.is_some_and(|k| k != scope.kind) {
-            continue;
-        }
-        let infos = skills_in(ctx, &scope)?;
-        all.push((scope, infos));
-    }
+    let all = read_scopes(ctx, args.scope)?;
     let mut chosen: Chosen<'_> = Vec::new();
     let mut kept = Vec::new();
     for (scope, infos) in &all {
@@ -194,7 +188,15 @@ pub fn remove_unused(
             .next("roj remove --unused --yes"));
         }
     }
-    let (removed, edited, tools) = apply_removal(ctx, &chosen)?;
+    // Chosen and confirmed without the lock; removed under it, from a fresh reading.
+    let confirmed: Vec<(String, String, Option<String>)> = chosen
+        .iter()
+        .map(|(s, i)| (s.id.clone(), i.name.clone(), i.commit.clone()))
+        .collect();
+    let _registry = ctx.registry_lock()?;
+    let fresh = read_scopes(ctx, args.scope)?;
+    let now = confirmed_again(&fresh, &confirmed)?;
+    let (removed, edited, tools) = apply_removal(ctx, &now)?;
     Ok(done(removed, tools, edited))
 }
 
@@ -249,6 +251,7 @@ impl Report for RemoveUndoResult {
 
 /// Restores the last removal: the newest batch, in every scope it touched.
 pub fn remove_undo(ctx: &Ctx, scope: Option<ScopeKind>) -> Result<RemoveUndoResult> {
+    let _registry = ctx.registry_lock()?;
     let candidates: Vec<(Scope, Record)> = ctx
         .scopes()
         .into_iter()
@@ -262,11 +265,20 @@ pub fn remove_undo(ctx: &Ctx, scope: Option<ScopeKind>) -> Result<RemoveUndoResu
         .ok_or_else(|| Error::new(Kind::NotFound, "nothing to undo"))?;
     let mut names = Vec::new();
     let mut edited = false;
+    let mut rollback = ctx.rollback();
     for (scope, record) in candidates.iter().filter(|(_, r)| r.batch == newest) {
-        let (n, e) = undo_scope(ctx, scope, record)?;
-        names.extend(n);
-        edited |= e;
+        match undo_scope(ctx, scope, record, &mut rollback) {
+            Ok((n, e)) => {
+                names.extend(n);
+                edited |= e;
+            }
+            Err(e) => {
+                let _ = rollback.undo_all();
+                return Err(e);
+            }
+        }
     }
+    rollback.commit();
     Ok(RemoveUndoResult {
         restored: names,
         edited,
@@ -394,10 +406,48 @@ fn check_removable(ctx: &Ctx, chosen: &Chosen<'_>, force: bool) -> Result<()> {
     Ok(())
 }
 
+fn read_scopes(ctx: &Ctx, only: Option<ScopeKind>) -> Result<Vec<(Scope, Vec<SkillInfo>)>> {
+    let mut all = Vec::new();
+    for scope in ctx.scopes() {
+        if only.is_none_or(|k| k == scope.kind) {
+            let infos = skills_in(ctx, &scope)?;
+            all.push((scope, infos));
+        }
+    }
+    Ok(all)
+}
+
+/// The skills the person said yes to, found again in a fresh reading; refuses when another
+/// command removed, moved or unregistered one meanwhile.
+fn confirmed_again<'a>(
+    fresh: &'a [(Scope, Vec<SkillInfo>)],
+    confirmed: &[(String, String, Option<String>)],
+) -> Result<Chosen<'a>> {
+    confirmed
+        .iter()
+        .map(|(scope, name, commit)| {
+            fresh
+                .iter()
+                .filter(|(s, _)| &s.id == scope)
+                .flat_map(|(s, infos)| infos.iter().map(move |i| (s, i)))
+                .find(|(_, i)| {
+                    &i.name == name && &i.commit == commit && i.state != State::Unmanaged
+                })
+                .ok_or_else(|| {
+                    Error::new(
+                        Kind::Conflict,
+                        format!("{name} was changed by another roj command after you said yes"),
+                    )
+                    .next("roj remove --unused")
+                })
+        })
+        .collect()
+}
+
 /// Removes the chosen skills scope by scope; on any failure everything is put back.
 fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool, Vec<String>)> {
     let batch = batch_id();
-    let mut rollback = atomic_file::Rollback::default();
+    let mut rollback = ctx.rollback();
     let mut removed_names = Vec::new();
     let mut kept_edited = false;
     let mut tools = Vec::new();
@@ -409,12 +459,12 @@ fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool, V
                 tools.extend(t);
             }
             Err(e) => {
-                rollback.undo_all();
+                let _ = rollback.undo_all();
                 return Err(e);
             }
         }
     }
-    rollback.discard_parked();
+    rollback.commit();
     Ok((removed_names, kept_edited, tools))
 }
 
@@ -443,10 +493,9 @@ fn remove_in_scope(
     let record_dir = undo_dir(ctx, scope);
     if record_dir.exists() {
         let aside = record_dir.with_extension(format!("old{batch}"));
-        atomic_file::rename(&record_dir, &aside)?;
-        rollback.parked.push((record_dir.clone(), aside));
+        rollback.park(&record_dir, &aside)?;
     }
-    rollback.created.push(record_dir.clone());
+    rollback.will_create(&record_dir)?;
     atomic_file::create_dir_all(record_dir.join("skills"))?;
 
     let touched: Vec<Source> = manifest
@@ -498,15 +547,9 @@ fn remove_in_scope(
     let text = serde_json::to_string_pretty(&record)
         .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
     crate::atomic_file::write_atomic(&record_dir.join("record.json"), &text)?;
-    rollback.saved.push((
-        scope.lock.clone(),
-        atomic_file::read_to_string(&scope.lock).ok(),
-    ));
+    rollback.will_save(&scope.lock)?;
+    rollback.will_save(&scope.manifest)?;
     lock.save(&scope.lock)?;
-    rollback.saved.push((
-        scope.manifest.clone(),
-        atomic_file::read_to_string(&scope.manifest).ok(),
-    ));
     manifest.save()?;
     Ok((
         items.iter().map(|i| i.name.clone()).collect(),
@@ -530,9 +573,7 @@ fn take_out_tools(
     lock.set_tools(source, Vec::new());
     let stored = ctx.store().tools(&scope.id, source);
     if stored.is_dir() {
-        rollback
-            .moves
-            .mv(&stored, &record_dir.join("tools").join(source))?;
+        rollback.mv(&stored, &record_dir.join("tools").join(source))?;
     }
     Ok(())
 }
@@ -557,11 +598,11 @@ fn take_out_skills(
         let slot = record_dir.join("skills").join(n.to_string());
         atomic_file::create_dir_all(&slot)?;
         if info.work_dir.is_dir() {
-            rollback.moves.mv(&info.work_dir, &slot.join("work"))?;
+            rollback.mv(&info.work_dir, &slot.join("work"))?;
         }
         let meta = store.meta_file(&scope.id, &info.source, &info.skill);
         if meta.is_file() {
-            rollback.moves.mv(&meta, &slot.join("meta.toml"))?;
+            rollback.mv(&meta, &slot.join("meta.toml"))?;
         }
         if let Some(e) = lock.remove(&info.name) {
             record.lock_entries.push(e);
@@ -570,7 +611,7 @@ fn take_out_skills(
             let pristine = store.pristine(&info.source, &info.skill, c);
             if pristine.is_dir() && !pristine_in_use(ctx, scope, lock, &info.source, &info.skill, c)
             {
-                rollback.moves.mv(&pristine, &slot.join("pristine"))?;
+                rollback.mv(&pristine, &slot.join("pristine"))?;
             }
         }
         record.items.push(Item {
@@ -628,7 +669,7 @@ fn restore_tools(
     record: &Record,
     dir: &std::path::Path,
     lock: &mut Lock,
-    moves: &mut Moves,
+    rollback: &mut Rollback,
 ) -> Result<()> {
     let mut sources: Vec<&str> = record.tool_entries.iter().map(ToolEntry::source).collect();
     sources.sort_unstable();
@@ -646,7 +687,7 @@ fn restore_tools(
         let kept = dir.join("tools").join(source);
         let stored = ctx.store().tools(&scope.id, source);
         if kept.is_dir() && !stored.exists() {
-            moves.mv(&kept, &stored)?;
+            rollback.mv(&kept, &stored)?;
         }
     }
     Ok(())
@@ -657,7 +698,12 @@ fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
     serde_json::from_str(&text).ok()
 }
 
-fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>, bool)> {
+fn undo_scope(
+    ctx: &Ctx,
+    scope: &Scope,
+    record: &Record,
+    rollback: &mut Rollback,
+) -> Result<(Vec<String>, bool)> {
     let dir = undo_dir(ctx, scope);
     let store = ctx.store();
     let mut manifest = Manifest::load(&scope.manifest)?;
@@ -675,20 +721,19 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
             .next("roj remove the new one first"));
         }
     }
-    let mut moves = Moves::default();
-    let old_lock = atomic_file::read_to_string(&scope.lock).ok();
-    let old_manifest = atomic_file::read_to_string(&scope.manifest).ok();
     let result = (|| -> Result<()> {
+        rollback.will_save(&scope.lock)?;
+        rollback.will_save(&scope.manifest)?;
         for (n, item) in record.items.iter().enumerate() {
             let slot = dir.join("skills").join(n.to_string());
             if slot.join("work").is_dir() {
-                moves.mv(
+                rollback.mv(
                     &slot.join("work"),
                     &store.work(&scope.id, &item.source, &item.skill),
                 )?;
             }
             if slot.join("meta.toml").is_file() {
-                moves.mv(
+                rollback.mv(
                     &slot.join("meta.toml"),
                     &store.meta_file(&scope.id, &item.source, &item.skill),
                 )?;
@@ -698,7 +743,7 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
             if slot.join("pristine").is_dir()
                 && !store.pristine(&item.source, &item.skill, c).exists()
             {
-                moves.mv(
+                rollback.mv(
                     &slot.join("pristine"),
                     &store.pristine(&item.source, &item.skill, c),
                 )?;
@@ -707,7 +752,7 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
         for e in &record.lock_entries {
             lock.put(e.clone());
         }
-        restore_tools(ctx, scope, record, &dir, &mut lock, &mut moves)?;
+        restore_tools(ctx, scope, record, &dir, &mut lock, rollback)?;
         for original in &record.sources {
             let removed: Vec<String> = record
                 .items
@@ -736,23 +781,10 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
             })?;
         }
         lock.save(&scope.lock)?;
-        manifest.save()
+        manifest.save()?;
+        rollback.retire(&dir, &dir.with_extension(format!("done{}", record.batch)))
     })();
-    if let Err(e) = result {
-        moves.rollback();
-        for (path, old) in [(&scope.lock, old_lock), (&scope.manifest, old_manifest)] {
-            match old {
-                Some(text) => {
-                    let _ = atomic_file::write(path, text);
-                }
-                None => {
-                    let _ = atomic_file::remove_file(path);
-                }
-            }
-        }
-        return Err(e);
-    }
-    atomic_file::remove_dir_all(&dir)?;
+    result?;
     Ok((
         record.items.iter().map(|i| i.name.clone()).collect(),
         record.items.iter().any(|i| i.edited),

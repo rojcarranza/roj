@@ -23,6 +23,7 @@ impl Ctx {
     /// Also deletes the folders of skills tried more than a day ago (`roj try`).
     pub fn new(root_override: Option<PathBuf>, profile_override: Option<String>) -> Result<Ctx> {
         let dirs = Dirs::discover()?;
+        crate::registry_lock::recover_if_needed(&dirs)?;
         crate::commands::r#try::sweep(&dirs);
         Ok(Ctx {
             dirs,
@@ -30,6 +31,16 @@ impl Ctx {
             root_override,
             profile_override: profile_override.filter(|p| !p.is_empty()),
         })
+    }
+
+    /// Held while a command writes, after it has read the registry again and checked that what it planned from is unchanged.
+    pub(crate) fn registry_lock(&self) -> Result<crate::registry_lock::RegistryLock> {
+        crate::registry_lock::acquire(&self.dirs)
+    }
+
+    /// Where this command writes down its steps so a kill can be rolled back.
+    pub(crate) fn rollback(&self) -> atomic_file::Rollback {
+        atomic_file::Rollback::begin(crate::registry_lock::intent_file(&self.dirs))
     }
 
     pub(crate) fn store(&self) -> Store {
