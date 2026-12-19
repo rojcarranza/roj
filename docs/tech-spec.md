@@ -678,22 +678,22 @@ done: 01JF4Z  outcome: done  profile: work
 
 ### `roj handoff`
 
-`roj handoff check ; roj handoff record --need "<words>" [--kind <kind>] [--host <host>] [--outcome done|dropped] [--note "<text>"]`
+`roj handoff check ; roj handoff begin --need "<words>" [--kind <kind>] [--host <host>] ; roj handoff record --run <id> [--outcome done|dropped] [--note "<text>"]`; `record --need "<words>"` with no `--run` writes the whole line in one step.
 
 Roj sends nothing to Infinitary and keeps no copy of its tasks or its skill (ADR-0019).
-The agent runs the printed program as `<program> say "<words>" --wait` itself after the user's yes, and `record` writes the journal line.
+`begin` writes a `started` journal line before the words are sent, the agent runs the printed program as `<program> say "<words>" --wait` itself after the user's yes, and `record --run` ends that line. If `say` fails, the skill reads `card list` before it sends again, so the words are not sent twice.
 
-**Inputs.** `check`: none. `record`: the user's words as sent, optionally a kind (default `other`), a host, `done` (the words were sent, with or without a reply yet; the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
+**Inputs.** `check`: none. `begin`: the user's words, optionally a kind (default `other`) and a host; it is refused where `check` offers none. `record`: the run id `begin` printed (or, without it, the user's words and optionally a kind and a host), `done` (the words were sent, with or without a reply yet; the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
 **Output.** `check` says whether a handoff may be offered.
 It is not offered inside a crew task, which is a shell carrying `INFINITARY_AXI_KEY` (the command refuses such a shell by design).
 It is not offered when `infinitary-axi` is found neither on the path nor in Infinitary's app folders (on a Mac `/Applications/Infinitary.app` and `~/Applications/Infinitary.app`, `Contents/Resources/axi-bin`; on Linux `/opt/infinitary/resources/axi-bin`).
 `ROJ_INFINITARY_BIN_DIRS` replaces those folders.
 It is offered only while Infinitary is open on the first mate's computer, where its local door has written the `address` file (`local-door/address` in `INFINITARY_DATA`, else `~/Library/Application Support/infinitary` on a Mac, else `$XDG_CONFIG_HOME/infinitary` or `~/.config/infinitary`).
 Roj reads that file's presence and never the key beside it; the app removes the folder when it quits, and the reason says the door is not open here.
-It also prints the program it found, and where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `record` appends one line with mode `handoff`, no skills and the outcome.
+It also prints the program it found, and where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `begin` appends a line with mode `handoff`, no skills and outcome `started`; `record` appends the same run's next snapshot with the outcome. `record` never needs the door, since the app may have quit after the send; it is refused only in a crew task, and without `--run` also where no `infinitary-axi` is found.
 **Hosts.**
 In a crew task, `route`, `load` and a `run` that starts its own journal line write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
-**Failures.** `refused` (`record` where `check` offers none); `usage` (an outcome or kind that does not exist).
+**Failures.** `refused` (`begin` where `check` offers none; `record` in a crew task; a handoff already ended); `not_found` (`--run` names no handoff); `usage` (an outcome or kind that does not exist).
 **Agent output.**
 ```text
 handoff: offered  program: /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi

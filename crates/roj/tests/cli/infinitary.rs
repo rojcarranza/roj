@@ -224,9 +224,118 @@ fn the_app_folder_counts_as_installed_and_only_the_first_mates_computer_is_offer
     let mut bare = without_door(&h, on_path(&h, &path_without_axi(&h)));
     let bare = ok_json(bare.args(["handoff", "check"]));
     assert!(bare["reason"].as_str().unwrap().contains("local door"));
-    let record = without_door(&h, on_path(&h, &app))
-        .args(["handoff", "record", "--need", "move the services"])
+    let begin = without_door(&h, on_path(&h, &app))
+        .args(["handoff", "begin", "--need", "move the services"])
         .output()
         .unwrap();
-    assert!(!record.status.success());
+    assert!(!begin.status.success());
+    assert!(!h.data().join("journal/work.jsonl").exists());
+}
+
+fn begin(h: &Home, bin: &Path, words: &str) -> String {
+    let out = ok_json(on_path(h, bin).args([
+        "handoff",
+        "begin",
+        "--need",
+        words,
+        "--kind",
+        "feature",
+        "--host",
+        "claude-code",
+    ]));
+    out["run"].as_str().unwrap().to_string()
+}
+
+/// Source: ROJ-95 finding B1, "write a handoff begin line": the line exists before the words
+/// are sent, so words that arrive and then lose their session still have a line.
+#[test]
+fn a_begun_handoff_is_a_started_line_before_anything_is_sent() {
+    let h = Home::new();
+    let words = "move the three services to the new logger";
+    let run = begin(&h, &path_with_axi(&h), words);
+    let lines = journal(&h);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["id"], run);
+    assert_eq!(lines[0]["mode"], "handoff");
+    assert_eq!(lines[0]["outcome"], "started");
+    assert_eq!(lines[0]["need"], words);
+    assert_eq!(lines[0]["kind"], "feature");
+    assert_eq!(lines[0]["host"], "claude-code");
+}
+
+/// Source: ROJ-95 finding B1, "record without the app's door": the app quits after the words
+/// were sent, and the line still ends, as the same run with the next seq.
+#[test]
+fn a_handoff_ends_its_line_after_the_app_has_quit() {
+    let h = Home::new();
+    let app = path_with_axi(&h);
+    let run = begin(&h, &app, "move the services");
+    let ended = ok_json(without_door(&h, on_path(&h, &app)).args([
+        "handoff",
+        "record",
+        "--run",
+        &run,
+        "--note",
+        "sent with no reply yet",
+    ]));
+    assert_eq!(ended["run"], run);
+    assert_eq!(ended["outcome"], "done");
+    let lines = journal(&h);
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[1]["id"], run);
+    assert_eq!(lines[1]["seq"], 2);
+    assert_eq!(lines[1]["outcome"], "done");
+    assert_eq!(lines[1]["note"], "sent with no reply yet");
+    assert_eq!(lines[1]["need"], "move the services");
+    assert_eq!(lines[1]["kind"], "feature");
+}
+
+/// Source: ROJ-95 finding B1: a handoff that was never sent ends dropped, and ends only once.
+#[test]
+fn a_handoff_ends_once_and_only_a_begun_handoff_can_end() {
+    let h = Home::new();
+    let app = path_with_axi(&h);
+    let run = begin(&h, &app, "move the services");
+    ok_json(on_path(&h, &app).args([
+        "handoff",
+        "record",
+        "--run",
+        &run,
+        "--outcome",
+        "dropped",
+        "--note",
+        "the command failed before sending",
+    ]));
+    assert_eq!(journal(&h)[1]["outcome"], "dropped");
+    for id in [run.as_str(), "no-such-run"] {
+        let again = on_path(&h, &app)
+            .args(["handoff", "record", "--run", id])
+            .output()
+            .unwrap();
+        assert!(!again.status.success(), "{id}");
+    }
+    assert_eq!(journal(&h).len(), 2);
+}
+
+/// Source: ROJ-95 finding B1: a record with no begun line still works without the door, but
+/// only on a computer that holds the command, and never in a crew task.
+#[test]
+fn a_handoff_with_no_begun_line_is_recorded_without_the_door_but_not_in_a_crew() {
+    let h = Home::new();
+    let app = path_with_axi(&h);
+    let args = ["handoff", "record", "--need", "move the services"];
+    ok_json(without_door(&h, on_path(&h, &app)).args(args));
+    assert_eq!(journal(&h).len(), 1);
+    let crew = on_path(&h, &app)
+        .env("INFINITARY_AXI_KEY", "k")
+        .args(["handoff", "record", "--run", "x"])
+        .output()
+        .unwrap();
+    assert!(!crew.status.success());
+    let bare = without_door(&h, on_path(&h, &path_without_axi(&h)))
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(!bare.status.success());
+    assert_eq!(journal(&h).len(), 1);
 }

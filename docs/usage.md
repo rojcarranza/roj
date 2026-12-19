@@ -37,7 +37,7 @@ roj advise "<question>"            # your own notes that bear on a question, the
 roj sync                          # push and pull this profile's journal and notes through its private repository
 roj check                         # run the project's format, lint and test commands from [checks]
 roj ledger new|show|revise|design|step|state|approve|page|list   # the plan of a multi-step run, kept in a file that outlives the chat
-roj handoff check|record          # offer and record a handoff of big work to Infinitary's first mate
+roj handoff check|begin|record  # offer and record a handoff of big work to Infinitary's first mate
 roj version                       # the version, commit and target
 ```
 

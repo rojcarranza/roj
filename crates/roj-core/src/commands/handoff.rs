@@ -88,22 +88,86 @@ impl Report for HandoffCheckResult {
     }
 }
 
-pub struct HandoffRecordArgs {
+pub struct HandoffBeginArgs {
     pub need: String,
     pub kind: Option<String>,
     pub host: Option<String>,
+}
+
+fn checked_kind(kind: Option<&str>) -> Result<String> {
+    let kind = kind.unwrap_or("other").to_string();
+    if !crate::commands::load::KINDS.contains(&kind.as_str()) {
+        return Err(Error::new(Kind::Usage, format!("no kind named {kind}")));
+    }
+    Ok(kind)
+}
+
+/// Writes the journal line for a handoff before its words are sent, so that words which reach
+/// the first mate always have a line, whatever happens to the agent's session or to the app
+/// after the send. `record` ends this line.
+pub fn handoff_begin(ctx: &Ctx, args: &HandoffBeginArgs) -> Result<HandoffBeginResult> {
+    if let Some(reason) = handoff_check().reason {
+        return Err(Error::new(
+            Kind::Refused,
+            format!("no handoff here: {reason}"),
+        ));
+    }
+    let kind = checked_kind(args.kind.as_deref())?;
+    let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+    let journal = Journal::open(ctx, &memory)?;
+    let line = journal.append(None, |_| Ok(handoff_line(ctx, &memory, kind, args)))?;
+    Ok(HandoffBeginResult {
+        run: line.id,
+        profile: memory.profile.clone(),
+        sync: sync::after_run(ctx, &memory),
+    })
+}
+
+fn handoff_line(
+    ctx: &Ctx,
+    memory: &profile::Memory,
+    kind: String,
+    args: &HandoffBeginArgs,
+) -> Line {
+    Line {
+        id: clock::new_id(),
+        seq: 1,
+        t: clock::now(),
+        project: journal::project_id(ctx),
+        host: infinitary::resolve_host(args.host.as_deref()),
+        profile: memory.profile.clone(),
+        kind,
+        need: args.need.clone(),
+        playbook: None,
+        mode: "handoff".into(),
+        skills: Vec::new(),
+        tools: Vec::new(),
+        outcome: "started".into(),
+        note: None,
+    }
+}
+
+pub struct HandoffRecordArgs {
+    /// The words sent; needed when no `run` names a begun handoff.
+    pub need: Option<String>,
+    pub kind: Option<String>,
+    pub host: Option<String>,
+    /// The line `handoff begin` wrote, which this call ends.
+    pub run: Option<String>,
     /// `done` when the words were sent, with or without a reply yet; `dropped` when nothing was sent.
     pub outcome: String,
     /// The reply line, or why nothing was sent.
     pub note: Option<String>,
 }
 
+/// Ends a handoff's journal line. It never asks for the app's local door: the words were sent
+/// while the door was open and the app may have quit since, and a sent handoff must still end
+/// in a line. Only a crew task is refused, since it never sends one.
 pub fn handoff_record(ctx: &Ctx, args: &HandoffRecordArgs) -> Result<HandoffRecordResult> {
-    let check = handoff_check();
-    if let Some(reason) = check.reason {
+    if infinitary::in_crew_task() {
         return Err(Error::new(
             Kind::Refused,
-            format!("no handoff here: {reason}"),
+            "no handoff here: this is an Infinitary crew task, and infinitary-axi never serves a crew",
         ));
     }
     if !["done", "dropped"].contains(&args.outcome.as_str()) {
@@ -112,36 +176,92 @@ pub fn handoff_record(ctx: &Ctx, args: &HandoffRecordArgs) -> Result<HandoffReco
             format!("a handoff ends done or dropped, not {}", args.outcome),
         ));
     }
-    let kind = args.kind.clone().unwrap_or_else(|| "other".into());
-    if !crate::commands::load::KINDS.contains(&kind.as_str()) {
-        return Err(Error::new(Kind::Usage, format!("no kind named {kind}")));
-    }
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
-    let line = journal.append(None, |_| {
-        Ok(Line {
-            id: clock::new_id(),
-            seq: 1,
-            t: clock::now(),
-            project: journal::project_id(ctx),
-            host: infinitary::resolve_host(args.host.as_deref()),
-            profile: memory.profile.clone(),
-            kind,
-            need: args.need.clone(),
-            playbook: None,
-            mode: "handoff".into(),
-            skills: Vec::new(),
-            tools: Vec::new(),
-            outcome: args.outcome.clone(),
-            note: args.note.clone(),
-        })
-    })?;
+    let line = if let Some(run) = &args.run {
+        journal.append(Some(run), |previous| {
+            let prev = previous.filter(|p| p.mode == "handoff").ok_or_else(|| {
+                Error::new(
+                    Kind::NotFound,
+                    format!("no handoff {run} in this machine's journal"),
+                )
+                .next("roj handoff begin writes the line before the words are sent")
+            })?;
+            if prev.outcome != "started" {
+                return Err(Error::new(
+                    Kind::Refused,
+                    format!("handoff {run} already ended {}", prev.outcome),
+                ));
+            }
+            let mut next = prev.clone();
+            next.seq += 1;
+            next.t = clock::now();
+            next.outcome.clone_from(&args.outcome);
+            if args.note.is_some() {
+                next.note.clone_from(&args.note);
+            }
+            Ok(next)
+        })?
+    } else {
+        let need = args.need.clone().ok_or_else(|| {
+            Error::new(
+                Kind::Usage,
+                "record needs --need, or --run for a begun handoff",
+            )
+        })?;
+        // Without a begun line the words may have been sent only from a computer that
+        // holds the command.
+        let home = host::home().ok();
+        if home.as_deref().and_then(infinitary::program).is_none() {
+            return Err(Error::new(
+                Kind::Refused,
+                "no handoff here: infinitary-axi was not found on the path or in Infinitary's app folders",
+            ));
+        }
+        let kind = checked_kind(args.kind.as_deref())?;
+        let begin = HandoffBeginArgs {
+            need,
+            kind: None,
+            host: args.host.clone(),
+        };
+        let mut line = handoff_line(ctx, &memory, kind, &begin);
+        line.outcome.clone_from(&args.outcome);
+        line.note.clone_from(&args.note);
+        journal.append(None, |_| Ok(line))?
+    };
     Ok(HandoffRecordResult {
         run: line.id,
         outcome: line.outcome,
         profile: memory.profile.clone(),
         sync: sync::after_run(ctx, &memory),
     })
+}
+
+#[derive(Debug, Serialize)]
+pub struct HandoffBeginResult {
+    pub run: String,
+    pub profile: String,
+    pub sync: Option<String>,
+}
+
+impl Report for HandoffBeginResult {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "handoff: {}  outcome: started  profile: {}",
+            self.run, self.profile
+        )];
+        if let Some(s) = &self.sync {
+            lines.push(s.clone());
+        }
+        lines
+    }
+
+    fn next(&self) -> Option<String> {
+        Some(format!(
+            "send the words, then: roj handoff record --run {} --note \"<the reply line, or sent with no reply yet>\"",
+            self.run
+        ))
+    }
 }
 
 #[derive(Debug, Serialize)]

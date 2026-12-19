@@ -170,6 +170,7 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         Cmd::Mcp(_) => Err(Error::new(Kind::Internal, "roj mcp is started by main")),
         Cmd::Handoff(h) => match &h.command {
             HandoffCmd::Check => Output::of(&roj_core::handoff_check()),
+            HandoffCmd::Begin(b) => Output::of(&roj_core::handoff_begin(&ctx, &b.to_core())?),
             HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(&ctx, &r.to_core())?),
         },
         Cmd::Starter(s) => Output::of(&roj_core::starter(&ctx, &s.to_core(), &mut Terminal)?),
