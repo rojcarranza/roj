@@ -11,6 +11,7 @@ It is written in Rust and calls no model itself.
 - Run: `cargo run -p roj -- list`.
 - Tests: `cargo nextest run --workspace`.
 - Quick check: `scripts/quick-check.sh`.
+- TLA+ models of the design (needs Java; about two minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
 - Release files and the install smoke test: `scripts/install-smoke.sh` (needs `dist` 0.34).
 <!-- baseline:start v2 - kept current by baseline -->
 ## Working rules
