@@ -167,7 +167,7 @@ pub(crate) fn preflight(root: &Path, profile: &str) -> Result<()> {
                 ),
             )
             .next(format!(
-                "give profile {profile} its own place with roj setup --profile {profile} --memory local"
+                "this folder keeps only profile {o}'s notes; profile {profile} keeps its notes outside this project"
             )));
         }
         if let Some(text) = atomic_file::read_to_string_if_exists(&path)?
@@ -228,16 +228,32 @@ pub(crate) struct Wrote {
     pub duplicate: bool,
 }
 
-/// What a yes also allows, said in the question: the first write in a sync repository adds a
-/// line to its instruction file.
-pub(crate) fn pointer_notice(sync: bool, root: &Path) -> String {
+/// What a yes also allows, said in the question: the instruction files this write will change
+/// in a sync repository. Empty when the pointer is already there, or for any other store.
+pub(crate) fn pointer_notice(sync: bool, root: &Path) -> Result<String> {
     if !sync {
-        return String::new();
+        return Ok(String::new());
     }
-    format!(
-        "; the first write also adds one line pointing at ENTRY.md to {}/AGENTS.md or CLAUDE.md, whichever exists (AGENTS.md is created if neither does)",
-        display(root)
-    )
+    let mut names = Vec::new();
+    let mut any = false;
+    for name in INSTRUCTION_FILES {
+        if let Some(text) = atomic_file::read_to_string_if_exists(root.join(name))? {
+            any = true;
+            if !text.contains("ENTRY.md") {
+                names.push(format!("{}/{name}", display(root)));
+            }
+        }
+    }
+    if !any {
+        names.push(format!("{}/AGENTS.md (created)", display(root)));
+    }
+    if names.is_empty() {
+        return Ok(String::new());
+    }
+    Ok(format!(
+        "; the first write also adds one line pointing at ENTRY.md to {}",
+        names.join(" and ")
+    ))
 }
 
 /// Appends `- {line}` to `file`, creating the four files on the first write, and for a sync
@@ -317,6 +333,32 @@ mod tests {
     //! "one line pointing at ENTRY.md" in the instruction file beside the notes.
     //! Layer: unit over real files in a scratch folder; the journeys are in tests/cli/notes.rs.
     use super::*;
+
+    #[test]
+    fn the_question_names_exactly_the_instruction_files_the_write_will_change() {
+        // Source: review F15 - the captain asked that the yes name the file it edits.
+        let d = tempfile::TempDir::new().unwrap();
+        let root = d.path();
+        let none = pointer_notice(true, root).unwrap();
+        assert!(none.contains("AGENTS.md (created)"), "{none}");
+        assert!(!none.contains("CLAUDE.md"), "{none}");
+        std::fs::write(root.join("AGENTS.md"), "# a\n").unwrap();
+        std::fs::write(root.join("CLAUDE.md"), "# c\n").unwrap();
+        let both = pointer_notice(true, root).unwrap();
+        assert!(
+            both.contains("AGENTS.md") && both.contains("CLAUDE.md"),
+            "{both}"
+        );
+        std::fs::write(root.join("AGENTS.md"), "Read ENTRY.md first\n").unwrap();
+        let one = pointer_notice(true, root).unwrap();
+        assert!(
+            !one.contains("AGENTS.md") && one.contains("CLAUDE.md"),
+            "{one}"
+        );
+        std::fs::write(root.join("CLAUDE.md"), "Read ENTRY.md first\n").unwrap();
+        assert_eq!(pointer_notice(true, root).unwrap(), "");
+        assert_eq!(pointer_notice(false, root).unwrap(), "");
+    }
 
     #[test]
     fn a_file_roj_did_not_write_stops_the_write_and_stays_as_it_was() {

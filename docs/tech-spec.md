@@ -913,7 +913,7 @@ Proposals from the profile's finished runs, each with a stable id, the file it b
 A line already in its file is not proposed again.
 Without `--accept` nothing is written.
 With it, a terminal asks once; anywhere else the call is refused unless `--yes`, which the skill passes only after the user's yes in the chat.
-Each opinion line is written as `- <text> (<date>; evidence: 9 of 10 runs, latest <the newest five run ids>)`; `roj history` holds the rest.
+Each opinion line is written as `- <text> (<date>; evidence: 9 of 10 runs, latest <the newest five run ids>)`; the journal holds the rest.
 **Failures.** `not-found` (a proposal id); `refused` (no yes, or a notes file Roj did not write); `usage`.
 
 ### `roj note`

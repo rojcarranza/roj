@@ -60,7 +60,7 @@ fn proposal(file: NoteFile, text: String, runs: Vec<String>, of: usize) -> Propo
     }
 }
 
-/// A line's evidence: how many runs, among how many, and the newest five ids; `roj history`
+/// A line's evidence: how many runs, among how many, and the newest five ids; the journal
 /// holds the rest, so the line stays short as the journal grows.
 fn evidence(p: &Proposal) -> String {
     let latest: Vec<&str> = p.runs.iter().rev().take(5).map(String::as_str).collect();
@@ -283,7 +283,7 @@ pub fn learn(ctx: &Ctx, args: &LearnArgs, ask: &mut dyn Ask) -> Result<LearnResu
                 chosen.len(),
                 result.root,
                 listing.join("; "),
-                notes::pointer_notice(sync, &root)
+                notes::pointer_notice(sync, &root)?
             ),
             "Write them?",
         ) {

@@ -379,6 +379,11 @@ fn the_first_profile_to_write_in_a_project_store_owns_the_notes_and_the_other_is
             .unwrap()
             .contains("belongs to profile work")
     );
+    // Source: review F16 - profile::memory returns the project store for every profile, so a
+    // setup command could not give the refused profile a place and must not be suggested.
+    let next = err["error"]["next"].as_str().unwrap_or_default();
+    assert!(next.contains("keeps only profile work's notes"), "{next}");
+    assert!(!next.contains("roj setup"), "{next}");
     assert_eq!(read(&dir.join("OPINIONS.md")), before);
 
     // The other profile's advice does not cite the owner's lines, and the owner's still does.
@@ -521,6 +526,23 @@ fn advice_matches_what_a_line_says_and_not_its_date_or_evidence() {
     // "your", "words" and "evidence" appear only in the closing "(date; evidence: your words)".
     let out = ok_json(roj_in(&h, &dir, "work").args(["advise", "what is your evidence in words"]));
     assert_eq!(out["silent"], true);
+}
+
+#[test]
+fn advice_keeps_a_parenthesis_the_person_wrote_in_a_tool_or_entry_line() {
+    // Source: review F14 - only the "(date; evidence: ...)" Roj appends is dropped before scoring.
+    let h = Home::new();
+    let dir = project(&h, "app");
+    ok_json(roj_in(&h, &dir, "work").args([
+        "note",
+        "I use rg (ripgrep) for code search",
+        "--to",
+        "tools",
+        "--yes",
+    ]));
+    let out = ok_json(roj_in(&h, &dir, "work").args(["advise", "how do I search code"]));
+    assert_eq!(out["silent"], false, "{out}");
+    assert!(out["mine"][0]["text"].as_str().unwrap().contains("ripgrep"));
 }
 
 #[cfg(unix)]

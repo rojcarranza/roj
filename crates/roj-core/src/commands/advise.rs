@@ -70,8 +70,13 @@ pub fn advise(ctx: &Ctx, args: &AdviseArgs) -> Result<AdviseResult> {
     let mut scored: Vec<(usize, Hit)> = Vec::new();
     for file in [NoteFile::Opinions, NoteFile::Entry, NoteFile::Tools] {
         for l in notes::lines(&root, file, &memory.profile)? {
-            // The date and evidence in the closing parentheses are not what the line says.
-            let said = l.text.rsplit_once(" (").map_or(l.text.as_str(), |(t, _)| t);
+            // Only the "(date; evidence: ...)" Roj appends is not what the line says; any other
+            // parenthesis is the person's own words.
+            let said = l
+                .text
+                .rsplit_once(" (")
+                .filter(|(_, tail)| tail.ends_with(')') && tail.contains("; evidence: "))
+                .map_or(l.text.as_str(), |(t, _)| t);
             let shared = words(said).intersection(&want).count();
             if shared > 0 {
                 scored.push((

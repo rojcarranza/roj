@@ -76,7 +76,7 @@ pub fn note(ctx: &Ctx, args: &NoteArgs, ask: &mut dyn Ask) -> Result<NoteResult>
                 "Add to {} for profile {}: {line}{}",
                 display(&root.join(file.file_name())),
                 memory.profile,
-                notes::pointer_notice(sync, &root)
+                notes::pointer_notice(sync, &root)?
             ),
             "Write it?",
         )
