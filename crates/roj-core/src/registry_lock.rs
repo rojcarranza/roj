@@ -37,7 +37,7 @@ pub(crate) fn acquire(dirs: &Dirs) -> Result<RegistryLock> {
     acquire_within(dirs, WAIT)
 }
 
-fn acquire_within(dirs: &Dirs, wait: Duration) -> Result<RegistryLock> {
+pub(crate) fn acquire_within(dirs: &Dirs, wait: Duration) -> Result<RegistryLock> {
     pause_before_lock();
     let path = lock_file(dirs);
     atomic_file::create_dir_all(&dirs.data)?;
