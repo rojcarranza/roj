@@ -193,9 +193,8 @@ mod tests {
         None
     }
 
-    // Intent: a user who waits for the chime still gets their request heard (the silence clock
-    // starts at the wake, PRD VOI-3, docs/voice.md Use step 2). Missed before: no test reached Pipeline,
-    // and the 40 replay clips have no pause after the phrase.
+    // Intent: a user who waits for the chime still gets their request heard; the silence clock
+    // starts at the wake (docs/voice.md, Use step 2).
     #[test]
     fn a_request_spoken_after_a_pause_reaches_the_transcript_with_the_phrase() {
         let (turn, samples) = run(&clip(true)).expect("a turn ends");
