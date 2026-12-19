@@ -74,7 +74,7 @@ Without a review tool the plan stays in this chat and you do not offer `page`. O
 ## 4. The yes
 
 On "go": `roj ledger approve <id> --rev <n>`, with the revision `roj ledger show` gave when you showed the plan (a plan revised since is refused), then `roj ledger state <id> --to running`.
-For a step that acts outside the machine, ask about that step by name, then `roj ledger approve <id> --step <n>`; `roj ledger step` refuses to start it without that.
+For a step that acts outside the machine, ask about that step by name, then `roj ledger approve <id> --rev <n> --step <step>`; `roj ledger step` refuses to start it without that.
 If you change a started plan with `roj ledger revise`, show the changed steps, wait for a yes, then run `roj ledger approve <id> --rev <n>` again: the run keeps its state and the new steps may start.
 "Stop": `roj ledger state <id> --to stopped --reason "<why>"`.
 A one-step playbook with no crew step that stays here may start on the setting: `roj ledger approve <id> --by-setting` (refused for a chain unless `ask` is `never`, and never for a crew or handoff plan).

@@ -109,8 +109,8 @@ pub(crate) fn require_outside_yes(led: &Ledger, n: usize) -> Result<()> {
             ),
         )
         .next(format!(
-            "show the changed plan, wait for a yes, then roj ledger approve {}",
-            led.id
+            "show the changed plan, wait for a yes, then roj ledger approve {} --rev {}",
+            led.id, led.revision
         )));
     }
     if led.steps[n - 1].outside && !led.step_approved(n) {
@@ -122,8 +122,8 @@ pub(crate) fn require_outside_yes(led: &Ledger, n: usize) -> Result<()> {
             ),
         )
         .next(format!(
-            "show the plan, wait for a yes, then roj ledger approve {} --step {n}",
-            led.id
+            "show the plan, wait for a yes, then roj ledger approve {} --rev {} --step {n}",
+            led.id, led.revision
         )));
     }
     Ok(())
@@ -373,7 +373,9 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
                 ),
             )
             .next(match led.state {
-                RunState::Planned => format!("roj ledger approve {}", led.id),
+                RunState::Planned => {
+                    format!("roj ledger approve {} --rev {}", led.id, led.revision)
+                }
                 RunState::Approved => format!("roj ledger state {} --to running", led.id),
                 _ => format!("roj ledger show {}", led.id),
             }));
@@ -430,8 +432,10 @@ pub fn ledger_state(ctx: &Ctx, args: &LedgerStateArgs) -> Result<LedgerResult> {
 fn move_state(led: &mut Ledger, to: RunState, reason: Option<&str>) -> Result<()> {
     if to == RunState::Approved {
         return Err(
-            Error::new(Kind::Usage, "a yes is recorded with roj ledger approve")
-                .next(format!("roj ledger approve {}", led.id)),
+            Error::new(Kind::Usage, "a yes is recorded with roj ledger approve").next(format!(
+                "roj ledger approve {} --rev {}",
+                led.id, led.revision
+            )),
         );
     }
     if !led.state.next().contains(&to) {
@@ -790,8 +794,8 @@ impl LedgerResult {
 impl Report for LedgerResult {
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
-            "ledger: {}  state: {}  path: {}",
-            self.id, self.state, self.path
+            "ledger: {}  state: {}  revision: {}  path: {}",
+            self.id, self.state, self.revision, self.path
         )];
         if let Some(w) = &self.words {
             lines.push(format!("words: {w}"));
@@ -830,7 +834,10 @@ impl Report for LedgerResult {
 
     fn next(&self) -> Option<String> {
         match self.state {
-            "planned" => Some(format!("roj ledger approve {}", self.id)),
+            "planned" => Some(format!(
+                "roj ledger approve {} --rev {}",
+                self.id, self.revision
+            )),
             "approved" => Some(format!("roj ledger state {} --to running", self.id)),
             _ => None,
         }

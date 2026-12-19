@@ -380,7 +380,7 @@ fn a_tool_that_acts_outside_runs_only_after_the_plan_and_its_step_have_a_yes() {
     );
     assert_eq!(
         err["error"]["next"],
-        format!("show the plan and wait for a yes, then roj ledger approve {id}")
+        format!("show the plan and wait for a yes, then roj ledger approve {id} --rev 1")
     );
 
     // The plan has a yes, the outside step does not have its own.
@@ -393,7 +393,7 @@ fn a_tool_that_acts_outside_runs_only_after_the_plan_and_its_step_have_a_yes() {
     );
     assert_eq!(
         err["error"]["next"],
-        format!("show the plan, wait for a yes, then roj ledger approve {id} --step 2")
+        format!("show the plan, wait for a yes, then roj ledger approve {id} --rev 1 --step 2")
     );
     assert!(!mark.exists(), "an outside tool was started with no yes");
 

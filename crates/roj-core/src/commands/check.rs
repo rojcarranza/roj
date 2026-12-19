@@ -4,7 +4,7 @@
 
 use crate::atomic_file::{self, Scratch};
 use crate::error::{Error, Kind, Result};
-use crate::ledger::{self, Ledger, RunState, StepState};
+use crate::ledger::{self, Ledger, RunState, Step, StepState};
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::registry::Ctx;
@@ -108,7 +108,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     if let (Some(led), Some(step)) = (led.as_ref(), step) {
         recorded = record(
             &led.path,
-            step,
+            (step, &led.steps[step - 1]),
             &proof,
             failed.as_deref(),
             &step_checks,
@@ -147,7 +147,7 @@ struct Recorded {
 /// gets nothing written.
 fn record(
     path: &Path,
-    step: usize,
+    (step, opened): (usize, &Step),
     proof: &str,
     failed: Option<&str>,
     step_checks: &[String],
@@ -164,12 +164,20 @@ fn record(
                 )),
             });
         }
-        if step > led.steps.len() {
+        // The plan may have been revised while the checks ran; what the old step's checks
+        // showed says nothing about a step that replaced it, nor does the yes it had.
+        if !led.step_is(step, opened) {
             return Ok(Recorded {
                 stopped_run: None,
                 not_recorded: Some(format!(
-                    "step {step} is no longer in the plan, so its ledger was left as it is"
+                    "step {step} was replaced in the plan while the checks ran, so its ledger was left as it is"
                 )),
+            });
+        }
+        if let Err(e) = crate::commands::ledger::require_outside_yes(led, step) {
+            return Ok(Recorded {
+                stopped_run: None,
+                not_recorded: Some(format!("{}, so its ledger was left as it is", e.message)),
             });
         }
         Ok(Recorded {

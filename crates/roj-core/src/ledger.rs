@@ -203,6 +203,18 @@ impl Ledger {
             .map(|i| i + 1)
     }
 
+    /// Whether step `n` is still the step read as `opened`, in everything but its state: a
+    /// revision that replaced it meanwhile gives it a later `rev`, and a result earned by the
+    /// old step must not land on the new one.
+    pub(crate) fn step_is(&self, n: usize, opened: &Step) -> bool {
+        self.steps.get(n.wrapping_sub(1)).is_some_and(|s| {
+            Step {
+                state: opened.state,
+                ..s.clone()
+            } == *opened
+        })
+    }
+
     pub(crate) fn step_approved(&self, n: usize) -> bool {
         self.approvals.iter().any(|a| a.step == Some(n))
     }

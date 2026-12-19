@@ -245,6 +245,14 @@ fn a_yes_for_an_older_revision_is_refused_and_records_nothing() {
         .unwrap()
         .to_string();
     assert_eq!(show(&h, &dir, &id)["revision"], 1);
+    let text = roj_in(&h, &dir, "work")
+        .args(["--format", "text", "ledger", "show", &id])
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&text.stdout).contains("revision: 1"),
+        "show prints the revision a yes must name"
+    );
     let revised = r#"{"steps":[
       {"job":"verify","checks":["hold"]},
       {"job":"debug","skill":"a/debug"},
@@ -377,4 +385,33 @@ fn journal_outcomes(h: &Home, id: &str) -> Vec<String> {
         .iter()
         .map(|l| l["outcome"].as_str().unwrap().to_string())
         .collect()
+}
+
+/// Source: the ROJ-95 design, "every save re-reads under the lock and re-checks its move": a
+/// step the plan replaced while its checks ran must not be marked done on the old step's checks.
+#[cfg(unix)]
+#[test]
+fn a_step_replaced_while_its_check_runs_gets_no_result() {
+    let t = held(PLAN);
+    let revised = r#"{"steps":[
+      {"job":"verify-again","checks":["hold"]},
+      {"job":"debug","skill":"a/debug"},
+      {"job":"post","skill":"a/post","outside":true}]}"#;
+    // Step 1 is running in `held`, so the revision must keep it; a plan whose first step is
+    // still planned is the documented flow, so the test moves it back first.
+    ledger(&t.h, &t.dir, &["step", &t.id, "1", "--state", "planned"]);
+    let out = t.check_while(|| {
+        ok_json(
+            roj_in(&t.h, &t.dir, "work")
+                .args(["ledger", "revise", &t.id])
+                .write_stdin(revised),
+        );
+    });
+    assert!(
+        out["not_recorded"].as_str().unwrap().contains("replaced"),
+        "{out}"
+    );
+    let shown = show(&t.h, &t.dir, &t.id);
+    assert_eq!(shown["steps"][0]["job"], "verify-again");
+    assert_eq!(shown["steps"][0]["state"], "planned");
 }
