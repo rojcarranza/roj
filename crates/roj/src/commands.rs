@@ -1,6 +1,7 @@
 //! The command list and the dispatch from a parsed command to the core.
 
 mod add;
+mod advise;
 mod check;
 mod doctor;
 mod done;
@@ -8,10 +9,12 @@ mod forget;
 mod handoff;
 mod history;
 mod import;
+mod learn;
 mod ledger;
 mod list;
 mod load;
 mod mcp;
+mod note;
 mod outdated;
 mod remove;
 mod route;
@@ -84,6 +87,12 @@ pub(crate) enum Cmd {
     Handoff(handoff::Args),
     /// Register the starter pack: nineteen skills, one per job, each at a pinned commit
     Starter(starter::Args),
+    /// Add one line, in your own words, to your notes
+    Note(note::Args),
+    /// Propose note lines from what this profile chose, kept and dropped
+    Learn(learn::Args),
+    /// Your own notes that bear on a question, then Kun's
+    Advise(advise::Args),
     /// Move the old tool's manifest and lock into Roj
     Import(import::Args),
     /// Print the version, commit and target
@@ -165,6 +174,9 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
         },
         Cmd::Starter(s) => Output::of(&roj_core::starter(&ctx, &s.to_core(), &mut Terminal)?),
         Cmd::Import(i) => Output::of(&roj_core::import(&ctx, &i.to_core(), &mut Terminal)?),
+        Cmd::Note(n) => Output::of(&roj_core::note(&ctx, &n.to_core(), &mut Terminal)?),
+        Cmd::Learn(l) => Output::of(&roj_core::learn(&ctx, &l.to_core(), &mut Terminal)?),
+        Cmd::Advise(a) => Output::of(&roj_core::advise(&ctx, &a.to_core())?),
         Cmd::Version => Output::of(&version::result()),
     }
 }

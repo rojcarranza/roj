@@ -31,6 +31,9 @@ roj done                          # close the run a load started, with how it en
 roj history                       # what this profile used, by project
 roj stats                         # how often each skill and tool was used, and what was not
 roj forget                        # delete journal lines this profile kept
+roj note "<line>"                  # add one line, in your words, to your notes (OPINIONS.md, TOOLS.md, VOICE.md or ENTRY.md)
+roj learn                         # propose note lines from what this profile chose and dropped; --accept <id> --yes writes them
+roj advise "<question>"            # your own notes that bear on a question, then Kun's
 roj sync                          # push and pull this profile's journal through its private repository
 roj check                         # run the project's format, lint and test commands from [checks]
 roj ledger new|show|revise|design|step|state|approve|page|list   # the plan of a multi-step run, kept in a file that outlives the chat

@@ -215,10 +215,16 @@ impl Repo {
     /// Commits this machine's shard, if it changed, and puts it on top of the remote's
     /// history. The caller holds the machine's journal lock, since this rewrites files.
     fn commit_and_rebase(&self) -> Result<()> {
-        if self.dir.join(&self.shard).is_file() {
-            self.must(&["add", "--", &self.shard])?;
-            let status = self.must(&["status", "--porcelain", "--", &self.shard])?;
-            if !status.is_empty() {
+        let mut paths = vec![self.shard.clone()];
+        paths.extend(crate::notes::synced_names());
+        paths.retain(|p| self.dir.join(p).is_file());
+        if !paths.is_empty() {
+            let mut add = vec!["add", "--"];
+            add.extend(paths.iter().map(String::as_str));
+            self.must(&add)?;
+            let mut status = vec!["status", "--porcelain", "--"];
+            status.extend(paths.iter().map(String::as_str));
+            if !self.must(&status)?.is_empty() {
                 self.must(&[
                     "-c",
                     "user.name=roj",
@@ -289,7 +295,11 @@ impl Repo {
         };
         let mine = self.own_lines();
         let added: Vec<&String> = mine.iter().filter(|l| !in_base.contains(*l)).collect();
+        let notes = crate::notes::read_synced(&self.dir);
         self.must(&["reset", "-q", "--hard", &origin])?;
+        // Two machines edited the notes: the reset takes the remote's copy, and the lines only
+        // this machine had are added back, so no line the person confirmed is lost.
+        let restored = crate::notes::union_back(&self.dir, &notes)?;
         let shard = self.dir.join(&self.shard);
         let mut text = atomic_file::read_to_string_if_exists(&shard)?.unwrap_or_default();
         if !text.is_empty() && !text.ends_with('\n') {
@@ -301,8 +311,11 @@ impl Repo {
         }
         atomic_file::write_atomic(&shard, &text)?;
         self.must(&["add", "--", &self.shard])?;
+        for name in &restored {
+            self.must(&["add", "--", name])?;
+        }
         if !self
-            .must(&["status", "--porcelain", "--", &self.shard])?
+            .must(&["status", "--porcelain", "--untracked-files=no"])?
             .is_empty()
         {
             self.must(&[

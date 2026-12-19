@@ -327,13 +327,13 @@ The handoff is not offered inside a crew task, on a computer with no `infinitary
 4. Roj's own recommendation follows, separate, and says where it differs.
 5. Nothing from his notes is run.
 
-**Your own notes, later (piece 11).**
+**Your own notes (piece 11).**
 
-1. The user says `/roj note: one small pull request per change`.
-2. `roj note` writes the preference as a line in `OPINIONS.md` in the root of the profile's memory place, with the date and the run it came from.
-   If a file of that name exists and Roj did not write it, Roj stops and asks.
-3. `roj learn` reads the journal and proposes lines; the user approves, edits or drops each.
-4. `/roj advise` answers from the user's notes first and says where Kun differs.
+1. The user says `/roj note: one small pull request per change`; the skill runs `roj note` with `--yes`, since typing the line is the yes.
+2. `roj note` writes the preference as a line in `OPINIONS.md` in the root of the profile's memory place, with the date and `evidence: your words`.
+   If a file of that name exists and Roj did not write it, Roj stops before writing anything.
+3. `/roj learn` runs `roj learn`, which proposes lines from this profile's journal with the runs behind each; the user names the ones to keep, and only then the skill runs `roj learn --accept <ids> --yes`.
+4. `/roj advise <question>` runs `roj advise`, answers from the user's own lines first and names each file and line, then adds Kun's take and says where it differs.
 
 ## 13. The move from the old tool
 

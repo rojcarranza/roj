@@ -335,7 +335,7 @@ A job with no registered skill and no starter-pack pick is reported by `roj doct
 `machine-id` is a random id made on first use and stored in the data folder.
 Each machine appends only to its own shard in a sync clone, so ordinary writes never conflict; `roj forget` is the one command that removes lines from any shard (see [`roj forget`](#roj-forget)); a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`.
 A run is written by one machine, so this is how a merge keeps every run once.
-The notes files (piece 11) sit in the clone's root.
+The notes files sit in the clone's root, and `roj sync` commits them with the shard; if a rebase must be taken from the remote, the lines only this machine had are added back to each notes file.
 
 **`roj sync`.**
 For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) commit the machine's shard; (3) `git pull --rebase`; if it stops on a conflict, which only `roj forget` on another machine can cause (it removed the last lines of this machine's shard while this machine appended), abort the rebase, take the remote's copy of this machine's shard, append again the lines this machine added since its last push, and commit; (4) `git push`, retried once after another pull if the host rejects it.
@@ -345,7 +345,7 @@ Roj stores no token; it uses the machine's Git and sign-in.
 Lines that `roj forget` removed stay in the private repository's Git history.
 A profile whose store is `local` is never read by sync.
 
-The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.md` pointing an agent at `ENTRY.md`, after piece 11 and with the user's yes.
+The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.md` pointing an agent at `ENTRY.md`, written with the user's first yes.
 One profile per memory repository.
 
 ## 6. Commands
@@ -397,7 +397,8 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 | [`roj run`](#roj-run) | 9 | Run a registered tool |
 | [`roj mcp`](#roj-mcp) | 9 | Serve `route`, `load`, `done`, `run` over MCP |
 | [`roj learn`](#roj-learn) | 11 | Propose notes from the journal |
-| [`roj note`](#roj-note) | 11 | Write a preference line |
+| [`roj note`](#roj-note) | 11 | Write a line in the user's words |
+| [`roj advise`](#roj-advise) | 11 | The user's own notes for a question, then Kun's |
 | [`roj starter`](#roj-starter) | 10 | Register the starter pack |
 | [`roj import`](#roj-import) | 10 | Import the old tool's manifest and lock |
 | [`roj version`](#roj-version) | 3 | Print version and commit |
@@ -899,36 +900,54 @@ The command's `--format json` text, which holds the `next` text on a refusal.
 
 ### `roj learn`
 
-`roj learn [--profile <name>] [--since <date>]`
+`roj learn [--min <runs>] [--accept <id>...] [--yes]`
 
 **Inputs.**
-The profile to read; a start date.
+`--min`: how many runs make a choice a habit (default 3).
+`--accept`: proposal ids to write.
+The profile is the current one (`--profile`); another profile's journal is never read.
 **Output.**
-Proposed lines for `OPINIONS.md`, each with a count of the runs behind it ("you chose A over B in 9 of 10 bug runs").
-Writes nothing; the skill shows each and asks.
-**Failures.** `not-found` (no journal); `usage`.
-**Agent output.**
-```text
-proposals[1]:
-  id: p1  line: Prefer superpowers/test-driven-development over addy for tests-first  runs: 9 of 10
-next: roj note --apply p1, or drop it
-```
+Proposals from the profile's finished runs, each with a stable id, the file it belongs in and the run ids behind it: the skill used most for a kind of need (`OPINIONS.md`), a choice that overrides a `[prefer]` line, a skill dropped repeatedly, a registered tool used in at least `--min` runs (`TOOLS.md`) and the recipe a kind of ask usually follows (`ENTRY.md`).
+`VOICE.md` is never proposed: the journal holds nothing of how the user writes.
+A line already in its file is not proposed again.
+Without `--accept` nothing is written.
+With it, a terminal asks once; anywhere else the call is refused unless `--yes`, which the skill passes only after the user's yes in the chat.
+Each opinion line is written as `- <text> (<date>; evidence: runs <ids>)`.
+**Failures.** `not-found` (a proposal id); `refused` (no yes, or a notes file Roj did not write); `usage`.
 
 ### `roj note`
 
-`roj note "<preference>" [--profile <name>] [--apply <id>]`
+`roj note "<line>" [--to opinions|tools|voice|entry] [--yes]`
 
 **Inputs.**
-A preference in words, or the id of a proposal from `roj learn`.
+One line in the user's own words, 1 to 500 characters, no line break; the file defaults to `OPINIONS.md`.
 **Output.**
-Appends the line to `OPINIONS.md` in the root of the profile's memory place, with the date and the journal runs behind it.
-Creates the four files on first use.
-Needs the user's yes before it writes, recorded by the skill.
-**Failures.** `refused` (a file of that name exists and Roj did not write it); `not-found` (a proposal id); `io`.
+Appends the line to the file in the root of the profile's memory place and creates the four files on first use.
+An opinion is written as `- <words> (<date>; evidence: your words)`.
+The first write also adds one line pointing at `ENTRY.md` to each of `AGENTS.md` and `CLAUDE.md` that exists beside the notes, or creates `AGENTS.md` with that line when neither does.
+The same yes rule as `roj learn` applies.
+**Failures.** `refused` (no yes; or one of the four files exists and Roj did not write it, which is checked before anything is written); `usage`; `io`.
+Roj marks its own files with a first line `<!-- roj-notes: ... -->`; a person who wants Roj to append to a file of theirs puts that line first.
 **Agent output.**
 ```text
-noted: OPINIONS.md  profile: personal  place: sync (root of the memory repository)
+wrote to /home/you/.local/share/roj/profiles/personal/OPINIONS.md  profile: personal
+  - I keep pull requests small (2026-12-19; evidence: your words)
+created: ENTRY.md, OPINIONS.md, TOOLS.md, VOICE.md
+pointer line added to: AGENTS.md
 ```
+
+### `roj advise`
+
+`roj advise "<question>"`
+
+**Inputs.** The question in words.
+**Output.**
+`mine`: the lines of `OPINIONS.md`, `ENTRY.md` and `TOOLS.md` that share a word with the question, best match first, each with its file and line number; `silent` is true when none does.
+Then `kun`: the registered `kun/kun` copy's path, commit and copied date, or null.
+The order of the result is the order an answer cites them: the user's own lines, then Kun's, with where they differ.
+`VOICE.md` is not read.
+Roj calls no model; the skill writes the answer.
+**Failures.** None for an empty notes place: it reports `silent`.
 
 ### `roj starter`
 

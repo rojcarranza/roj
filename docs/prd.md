@@ -357,8 +357,8 @@ Sources: N10.
 `ENTRY.md`, `OPINIONS.md`, `TOOLS.md` and `VOICE.md` sit in the root of the place a profile's memory is kept, beside its `CLAUDE.md` or `AGENTS.md`.
 There is no notes folder.
 Roj overwrites nothing: if a file of that name exists and Roj did not write it, Roj stops and asks.
-Acceptance: the three kinds of store put the files in the places the architecture lists.
-Piece 11.
+Acceptance: the three kinds of store put the files in the places the architecture lists; a proposed line is written only after a yes; each opinion names its date and evidence; a profile's notes draw only on that profile's journal; a file Roj did not write is left untouched.
+Piece 11, built.
 Sources: N10, N22.
 
 ### ADV-3 Learn and advise
