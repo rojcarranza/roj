@@ -25,10 +25,13 @@ export HOME="$home" USERPROFILE="$home"
 unset XDG_CONFIG_HOME XDG_DATA_HOME ZDOTDIR
 mkdir -p "$home/AppData/Roaming" "$home/AppData/Local"
 if command -v cygpath >/dev/null 2>&1; then
-  export APPDATA=$(cygpath -w "$home/AppData/Roaming") LOCALAPPDATA=$(cygpath -w "$home/AppData/Local")
+  APPDATA=$(cygpath -w "$home/AppData/Roaming")
+  LOCALAPPDATA=$(cygpath -w "$home/AppData/Local")
 else
-  export APPDATA="$home/AppData/Roaming" LOCALAPPDATA="$home/AppData/Local"
+  APPDATA="$home/AppData/Roaming"
+  LOCALAPPDATA="$home/AppData/Local"
 fi
+export APPDATA LOCALAPPDATA
 ROJ_DOWNLOAD_URL="$url" sh target/distrib/roj-installer.sh
 
 # A person's next step is a fresh login shell, which finds roj only through the
