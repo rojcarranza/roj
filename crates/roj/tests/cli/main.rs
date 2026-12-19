@@ -1,6 +1,7 @@
 //! One test binary for the end-to-end tests: each file below checks one area against the
 //! real program, and `support` holds their shared fixtures.
 
+mod adopt;
 mod check;
 mod conflicts;
 mod history;

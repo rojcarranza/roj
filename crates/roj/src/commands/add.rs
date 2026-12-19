@@ -1,6 +1,7 @@
 //! `roj add` flags and their conversion into the core's arguments.
 
 use roj_core::{AddArgs, PreferArgs, ScopeKind};
+use std::path::PathBuf;
 
 #[derive(clap::Args)]
 pub(crate) struct Args {
@@ -22,6 +23,10 @@ pub(crate) struct Args {
     /// Accept the trust summary without asking
     #[arg(long, short, requires = "source")]
     yes: bool,
+    /// Use this folder of one skill's files as that skill's working copy, recorded as edited
+    /// against the nearest stored copy; the folder itself is left as it is
+    #[arg(long, value_name = "PATH", requires = "source")]
+    adopt: Option<PathBuf>,
 }
 
 impl Args {
@@ -34,6 +39,7 @@ impl Args {
             skills: self.skills.clone(),
             prefer: self.prefer.clone(),
             yes: self.yes,
+            adopt: self.adopt.clone(),
         }
     }
 

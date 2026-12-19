@@ -100,6 +100,7 @@ fn add_args(pack: &Path, yes: bool) -> AddArgs {
         skills: Vec::new(),
         prefer: Vec::new(),
         yes,
+        adopt: None,
     }
 }
 

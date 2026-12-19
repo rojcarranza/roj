@@ -1,6 +1,7 @@
 //! A line diff of two small texts, so an update's result shows what changed in each tool
-//! entry and script it wrote. `str::lines` ends a line at `\n` or `\r\n`, so line endings
-//! alone are no change, as for hashing.
+//! entry and script it wrote, and `roj add --adopt` finds the stored copy nearest a folder.
+//! `str::lines` ends a line at `\n` or `\r\n`, so line endings alone are no change, as for
+//! hashing.
 
 /// Larger inputs are summarised instead of diffed, so a huge file costs no time.
 const MAX_CELLS: usize = 4_000_000;
@@ -21,17 +22,7 @@ pub(crate) fn diff(old: &str, new: &str) -> Vec<String> {
             b.len()
         )];
     }
-    // lcs[i][j]: the longest common run of a[i..] and b[j..].
-    let mut lcs = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for i in (0..a.len()).rev() {
-        for j in (0..b.len()).rev() {
-            lcs[i][j] = if a[i] == b[j] {
-                lcs[i + 1][j + 1] + 1
-            } else {
-                lcs[i + 1][j].max(lcs[i][j + 1])
-            };
-        }
-    }
+    let lcs = lcs_table(&a, &b);
     let mut out = Vec::new();
     let (mut i, mut j) = (0, 0);
     let mut open = false;
@@ -55,6 +46,35 @@ pub(crate) fn diff(old: &str, new: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// How many lines differ between `old` and `new`: those taken out plus those put in. Inputs too
+/// long to compare line by line count every line of both, so they rank as far apart.
+pub(crate) fn changed_lines(old: &str, new: &str) -> usize {
+    let a: Vec<&str> = old.lines().collect();
+    let b: Vec<&str> = new.lines().collect();
+    if a == b {
+        return 0;
+    }
+    if a.len().saturating_mul(b.len()) > MAX_CELLS {
+        return a.len() + b.len();
+    }
+    a.len() + b.len() - 2 * lcs_table(&a, &b)[0][0]
+}
+
+/// `lcs[i][j]`: the longest common run of `a[i..]` and `b[j..]`.
+fn lcs_table(a: &[&str], b: &[&str]) -> Vec<Vec<usize>> {
+    let mut lcs = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            lcs[i][j] = if a[i] == b[j] {
+                lcs[i + 1][j + 1] + 1
+            } else {
+                lcs[i + 1][j].max(lcs[i][j + 1])
+            };
+        }
+    }
+    lcs
 }
 
 #[cfg(test)]

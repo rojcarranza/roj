@@ -8,6 +8,7 @@ Every command is listed here; its inputs, output and failure cases are in [tech-
 ```sh
 roj starter [--dry-run] [--yes]   # register the nineteen starter skills at pinned commits
 roj add superpowers               # register a collection by its short name, or owner/repo, a Git address or a folder
+roj add superpowers/brainstorming --adopt <folder>   # register your own copy of a skill, edits kept
 roj try matt/grill-me             # fetch one skill to use once; nothing is registered
 roj search "test first"           # registered skills by text; --known adds the built-in collections and tools
 roj show superpowers/test-driven-development   # source, commit, licence, scripts, job and what names it
@@ -80,6 +81,7 @@ A newer commit of any of them reaches you only through `roj update`.
 Skill names carry their source, so two collections with a skill of the same name register side by side.
 Roj fetches with your installed Git at one pinned commit and keeps an untouched copy of each skill beside the copy you edit.
 An update merges upstream's changes into your edited copy with Git's own merge; a conflict writes nothing, names the file and offers `--resolve mine` or `--resolve theirs`.
+A copy of a skill you already have, edited by hand or shown as `unmanaged`, registers with `roj add <source> --adopt <folder>`: its files become your working copy, recorded against the stored copy nearest to them, and the folder is left as it was.
 When a new skill can do a job another registered skill already does, `roj add` names the overlap and asks which to prefer; `roj doctor` lists any job still without a preference.
 `roj remove` stops and names the file when a preference or a playbook names the skill, unless `--force`.
 

@@ -38,7 +38,7 @@ impl State {
             State::Conflicted => "roj update <skill> --resolve mine or theirs",
             State::Missing => "roj doctor --fix refetches the locked version",
             State::Unmanaged => {
-                "roj doctor --fix removes it after a backup (roj add --adopt is not built yet)"
+                "roj add <source> --adopt <path> keeps it, or roj doctor --fix removes it after a backup"
             }
         }
     }

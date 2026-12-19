@@ -82,6 +82,7 @@ pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<Start
                     skills: wanted,
                     prefer: Vec::new(),
                     yes: args.yes,
+                    adopt: None,
                 },
                 ask,
             );
