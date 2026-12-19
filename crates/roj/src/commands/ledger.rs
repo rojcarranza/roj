@@ -99,6 +99,9 @@ pub(crate) struct Approve {
     /// Record that the settings need no yes: a one-step plan with no crew step that stays on the machine, or a chain only when ask = never
     #[arg(long)]
     by_setting: bool,
+    /// The plan revision your yes is for; refused when the plan has been revised since
+    #[arg(long, value_name = "N")]
+    rev: Option<u32>,
 }
 
 #[derive(clap::Args)]
@@ -192,6 +195,7 @@ impl Approve {
             id: self.id.clone(),
             step: self.step,
             by_setting: self.by_setting,
+            rev: self.rev,
         }
     }
 }

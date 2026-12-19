@@ -77,6 +77,7 @@ A run has these states: `planned`, `approved`, `running`, `checking`, `done`, an
 | planned | approved | The user's yes, or the setting that needs none | `roj ledger approve` |
 | planned | stopped | The user stops | `roj ledger state --to stopped --reason` |
 | approved | running | The first step starts | `roj ledger state` |
+| approved | stopped | The user stops before any step starts | `roj ledger state`, `roj done` |
 | running | checking | All steps report done | `roj ledger state` |
 | running | stopped | A step fails and the user stops, or the user stops | `roj ledger state` |
 | checking | done | Every check passes | `roj ledger state` |

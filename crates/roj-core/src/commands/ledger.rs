@@ -247,7 +247,7 @@ pub fn ledger_new(ctx: &Ctx, args: &LedgerNewArgs) -> Result<LedgerResult> {
         proofs,
         path,
     };
-    led.save()?;
+    led.create()?;
     Ok(LedgerResult::of(&led, true, false))
 }
 
@@ -268,58 +268,59 @@ pub struct LedgerReviseArgs {
 /// Replaces the steps that have not started. A step that has started or finished stays as it
 /// was, so the record of what happened is never rewritten by a new plan.
 pub fn ledger_revise(ctx: &Ctx, args: &LedgerReviseArgs) -> Result<LedgerResult> {
-    let mut led = Ledger::load(&ledger::find(ctx, &args.id)?)?;
-    if led.state.closed() {
-        return Err(closed(&led));
-    }
     let (steps, touches, _) = parse_plan(ctx, &args.plan)?;
-    let started = led
-        .steps
-        .iter()
-        .rposition(|s| s.state != StepState::Planned)
-        .map_or(0, |i| i + 1);
-    let same_plan = |a: &Step, b: &Step| {
-        Step {
-            state: b.state,
-            rev: b.rev,
-            ..a.clone()
-        } == *b
-    };
-    if steps.len() < started
-        || !steps[..started]
-            .iter()
-            .zip(&led.steps)
-            .all(|(a, b)| same_plan(a, b))
-    {
-        return Err(Error::new(
-            Kind::State,
-            format!("steps 1 to {started} have started and cannot change"),
-        )
-        .next("keep them as they are in the new plan"));
-    }
-    let mut steps = steps;
-    let revision = led.revision + 1;
-    for (i, new) in steps.iter_mut().enumerate() {
-        match led.steps.get(i) {
-            Some(old) if i < started => *new = old.clone(),
-            // A step the person said yes to keeps that yes; a new or changed one asks again.
-            Some(old) if same_plan(new, old) => new.rev = old.rev,
-            _ => new.rev = revision,
+    let (led, _, ()) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
+        if led.state.closed() {
+            return Err(closed(led));
         }
-    }
-    led.approvals.retain(|a| {
-        a.step
-            .is_none_or(|n| match (steps.get(n - 1), led.steps.get(n - 1)) {
-                (Some(new), Some(old)) => same_plan(new, old),
-                _ => false,
-            })
-    });
-    led.steps = steps;
-    led.touches = touches;
-    led.proofs.resize(led.steps.len(), String::new());
-    led.revision += 1;
-    led.push_event("plan revised", Some(&format!("revision {}", led.revision)));
-    led.save()?;
+        let started = led
+            .steps
+            .iter()
+            .rposition(|s| s.state != StepState::Planned)
+            .map_or(0, |i| i + 1);
+        let same_plan = |a: &Step, b: &Step| {
+            Step {
+                state: b.state,
+                rev: b.rev,
+                ..a.clone()
+            } == *b
+        };
+        if steps.len() < started
+            || !steps[..started]
+                .iter()
+                .zip(&led.steps)
+                .all(|(a, b)| same_plan(a, b))
+        {
+            return Err(Error::new(
+                Kind::State,
+                format!("steps 1 to {started} have started and cannot change"),
+            )
+            .next("keep them as they are in the new plan"));
+        }
+        let mut steps = steps;
+        let revision = led.revision + 1;
+        for (i, new) in steps.iter_mut().enumerate() {
+            match led.steps.get(i) {
+                Some(old) if i < started => *new = old.clone(),
+                // A step the person said yes to keeps that yes; a new or changed one asks again.
+                Some(old) if same_plan(new, old) => new.rev = old.rev,
+                _ => new.rev = revision,
+            }
+        }
+        led.approvals.retain(|a| {
+            a.step
+                .is_none_or(|n| match (steps.get(n - 1), led.steps.get(n - 1)) {
+                    (Some(new), Some(old)) => same_plan(new, old),
+                    _ => false,
+                })
+        });
+        led.steps = steps;
+        led.touches = touches;
+        led.proofs.resize(led.steps.len(), String::new());
+        led.revision += 1;
+        led.push_event("plan revised", Some(&format!("revision {}", led.revision)));
+        Ok(())
+    })?;
     Ok(LedgerResult::of(&led, true, false))
 }
 
@@ -329,13 +330,15 @@ pub struct LedgerDesignArgs {
 }
 
 pub fn ledger_design(ctx: &Ctx, args: &LedgerDesignArgs) -> Result<LedgerResult> {
-    let mut led = Ledger::load(&ledger::find(ctx, &args.id)?)?;
-    if led.state.closed() {
-        return Err(closed(&led));
-    }
-    led.design = read_text(&args.file, "the design")?;
-    led.push_event("design saved", None);
-    led.save()?;
+    let design = read_text(&args.file, "the design")?;
+    let (led, _, ()) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
+        if led.state.closed() {
+            return Err(closed(led));
+        }
+        led.design = design;
+        led.push_event("design saved", None);
+        Ok(())
+    })?;
     Ok(LedgerResult::of(&led, true, false))
 }
 
@@ -347,7 +350,6 @@ pub struct LedgerStepArgs {
 }
 
 pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
-    let mut led = Ledger::load(&ledger::find(ctx, &args.id)?)?;
     let to = StepState::parse(&args.state).ok_or_else(|| {
         Error::new(
             Kind::Usage,
@@ -355,48 +357,50 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
         )
     })?;
     let n = args.step;
-    if n == 0 || n > led.steps.len() {
-        return Err(Error::new(
-            Kind::NotFound,
-            format!("the plan has steps 1 to {}, not {n}", led.steps.len()),
-        ));
-    }
-    if !matches!(led.state, RunState::Running | RunState::Checking) {
-        return Err(Error::new(
-            Kind::State,
-            format!(
-                "the run is {}: steps move only while it is running",
-                led.state.name()
-            ),
-        )
-        .next(match led.state {
-            RunState::Planned => format!("roj ledger approve {}", led.id),
-            RunState::Approved => format!("roj ledger state {} --to running", led.id),
-            _ => format!("roj ledger show {}", led.id),
-        }));
-    }
-    if to == StepState::Running
-        && let Some(open) = led.steps[..n - 1].iter().position(|s| !s.state.finished())
-    {
-        return Err(Error::new(
-            Kind::State,
-            format!(
-                "step {} is {}: steps run in order",
-                open + 1,
-                led.steps[open].state.name()
-            ),
-        ));
-    }
-    // A step that is skipped or marked failed acts on nothing, so it needs no yes.
-    if matches!(to, StepState::Running | StepState::Done) {
-        require_outside_yes(&led, n)?;
-    }
-    led.steps[n - 1].state = to;
-    if let Some(p) = &args.proof {
-        led.set_proof(n, p);
-    }
-    led.push_event(&format!("step {n} {}", to.name()), None);
-    led.save()?;
+    let (led, _, ()) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
+        if n == 0 || n > led.steps.len() {
+            return Err(Error::new(
+                Kind::NotFound,
+                format!("the plan has steps 1 to {}, not {n}", led.steps.len()),
+            ));
+        }
+        if !matches!(led.state, RunState::Running | RunState::Checking) {
+            return Err(Error::new(
+                Kind::State,
+                format!(
+                    "the run is {}: steps move only while it is running",
+                    led.state.name()
+                ),
+            )
+            .next(match led.state {
+                RunState::Planned => format!("roj ledger approve {}", led.id),
+                RunState::Approved => format!("roj ledger state {} --to running", led.id),
+                _ => format!("roj ledger show {}", led.id),
+            }));
+        }
+        if to == StepState::Running
+            && let Some(open) = led.steps[..n - 1].iter().position(|s| !s.state.finished())
+        {
+            return Err(Error::new(
+                Kind::State,
+                format!(
+                    "step {} is {}: steps run in order",
+                    open + 1,
+                    led.steps[open].state.name()
+                ),
+            ));
+        }
+        // A step that is skipped or marked failed acts on nothing, so it needs no yes.
+        if matches!(to, StepState::Running | StepState::Done) {
+            require_outside_yes(led, n)?;
+        }
+        led.steps[n - 1].state = to;
+        if let Some(p) = &args.proof {
+            led.set_proof(n, p);
+        }
+        led.push_event(&format!("step {n} {}", to.name()), None);
+        Ok(())
+    })?;
     Ok(LedgerResult::of(&led, true, false))
 }
 
@@ -407,7 +411,6 @@ pub struct LedgerStateArgs {
 }
 
 pub fn ledger_state(ctx: &Ctx, args: &LedgerStateArgs) -> Result<LedgerResult> {
-    let mut led = Ledger::load(&ledger::find(ctx, &args.id)?)?;
     let to = RunState::parse(&args.to).ok_or_else(|| {
         Error::new(
             Kind::Usage,
@@ -417,8 +420,9 @@ pub fn ledger_state(ctx: &Ctx, args: &LedgerStateArgs) -> Result<LedgerResult> {
             ),
         )
     })?;
-    move_state(&mut led, to, args.reason.as_deref())?;
-    led.save()?;
+    let (led, _, ()) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
+        move_state(led, to, args.reason.as_deref())
+    })?;
     Ok(LedgerResult::of(&led, true, false))
 }
 
@@ -470,16 +474,11 @@ fn move_state(led: &mut Ledger, to: RunState, reason: Option<&str>) -> Result<()
 }
 
 /// Ends the ledger a run shares its id with, the way `roj done` says the run ended: `done`
-/// moves it to done, `partial` and `dropped` stop it. A run with no ledger passes. With
-/// `apply` false nothing is saved, so the caller can learn first that the move is refused.
-pub(crate) fn end_run_ledger(
-    ctx: &Ctx,
-    id: &str,
-    outcome: &str,
-    note: Option<&str>,
-    apply: bool,
-) -> Result<()> {
-    let Some(mut led) = ledger::find_ledger(ctx, id)? else {
+/// moves it to done, `partial` and `dropped` stop it. A run with no ledger passes, and a
+/// ledger already at that end is left alone, so `roj done` can be run again after it was cut
+/// short between the ledger and the journal.
+pub(crate) fn end_run_ledger(ctx: &Ctx, id: &str, outcome: &str, note: Option<&str>) -> Result<()> {
+    let Some(found) = ledger::find_ledger(ctx, id)? else {
         return Ok(());
     };
     let to = if outcome == "done" {
@@ -487,13 +486,13 @@ pub(crate) fn end_run_ledger(
     } else {
         RunState::Stopped
     };
-    if led.state == to {
-        return Ok(());
-    }
-    move_state(&mut led, to, note)?;
-    if apply {
-        led.save()?;
-    }
+    Ledger::update(&found.path, |led| {
+        if led.state == to {
+            Ok(())
+        } else {
+            move_state(led, to, note)
+        }
+    })?;
     Ok(())
 }
 
@@ -503,6 +502,24 @@ pub struct LedgerApproveArgs {
     pub step: Option<usize>,
     /// Record that the settings need no yes instead of the user's.
     pub by_setting: bool,
+    /// The plan revision the user said yes to. A yes for revision N is refused when the
+    /// plan has since moved on, so a plan revised between the showing and the yes is never
+    /// approved unseen.
+    pub rev: Option<u32>,
+}
+
+/// Stands in for the terminal once the person has answered it, so the second pass over the
+/// same plan, made under the ledger's lock, does not ask again.
+struct Answered;
+
+impl Ask for Answered {
+    fn confirm(&mut self, _summary: &str, _question: &str) -> bool {
+        true
+    }
+
+    fn choose(&mut self, _question: &str, _options: &[String]) -> Option<usize> {
+        None
+    }
 }
 
 pub fn ledger_approve(
@@ -510,9 +527,41 @@ pub fn ledger_approve(
     args: &LedgerApproveArgs,
     ask: &mut dyn Ask,
 ) -> Result<LedgerResult> {
-    let mut led = Ledger::load(&ledger::find(ctx, &args.id)?)?;
+    let path = ledger::find(ctx, &args.id)?;
+    // The terminal question is put to the person on a copy, outside the lock, so a slow
+    // answer never holds up the commands that save this ledger. The same rules then run
+    // again under the lock on what is saved by then, and refuse a plan that moved on.
+    let mut seen = Ledger::load(&path)?;
+    let revision = args.rev.unwrap_or(seen.revision);
+    apply_approval(ctx, &mut seen, args, revision, ask)?;
+    let (led, changed, ()) = Ledger::update(&path, |led| {
+        apply_approval(ctx, led, args, revision, &mut Answered)
+    })?;
+    Ok(LedgerResult::of(&led, changed, false))
+}
+
+fn apply_approval(
+    ctx: &Ctx,
+    led: &mut Ledger,
+    args: &LedgerApproveArgs,
+    revision: u32,
+    ask: &mut dyn Ask,
+) -> Result<()> {
     if led.state.closed() {
-        return Err(closed(&led));
+        return Err(closed(led));
+    }
+    if led.revision != revision {
+        return Err(Error::new(
+            Kind::State,
+            format!(
+                "the yes is for revision {revision} but the plan is at revision {}",
+                led.revision
+            ),
+        )
+        .next(format!(
+            "roj ledger show {}, show the plan again and ask again",
+            led.id
+        )));
     }
     if let Some(n) = args.step {
         if n == 0 || n > led.steps.len() || !led.steps[n - 1].outside {
@@ -530,11 +579,11 @@ pub fn ledger_approve(
             ));
         }
         if led.step_approved(n) {
-            return Ok(LedgerResult::of(&led, false, false));
+            return Ok(());
         }
         confirm(
             ctx,
-            &led,
+            led,
             ask,
             &format!(
                 "Step {n} ({}) acts outside this machine.",
@@ -551,7 +600,7 @@ pub fn ledger_approve(
     } else {
         let renewing = led.run_approved() && led.step_without_yes().is_some();
         if led.run_approved() && !renewing {
-            return Ok(LedgerResult::of(&led, false, false));
+            return Ok(());
         }
         if led.state != RunState::Planned && !renewing {
             return Err(Error::new(
@@ -560,9 +609,9 @@ pub fn ledger_approve(
             ));
         }
         if args.by_setting {
-            check_setting_allows(ctx, &led)?;
+            check_setting_allows(ctx, led)?;
         } else {
-            confirm(ctx, &led, ask, "Run this plan?")?;
+            confirm(ctx, led, ask, "Run this plan?")?;
         }
         led.approvals.push(Approval {
             by: if args.by_setting { "setting" } else { "user" }.into(),
@@ -580,8 +629,7 @@ pub fn ledger_approve(
             led.push_event(RunState::Approved.name(), None);
         }
     }
-    led.save()?;
-    Ok(LedgerResult::of(&led, true, false))
+    Ok(())
 }
 
 /// The settings may stand in for the user's yes only for a plan that stays on the machine,

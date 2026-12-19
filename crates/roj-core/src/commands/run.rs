@@ -405,15 +405,25 @@ fn record(
         Ok(line)
     })?;
     let mut saved = None;
-    if let (Some(mut led), Some(n)) = (seeded, step) {
-        let mut text = led.proofs.get(n - 1).cloned().unwrap_or_default();
-        if !text.is_empty() && !text.ends_with('\n') {
-            text.push('\n');
+    if let (Some(led), Some(n)) = (seeded, step) {
+        // The tool ran for a while: the proof is added to the ledger as it is now, not to the
+        // copy read before the run.
+        let (_, _, wrote) = Ledger::update(&led.path, |led| {
+            // A run that ended meanwhile keeps its proof as it was.
+            if led.state.closed() || n > led.steps.len() {
+                return Ok(false);
+            }
+            let mut text = led.proofs.get(n - 1).cloned().unwrap_or_default();
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push('\n');
+            }
+            let _ = write!(text, "[{} exited {exit_code}]\n{output}", t.name);
+            led.set_proof(n, &text);
+            Ok(true)
+        })?;
+        if wrote {
+            saved = Some(n);
         }
-        let _ = write!(text, "[{} exited {exit_code}]\n{output}", t.name);
-        led.set_proof(n, &text);
-        led.save()?;
-        saved = Some(n);
     }
     Ok((line.id, saved))
 }

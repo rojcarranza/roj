@@ -29,9 +29,22 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
     }
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
-    // A run that has a ledger shares its id with it: a run cannot be recorded done while
-    // its ledger says otherwise.
-    ledger::end_run_ledger(ctx, &args.run, &args.outcome, args.note.as_deref(), false)?;
+    // The journal line is the run's last word, so a run the journal does not know is refused
+    // before the ledger ends: nothing is left half done.
+    if !journal.has_own_run(&args.run)? {
+        return Err(Error::new(
+            Kind::NotFound,
+            format!(
+                "no run {} in the {} journal of this machine",
+                args.run, memory.profile
+            ),
+        )
+        .next("roj history shows the runs of this profile"));
+    }
+    // A run that has a ledger shares its id with it, and the ledger ends first: a run cut
+    // short between the two saves reads as still open in the journal, never as ended while
+    // its ledger is still running, and `roj done` run again finishes it.
+    ledger::end_run_ledger(ctx, &args.run, &args.outcome, args.note.as_deref())?;
     let line = journal.append(Some(&args.run), |previous| {
         let Some(prev) = previous else {
             return Err(Error::new(
@@ -52,7 +65,6 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
         }
         Ok(next)
     })?;
-    ledger::end_run_ledger(ctx, &args.run, &args.outcome, args.note.as_deref(), true)?;
     Ok(DoneResult {
         run: line.id,
         outcome: line.outcome,
