@@ -55,22 +55,27 @@ impl WakeSpotter {
             if let Some(res) = self.spotter.get_result(&self.stream)
                 && !res.keyword.is_empty()
             {
-                // Timestamps count from the last reset of the stream, as `fed` does. The
+                // Timestamps count from the start of the current stream, as `fed` does. The
                 // request is taken from just before the phrase's first sound: the spotter's
                 // end-of-phrase times are too uncertain to cut at without losing the first
                 // words, so the phrase travels with the request and Claude is told to ignore it.
                 let start = (res.timestamps.first().copied().unwrap_or(0.0) - LEAD_SECS).max(0.0);
                 woke = Some((self.fed as f32 / SAMPLE_RATE as f32 - start).max(0.0));
-                self.spotter.reset(&self.stream);
-                self.fed = 0;
+                self.restart();
             }
         }
         woke
     }
 
     pub fn reset(&mut self) {
+        self.restart();
+    }
+
+    /// A new stream, not `reset` on the old one: that keeps audio fed but not yet decoded, and
+    /// then `fed` and the spotter's timestamps would count from different points.
+    fn restart(&mut self) {
+        self.stream = self.spotter.create_stream();
         self.fed = 0;
-        self.spotter.reset(&self.stream);
     }
 }
 

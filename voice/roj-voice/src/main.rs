@@ -11,6 +11,7 @@ mod pipeline;
 mod run;
 mod service;
 mod speech;
+mod turns;
 mod wakelog;
 
 use clap::{Parser, Subcommand};
@@ -106,7 +107,7 @@ fn replay(
     // Long enough to end a capture left open at the end of a file.
     let tail = vec![0.0_f32; 16_000 * 6];
     for file in files {
-        // Each file starts from a clean spotter so results do not depend on file order.
+        // Each file starts on a fresh spotter stream so results do not depend on file order.
         pipeline.reset();
         let samples = read_wav(file)?;
         let (mut wakes, mut texts) = (0, Vec::new());

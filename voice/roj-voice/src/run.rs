@@ -7,6 +7,7 @@ use crate::endpoint::Turn;
 use crate::engines::{Transcriber, Vad, WakeSpotter};
 use crate::pipeline::{Output, Pipeline};
 use crate::speech::{Speaker, chime, take_sentences};
+use crate::turns::Turns;
 use crate::{models, service, wakelog};
 use std::collections::VecDeque;
 use std::io::BufRead;
@@ -86,10 +87,7 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
     let mut asks: VecDeque<Pending> = VecDeque::new();
     let mut asking: Option<Pending> = None;
     let mut text_buf = String::new();
-    // Turns sent to Claude Code whose result has not arrived, and how many of the oldest to
-    // keep silent because the user interrupted them with the wake word.
-    let mut open_turns = 0_usize;
-    let mut silenced_turns = 0_usize;
+    let mut turns = Turns::default();
     // From the end of the user's speech to the first sentence handed to the voice.
     let mut speech_ended: Option<Instant> = None;
     eprintln!(
@@ -126,7 +124,7 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
                     // The wake word stops the speech and the rest of that answer.
                     speaker.stop();
                     text_buf.clear();
-                    silenced_turns = open_turns;
+                    turns.interrupted();
                     purpose = Purpose::Request;
                     if config.chime {
                         chime();
@@ -148,7 +146,7 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
                     if purpose == Purpose::Request && !heard.is_empty() {
                         speech_ended = last_speech;
                     }
-                    answer(purpose, &heard, &mut session, &mut asking, &mut open_turns)?;
+                    answer(purpose, &heard, &mut session, &mut asking, &mut turns)?;
                 }
                 None => {}
             },
@@ -164,15 +162,15 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
                         line,
                         &mut session,
                         &mut asking,
-                        &mut open_turns,
+                        &mut turns,
                     )?;
                 } else {
                     session.ask(line).map_err(|e| e.to_string())?;
-                    open_turns += 1;
+                    turns.asked();
                 }
             }
             Msg::Claude(Event::Text(piece)) => {
-                if silenced_turns > 0 {
+                if !turns.may_speak() {
                     continue;
                 }
                 text_buf.push_str(&piece);
@@ -183,9 +181,7 @@ pub fn run(config: &Config, paths: &Paths, headless: bool) -> Result<(), String>
                 text_buf = rest;
             }
             Msg::Claude(Event::Done { is_error }) => {
-                open_turns = open_turns.saturating_sub(1);
-                if silenced_turns > 0 {
-                    silenced_turns -= 1;
+                if !turns.finished() {
                     continue;
                 }
                 let rest = std::mem::take(&mut text_buf);
@@ -258,13 +254,13 @@ fn answer(
     heard: &str,
     session: &mut Session,
     asking: &mut Option<Pending>,
-    open_turns: &mut usize,
+    turns: &mut Turns,
 ) -> Result<(), String> {
     match purpose {
         Purpose::Request if !heard.is_empty() => {
             println!("> {heard}");
             session.ask(heard).map_err(|e| e.to_string())?;
-            *open_turns += 1;
+            turns.asked();
         }
         Purpose::Request => {}
         Purpose::Permission => {
