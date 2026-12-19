@@ -286,7 +286,7 @@ fn the_nearest_stored_copy_is_the_base_so_an_update_brings_upstreams_change() {
 }
 
 /// Source: tech spec `roj add`, a failure writes nothing: each refused adopt leaves the
-/// registry, the store and the folder as they were.
+/// registry, the store, a working copy already there and the folder as they were.
 #[test]
 fn a_refused_adopt_writes_nothing_and_leaves_the_folder() {
     let h = Home::new();
@@ -298,11 +298,18 @@ fn a_refused_adopt_writes_nothing_and_leaves_the_folder() {
     write(&not_upstream, "SKILL.md", &skill_md("lint", "x"));
     let registered = h.dir.path().join("other/debug");
     write(&registered, "SKILL.md", &(skill_md("debug", "x") + MINE));
+    let other_copy = h.dir.path().join("mine/copy/tdd");
+    write(&other_copy, "SKILL.md", &(skill_md("tdd", "x") + MINE));
+    write(
+        &h.work_copy("pack", "tdd"),
+        "SKILL.md",
+        &skill_md("tdd", "Already here."),
+    );
     let before = registry(&h);
     let folders = snapshot(&h.dir.path().join("mine"));
     let pack_arg = path_arg(&pack);
 
-    let cases: [(&[&str], i32, &str); 4] = [
+    let cases: [(&[&str], i32, &str); 5] = [
         (&["--adopt", &path_arg(&no_skill_md)], 2, "usage"),
         (&["--adopt", &path_arg(&not_upstream)], 5, "not-found"),
         (&["--adopt", &path_arg(&registered)], 4, "conflict"),
@@ -318,6 +325,7 @@ fn a_refused_adopt_writes_nothing_and_leaves_the_folder() {
             2,
             "usage",
         ),
+        (&["--adopt", &path_arg(&other_copy)], 3, "state"),
     ];
     for (extra, code, kind) in cases {
         let mut args = vec!["add", pack_arg.as_str(), "--yes"];
