@@ -134,8 +134,6 @@ mod concurrent {
         Second(Output),
     }
 
-    /// Runs `held` and, once it is stopped inside its fetch, `other`; then lets `held` go on
-    /// as soon as `other` is either waiting for the registry lock or already finished.
     /// Where the first command is held.
     #[derive(Clone, Copy)]
     pub(super) enum Hold {
@@ -154,8 +152,8 @@ mod concurrent {
         pub(super) waited: bool,
     }
 
-    /// Runs `held` and, once it is stopped at `hold`, `other`; then lets `held` go on as soon as
-    /// `other` is either waiting for the registry lock or already finished.
+    /// Runs `first_args` and, once that command is stopped at `hold`, `second_args`; then lets
+    /// the first go on as soon as the second is either waiting for the registry lock or finished.
     pub(super) fn race(h: &Home, first_args: &[&str], second_args: &[&str], hold: Hold) -> Raced {
         let gate = shim(h);
         let mut first = command(h, first_args, &gate);
@@ -189,7 +187,9 @@ mod concurrent {
         loop {
             match rx.recv().unwrap() {
                 Event::Started => break,
-                Event::First(o) => panic!("the held command ended before its fetch: {o:?}"),
+                Event::First(o) => {
+                    panic!("the held command ended before it reached its hold point: {o:?}")
+                }
                 _ => {}
             }
         }
