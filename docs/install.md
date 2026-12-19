@@ -2,6 +2,7 @@
 
 Roj is one program with no runtime.
 The installer puts it in `~/.local/bin`; add that folder to your `PATH` if your shell does not already have it.
+The installer also adds that folder to your shell's start-up file, so a new terminal finds `roj` by itself.
 
 ## The one command
 
@@ -19,6 +20,20 @@ The installer picks the file for the system it runs on:
 | Linux, 64-bit x86 or Arm | the Linux file |
 | WSL Ubuntu | the Linux file |
 | Git Bash on Windows | the Windows file, a `tar.gz`, so nothing beyond Git Bash is needed |
+
+## Using roj in the same shell
+
+Right after the install, the shell you ran it in may still say `roj: command not found`.
+Run this once in that shell, or open a new terminal window:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+roj --version
+```
+
+In Git Bash, do not use the `source ...env.sh` line the installer prints at the end.
+It shows a Windows path with backslashes, which Git Bash strips, so it fails with "No such file or directory".
+The `export` line above, or a new Git Bash window, works.
 
 ## Git Bash or WSL Ubuntu
 

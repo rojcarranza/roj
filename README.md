@@ -29,6 +29,8 @@ Needs `curl` and Git, on macOS, Linux, Git Bash on Windows or WSL Ubuntu.
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh
 ```
 
+If `roj` is not found right after, run `export PATH="$HOME/.local/bin:$PATH"` or open a new terminal; in Git Bash, ignore the `source` line the installer prints.
+
 Other ways, WSL versus Git Bash, and the unsigned Windows file: [docs/install.md](docs/install.md).
 
 ## Quick start
