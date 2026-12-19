@@ -34,7 +34,7 @@ fn a_new_ledger_lists_every_job_skill_and_check_and_waits_as_planned() {
     assert_eq!(out["state"], "planned");
     assert_eq!(
         out["next"],
-        format!("roj ledger approve {}", out["id"].as_str().unwrap())
+        format!("roj ledger approve {} --rev 1", out["id"].as_str().unwrap())
     );
     let jobs: Vec<(&str, &str)> = out["steps"]
         .as_array()

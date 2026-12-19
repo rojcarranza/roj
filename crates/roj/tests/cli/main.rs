@@ -8,6 +8,7 @@ mod hosts;
 mod infinitary;
 mod journal;
 mod ledger;
+mod ledger_races;
 mod mcp;
 mod merge_oracle;
 mod migrate;

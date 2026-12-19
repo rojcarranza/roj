@@ -123,7 +123,8 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
     let exit_code = start(&mut command, &t.program, sink, &mut tail)?;
 
     let output = String::from_utf8_lossy(&tail.bytes).into_owned();
-    let record = record(ctx, args, t, exit_code, step, &output);
+    let opened = led.as_ref().zip(step).map(|(l, n)| l.steps[n - 1].clone());
+    let record = record(ctx, args, t, exit_code, step, opened.as_ref(), &output);
     let (run_id, ledger_step, record_error) = match record {
         Ok((run_id, saved)) => (args.run.is_some().then_some(run_id), saved, None),
         Err(e) => (None, None, Some(e.message)),
@@ -243,7 +244,10 @@ fn require_yes(
     if led.state.closed() || led.state == RunState::Planned || !led.run_approved() {
         return refuse(
             format!("{what}, and the plan has no yes"),
-            format!("show the plan and wait for a yes, then roj ledger approve {id}"),
+            format!(
+                "show the plan and wait for a yes, then roj ledger approve {id} --rev {}",
+                led.revision
+            ),
         );
     }
     if let Some(m) = led.step_without_yes()
@@ -251,7 +255,10 @@ fn require_yes(
     {
         return refuse(
             format!("{what}, and step {m} was added or changed after the yes"),
-            format!("show the changed plan, wait for a yes, then roj ledger approve {id}"),
+            format!(
+                "show the changed plan, wait for a yes, then roj ledger approve {id} --rev {}",
+                led.revision
+            ),
         );
     }
     if !led.steps[n - 1].outside {
@@ -263,7 +270,10 @@ fn require_yes(
     if !led.step_approved(n) {
         return refuse(
             format!("{what}, and step {n} has no yes of its own"),
-            format!("show the plan, wait for a yes, then roj ledger approve {id} --step {n}"),
+            format!(
+                "show the plan, wait for a yes, then roj ledger approve {id} --rev {} --step {n}",
+                led.revision
+            ),
         );
     }
     Ok(())
@@ -351,6 +361,7 @@ fn record(
     t: &ToolInfo,
     exit_code: i32,
     step: Option<usize>,
+    opened: Option<&ledger::Step>,
     output: &str,
 ) -> Result<(String, Option<usize>)> {
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
@@ -405,15 +416,25 @@ fn record(
         Ok(line)
     })?;
     let mut saved = None;
-    if let (Some(mut led), Some(n)) = (seeded, step) {
-        let mut text = led.proofs.get(n - 1).cloned().unwrap_or_default();
-        if !text.is_empty() && !text.ends_with('\n') {
-            text.push('\n');
+    if let (Some(led), Some(n)) = (seeded, step) {
+        // The proof is added under the ledger's lock to the step as it is there now. A run
+        // that ended keeps its proof as it was, and a step the plan replaced while the tool
+        // ran gets none: the output belongs to the step that asked for it.
+        let (_, _, wrote) = Ledger::update(&led.path, |led| {
+            if led.state.closed() || opened.is_none_or(|o| !led.step_is(n, o)) {
+                return Ok(false);
+            }
+            let mut text = led.proofs.get(n - 1).cloned().unwrap_or_default();
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push('\n');
+            }
+            let _ = write!(text, "[{} exited {exit_code}]\n{output}", t.name);
+            led.set_proof(n, &text);
+            Ok(true)
+        })?;
+        if wrote {
+            saved = Some(n);
         }
-        let _ = write!(text, "[{} exited {exit_code}]\n{output}", t.name);
-        led.set_proof(n, &text);
-        led.save()?;
-        saved = Some(n);
     }
     Ok((line.id, saved))
 }

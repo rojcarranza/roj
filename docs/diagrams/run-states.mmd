@@ -3,6 +3,7 @@ stateDiagram-v2
   planned --> approved: your yes
   planned --> stopped: stop
   approved --> running
+  approved --> stopped: stop
   running --> checking: steps done
   running --> stopped: stop or failure
   checking --> done: checks pass

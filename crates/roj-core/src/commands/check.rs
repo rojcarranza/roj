@@ -4,7 +4,7 @@
 
 use crate::atomic_file::{self, Scratch};
 use crate::error::{Error, Kind, Result};
-use crate::ledger::{self, Ledger, RunState, StepState};
+use crate::ledger::{self, Ledger, RunState, Step, StepState};
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::registry::Ctx;
@@ -34,7 +34,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     if all.is_empty() {
         return Err(no_checks());
     }
-    let mut led = match &args.run {
+    let led = match &args.run {
         Some(id) => Some(open_ledger(ctx, id, args.step)?),
         None if args.step.is_some() => {
             return Err(Error::new(Kind::Usage, "--step goes with --run"));
@@ -104,11 +104,11 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         }
     }
 
-    let mut stopped_run = None;
-    if let (Some(led), Some(step)) = (led.as_mut(), step) {
-        stopped_run = record(
-            led,
-            step,
+    let mut recorded = Recorded::default();
+    if let (Some(led), Some(step)) = (led.as_ref(), step) {
+        recorded = record(
+            &led.path,
+            (step, &led.steps[step - 1]),
             &proof,
             failed.as_deref(),
             &step_checks,
@@ -128,12 +128,75 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         checks: rows,
         run: args.run.clone(),
         step,
-        stopped_run,
+        stopped_run: recorded.stopped_run,
+        not_recorded: recorded.not_recorded,
     })
 }
 
-/// Writes a step's proof and outcome to its ledger; returns the run's id when it stopped the run.
+#[derive(Default)]
+struct Recorded {
+    /// The run's id when this failure stopped it.
+    stopped_run: Option<String>,
+    /// Why the ledger was left as it was.
+    not_recorded: Option<String>,
+}
+
+/// Writes a step's proof and outcome to its ledger. The checks ran for a long while, so the
+/// ledger is read again under its lock and the result is added to what it holds now: a run
+/// the user stopped or a plan they revised meanwhile keeps that, and a run that has ended
+/// gets nothing written.
 fn record(
+    path: &Path,
+    (step, opened): (usize, &Step),
+    proof: &str,
+    failed: Option<&str>,
+    step_checks: &[String],
+    passed_names: &[&str],
+    interrupted: bool,
+) -> Result<Recorded> {
+    let (_, _, recorded) = Ledger::update(path, |led| {
+        if led.state.closed() {
+            return Ok(Recorded {
+                stopped_run: None,
+                not_recorded: Some(format!(
+                    "the run ended ({}) while the checks ran, so its ledger was left as it is",
+                    led.state.name()
+                )),
+            });
+        }
+        // The plan may have been revised while the checks ran; what the old step's checks
+        // showed says nothing about a step that replaced it, nor does the yes it had.
+        if !led.step_is(step, opened) {
+            return Ok(Recorded {
+                stopped_run: None,
+                not_recorded: Some(format!(
+                    "step {step} was replaced in the plan while the checks ran, so its ledger was left as it is"
+                )),
+            });
+        }
+        if let Err(e) = crate::commands::ledger::require_outside_yes(led, step) {
+            return Ok(Recorded {
+                stopped_run: None,
+                not_recorded: Some(format!("{}, so its ledger was left as it is", e.message)),
+            });
+        }
+        Ok(Recorded {
+            stopped_run: record_into(
+                led,
+                step,
+                proof,
+                failed,
+                step_checks,
+                passed_names,
+                interrupted,
+            ),
+            not_recorded: None,
+        })
+    })?;
+    Ok(recorded)
+}
+
+fn record_into(
     led: &mut Ledger,
     step: usize,
     proof: &str,
@@ -141,7 +204,7 @@ fn record(
     step_checks: &[String],
     passed_names: &[&str],
     interrupted: bool,
-) -> Result<Option<String>> {
+) -> Option<String> {
     let mut stopped_run = None;
     led.set_proof(step, proof);
     if interrupted {
@@ -151,8 +214,7 @@ fn record(
             &format!("step {step} interrupted"),
             Some("roj was told to stop while a check ran"),
         );
-        led.save()?;
-        return Ok(None);
+        return None;
     }
     let n = led.steps[step - 1].job.clone();
     if let Some(name) = failed {
@@ -181,8 +243,7 @@ fn record(
             Some("some of its checks have not run yet"),
         );
     }
-    led.save()?;
-    Ok(stopped_run)
+    stopped_run
 }
 
 /// The named checks in the order named; none named means all of them.
@@ -522,6 +583,9 @@ pub struct CheckResult {
     pub step: Option<usize>,
     /// The ledger this failure moved to `stopped`.
     pub stopped_run: Option<String>,
+    /// Why the result was not written to the ledger: the run ended, the plan replaced the step, or
+    /// the step lost its yes while the checks ran.
+    pub not_recorded: Option<String>,
 }
 
 impl Report for CheckResult {
@@ -554,6 +618,9 @@ impl Report for CheckResult {
                 }
             }
             None => lines.push("result: passed".into()),
+        }
+        if let Some(why) = &self.not_recorded {
+            lines.push(format!("ledger: {why}"));
         }
         lines
     }

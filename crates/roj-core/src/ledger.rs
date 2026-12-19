@@ -56,7 +56,7 @@ impl RunState {
     pub(crate) fn next(self) -> &'static [RunState] {
         match self {
             RunState::Planned => &[RunState::Approved, RunState::Stopped],
-            RunState::Approved => &[RunState::Running],
+            RunState::Approved => &[RunState::Running, RunState::Stopped],
             RunState::Running => &[RunState::Checking, RunState::Stopped],
             RunState::Checking => &[RunState::Done, RunState::Running, RunState::Stopped],
             RunState::Done | RunState::Stopped => &[],
@@ -203,6 +203,18 @@ impl Ledger {
             .map(|i| i + 1)
     }
 
+    /// Whether step `n` is still the step read as `opened`, in everything but its state: a
+    /// revision that replaced it meanwhile gives it a later `rev`, and a result earned by the
+    /// old step must not land on the new one.
+    pub(crate) fn step_is(&self, n: usize, opened: &Step) -> bool {
+        self.steps.get(n.wrapping_sub(1)).is_some_and(|s| {
+            Step {
+                state: opened.state,
+                ..s.clone()
+            } == *opened
+        })
+    }
+
     pub(crate) fn step_approved(&self, n: usize) -> bool {
         self.approvals.iter().any(|a| a.step == Some(n))
     }
@@ -239,8 +251,44 @@ impl Ledger {
         self.proofs[step - 1] = cap(text);
     }
 
-    pub(crate) fn save(&self) -> Result<()> {
+    /// Writes a ledger that does not exist yet. Every later change goes through `update`.
+    pub(crate) fn create(&self) -> Result<()> {
         atomic_file::write_atomic(&self.path, &self.render())
+    }
+
+    /// Reads the ledger, lets `change` edit it and saves it, all under the ledger's own file
+    /// lock. Two commands that change one ledger at once (a `roj check` that ends while the
+    /// user stops the run) each build on what the other saved, so neither writes back the
+    /// copy it read before the other one finished. Nothing is saved when `change` fails or
+    /// leaves the ledger as it was. Returns the ledger, whether it changed, and what `change`
+    /// returned.
+    pub(crate) fn update<T>(
+        path: &Path,
+        change: impl FnOnce(&mut Ledger) -> Result<T>,
+    ) -> Result<(Ledger, bool, T)> {
+        // A lock file of its own: the ledger is replaced by rename, which a lock on the
+        // ledger file itself would not survive.
+        let mut lock_name = path.as_os_str().to_os_string();
+        lock_name.push(".lock");
+        let lock_path = PathBuf::from(lock_name);
+        let handle = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .map_err(|e| Error::io(display(&lock_path), &e))?;
+        handle
+            .lock()
+            .map_err(|e| Error::io(format!("lock {}", display(&lock_path)), &e))?;
+        let mut led = Ledger::load(path)?;
+        let before = led.render();
+        let out = change(&mut led)?;
+        let changed = led.render() != before;
+        if changed {
+            atomic_file::write_atomic(&led.path, &led.render())?;
+        }
+        drop(handle);
+        Ok((led, changed, out))
     }
 
     pub(crate) fn load(path: &Path) -> Result<Ledger> {
@@ -478,7 +526,7 @@ mod tests {
     fn the_table_allows_exactly_the_documented_moves() {
         let moves = |s: RunState| s.next().iter().map(|n| n.name()).collect::<Vec<_>>();
         assert_eq!(moves(RunState::Planned), ["approved", "stopped"]);
-        assert_eq!(moves(RunState::Approved), ["running"]);
+        assert_eq!(moves(RunState::Approved), ["running", "stopped"]);
         assert_eq!(moves(RunState::Running), ["checking", "stopped"]);
         assert_eq!(moves(RunState::Checking), ["done", "running", "stopped"]);
         assert_eq!(moves(RunState::Done).len(), 0);

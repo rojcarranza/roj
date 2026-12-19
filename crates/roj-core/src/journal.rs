@@ -195,6 +195,11 @@ impl Journal {
         Ok(line)
     }
 
+    /// Whether this machine's own file has a line for the run, the file `append` continues.
+    pub(crate) fn has_own_run(&self, id: &str) -> Result<bool> {
+        Ok(self.latest_in_own(id)?.is_some())
+    }
+
     /// The newest snapshot of `id` in this machine's own file.
     fn latest_in_own(&self, id: &str) -> Result<Option<Line>> {
         let Some(text) = atomic_file::read_to_string_if_exists(&self.own)? else {
