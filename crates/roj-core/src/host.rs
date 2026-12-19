@@ -72,6 +72,9 @@ pub(crate) const HOSTS: [Host; 5] = [
             ".copilot",
             ".agents",
             ".vscode",
+            // Made in a WSL home by the VS Code WSL extension; that window reads this home's
+            // `~/.agents/skills`.
+            ".vscode-server",
             ".config/Code",
             "Library/Application Support/Code",
             "AppData/Roaming/Code",

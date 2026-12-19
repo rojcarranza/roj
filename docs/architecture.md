@@ -548,10 +548,12 @@ A point they do not settle is not claimed.
    Anthropic's own support page presents extension bundles as the easier route and does not mention that file.
    `roj setup` writes the documented entry; whether the chat tab starts it needs one run on a machine with the app.
 4. **Where does Copilot read personal skills when VS Code is connected to WSL?
-   Not documented.**
+   Not documented, but observed.**
    The pages never mention remote windows.
-   Copilot Chat runs in the remote extension host, so `~` is probably the WSL home, which is where the Linux `roj setup` writes; that is an inference.
-   Putting a uniquely named skill only in the Windows folder, then only in the WSL folder, and opening the Skills page would settle it.
+   On a Windows 11 VM with VS Code 1.150, the WSL window listed `/roj` from the WSL home's `~/.agents/skills` with the Windows copy removed, so each side reads its own home.
+   Both copies present showed `/roj` once.
+   `roj setup` finds such a home by the `.vscode-server` folder the VS Code WSL extension creates.
+   Whether the WSL window also reads the Windows home is not settled.
 
 Why a skill and not a prompt file: VS Code prompt files run only in the Local harness, which Microsoft removes by February 2027.
 A skill gives `/roj` in the default Copilot harness and needs neither MCP nor Copilot CLI.
@@ -848,4 +850,4 @@ Each limit is a decision.
     Hosts marked untested are not promised until piece 9 tests them.
 18. **No skill authoring tooling beyond the starter pack's `skill-creator`.**
     Roj is not a marketplace.
-19. **Not verified yet:** whether VS Code lists `/roj` twice when the skill sits in two folders; where Copilot reads personal skills when VS Code is connected to WSL (piece 9 settles it); JetBrains Copilot's folders; Claude Desktop's chat tab with a local MCP server; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
+19. **Not verified yet:** whether VS Code lists `/roj` twice when the skill sits in two folders; JetBrains Copilot's folders; Claude Desktop's chat tab with a local MCP server; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.

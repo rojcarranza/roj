@@ -673,5 +673,5 @@ The build is separate pieces, because each ends in something that can be checked
 ## 8. Open items
 
 - The exact wording of command output is fixed in the tech spec and then by tests.
-- Whether VS Code lists `/roj` twice when the skill sits in two folders, where Copilot reads personal skills when VS Code is connected to WSL (piece 9 settles it), JetBrains Copilot's folders and Claude Desktop's chat tab with a local MCP server are untested; piece 9 tests each.
+- Whether VS Code lists `/roj` twice when the skill sits in two folders, JetBrains Copilot's folders and Claude Desktop's chat tab with a local MCP server are untested; piece 9 tests each.
 - Whether a managed Windows computer accepts an unsigned Roj file is known only at the move in piece 10.

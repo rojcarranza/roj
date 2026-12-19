@@ -409,3 +409,15 @@ fn a_linked_private_mcp_config_stays_linked_and_private() {
         serde_json::json!(["mcp"])
     );
 }
+
+/// Source: the follow-up for the VS Code WSL window: a WSL home whose only trace of VS Code is
+/// the `.vscode-server` folder its WSL extension creates must still get the skill, because that
+/// window lists `~/.agents/skills` of the WSL home.
+#[test]
+fn setup_finds_vs_code_by_the_folder_its_wsl_extension_creates() {
+    let h = Home::new();
+    std::fs::create_dir_all(h.dir.path().join(".vscode-server")).unwrap();
+    let out = setup(&h, &[]);
+    assert_eq!(out["hosts"][0]["host"], "copilot-vscode");
+    assert_eq!(skill_files(&h), [".agents/skills/roj/SKILL.md"]);
+}
