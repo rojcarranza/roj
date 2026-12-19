@@ -219,10 +219,6 @@ impl Repo {
         self.must(&["fetch", "-q", "origin"]).map(|_| ())
     }
 
-    /// Commits this machine's shard and the notes files, if they changed, and puts them on top
-    /// of the remote's history. Rules the fetch brought are applied first, so a late line of a
-    /// forgotten run never reaches the repository. The caller holds the machine's journal lock,
-    /// since this rewrites files.
     fn commit_all(&self) -> Result<()> {
         self.must(&[
             "-c",
@@ -239,6 +235,10 @@ impl Repo {
         .map(|_| ())
     }
 
+    /// Commits this machine's shard and the notes files, if they changed, and puts them on top
+    /// of the remote's history. Rules the fetch brought are applied first, so a late line of a
+    /// forgotten run never reaches the repository. The caller holds the machine's journal lock,
+    /// since this rewrites files.
     fn commit_and_rebase(&self) -> Result<()> {
         self.apply_rules()?;
         let mut paths = vec![self.shard.clone(), self.rules.clone()];
@@ -254,8 +254,8 @@ impl Repo {
                 self.commit_all()?;
             }
         }
-        // A rebase that fails resets the clone to the remote, which would discard any change
-        // that is not Roj's own shard.
+        // A rebase that fails moves the branch to the remote's, which would discard any change
+        // that is not Roj's own files.
         if !self
             .must(&["status", "--porcelain", "--untracked-files=no"])?
             .is_empty()

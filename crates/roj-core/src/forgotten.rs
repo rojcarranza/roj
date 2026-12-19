@@ -176,7 +176,11 @@ mod tests {
         assert_eq!(removed, 1);
         assert!(kept.contains(&later) && kept.contains(&other));
         assert!(!kept.contains(&old));
-        let (_, removed) = drop_covered(&text, "q", &[rule]);
+        let other = Rule {
+            profile: "q".into(),
+            ..rule
+        };
+        let (_, removed) = drop_covered(&text, "p", &[other]);
         assert_eq!(removed, 0, "another profile's rule is not this profile's");
     }
 }
