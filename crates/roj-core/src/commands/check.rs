@@ -583,7 +583,8 @@ pub struct CheckResult {
     pub step: Option<usize>,
     /// The ledger this failure moved to `stopped`.
     pub stopped_run: Option<String>,
-    /// Why the result was not written to the ledger, when the run had ended meanwhile.
+    /// Why the result was not written to the ledger: the run ended, the plan replaced the step, or
+    /// the step lost its yes while the checks ran.
     pub not_recorded: Option<String>,
 }
 

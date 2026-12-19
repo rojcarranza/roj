@@ -706,7 +706,7 @@ Every state change appends to the state history.
 **Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal; `--by-setting` where the setting may not stand in; a step moved to `running` or `done` without the yes it needs, including one added or changed after the run's yes); `parse` (a malformed plan).
 **Agent output.**
 ```text
-ledger: 01JF4Z  state: running  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
+ledger: 01JF4Z  state: running  revision: 1  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
 next-step: 2 tdd  superpowers/test-driven-development  planned
 ```
 
