@@ -37,9 +37,11 @@ for cfg in "$models"/*.cfg; do
   spec=${name%%.*}
   ran=$((ran + 1))
   log=$work/$name.log
+  # TLC writes a trace module beside the spec on a violation; keep it out of the repository.
+  cp "$models/$spec.tla" "$work/$spec.tla"
   # -deadlock: the models end in terminal states on purpose.
   if java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock \
-       -metadir "$work/states-$name" -config "$cfg" "$models/$spec.tla" >"$log" 2>&1; then
+       -metadir "$work/states-$name" -config "$cfg" "$work/$spec.tla" >"$log" 2>&1; then
     printf 'ok    %-40s %s\n' "$name" "$(grep -E 'distinct states found' "$log" | tail -1 | sed -E 's/.* ([0-9]+) distinct.*/\1 states/')"
   else
     failed=$((failed + 1))
