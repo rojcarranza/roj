@@ -1,4 +1,5 @@
-//! The steps of `roj add` that check, copy and save, each undoing its own writes on failure.
+//! The steps of `roj add` that check, copy and save; the caller's `Rollback` undoes them all
+//! on a failure.
 
 use crate::atomic_file::{self, Rollback};
 use crate::error::{Error, Kind, Result};

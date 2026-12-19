@@ -33,6 +33,9 @@ pub struct AddArgs {
     pub yes: bool,
 }
 
+/// The registry is read and the source fetched and asked about without the registry lock, so
+/// a slow fetch or an open question holds no other command; the lock is taken for the writes,
+/// after reading again what they depend on.
 pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     let target = index::parse_target(ctx, &args.target)?;
     let asked_prefs = prefer::parse_all(&args.prefer)?;
@@ -40,11 +43,10 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     if !crate::lock::safe_address(&target.repo) {
         return Err(Error::new(Kind::Usage, "an address may not start with '-'"));
     }
-    let _registry = ctx.registry_lock()?;
     let scope = target_scope(ctx, args.project)?;
     let mut manifest = Manifest::load(&scope.manifest)?;
     manifest.check_sources_editable()?;
-    let mut lock = Lock::load(&scope.lock)?;
+    let lock = Lock::load(&scope.lock)?;
     let existing = manifest.source(&target.name);
     if let Some(e) = &existing {
         steps::check_same_source(e, &target, args.git_ref.as_ref())?;
@@ -75,52 +77,30 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
 
     let new_names = full_names(&target.name, &fresh);
     let mut overlaps = overlaps(ctx, &target.name, &fresh)?;
-    let preferred = prefer::decide(
-        ctx,
-        &asked_prefs,
-        &new_names,
-        &mut overlaps,
-        ask,
-        &mut manifest,
-    )?;
+    let preferred = prefer::decide(ctx, &asked_prefs, &new_names, &mut overlaps, ask)?;
 
-    let mut rollback = ctx.rollback();
-    let saved = (|| {
-        let new_entries = steps::install_copies(
-            ctx,
-            &scope,
-            &target,
-            &fresh,
-            &steps::Pinned {
-                commit: &commit,
-                git_ref: git_ref.as_deref(),
-                licence: &trust.licence,
-            },
-            &mut rollback,
-        )?;
-        steps::install_tools(
-            ctx,
-            &scope,
-            &repo_dir,
-            &target.name,
-            &brought,
-            &mut rollback,
-        )?;
-        let source = Source {
-            name: target.name.clone(),
-            repo: target.repo.clone(),
-            git_ref: git_ref.clone(),
-            skills: skills_list(existing.as_ref(), &wanted),
-        };
-        let tools = tool_lines(&target, git_ref.as_deref(), &commit, &brought);
-        steps::register(&mut manifest, &mut lock, &source, new_entries, tools)?;
-        steps::save(&scope, &mut lock, &manifest, &mut rollback)
-    })();
-    if let Err(e) = saved {
-        rollback.undo_all();
-        return Err(e);
-    }
-    rollback.commit();
+    let planned = Planned {
+        scope: &scope,
+        target: &target,
+        all: &found,
+        found: &fresh,
+        wanted: &wanted,
+        existing: existing.as_ref(),
+        locked_commit: lock
+            .entries
+            .iter()
+            .find(|e| e.source() == target.name)
+            .map(|e| e.commit.clone()),
+        pinned: steps::Pinned {
+            commit: &commit,
+            git_ref: git_ref.as_deref(),
+            licence: &trust.licence,
+        },
+        repo_dir: &repo_dir,
+        brought: &brought,
+        preferred: &preferred,
+    };
+    write_registration(ctx, &planned)?;
 
     Ok(AddResult {
         registered: fresh.len(),
@@ -135,6 +115,75 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         overlaps,
         preferred,
     })
+}
+
+/// What `add` decided without the lock, and what it read to decide it.
+struct Planned<'a> {
+    scope: &'a Scope,
+    target: &'a index::Target,
+    all: &'a [Found],
+    found: &'a [&'a Found],
+    wanted: &'a [String],
+    existing: Option<&'a Source>,
+    locked_commit: Option<String>,
+    pinned: steps::Pinned<'a>,
+    repo_dir: &'a Path,
+    brought: &'a [Brought],
+    preferred: &'a [Preferred],
+}
+
+/// Takes the lock, reads the registry again and writes the registration, or refuses when
+/// what the plan was made from has moved: another command registered, changed or removed
+/// the same source meanwhile.
+fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<()> {
+    let _registry = ctx.registry_lock()?;
+    let mut manifest = Manifest::load(&p.scope.manifest)?;
+    let mut lock = Lock::load(&p.scope.lock)?;
+    let name = &p.target.name;
+    let still = manifest.source(name).as_ref() == p.existing
+        && lock
+            .entries
+            .iter()
+            .find(|e| e.source() == name)
+            .map(|e| &e.commit)
+            == p.locked_commit.as_ref();
+    let now: Vec<&str> = steps::pick_fresh(p.all, p.wanted, p.existing, &lock, name)
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    let planned: Vec<&str> = p.found.iter().map(|f| f.name.as_str()).collect();
+    if !still || now != planned {
+        return Err(Error::new(
+            Kind::Conflict,
+            format!("{name} was changed by another roj command while this one ran"),
+        )
+        .next(format!("roj add {}", p.target.repo)));
+    }
+    steps::check_no_stray_copies(ctx, p.scope, p.target, p.found)?;
+    for pref in p.preferred {
+        manifest.put_prefer(&pref.job, &pref.skill)?;
+    }
+    let mut rollback = ctx.rollback();
+    let saved = (|| {
+        let entries =
+            steps::install_copies(ctx, p.scope, p.target, p.found, &p.pinned, &mut rollback)?;
+        steps::install_tools(ctx, p.scope, p.repo_dir, name, p.brought, &mut rollback)?;
+        let source = Source {
+            name: name.clone(),
+            repo: p.target.repo.clone(),
+            git_ref: p.pinned.git_ref.map(str::to_string),
+            skills: skills_list(p.existing, p.wanted),
+        };
+        let tools = tool_lines(p.target, p.pinned.git_ref, p.pinned.commit, p.brought);
+        steps::register(&mut manifest, &mut lock, &source, entries, tools)?;
+        steps::save(p.scope, &mut lock, &manifest, &mut rollback)
+    })();
+    if let Err(e) = saved {
+        let _ = rollback.undo_all();
+        return Err(e);
+    }
+    rollback.commit();
+    Ok(())
 }
 
 /// Fetches the source at the commit its lock lines name, else at the pin, else at the ref it follows, else at

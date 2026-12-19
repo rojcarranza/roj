@@ -167,7 +167,7 @@ pub fn snapshot(dir: &Path) -> std::collections::BTreeMap<String, Option<Vec<u8>
     }
     let mut out = std::collections::BTreeMap::new();
     walk(dir, dir, &mut out);
-    // The registry lock file is made by any command that looks at the registry and holds
+    // The registry lock file is made by every command that changes the registry, and by recovery, and holds
     // nothing, so it is left out, and the folders made only to hold it count as not there.
     let mut holders: Vec<String> = out
         .keys()

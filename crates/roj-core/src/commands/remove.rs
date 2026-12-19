@@ -120,19 +120,11 @@ pub fn remove_unused(
     args: &RemoveUnusedArgs,
     ask: &mut dyn Ask,
 ) -> Result<RemoveUnusedResult> {
-    let _registry = ctx.registry_lock()?;
     let profile = profile::current(ctx)?;
     let memory = profile::memory(ctx, &profile)?;
     let used = usage::of(&Journal::open(ctx, &memory)?.read()?);
     let cutoff = clock::now_secs() - i64::from(args.days) * 86_400;
-    let mut all = Vec::new();
-    for scope in ctx.scopes() {
-        if args.scope.is_some_and(|k| k != scope.kind) {
-            continue;
-        }
-        let infos = skills_in(ctx, &scope)?;
-        all.push((scope, infos));
-    }
+    let all = read_scopes(ctx, args.scope)?;
     let mut chosen: Chosen<'_> = Vec::new();
     let mut kept = Vec::new();
     for (scope, infos) in &all {
@@ -196,7 +188,15 @@ pub fn remove_unused(
             .next("roj remove --unused --yes"));
         }
     }
-    let (removed, edited, tools) = apply_removal(ctx, &chosen)?;
+    // Chosen and confirmed without the lock; removed under it, from a fresh reading.
+    let confirmed: Vec<(String, String, Option<String>)> = chosen
+        .iter()
+        .map(|(s, i)| (s.id.clone(), i.name.clone(), i.commit.clone()))
+        .collect();
+    let _registry = ctx.registry_lock()?;
+    let fresh = read_scopes(ctx, args.scope)?;
+    let now = confirmed_again(&fresh, &confirmed)?;
+    let (removed, edited, tools) = apply_removal(ctx, &now)?;
     Ok(done(removed, tools, edited))
 }
 
@@ -265,11 +265,20 @@ pub fn remove_undo(ctx: &Ctx, scope: Option<ScopeKind>) -> Result<RemoveUndoResu
         .ok_or_else(|| Error::new(Kind::NotFound, "nothing to undo"))?;
     let mut names = Vec::new();
     let mut edited = false;
+    let mut rollback = ctx.rollback();
     for (scope, record) in candidates.iter().filter(|(_, r)| r.batch == newest) {
-        let (n, e) = undo_scope(ctx, scope, record)?;
-        names.extend(n);
-        edited |= e;
+        match undo_scope(ctx, scope, record, &mut rollback) {
+            Ok((n, e)) => {
+                names.extend(n);
+                edited |= e;
+            }
+            Err(e) => {
+                let _ = rollback.undo_all();
+                return Err(e);
+            }
+        }
     }
+    rollback.commit();
     Ok(RemoveUndoResult {
         restored: names,
         edited,
@@ -397,6 +406,44 @@ fn check_removable(ctx: &Ctx, chosen: &Chosen<'_>, force: bool) -> Result<()> {
     Ok(())
 }
 
+fn read_scopes(ctx: &Ctx, only: Option<ScopeKind>) -> Result<Vec<(Scope, Vec<SkillInfo>)>> {
+    let mut all = Vec::new();
+    for scope in ctx.scopes() {
+        if only.is_none_or(|k| k == scope.kind) {
+            let infos = skills_in(ctx, &scope)?;
+            all.push((scope, infos));
+        }
+    }
+    Ok(all)
+}
+
+/// The skills the person said yes to, found again in a fresh reading; refuses when another
+/// command removed, moved or unregistered one meanwhile.
+fn confirmed_again<'a>(
+    fresh: &'a [(Scope, Vec<SkillInfo>)],
+    confirmed: &[(String, String, Option<String>)],
+) -> Result<Chosen<'a>> {
+    confirmed
+        .iter()
+        .map(|(scope, name, commit)| {
+            fresh
+                .iter()
+                .filter(|(s, _)| &s.id == scope)
+                .flat_map(|(s, infos)| infos.iter().map(move |i| (s, i)))
+                .find(|(_, i)| {
+                    &i.name == name && &i.commit == commit && i.state != State::Unmanaged
+                })
+                .ok_or_else(|| {
+                    Error::new(
+                        Kind::Conflict,
+                        format!("{name} was changed by another roj command after you said yes"),
+                    )
+                    .next("roj remove --unused")
+                })
+        })
+        .collect()
+}
+
 /// Removes the chosen skills scope by scope; on any failure everything is put back.
 fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool, Vec<String>)> {
     let batch = batch_id();
@@ -412,7 +459,7 @@ fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool, V
                 tools.extend(t);
             }
             Err(e) => {
-                rollback.undo_all();
+                let _ = rollback.undo_all();
                 return Err(e);
             }
         }
@@ -651,7 +698,12 @@ fn read_record(ctx: &Ctx, scope: &Scope) -> Option<Record> {
     serde_json::from_str(&text).ok()
 }
 
-fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>, bool)> {
+fn undo_scope(
+    ctx: &Ctx,
+    scope: &Scope,
+    record: &Record,
+    rollback: &mut Rollback,
+) -> Result<(Vec<String>, bool)> {
     let dir = undo_dir(ctx, scope);
     let store = ctx.store();
     let mut manifest = Manifest::load(&scope.manifest)?;
@@ -669,7 +721,6 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
             .next("roj remove the new one first"));
         }
     }
-    let mut rollback = ctx.rollback();
     let result = (|| -> Result<()> {
         rollback.will_save(&scope.lock)?;
         rollback.will_save(&scope.manifest)?;
@@ -701,7 +752,7 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
         for e in &record.lock_entries {
             lock.put(e.clone());
         }
-        restore_tools(ctx, scope, record, &dir, &mut lock, &mut rollback)?;
+        restore_tools(ctx, scope, record, &dir, &mut lock, rollback)?;
         for original in &record.sources {
             let removed: Vec<String> = record
                 .items
@@ -730,14 +781,10 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<(Vec<String>,
             })?;
         }
         lock.save(&scope.lock)?;
-        manifest.save()
+        manifest.save()?;
+        rollback.retire(&dir, &dir.with_extension(format!("done{}", record.batch)))
     })();
-    if let Err(e) = result {
-        rollback.undo_all();
-        return Err(e);
-    }
-    rollback.commit();
-    atomic_file::remove_dir_all(&dir)?;
+    result?;
     Ok((
         record.items.iter().map(|i| i.name.clone()).collect(),
         record.items.iter().any(|i| i.edited),

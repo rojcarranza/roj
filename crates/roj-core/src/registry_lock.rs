@@ -1,5 +1,5 @@
 //! The registry lock: one command at a time changes what is registered, and a command that
-//! was killed part-way is rolled back before the next one looks (ROJ-95, findings R1 and R2).
+//! was killed part-way is rolled back before the next one looks (ADR-0037).
 //!
 //! The lock is held for the whole command, so every read it makes is already the latest and a
 //! save can never replace a newer one. The operating system frees it when the program ends,
@@ -48,6 +48,7 @@ fn acquire_within(dirs: &Dirs, wait: Duration) -> Result<RegistryLock> {
         match file.try_lock() {
             Ok(()) => break,
             Err(TryLockError::WouldBlock) if start.elapsed() < wait => {
+                say_waiting();
                 std::thread::sleep(Duration::from_millis(25));
             }
             Err(TryLockError::WouldBlock) => {
@@ -67,6 +68,22 @@ fn acquire_within(dirs: &Dirs, wait: Duration) -> Result<RegistryLock> {
     roll_back_killed(dirs)?;
     Ok(lock)
 }
+
+/// Lets a test know this command is now waiting for the lock, so it can let the holder go
+/// without guessing a time. Not in release builds.
+#[cfg(debug_assertions)]
+fn say_waiting() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if let Some(path) = std::env::var_os("ROJ_TEST_LOCK_WAITING")
+        && !SAID.swap(true, Ordering::SeqCst)
+    {
+        let _ = std::fs::write(path, "");
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn say_waiting() {}
 
 fn roll_back_killed(dirs: &Dirs) -> Result<()> {
     let intent = intent_file(dirs);
@@ -95,7 +112,7 @@ mod tests {
         }
     }
 
-    /// Source: the design in ROJ-95, "a registry lock file": a second command waits for the
+    /// Source: ADR-0037, one registry lock: a second command waits for the
     /// first, and gives up with a message that says what it waited for.
     #[test]
     fn a_second_command_waits_for_the_first_then_says_what_it_waited_for() {
@@ -116,7 +133,7 @@ mod tests {
         assert!(acquire_within(&d, Duration::from_millis(100)).is_ok());
     }
 
-    /// Source: ROJ-95 R2: a command killed after it moved files must be undone by the next one.
+    /// Source: design-check finding R2: a command killed after it moved files must be undone by the next one.
     #[test]
     fn the_next_command_puts_back_what_a_killed_one_moved() {
         let tmp = tempfile::tempdir().unwrap();
@@ -138,5 +155,56 @@ mod tests {
             "mine"
         );
         assert!(!intent_file(&d).exists());
+    }
+
+    /// Source: review of ADR-0037: a step recovery cannot do must not delete the record that
+    /// would let the next command try again.
+    #[test]
+    fn a_recovery_step_that_fails_keeps_the_intent_and_says_which() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = dirs(tmp.path());
+        std::fs::create_dir_all(&d.data).unwrap();
+        // Moving back needs a folder `gone/`, but a file of that name is in the way.
+        std::fs::write(tmp.path().join("gone"), "").unwrap();
+        let moved_to = tmp.path().join("slot");
+        std::fs::create_dir_all(&moved_to).unwrap();
+        let from = tmp.path().join("gone").join("work");
+        std::fs::write(
+            intent_file(&d),
+            serde_json::json!({"moves": [[from, moved_to]]}).to_string(),
+        )
+        .unwrap();
+
+        let err = acquire(&d).err().unwrap();
+        assert!(
+            err.message.contains("could not put back everything"),
+            "{}",
+            err.message
+        );
+        assert!(intent_file(&d).exists());
+    }
+
+    /// Source: review of ADR-0037: a second recovery after a partial one must not delete the
+    /// old record the first one already put back.
+    #[test]
+    fn a_repeated_recovery_keeps_the_old_record_it_already_put_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = dirs(tmp.path());
+        let record = tmp.path().join("undo-machine");
+        let aside = tmp.path().join("undo-machine.old1");
+        std::fs::create_dir_all(&record).unwrap();
+        std::fs::write(record.join("record.json"), "old").unwrap();
+        std::fs::create_dir_all(&d.data).unwrap();
+        // The first recovery moved the old record back, then ended before deleting the intent.
+        std::fs::write(
+            intent_file(&d),
+            serde_json::json!({"parked": [[record, aside]], "created": [record]}).to_string(),
+        )
+        .unwrap();
+        let _lock = acquire(&d).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(record.join("record.json")).unwrap(),
+            "old"
+        );
     }
 }

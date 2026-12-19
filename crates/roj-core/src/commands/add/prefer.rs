@@ -36,6 +36,7 @@ pub fn prefer(ctx: &Ctx, args: &PreferArgs) -> Result<PreferResult> {
         .next("roj add superpowers"));
     }
     let wanted = parse_all(&args.prefer)?;
+    let _registry = ctx.registry_lock()?;
     check_registered(ctx, &wanted, &[])?;
     let scope = super::target_scope(ctx, args.project)?;
     let mut manifest = Manifest::load(&scope.manifest)?;
@@ -129,14 +130,14 @@ fn check_registered(ctx: &Ctx, wanted: &[Preferred], adding: &[String]) -> Resul
     Ok(())
 }
 
-/// Checks the asked preferences, settles the overlaps, and writes both into `manifest`.
+/// Checks the asked preferences and settles the overlaps. Returns the lines to write to
+/// `[prefer]`, which the caller writes under the registry lock.
 pub(super) fn decide(
     ctx: &Ctx,
     asked: &[Preferred],
     adding: &[String],
     overlaps: &mut [Overlap],
     ask: &mut dyn Ask,
-    manifest: &mut Manifest,
 ) -> Result<Vec<Preferred>> {
     check_registered(ctx, asked, adding)?;
     let source = adding
@@ -145,9 +146,6 @@ pub(super) fn decide(
         .map_or("", |(s, _)| s);
     let mut preferred = asked.to_vec();
     preferred.extend(settle(ctx, overlaps, asked, source, ask)?);
-    for p in &preferred {
-        manifest.put_prefer(&p.job, &p.skill)?;
-    }
     Ok(preferred)
 }
 

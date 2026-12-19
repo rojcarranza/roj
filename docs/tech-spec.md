@@ -70,7 +70,13 @@ data/
   try/<time>-<id>/<skill>/                    a skill fetched by roj try, removed after 24 hours
   undo/                                       state saved for update --undo and remove --undo
   tmp/                                        a command's scratch folders, removed when it ends
+  registry.lock                               held by a command while it changes the registry; always empty
+  registry.intent                             what a registry command is doing, present only while it runs; a kill leaves it
 ```
+
+Every command that changes the registry (`add`, `update` and `--undo`, `remove` and `--unused` and `--undo`, `doctor --fix`, `tool add` and `tool remove`, `setup`) holds the registry lock while it writes, so two of them never save over each other; `add`, `update` and `remove --unused` fetch and ask before they take it, then read the registry again and fail with `conflict` if another command changed what they planned.
+A command that cannot get the lock within two minutes fails with `state`.
+`add`, `update` and `remove` write each step to `registry.intent` before they do it and delete it last; the next command of any kind first undoes what a leftover one lists, and fails with `io` naming the step if one cannot be undone (ADR-0037).
 
 `<scope>` is `machine` or a short hash of the project path.
 

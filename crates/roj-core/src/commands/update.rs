@@ -44,7 +44,6 @@ pub fn update(
                 .next("roj update <source>/<skill> --resolve mine, or --resolve theirs"),
         );
     }
-    let _registry = ctx.registry_lock()?;
     let mut all = Vec::new();
     for scope in ctx.scopes() {
         if args.scope.is_none_or(|k| k == scope.kind) {
@@ -96,6 +95,9 @@ pub fn update(
     }
     if !plan.planned.is_empty() || !plan.tools.is_empty() {
         let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
+        // Planned, fetched and confirmed without the lock; written under it.
+        let _registry = ctx.registry_lock()?;
+        still_current(&scopes, plan)?;
         apply(ctx, &scopes, plan)?;
     }
     Ok(result::from_plan(plan, &summary))
@@ -639,6 +641,30 @@ struct Item {
 }
 
 /// Writes every planned skill and the undo record; on any failure puts everything back.
+/// Refuses to write a plan made from lock lines another command has since changed.
+fn still_current(scopes: &[&Scope], plan: &Plan) -> Result<()> {
+    let moved = |what: &str| {
+        Error::new(
+            Kind::Conflict,
+            format!("{what} was changed by another roj command while this update ran"),
+        )
+        .next("roj update")
+    };
+    for p in &plan.planned {
+        let lock = Lock::load(&scopes[p.scope].lock)?;
+        if lock.find(&p.name()) != p.before.as_ref() {
+            return Err(moved(&p.name()));
+        }
+    }
+    for t in &plan.tools {
+        let lock = Lock::load(&scopes[t.scope].lock)?;
+        if lock.tools_of(&t.source) != t.before {
+            return Err(moved(&format!("the tools of {}", t.source)));
+        }
+    }
+    Ok(())
+}
+
 fn apply(ctx: &Ctx, scopes: &[&Scope], plan: &Plan) -> Result<()> {
     let batch = batch_id();
     let mut rollback = ctx.rollback();
@@ -648,7 +674,7 @@ fn apply(ctx: &Ctx, scopes: &[&Scope], plan: &Plan) -> Result<()> {
     scope_ids.dedup();
     for si in scope_ids {
         if let Err(e) = apply_scope(ctx, scopes[si], si, plan, batch, &mut rollback) {
-            rollback.undo_all();
+            let _ = rollback.undo_all();
             return Err(e);
         }
     }

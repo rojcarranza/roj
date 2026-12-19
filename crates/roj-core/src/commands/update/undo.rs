@@ -2,7 +2,7 @@
 //! A working copy edited after the update is kept aside, never deleted.
 
 use super::{Item, Record, tools, undo_dir};
-use crate::atomic_file;
+use crate::atomic_file::{self, Rollback};
 use crate::error::{Error, Kind, Result};
 use crate::lock::Lock;
 use crate::output::Report;
@@ -58,12 +58,20 @@ pub fn update_undo(ctx: &Ctx, only: Option<ScopeKind>) -> Result<UpdateUndoResul
     let mut names = Vec::new();
     let mut kept = Vec::new();
     let mut restored_tools = Vec::new();
+    let mut rollback = ctx.rollback();
     for (scope, record) in &last {
-        let (n, k) = undo_scope(ctx, scope, record)?;
+        let (n, k) = match undo_scope(ctx, scope, record, &mut rollback) {
+            Ok(done) => done,
+            Err(e) => {
+                let _ = rollback.undo_all();
+                return Err(e);
+            }
+        };
         names.extend(n);
         kept.extend(k);
         restored_tools.extend(record.tools.iter().map(|t| t.source.clone()));
     }
+    rollback.commit();
     Ok(UpdateUndoResult {
         restored: names,
         tools_of: restored_tools,
@@ -118,11 +126,15 @@ impl Report for UpdateUndoResult {
 
 type Restored = (Vec<String>, Vec<(String, String)>);
 
-fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<Restored> {
+fn undo_scope(
+    ctx: &Ctx,
+    scope: &Scope,
+    record: &Record,
+    rollback: &mut Rollback,
+) -> Result<Restored> {
     let dir = undo_dir(ctx, scope);
     let store = ctx.store();
     let mut lock = Lock::load(&scope.lock)?;
-    let mut rollback = ctx.rollback();
     let mut kept: Vec<(String, String)> = Vec::new();
     let result = (|| -> Result<()> {
         rollback.will_save(&scope.lock)?;
@@ -174,16 +186,12 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<Restored> {
             }
         }
         for item in &record.tools {
-            tools::undo(ctx, scope, item, &dir, &mut lock, &mut rollback)?;
+            tools::undo(ctx, scope, item, &dir, &mut lock, rollback)?;
         }
-        lock.save(&scope.lock)
+        lock.save(&scope.lock)?;
+        rollback.retire(&dir, &dir.with_extension(format!("done{}", record.batch)))
     })();
-    if let Err(e) = result {
-        rollback.undo_all();
-        return Err(e);
-    }
-    rollback.commit();
-    atomic_file::remove_dir_all(&dir)?;
+    result?;
     let names = record
         .items
         .iter()

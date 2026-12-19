@@ -1,9 +1,7 @@
-//! Intent: ROJ-95 findings R1 and R2 on the registry. Two roj commands at once that change
-//! the registry (add, update, update --undo, remove) all take effect (R1), and a command
-//! killed part-way leaves nothing half done once the next command has run (R2).
-//! Source: the TLA+ reproductions in ROJ-95 (`repro-add-add`, `repro-update-add`,
-//! `repro-crash-update`) and the captain's "lock file with a re-read under it, plus an
-//! intent record the next command rolls back".
+//! Intent: the registry survives two commands at once and a kill part-way (design-check
+//! findings R1 and R2, ADR-0037): add, update, update --undo and remove that run together all
+//! take effect, and a command killed part-way leaves nothing half done once the next command
+//! has run. Each test names its source: a reproduction of the finding with the real program.
 //! Layer: end to end, because each fact is about files two real programs write.
 // Fixture helpers are not #[test] functions; a broken fixture should stop the test with a panic.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -45,6 +43,13 @@ fn moved(c: &Path, skill: &str, line: &str) -> String {
 /// command may leave and without empty folders, which hold nothing to be half done.
 fn registry(h: &Home) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
     let mut all = snapshot(&h.config());
+    for file in ["roj.toml", "roj.lock"] {
+        // The project's own registry files, when it has them.
+        all.insert(
+            format!("project/{file}"),
+            std::fs::read(h.dir.path().join(file)).ok(),
+        );
+    }
     all.extend(
         snapshot(&h.data())
             .into_iter()
@@ -63,10 +68,25 @@ fn registry(h: &Home) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
 mod concurrent {
     use super::*;
     use std::process::Output;
+    use std::sync::mpsc;
+
+    /// Names for the three named pipes the test and the commands signal through, so nobody
+    /// polls or sleeps: the stand-in `git` says it is in its fetch, waits to be let go, and
+    /// the second command says it is waiting for the registry lock.
+    struct Gate {
+        bin: PathBuf,
+        dir: PathBuf,
+    }
+
+    impl Gate {
+        fn pipe(&self, name: &str) -> PathBuf {
+            self.dir.join(name)
+        }
+    }
 
     /// A `git` that stops the first call of the command that carries `ROJ_TEST_GATE` until the
-    /// test releases it, so one command is known to be in the middle of its fetch.
-    fn shim(h: &Home) -> (PathBuf, PathBuf) {
+    /// test lets it go, so one command is known to be in the middle of its fetch.
+    fn shim(h: &Home) -> Gate {
         use std::os::unix::fs::PermissionsExt;
         let real = String::from_utf8(
             std::process::Command::new("sh")
@@ -77,53 +97,118 @@ mod concurrent {
         )
         .unwrap();
         let bin = h.dir.path().join("shim");
+        let dir = h.dir.path().join("gate");
         std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["started", "release", "waiting"] {
+            let made = std::process::Command::new("mkfifo")
+                .arg(dir.join(name))
+                .status()
+                .unwrap();
+            assert!(made.success());
+        }
         let script = format!(
-            "#!/bin/sh\nif [ -n \"$ROJ_TEST_GATE\" ] && [ ! -e \"$ROJ_TEST_GATE/started\" ]; then\n  : > \"$ROJ_TEST_GATE/started\"\n  while [ ! -e \"$ROJ_TEST_GATE/release\" ]; do sleep 0.05; done\nfi\nexec {} \"$@\"\n",
+            "#!/bin/sh\nif [ -n \"$ROJ_TEST_GATE\" ] && mkdir \"$ROJ_TEST_GATE/once\" 2>/dev/null; then\n  echo > \"$ROJ_TEST_GATE/started\"\n  cat \"$ROJ_TEST_GATE/release\" > /dev/null\nfi\nexec {} \"$@\"\n",
             real.trim()
         );
         std::fs::write(bin.join("git"), script).unwrap();
         std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
-        let gate = h.dir.path().join("gate");
-        std::fs::create_dir_all(&gate).unwrap();
-        (bin, gate)
+        Gate { bin, dir }
     }
 
-    fn command(h: &Home, args: &[&str], bin: &Path, gate: Option<&Path>) -> assert_cmd::Command {
+    fn command(h: &Home, args: &[&str], gate: &Gate) -> assert_cmd::Command {
         let mut cmd = h.roj();
         let path = format!(
             "{}:{}",
-            bin.display(),
+            gate.bin.display(),
             std::env::var("PATH").unwrap_or_default()
         );
         cmd.env("PATH", path).args(args);
-        if let Some(g) = gate {
-            cmd.env("ROJ_TEST_GATE", g);
-        }
         cmd
     }
 
-    /// Runs `held` and, once it is stopped inside its fetch, `other`; then lets `held` go on.
-    /// A command that waits for the registry lock is still waiting when `held` is released.
+    enum Event {
+        Started,
+        Waiting,
+        First(Output),
+        Second(Output),
+    }
+
+    /// Runs `held` and, once it is stopped inside its fetch, `other`; then lets `held` go on
+    /// as soon as `other` is either waiting for the registry lock or already finished.
     pub(super) fn race(h: &Home, held: &[&str], other: &[&str]) -> (Output, Output) {
-        let (bin, gate) = shim(h);
-        let mut first = command(h, held, &bin, Some(&gate));
-        let mut second = command(h, other, &bin, None);
-        let t1 = std::thread::spawn(move || first.output().unwrap());
-        for _ in 0..400 {
-            if gate.join("started").exists() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
+        race_at(h, held, other, None)
+    }
+
+    /// Like `race`, but `held` stops at its `n`-th write of the intent file, which it makes
+    /// while it holds the registry lock, instead of in its fetch.
+    pub(super) fn race_at(
+        h: &Home,
+        held: &[&str],
+        other: &[&str],
+        write: Option<usize>,
+    ) -> (Output, Output) {
+        let gate = shim(h);
+        let mut first = command(h, held, &gate);
+        match write {
+            None => first.env("ROJ_TEST_GATE", &gate.dir),
+            Some(n) => first
+                .env("ROJ_TEST_PAUSE_DIR", &gate.dir)
+                .env("ROJ_TEST_PAUSE_AT_INTENT_WRITE", n.to_string()),
+        };
+        let mut second = command(h, other, &gate);
+        second.env("ROJ_TEST_LOCK_WAITING", gate.pipe("waiting"));
+        let (tx, rx) = mpsc::channel();
+        let signals = [("started", Event::Started), ("waiting", Event::Waiting)];
+        let mut readers = Vec::new();
+        for (name, event) in signals {
+            let (tx, pipe) = (tx.clone(), gate.pipe(name));
+            readers.push((
+                name,
+                std::thread::spawn(move || {
+                    std::fs::read(pipe).unwrap();
+                    tx.send(event).unwrap();
+                }),
+            ));
         }
-        assert!(
-            gate.join("started").exists(),
-            "the held command never fetched"
-        );
-        let t2 = std::thread::spawn(move || second.output().unwrap());
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        std::fs::write(gate.join("release"), "").unwrap();
-        (t1.join().unwrap(), t2.join().unwrap())
+        let tx1 = tx.clone();
+        let t1 = std::thread::spawn(move || tx1.send(Event::First(first.output().unwrap())));
+        let mut first_out = None;
+        loop {
+            match rx.recv().unwrap() {
+                Event::Started => break,
+                Event::First(o) => panic!("the held command ended before its fetch: {o:?}"),
+                _ => {}
+            }
+        }
+        let tx2 = tx.clone();
+        let t2 = std::thread::spawn(move || tx2.send(Event::Second(second.output().unwrap())));
+        let mut second_out = None;
+        // The second command is waiting for the lock, or it did not need to.
+        loop {
+            match rx.recv().unwrap() {
+                Event::Waiting => break,
+                Event::Second(o) => {
+                    second_out = Some(o);
+                    break;
+                }
+                Event::First(o) => first_out = Some(o),
+                Event::Started => {}
+            }
+        }
+        std::fs::write(gate.pipe("release"), "").unwrap();
+        while first_out.is_none() || second_out.is_none() {
+            match rx.recv().unwrap() {
+                Event::First(o) => first_out = Some(o),
+                Event::Second(o) => second_out = Some(o),
+                _ => {}
+            }
+        }
+        t1.join().unwrap().unwrap();
+        t2.join().unwrap().unwrap();
+        // A signal pipe nobody wrote to keeps its reader blocked; the test process ends it.
+        drop(readers);
+        (first_out.unwrap(), second_out.unwrap())
     }
 
     pub(super) fn both_ok(a: &Output, b: &Output) {
@@ -138,7 +223,7 @@ mod concurrent {
     }
 }
 
-/// Source: ROJ-95 R1, `repro-add-add`: the slower add saved the lock it read before the
+/// Source: design-check finding R1, `repro-add-add`: the slower add saved the lock it read before the
 /// faster one finished, so the faster collection's skill was left unmanaged.
 #[cfg(unix)]
 #[test]
@@ -159,7 +244,7 @@ fn two_adds_at_once_register_both_collections() {
     assert!(lock.contains("alpha/alpha-skill") && lock.contains("beta/beta-skill"));
 }
 
-/// Source: ROJ-95 R1, `repro-update-add`: an update that finished during a slow add was
+/// Source: design-check finding R1, `repro-update-add`: an update that finished during a slow add was
 /// overwritten, leaving the skill behind and its undo refused.
 #[cfg(unix)]
 #[test]
@@ -183,7 +268,7 @@ fn an_update_during_an_add_is_kept_and_can_be_undone() {
     h.roj().args(["update", "--undo"]).assert().success();
 }
 
-/// Source: ROJ-95 R1 (RemoveAdd): a removal during a slow add came back with the add's save.
+/// Source: design-check finding R1 (RemoveAdd): a removal during a slow add came back with the add's save.
 #[cfg(unix)]
 #[test]
 fn a_removal_during_an_add_stays_removed() {
@@ -204,7 +289,7 @@ fn a_removal_during_an_add_stays_removed() {
     assert!(skill(&listed(&h), "alpha/alpha-skill").is_some());
 }
 
-/// Source: ROJ-95 R1 (UndoAdd): an update undone during a slow add was written back.
+/// Source: design-check finding R1 (UndoAdd): an update undone during a slow add was written back.
 #[cfg(unix)]
 #[test]
 fn an_update_undo_during_an_add_stays_undone() {
@@ -229,6 +314,20 @@ fn an_update_undo_during_an_add_stays_undone() {
     assert_eq!(skill(&l, "beta/beta-skill").unwrap()["state"], "current");
 }
 
+/// The program ended itself with `abort`: SIGABRT on Unix, a fast-fail exit code on Windows.
+#[cfg(debug_assertions)]
+fn aborted(out: &std::process::Output) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        out.status.signal() == Some(6)
+    }
+    #[cfg(windows)]
+    {
+        out.status.code() == Some(0xC000_0409_u32 as i32)
+    }
+}
+
 /// Runs `args` killed after its 1st, 2nd, 3rd ... write of the intent record, until one run
 /// ends on its own. After each kill the next command must find the registry as it was
 /// before the command started (R2). Returns how many kills were tried.
@@ -247,10 +346,7 @@ fn killed_everywhere(h: &Home, args: &[&str]) -> usize {
             assert!(n > 3, "the command never reached its intent record");
             return n - 1;
         }
-        assert!(
-            out.status.code().is_none(),
-            "failed instead of killed: {out:?}"
-        );
+        assert!(aborted(&out), "failed instead of killed: {out:?}");
         let after_list = listed(h);
         assert_eq!(after_list, before_list, "after a kill at write {n}");
         assert_unchanged(&before, &registry(h));
@@ -258,7 +354,7 @@ fn killed_everywhere(h: &Home, args: &[&str]) -> usize {
     panic!("never finished");
 }
 
-/// Source: ROJ-95 R2, `repro-crash-update`: a kill between install and lock save left the
+/// Source: design-check finding R2, `repro-crash-update`: a kill between install and lock save left the
 /// skill behind with no undo record.
 #[cfg(debug_assertions)]
 #[test]
@@ -275,7 +371,7 @@ fn a_killed_update_is_rolled_back_by_the_next_command() {
     h.roj().args(["update", "--undo"]).assert().success();
 }
 
-/// Source: ROJ-95 R2 (CrashAdd): a kill after the copies were made left an unmanaged skill.
+/// Source: design-check finding R2 (CrashAdd): a kill after the copies were made left an unmanaged skill.
 #[cfg(debug_assertions)]
 #[test]
 fn a_killed_add_is_rolled_back_by_the_next_command() {
@@ -288,7 +384,7 @@ fn a_killed_add_is_rolled_back_by_the_next_command() {
     );
 }
 
-/// Source: ROJ-95 R2 (CrashRemove): a kill part-way left a skill missing from the store
+/// Source: design-check finding R2 (CrashRemove): a kill part-way left a skill missing from the store
 /// but still in the lock.
 #[cfg(debug_assertions)]
 #[test]
@@ -305,7 +401,7 @@ fn a_killed_removal_and_its_undo_are_rolled_back_by_the_next_command() {
     );
 }
 
-/// Source: ROJ-95 R2 (the crash model of update, undo): an undo killed part-way must not half undo.
+/// Source: design-check finding R2 (the crash model of update, undo): an undo killed part-way must not half undo.
 #[cfg(debug_assertions)]
 #[test]
 fn a_killed_update_undo_is_rolled_back_by_the_next_command() {
@@ -324,4 +420,53 @@ fn a_killed_update_undo_is_rolled_back_by_the_next_command() {
         (alpha["state"].as_str(), alpha["commit"].as_str()),
         (Some("current"), Some(old.as_str()))
     );
+}
+
+/// Source: ADR-0037 (an undo in two scopes is one all-or-nothing step, and a finished undo
+/// leaves no record to use again): a kill part-way through an undo that spans the machine and
+/// the project puts both back, and a second undo after a finished one finds nothing.
+#[cfg(debug_assertions)]
+#[test]
+fn a_killed_undo_across_two_scopes_puts_both_back_and_a_finished_one_leaves_no_record() {
+    let h = Home::new();
+    let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
+    let beta_repo = collection(h.dir.path(), "beta", &[("beta-skill", "Second.")]);
+    add(&h, &alpha_repo);
+    h.roj()
+        .args(["add", &path_arg(&beta_repo), "--project", "--yes"])
+        .assert()
+        .success();
+    moved(&alpha_repo, "alpha-skill", "First, reworded.");
+    moved(&beta_repo, "beta-skill", "Second, reworded.");
+    h.roj().args(["update", "--yes"]).assert().success();
+    killed_everywhere(&h, &["update", "--undo"]);
+    let out = h
+        .roj()
+        .args(["update", "--undo"])
+        .assert()
+        .failure()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(json(&out)["error"]["kind"], "not-found");
+}
+
+/// Source: ADR-0037, one registry lock: a command that holds the lock while it writes keeps a
+/// second one out until it is done, so the second reads what the first saved.
+#[cfg(unix)]
+#[test]
+fn a_command_in_the_middle_of_its_writes_keeps_another_one_waiting() {
+    let h = Home::new();
+    let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
+    let beta_repo = collection(h.dir.path(), "beta", &[("beta-skill", "Second.")]);
+    let (first, second) = concurrent::race_at(
+        &h,
+        &["add", &path_arg(&alpha_repo), "--yes"],
+        &["add", &path_arg(&beta_repo), "--yes"],
+        Some(2),
+    );
+    concurrent::both_ok(&first, &second);
+    let l = listed(&h);
+    assert_eq!(skill(&l, "alpha/alpha-skill").unwrap()["state"], "current");
+    assert_eq!(skill(&l, "beta/beta-skill").unwrap()["state"], "current");
 }
