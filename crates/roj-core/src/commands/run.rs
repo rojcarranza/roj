@@ -18,7 +18,7 @@ use crate::tool::{self, ToolInfo, ToolKind};
 use serde::Serialize;
 use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
@@ -172,7 +172,8 @@ fn sweep_dead_copies(data: &std::path::Path) {
         else {
             continue;
         };
-        let dead = file.try_lock().is_ok();
+        // An empty lock file is a run that has created it but not yet locked it and marked it.
+        let dead = file.try_lock().is_ok() && file.metadata().is_ok_and(|m| m.len() > 0);
         drop(file);
         if dead {
             let _ = std::fs::remove_dir_all(entry.path());
@@ -203,6 +204,11 @@ fn private_copy(ctx: &Ctx, t: &ToolInfo) -> Result<PrivateCopy> {
         .open(&lock_path)
         .map_err(|e| Error::io(display(&lock_path), &e))?;
     lock.lock()
+        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    // Marks the lock as taken by a run, so a sweep that finds the file before the lock is
+    // held does not mistake the run for a dead one.
+    (&lock)
+        .write_all(b"1")
         .map_err(|e| Error::io(display(&lock_path), &e))?;
     #[cfg(unix)]
     {
@@ -264,9 +270,8 @@ fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {
         format!("script {} is new at {at} and was never allowed", t.name)
     };
     Error::new(Kind::Refused, what).next(format!(
-        "roj show {0}, read the script, then roj tool allow {0} --version {1}",
-        t.name,
-        t.hash.as_deref().unwrap_or("<version>")
+        "roj show {0}, read the script, then roj tool allow {0} --version <the version roj show prints>",
+        t.name
     ))
 }
 

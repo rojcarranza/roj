@@ -277,10 +277,7 @@ fn a_script_runs_only_at_the_version_that_was_allowed() {
     );
     assert_eq!(
         err["error"]["next"],
-        format!(
-            "roj show pack/x, read the script, then roj tool allow pack/x --version {}",
-            shown_version(&h, "pack/x")
-        )
+        "roj show pack/x, read the script, then roj tool allow pack/x --version <the version roj show prints>"
     );
     assert!(!mark.exists(), "an unallowed script was started");
 
@@ -332,11 +329,6 @@ fn detached(cmd: &assert_cmd::Command) -> std::process::Command {
         };
     }
     plain
-}
-
-fn shown_version(h: &Home, tool: &str) -> String {
-    let out = roj_probe(h).args(["show", tool]).output().unwrap();
-    json(&out.stdout)["version"].as_str().unwrap().to_string()
 }
 
 /// Source: the owner's finding T1 of the TLA+ design check: `roj run` checked the stored
@@ -444,9 +436,13 @@ fn the_next_run_removes_the_private_copy_of_a_killed_run_and_keeps_a_live_ones()
     let dead = tmp.join("tool-run-1-1");
     let live = tmp.join("tool-run-2-2");
     for dir in [&dead, &live] {
-        write(dir, "run.lock", "");
+        write(dir, "run.lock", "1");
         write(dir, "tools/x.txt", "left behind");
     }
+    // A run between creating its lock file and locking it: empty, and not yet a dead run's.
+    let starting = tmp.join("tool-run-3-3");
+    write(&starting, "run.lock", "");
+    write(&starting, "tools/x.txt", "just created");
     let held = std::fs::File::options()
         .write(true)
         .open(live.join("run.lock"))
@@ -459,6 +455,11 @@ fn the_next_run_removes_the_private_copy_of_a_killed_run_and_keeps_a_live_ones()
         live.join("tools/x.txt").exists(),
         "a live run's copy was removed"
     );
+    assert!(
+        starting.exists(),
+        "a run that was still starting lost its folder"
+    );
+    std::fs::remove_dir_all(&starting).unwrap();
     drop(held);
     roj_probe(&h).args(["run", "pack/x"]).assert().success();
     assert!(!tmp.exists(), "nothing is left in tmp when no run is going");
