@@ -33,7 +33,7 @@ No audio is kept.
 1. Say **First Mate**. A chime means it heard you; speech that is still playing stops.
 2. Speak your request. It ends after 0.8 seconds of silence, or at 30 seconds. The silence clock and the 4 second wait for a first word start at the chime, so you may pause for it. The transcript still begins 0.1 seconds before the phrase's first sound and reaches Claude Code with the wake phrase, which it is told to ignore: the spotter decides about half a second after the phrase ends, and cutting at its guess lost the first words of the request. A wake followed by silence sends nothing. A command spoken entirely within that half second is not heard as a request; say it again after the chime.
 3. The words go to one long-lived `claude -p` conversation started with `ROJ_HOST=voice`, so a run of `/roj` leaves a journal line with host `voice`. The first sentence of the answer is spoken as it arrives.
-4. When Claude Code wants to use a tool, `roj-voice` asks aloud ("May I use ...? Say yes or no.") and listens. Anything but a clear yes, silence included, is no. Typing `yes` in the terminal works too.
+4. When Claude Code wants to use a tool that your own Claude Code settings do not already allow (read-only commands such as `echo` run without a question), `roj-voice` asks aloud ("May I use ...? Say yes or no.") and listens. Anything but a clear yes, silence included, is no. Typing `yes` in the terminal works too.
 
 Run in a terminal, `roj-voice` also takes typed lines into the same conversation and prints the replies.
 
@@ -94,5 +94,18 @@ Live checks need audio and a signed-in Claude Code, so they run on a Mac by hand
 
 ### Results
 
-Replay of 40 synthetic "First mate, ..." clips (one voice model, 0.7 s of lead-in): the spotter woke on 33 of them, 27 sent a request that began with the wake phrase, and 6 were spoken so close to the phrase that they ended before the spotter decided and sent nothing, as the timer rule says. With a 1.2 second pause after the phrase, the two of four clips that woke (voices of the Mac's own speech synthesiser) both sent the whole request.
-The plan's full replay (259 clips, 130 mention sentences, 21.25 hours of LibriSpeech), the speech-to-text check on 120 clips, a spoken `/roj` leaving a journal line with host `voice`, a silent permission prompt being refused and the end-of-speech to first-word time are recorded here when they have been run; none is recorded yet.
+Measured on the Apple silicon Mac that built it, with the release binary and `roj-voice replay`, on synthetic Piper voices regenerated with the plan's clip script. The plan's own audio was not kept and Piper output differs from run to run, so the counts below are compared with the plan's by method, not clip for clip.
+
+| Check | Plan | roj-voice |
+|---|---|---|
+| First Mate wakes, 259 clips | 87% | 230 of 259 (88.8%) |
+| Hey First Mate wakes, 259 clips | 78% | 199 of 259 (76.8%) |
+| Wakes on 130 sentences that mention a first mate | 61% | 72 of 130 (55.4%) |
+| False wakes in 21.25 h of LibriSpeech (11,126 files) | 5 | 4 |
+
+- The plan's Python reference spotter, run at threshold 0.3 on the same regenerated clips, wakes on exactly the same 230 and 72 clips, so the 5.6 point shortfall on mentions comes from the regenerated audio, not from roj-voice. Fewer wakes on mentions means fewer accidental wakes.
+- Speech to text: with a 1 second pause after the phrase, 117 of 120 clips woke, all 117 transcripts start with "First", and the first two command words were right in 107 of the 117; the misses are Parakeet mishearings such as "Tech the build". Of the 230 one-breath clips that woke, 25 were spoken so close to the phrase that they ended before the spotter decided and sent nothing, as Use step 2 says.
+- Cost, over 533 seconds of audio: the spotter and voice detector took about 0.022 CPU-seconds per second of audio; Parakeet about 0.25, with 1.3 GB of peak memory.
+- Claude Code, live with a signed-in session: streamed text arrived (the first prompt in 2.5 seconds), a tool request raised a permission prompt, an allow reply without `updatedInput` was accepted, a silent answer was refused, and a follow-up question was answered from the first turn. Read-only commands such as `echo` ran without a prompt.
+
+Not replayed: the plan's second-talker mix, and Hey First Mate on the mention sentences and LibriSpeech. Not yet run: the spoken checks that need the microphone, which macOS only opens after a permission click on the Mac itself: a spoken `/roj` leaving a journal line with host `voice`, a spoken yes or silence to a permission prompt, a typed and a spoken line in one conversation, the wake interrupt, and the end-of-speech to first-word time.

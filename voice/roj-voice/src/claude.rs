@@ -88,7 +88,9 @@ pub struct Session {
 }
 
 impl Session {
-    /// Manual permission mode: every tool use is asked, and the answer comes by voice or typing.
+    /// Manual permission mode: a tool use the user's own Claude Code settings do not already allow
+    /// is asked, and the answer comes by voice or typing. Read-only commands such as `echo` run
+    /// without any request, so nothing is ever left unanswered for them.
     pub fn start(
         program: &str,
         work_dir: &Path,
