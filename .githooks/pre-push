@@ -1,8 +1,19 @@
 #!/bin/sh
-# baseline shim: the hook itself lives in the baseline copy on this computer.
-hook="${BASELINE_HOME:-$HOME/.baseline}/hooks/pre-push"
-if [ ! -x "$hook" ]; then
-  echo "baseline: $hook is missing. Run: baseline doctor" >&2
+# Refuses a push to any remote but origin and any branch not named <type>/<topic>.
+# It asks for no gate run: Infinitary's own reviews and checks replace the no-mistakes gate here.
+# Git passes the remote name as $1 and one line per ref on stdin.
+[ "$1" = origin ] || {
+  echo "pre-push: push to '$1' refused; push to origin." >&2
   exit 1
-fi
-exec "$hook" "$@"
+}
+pattern='^refs/heads/(feat|fix|chore|test|refactor|docs|perf|ci|build|inf)/[a-z0-9][a-z0-9._-]*$'
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r _ local_sha remote_ref _; do
+  [ "$local_sha" = "$zero" ] && continue
+  if ! printf '%s\n' "$remote_ref" | grep -Eq "$pattern"; then
+    echo "pre-push: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build or inf)" >&2
+    status=1
+  fi
+done
+exit $status

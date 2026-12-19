@@ -166,7 +166,7 @@ fn repo_of_short(ctx: &Ctx, name: &str) -> Option<String> {
 }
 
 /// The index's short name for a repository, else the repository's last path segment.
-fn name_for_repo(repo: &str) -> String {
+pub(crate) fn name_for_repo(repo: &str) -> String {
     if let Some(k) = INDEX.iter().find(|k| k.repo.eq_ignore_ascii_case(repo)) {
         return k.name.to_string();
     }

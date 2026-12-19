@@ -40,7 +40,7 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `mcp` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
@@ -398,6 +398,7 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 | [`roj mcp`](#roj-mcp) | 9 | Serve `route`, `load`, `done`, `run` over MCP |
 | [`roj learn`](#roj-learn) | 11 | Propose notes from the journal |
 | [`roj note`](#roj-note) | 11 | Write a preference line |
+| [`roj starter`](#roj-starter) | 10 | Register the starter pack |
 | [`roj import`](#roj-import) | 10 | Import the old tool's manifest and lock |
 | [`roj version`](#roj-version) | 3 | Print version and commit |
 
@@ -929,19 +930,47 @@ Needs the user's yes before it writes, recorded by the skill.
 noted: OPINIONS.md  profile: personal  place: sync (root of the memory repository)
 ```
 
-### `roj import`
+### `roj starter`
 
-`roj import --from-old [<path>] [--dry-run]`
+`roj starter [--dry-run] [--yes]`
 
-**Inputs.**
-The old tool's manifest and lock (default their usual places); `--dry-run` shows what would register.
-**Output.**
-Registers the same skills at the same commits, in the same scopes; reports old fields with no Roj meaning (never dropped silently), the old skill and start rule it found, and `roj setup` as the next step.
-**Failures.** `not-found` (no old manifest); `parse`; `conflict` (a name already registered differently); `git` (a commit no longer fetchable).
+**Inputs.** `--dry-run` says what would register and fetches nothing; `--yes` accepts every collection's trust summary.
+**Output.** Registers the nineteen skills of [architecture.md, chapter 13](architecture.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
+A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
+A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
+`kun` has no licence, so it needs a yes.
+**Failures.** None as a whole; each collection's `git`, `refused` or `conflict` is reported on its own row.
 **Agent output.**
 ```text
-imported: 43 skills from 3 sources  unmapped-fields[1]: sync.frozen
-old-skill: found  start-rule: found
+starter pack: registered 19 skills
+  superpowers  522986d  9 new, 0 already  brainstorming executing-plans ...
+  (a source registered before keeps its own commit and is marked not the pack's)
+next: roj setup
+```
+
+### `roj import`
+
+`roj import --from-old [<path>] [--dry-run] [--yes]`
+
+**Inputs.**
+The old tool's manifest and lock: a path to a `cali.yaml` or its folder, else the machine's (`CALI_MANIFEST`, then the old config folder) and the project's; `--dry-run` shows what would register; `--yes` accepts each collection's trust summary.
+A symlinked manifest is followed, and its lock is read beside the real file; a manifest with no lock is named under `no-lock-found` and its skills register at the head of their refs.
+**Output.**
+Registers the same skills at the same commits, in the same scopes; reports old fields with no Roj meaning (never dropped silently), the old skill and start rule it found, and `roj setup` as the next step.
+**Failures.** `not-found` (no old manifest); `parse`; and per source row `conflict` (a name already registered differently), `git` (a commit no longer fetchable) or `refused`; a row that fails is left out, the others register, and the exit code is `1`.
+The old skills of one repository register as one source, fetched at the first skill's pinned commit; the manifest records the ref the old manifest followed (none when it named none), never the commit, so `roj update` moves the source on.
+A source registered before keeps the commit its lock line holds: the row shows that commit, counts the skills already registered, and a skill pinned elsewhere is listed under `moved-commits`.
+The old tool's own `cali` skill is not registered, and is listed under `unmapped-skills`; the old `sources:` repositories are listed under `sources`, each with the `roj add <repo>` that registers it (the verdict on old issue #77).
+A skill is named by its folder, so one installed under another name, a same-repository source and a repository-root skill are listed under `unmapped-skills` with the reason.
+The old tool's `targets`, `requires` and `load: always` have no meaning in Roj (every skill loads on demand) and are listed under `unmapped-fields`.
+The old skill is looked for in the three host skill folders and the start rule in each host's global instruction file; both are named and never removed.
+**Agent output.**
+```text
+imported: 43 skills from 3 sources  unmapped-fields[2]: skills.requires, targets
+  superpowers (machine)  522986d  0 already  brainstorming writing-plans
+sources[1]:
+  roj add acme/team-skills
+old-skill: found /home/me/.claude/skills/cali  start-rule: found /home/me/.claude/CLAUDE.md
 next: roj setup
 ```
 
@@ -1144,7 +1173,7 @@ Open dependency-update pull requests and the instruction-file cleanup are specif
 
 1. Install Roj on the machine with the one shell command.
 2. `roj import --from-old` registers the same skills at the same commits.
-3. `roj setup` writes the `roj` skill; the old tool's skill and any competing start rule are named and the user confirms their removal.
+3. `roj import` names the old tool's skill and any competing start rule and removes neither; `roj setup` writes the `roj` skill; the user removes the old skill and the rule once `roj doctor` is clean.
 4. `roj doctor` shows a clean state.
 5. The old repository's readme points here; nothing is archived before the user says so.
 

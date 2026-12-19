@@ -24,6 +24,9 @@ pub struct AddArgs {
     pub target: String,
     pub project: bool,
     pub git_ref: Option<String>,
+    /// A full commit to fetch when the source has no lock line yet, without following it:
+    /// the manifest records `git_ref` only, so `roj update` can still move the source on.
+    pub pin: Option<String>,
     pub skills: Vec<String>,
     /// `job=source/skill` lines to record in `[prefer]` with the registration.
     pub prefer: Vec<String>,
@@ -52,7 +55,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         .or_else(|| existing.as_ref().and_then(|e| e.git_ref.clone()));
     let stage = steps::stage_dir(ctx)?;
     let repo_dir = stage.0.join("repo");
-    let (commit, local) = fetch_source(&lock, &target, git_ref.as_deref(), &repo_dir)?;
+    let (commit, local) = fetch_source(&lock, &target, git_ref.as_deref(), args, &repo_dir)?;
 
     let found = steps::scan_clean(&repo_dir, local, &target)?;
     let mut wanted: Vec<String> = args.skills.clone();
@@ -138,19 +141,21 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     })
 }
 
-/// Fetches the source at the commit its lock lines name, else at the ref it follows, else at
+/// Fetches the source at the commit its lock lines name, else at the pin, else at the ref it follows, else at
 /// the repository's default branch. Returns the commit and whether the source is a folder.
 fn fetch_source(
     lock: &Lock,
     target: &index::Target,
     git_ref: Option<&str>,
+    args: &AddArgs,
     into: &Path,
 ) -> Result<(String, bool)> {
     let locked = lock.entries.iter().find(|e| e.source() == target.name);
-    let rev = match (locked, git_ref) {
-        (Some(e), _) => Rev::Commit(&e.commit),
-        (None, Some(r)) => Rev::Ref(r),
-        (None, None) => Rev::Default,
+    let rev = match (locked, args.pin.as_deref(), git_ref) {
+        (Some(e), _, _) => Rev::Commit(&e.commit),
+        (None, Some(c), _) => Rev::Commit(c),
+        (None, None, Some(r)) => Rev::Ref(r),
+        (None, None, None) => Rev::Default,
     };
     let (url, local) = fetch::address(&target.repo);
     let local = local || target.local;

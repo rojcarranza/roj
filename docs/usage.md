@@ -1,0 +1,110 @@
+# Usage
+
+Every command takes `--format json` for stable keys or `--agent` for compact lines, and prints paths with forward slashes on Windows.
+Every command is listed here; its inputs, output and failure cases are in [tech-spec.md](tech-spec.md#roj-add).
+
+## Commands
+
+```sh
+roj starter [--dry-run] [--yes]   # register the nineteen starter skills at pinned commits
+roj add superpowers               # register a collection by its short name, or owner/repo, a Git address or a folder
+roj try matt/grill-me             # fetch one skill to use once; nothing is registered
+roj search "test first"           # registered skills by text; --known adds the built-in collections and tools
+roj show superpowers/test-driven-development   # source, commit, licence, scripts, job and what names it
+roj list                          # every skill as source/skill, with its commit and state; --tools adds tools
+roj load <source/skill>           # where the skill's files are, ready to read; the project's copy wins inside a project
+roj remove superpowers/brainstorming
+roj remove --undo                 # put the last removal back, edits included
+roj doctor                        # what is wrong and the way out; --fix repairs what has one safe fix
+roj outdated                      # per source: commits behind, files changed, skills you edited
+roj update                        # bring upstream changes in and keep your edits
+roj update --undo                 # put the last update back
+roj add --prefer tdd=superpowers/test-driven-development   # which skill does a job two skills can do
+roj tool add chrome-devtools-axi --use "drive a browser: open a page, click, fill a form"
+roj tool list                     # each tool, found or missing; roj tool allow <name> allows one script version
+roj run [--run <id>] <tool> [args]  # start a registered tool: output and exit code pass through, the call is recorded
+roj route "<need>"                # at most five skills and tools for a need, a matching playbook, offline
+roj setup                         # write the skill to the folders the hosts here read, or the MCP entry for a host with no terminal
+roj mcp                           # serve route, load, done and run over MCP, for a host that has no terminal
+roj import --from-old             # register the old tool's skills at the commits its lock pins
+roj done                          # close the run a load started, with how it ended
+roj history                       # what this profile used, by project
+roj stats                         # how often each skill and tool was used, and what was not
+roj forget                        # delete journal lines this profile kept
+roj sync                          # push and pull this profile's journal through its private repository
+roj check                         # run the project's format, lint and test commands from [checks]
+roj ledger new|show|revise|design|step|state|approve|page|list   # the plan of a multi-step run, kept in a file that outlives the chat
+roj handoff check|record          # offer and record a handoff of big work to Infinitary's first mate
+roj version                       # the version, commit and target
+```
+
+The short names are `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic` and `awesome-copilot`.
+
+## The starter pack
+
+`roj starter` registers one skill per job, each from its own repository at one pinned commit:
+
+| Job | Skill | From |
+|---|---|---|
+| Interview | `grill-me` | `matt` |
+| Brainstorm | `brainstorming` | `superpowers` |
+| Spec | `spec-driven-development` | `addy` |
+| Plan | `writing-plans` | `superpowers` |
+| Execute | `executing-plans` | `superpowers` |
+| Execute with a crew | `subagent-driven-development` | `superpowers` |
+| Tests first | `test-driven-development` | `superpowers` |
+| Debug | `systematic-debugging` | `superpowers` |
+| Review, giving | `ponytail-review` | `ponytail` |
+| Review, receiving | `receiving-code-review` | `superpowers` |
+| Verify | `verification-before-completion` | `superpowers` |
+| Land | `finishing-a-development-branch` | `superpowers` |
+| Commits | `git-workflow-and-versioning` | `addy` |
+| Documents | `documentation-and-adrs` | `addy` |
+| Research | `research` | `matt` |
+| Handoff | `handoff` | `matt` |
+| Retro | `retro` | `matt` |
+| Skill writing | `skill-creator` | `anthropic` |
+| Second opinion | `kun` | `kun` |
+
+The run is safe to repeat: skills already registered are left as they are, and a source you registered yourself keeps the ref it follows.
+`kun` has no licence, so `roj starter` asks for your yes to register it; pass `--yes` where no terminal can ask.
+Ponytail's main skill, its hooks and its status band are not registered; `roj add ponytail` brings its other skills.
+A newer commit of any of them reaches you only through `roj update`.
+
+## Names, edits and conflicts
+
+Skill names carry their source, so two collections with a skill of the same name register side by side.
+Roj fetches with your installed Git at one pinned commit and keeps an untouched copy of each skill beside the copy you edit.
+An update merges upstream's changes into your edited copy with Git's own merge; a conflict writes nothing, names the file and offers `--resolve mine` or `--resolve theirs`.
+When a new skill can do a job another registered skill already does, `roj add` names the overlap and asks which to prefer; `roj doctor` lists any job still without a preference.
+`roj remove` stops and names the file when a preference or a playbook names the skill, unless `--force`.
+
+## Tools
+
+A tool is a program on your path or a script a collection brings in `tools/<name>.toml`.
+Roj never installs a program, and adding or updating a collection runs none of its scripts.
+A script is stored at the collection's commit; `roj tool allow` allows that one version, and a changed script loses its allow until you read it and allow it again.
+`roj run [--run <id>] <tool> [arguments]` (Roj's flags go before the tool; everything after it is the tool's) refuses a name that is not registered, a script not allowed at this version, and a tool that acts outside the machine when the run's plan has no yes, and names the next step each time.
+Otherwise it starts the tool with your arguments as given and no shell, passes its output and exit code through unchanged, saves a capped copy of the output in the run ledger and counts the tool once in the journal.
+A program an agent starts itself still works but is not recorded; the host's own permission prompt stays the real stop.
+`roj mcp` is a server for hosts without a terminal, such as Claude Desktop's chat tab; it refuses a tool that acts outside the machine, because no yes can be recorded there.
+Roj is not an MCP client and connects to no MCP server.
+
+## Runs, checks and handoff
+
+`/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
+`roj handoff` offers and records a handoff of big work to Infinitary's first mate; it is absent where `infinitary-axi` is not installed and off inside a crew task.
+`roj setup` writes the `roj` skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code.
+
+## Memory
+
+Each profile (work, personal, ...) keeps its own journal: on this machine only, in a private Git repository you name (`roj setup --profile personal --memory sync --remote github.com/you/roj-memory`), or in the project.
+`roj route` lifts the skills you used and finished here, and returns the matching playbook of the five that ship (idea, feature, bug, refactor, review).
+
+## Files
+
+- `roj.toml` is what you asked for, in the machine's config folder or in a project's root.
+- `roj.lock` holds the exact commit and hash of each skill and each collection tool.
+- `allow.toml` in the data folder holds each allowed script version.
+- The store (`~/.local/share/roj` on Linux and macOS, `%LOCALAPPDATA%/roj` on Windows) holds both copies of each skill.
+- `ROJ_HOME` replaces both folders, which tests use for a scratch home.

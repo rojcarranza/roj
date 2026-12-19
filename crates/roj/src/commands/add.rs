@@ -30,6 +30,7 @@ impl Args {
             target: source.to_string(),
             project: self.project(scope),
             git_ref: self.git_ref.clone(),
+            pin: None,
             skills: self.skills.clone(),
             prefer: self.prefer.clone(),
             yes: self.yes,
