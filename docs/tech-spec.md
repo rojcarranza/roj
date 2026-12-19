@@ -693,12 +693,12 @@ Roj reads that file's presence and never the key beside it; the app removes the 
 It also prints the program it found, and where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `begin` appends a line with mode `handoff`, no skills and outcome `started`; `record` appends the same run's next snapshot with the outcome. `record` never needs the door, since the app may have quit after the send; it is refused only in a crew task, and without `--run` also where no `infinitary-axi` is found.
 **Hosts.**
 In a crew task, `route`, `load` and a `run` that starts its own journal line write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
-**Failures.** `refused` (`begin` where `check` offers none; `record` in a crew task; a handoff already ended); `not_found` (`--run` names no handoff); `usage` (an outcome or kind that does not exist).
+**Failures.** `refused` (`begin` where `check` offers none; `record` in a crew task; a handoff already ended); `refused` also for a `record` without `--run` where `infinitary-axi` is not found; `not_found` (`--run` names no handoff); `usage` (an outcome or kind that does not exist, or neither `--need` nor `--run`).
 **Agent output.**
 ```text
 handoff: offered  program: /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi
 skill: ~/.claude/skills/infinitary-axi/SKILL.md
-next: after the user's yes: /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi say "<their words>" --wait
+next: after the user's yes: roj handoff begin --need "<their words>", then /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi say "<their words>" --wait
 ```
 
 ### `roj ledger`

@@ -81,7 +81,9 @@ impl Report for HandoffCheckResult {
         }
         let program = self.program.as_deref().unwrap_or("infinitary-axi");
         Some(if self.skill.is_some() {
-            format!("after the user's yes: {program} say \"<their words>\" --wait")
+            format!(
+                "after the user's yes: roj handoff begin --need \"<their words>\", then {program} say \"<their words>\" --wait"
+            )
         } else {
             format!("tell the user that {program} setup writes its skill, then ask for the yes")
         })
@@ -116,10 +118,11 @@ pub fn handoff_begin(ctx: &Ctx, args: &HandoffBeginArgs) -> Result<HandoffBeginR
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
     let line = journal.append(None, |_| Ok(handoff_line(ctx, &memory, kind, args)))?;
+    // No sync here: it would run a Git round trip before the words go out, and `record` syncs
+    // the line at the end.
     Ok(HandoffBeginResult {
         run: line.id,
         profile: memory.profile.clone(),
-        sync: sync::after_run(ctx, &memory),
     })
 }
 
@@ -162,7 +165,8 @@ pub struct HandoffRecordArgs {
 
 /// Ends a handoff's journal line. It never asks for the app's local door: the words were sent
 /// while the door was open and the app may have quit since, and a sent handoff must still end
-/// in a line. Only a crew task is refused, since it never sends one.
+/// in a line. A crew task is refused, since it never sends one, and so is a record with no
+/// begun line on a computer that holds no `infinitary-axi`.
 pub fn handoff_record(ctx: &Ctx, args: &HandoffRecordArgs) -> Result<HandoffRecordResult> {
     if infinitary::in_crew_task() {
         return Err(Error::new(
@@ -241,19 +245,14 @@ pub fn handoff_record(ctx: &Ctx, args: &HandoffRecordArgs) -> Result<HandoffReco
 pub struct HandoffBeginResult {
     pub run: String,
     pub profile: String,
-    pub sync: Option<String>,
 }
 
 impl Report for HandoffBeginResult {
     fn lines(&self) -> Vec<String> {
-        let mut lines = vec![format!(
+        vec![format!(
             "handoff: {}  outcome: started  profile: {}",
             self.run, self.profile
-        )];
-        if let Some(s) = &self.sync {
-            lines.push(s.clone());
-        }
-        lines
+        )]
     }
 
     fn next(&self) -> Option<String> {

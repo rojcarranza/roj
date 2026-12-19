@@ -115,7 +115,7 @@ fn no_handoff_is_offered_in_a_crew_task_or_without_infinitary_axi() {
 }
 
 #[test]
-fn a_handoff_cannot_be_recorded_where_none_is_offered() {
+fn a_handoff_cannot_be_recorded_in_a_crew_or_without_the_command() {
     let h = Home::new();
     let crew = on_path(&h, &path_with_axi(&h))
         .env("INFINITARY_AXI_KEY", "k")
@@ -307,14 +307,21 @@ fn a_handoff_ends_once_and_only_a_begun_handoff_can_end() {
         "the command failed before sending",
     ]));
     assert_eq!(journal(&h)[1]["outcome"], "dropped");
-    for id in [run.as_str(), "no-such-run"] {
+    // A run that is not a handoff, such as a skill load, is no handoff to end.
+    register(&h, &real_pack(&h));
+    let load = ok_json(on_path(&h, &app).args(["load", "pack/refactoring"]))["run"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let lines_before = journal(&h).len();
+    for id in [run.as_str(), "no-such-run", load.as_str()] {
         let again = on_path(&h, &app)
             .args(["handoff", "record", "--run", id])
             .output()
             .unwrap();
         assert!(!again.status.success(), "{id}");
     }
-    assert_eq!(journal(&h).len(), 2);
+    assert_eq!(journal(&h).len(), lines_before);
 }
 
 /// Source: ROJ-95 finding B1: a record with no begun line still works without the door, but
@@ -326,16 +333,19 @@ fn a_handoff_with_no_begun_line_is_recorded_without_the_door_but_not_in_a_crew()
     let args = ["handoff", "record", "--need", "move the services"];
     ok_json(without_door(&h, on_path(&h, &app)).args(args));
     assert_eq!(journal(&h).len(), 1);
+    let run = begin(&h, &app, "move the services");
     let crew = on_path(&h, &app)
         .env("INFINITARY_AXI_KEY", "k")
-        .args(["handoff", "record", "--run", "x"])
+        .args(["handoff", "record", "--run", &run])
         .output()
         .unwrap();
     assert!(!crew.status.success());
+    assert_eq!(journal(&h).len(), 2, "the crew's refusal wrote nothing");
+    assert_eq!(journal(&h)[1]["outcome"], "started");
     let bare = without_door(&h, on_path(&h, &path_without_axi(&h)))
         .args(args)
         .output()
         .unwrap();
     assert!(!bare.status.success());
-    assert_eq!(journal(&h).len(), 1);
+    assert_eq!(journal(&h).len(), 2);
 }
