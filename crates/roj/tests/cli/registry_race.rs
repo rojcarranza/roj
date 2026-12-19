@@ -365,7 +365,7 @@ fn aborted(out: &std::process::Output) -> bool {
     }
     #[cfg(windows)]
     {
-        out.status.code() == Some(i32::from_ne_bytes(0xC000_0409_u32.to_ne_bytes()))
+        out.status.code() == Some(0xC000_0409_u32.cast_signed())
     }
 }
 

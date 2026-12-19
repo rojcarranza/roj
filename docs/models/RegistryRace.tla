@@ -31,7 +31,7 @@ EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Scenario,  \* which commands run at once (see Scenarios below)
           Crash,     \* may a process be killed between steps?
-          Fixed      \* FALSE = code as written, TRUE = proposed design
+          Fixed      \* FALSE = code before ADR 0037, TRUE = built design
 
 Skills == {"a", "b"}
 None == "none"
