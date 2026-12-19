@@ -84,3 +84,17 @@ Delete the old skill folder and the start rule yourself once `roj doctor` is cle
 ## Uninstall
 
 Delete the program (`~/.local/bin/roj`) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).
+
+Also remove the line the installer added to your start-up files, or every new shell prints "No such file or directory" for `env.sh`.
+The line is `. "<folder>/env.sh"`, where the folder is `roj` in the config folder above (`~/.config/roj` on Linux and macOS).
+It sits in `~/.profile`, `~/.bashrc`, `~/.bash_profile`, `~/.bash_login`, `~/.zshrc` and `~/.zshenv`, whichever of them exist.
+Delete that line by hand, or on Linux and macOS run:
+
+```sh
+for f in ~/.profile ~/.bashrc ~/.bash_profile ~/.bash_login ~/.zshrc ~/.zshenv; do
+  [ -f "$f" ] && grep -v '/roj/env\.sh"$' "$f" > "$f.tmp" && cat "$f.tmp" > "$f"; rm -f "$f.tmp"
+done
+```
+
+For fish, delete `~/.config/fish/conf.d/roj.env.fish`.
+In Git Bash the files are the same ones in your Windows home folder (`~`).
