@@ -10,7 +10,9 @@
 
 use super::support::*;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 
 const PLAN: &str = r#"{"steps":[
   {"job":"verify","checks":["hold"]},
