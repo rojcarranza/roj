@@ -114,7 +114,8 @@ fn two_machines_sync_one_profile_and_each_ends_with_every_line_once() {
 }
 
 /// Source: tech spec, `roj forget`: the matching runs go from every machine's shard, including
-/// runs another machine pushed since this one last pulled.
+/// runs another machine pushed since this one last pulled. Each machine drops its own lines
+/// when it next syncs (ROJ-95 S1), so the repository is clean once every machine has synced.
 #[test]
 fn forget_reaches_runs_another_machine_pushed_after_the_last_pull() {
     let a = Home::new();
@@ -132,10 +133,11 @@ fn forget_reaches_runs_another_machine_pushed_after_the_last_pull() {
 
     let out = ok_json(roj_in(&a, &dir_a, "personal").args(["forget", "--project", ".", "--yes"]));
     assert_eq!(out["runs"], 2, "{out}");
+    sync(&b, &dir_b);
+    sync(&a, &dir_a);
     let left = remote_lines(&a, &remote, "peek2");
     assert_eq!(left, vec![(kept.clone(), 1)]);
     assert!(!left.iter().any(|(id, _)| *id == from_b));
-    sync(&b, &dir_b);
     assert_eq!(clone_lines(&clone_of(&b)), vec![(kept, 1)]);
 }
 
@@ -154,10 +156,6 @@ fn a_line_written_while_another_machine_forgot_survives_the_conflict_once() {
     sync(&a, &dir_a);
     sync(&b, &dir_b);
     ok_json(roj_in(&b, &dir_b, "personal").args(["forget", "--project", "app", "--yes"]));
-    assert_eq!(
-        remote_lines(&a, &remote, "peek3"),
-        Vec::<(String, u64)>::new()
-    );
 
     let new = run_once(&a, &keep, "personal", "a-new");
     sync(&a, &dir_a);
@@ -227,6 +225,8 @@ fn forget_finds_runs_that_only_another_machine_holds() {
 
     let out = ok_json(roj_in(&a, &dir_a, "personal").args(["forget", "--project", "app", "--yes"]));
     assert_eq!(out["runs"], 1, "{out}");
+    // The run is b's line: b drops it when it next syncs.
+    sync(&b, &dir_b);
     assert_eq!(
         remote_lines(&a, &remote, "peek8"),
         Vec::<(String, u64)>::new()

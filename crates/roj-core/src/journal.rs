@@ -7,6 +7,7 @@
 use crate::atomic_file;
 use crate::clock;
 use crate::error::{Error, Kind, Result};
+use crate::forgotten::{self, Rule};
 use crate::paths::display;
 use crate::profile::{Memory, StoreKind};
 use crate::registry::Ctx;
@@ -70,32 +71,47 @@ pub(crate) struct Journal {
     locks: PathBuf,
     /// A project store also keeps a `.gitattributes` beside its file.
     project_dir: Option<PathBuf>,
+    /// The forget rules this reader honours, from every computer's rule file.
+    rules: Vec<Rule>,
+    /// Where this machine records a forget; none for a local store, which edits its file.
+    own_rules: Option<PathBuf>,
 }
 
 impl Journal {
     pub(crate) fn open(ctx: &Ctx, memory: &Memory) -> Result<Journal> {
         let data = &ctx.dirs.data;
-        let (own, readable, project_dir) = match memory.kind {
+        let (own, readable, project_dir, rule_files, own_rules) = match memory.kind {
             StoreKind::Local => {
                 let own = data
                     .join("journal")
                     .join(format!("{}.jsonl", memory.profile));
-                (own.clone(), vec![own], None)
+                (own.clone(), vec![own], None, Vec::new(), None)
             }
             StoreKind::Sync => {
-                let dir = sync_dir(ctx, &memory.profile).join("journal");
-                let own = dir.join(format!("{}.jsonl", machine_id(ctx)?));
+                let clone = sync_dir(ctx, &memory.profile);
+                let dir = clone.join("journal");
+                let machine = machine_id(ctx)?;
+                let own = dir.join(format!("{machine}.jsonl"));
                 let mut files = shards(&dir)?;
                 if !files.contains(&own) {
                     files.push(own.clone());
                 }
-                (own, files, None)
+                let rules = shards(&clone.join(FORGET_DIR))?;
+                let mine = clone.join(FORGET_DIR).join(format!("{machine}.jsonl"));
+                (own, files, None, rules, Some(mine))
             }
             StoreKind::Project => {
                 let root = ctx.project_root();
                 let dir = root.join(".roj");
                 let own = dir.join("journal.jsonl");
-                (own.clone(), vec![own], Some(dir))
+                let rules = dir.join(PROJECT_RULES);
+                (
+                    own.clone(),
+                    vec![own],
+                    Some(dir),
+                    vec![rules.clone()],
+                    Some(rules),
+                )
             }
         };
         Ok(Journal {
@@ -104,6 +120,8 @@ impl Journal {
             readable,
             locks: data.join("locks"),
             project_dir,
+            rules: forgotten::read_rules(&rule_files),
+            own_rules,
         })
     }
 
@@ -145,10 +163,14 @@ impl Journal {
                 }
             }
         }
-        Ok(Read {
-            runs: runs_of(lines),
-            bad,
-        })
+        let mut runs = runs_of(lines);
+        runs.retain(|r| {
+            !self
+                .rules
+                .iter()
+                .any(|rule| rule.covers(&r.latest.project, &r.started))
+        });
+        Ok(Read { runs, bad })
     }
 
     /// Appends the next snapshot of a run, or the first line of a new one, under this file's
@@ -236,6 +258,16 @@ impl Journal {
         Ok(removed)
     }
 
+    /// Records a forget in a project store, so a merge that brings the lines back leaves them
+    /// hidden. A local store has no other reader, so it records nothing.
+    pub(crate) fn record_forget(&self, rule: &Rule) -> Result<()> {
+        if let (Some(dir), Some(file)) = (&self.project_dir, &self.own_rules) {
+            ensure_gitattributes(dir)?;
+            forgotten::append(file, rule)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn readable(&self) -> &[PathBuf] {
         &self.readable
     }
@@ -306,12 +338,22 @@ fn ends_without_newline(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|b| b.last().is_some_and(|c| *c != b'\n'))
 }
 
-/// `.roj/.gitattributes` makes Git keep both sides when two branches each appended lines.
+/// The folder of a sync clone that holds each machine's forget rules.
+pub(crate) const FORGET_DIR: &str = "forget";
+/// A project store's forget rules, beside its journal.
+const PROJECT_RULES: &str = "forget.jsonl";
+
+/// `.roj/.gitattributes` makes Git keep both sides when two branches each appended lines. The
+/// rules file merges the same way: a rule only ever gains lines.
 fn ensure_gitattributes(dir: &Path) -> Result<()> {
     let file = dir.join(".gitattributes");
-    let want = "journal.jsonl merge=union";
     let text = atomic_file::read_to_string_if_exists(&file)?.unwrap_or_default();
-    if text.lines().any(|l| l.trim() == want) {
+    let wants = ["journal.jsonl merge=union", "forget.jsonl merge=union"];
+    let missing: Vec<&str> = wants
+        .into_iter()
+        .filter(|w| !text.lines().any(|l| l.trim() == *w))
+        .collect();
+    if missing.is_empty() {
         return Ok(());
     }
     atomic_file::create_dir_all(dir)?;
@@ -319,8 +361,10 @@ fn ensure_gitattributes(dir: &Path) -> Result<()> {
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
-    out.push_str(want);
-    out.push('\n');
+    for want in missing {
+        out.push_str(want);
+        out.push('\n');
+    }
     atomic_file::write_atomic(&file, &out)
 }
 

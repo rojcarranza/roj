@@ -104,43 +104,23 @@ pub(crate) fn synced_names() -> Vec<String> {
         .collect()
 }
 
-/// The contents of every file `synced_names` names that exists in `dir`.
-pub(crate) fn read_synced(dir: &Path) -> Vec<(String, String)> {
-    synced_names()
-        .into_iter()
-        .filter_map(|n| {
-            atomic_file::read_to_string_if_exists(dir.join(&n))
-                .ok()
-                .flatten()
-                .map(|t| (n, t))
-        })
-        .collect()
-}
-
-/// Adds to each file in `dir` the lines of `mine` it lacks, after a reset took the other
-/// machine's copy. Returns the names it changed.
-pub(crate) fn union_back(dir: &Path, mine: &[(String, String)]) -> Result<Vec<String>> {
-    let mut changed = Vec::new();
-    for (name, text) in mine {
-        let path = dir.join(name);
-        let mut now = atomic_file::read_to_string_if_exists(&path)?.unwrap_or_default();
-        let mut added = false;
-        for line in text.lines().filter(|l| !l.trim().is_empty()) {
-            if !now.lines().any(|l| l == line) {
-                if !now.is_empty() && !now.ends_with('\n') {
-                    now.push('\n');
-                }
-                now.push_str(line);
-                now.push('\n');
-                added = true;
-            }
-        }
-        if added {
-            atomic_file::write_person_file(&path, &now)?;
-            changed.push(name.clone());
+/// The three-way merge of a notes file by line, when Git could not merge it: the other
+/// computer's copy (`theirs`), without the lines this computer deleted since the commit both
+/// share (`base`), then the lines this computer added. A line the other computer deleted stays
+/// deleted too, because it is not in `theirs`; blank lines never decide anything.
+pub(crate) fn merge_lines(base: &str, ours: &str, theirs: &str) -> String {
+    let in_base: Vec<&str> = base.lines().collect();
+    let mine: Vec<&str> = ours.lines().collect();
+    let kept_by_us = |l: &str| l.trim().is_empty() || !in_base.contains(&l) || mine.contains(&l);
+    let mut out: Vec<&str> = theirs.lines().filter(|l| kept_by_us(l)).collect();
+    for l in &mine {
+        if !l.trim().is_empty() && !in_base.contains(l) && !out.contains(l) {
+            out.push(l);
         }
     }
-    Ok(changed)
+    let mut text = out.join("\n");
+    text.push('\n');
+    text
 }
 
 /// Whether the notes file at `path` was written by Roj.
@@ -400,5 +380,32 @@ mod tests {
                 text: "short sentences".into()
             }]
         );
+    }
+}
+
+#[cfg(test)]
+mod merge_tests {
+    use super::merge_lines;
+
+    /// Source: ROJ-95 S3: the computer that deleted a line keeps it deleted, keeps its own
+    /// additions, and does not lose the other computer's additions.
+    #[test]
+    fn a_line_this_computer_deleted_stays_deleted_beside_both_additions() {
+        let base = "# Opinions\n- old\n- keep\n";
+        let ours = "# Opinions\n- keep\n- mine\n";
+        let theirs = "# Opinions\n- old\n- keep\n- theirs\n";
+        assert_eq!(
+            merge_lines(base, ours, theirs),
+            "# Opinions\n- keep\n- theirs\n- mine\n"
+        );
+    }
+
+    /// Source: the earlier rule that a line the other computer deleted stays deleted.
+    #[test]
+    fn a_line_the_other_computer_deleted_stays_deleted() {
+        let base = "- old\n- keep\n";
+        let ours = "- old\n- keep\n- mine\n";
+        let theirs = "- keep\n";
+        assert_eq!(merge_lines(base, ours, theirs), "- keep\n- mine\n");
     }
 }
