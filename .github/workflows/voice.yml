@@ -1,0 +1,38 @@
+name: voice
+
+# The roj-voice listener is its own Cargo workspace in voice/ and links no roj crate,
+# so its gate is separate and the root gate stays as it is. It needs a Mac: it links
+# CoreAudio and the macOS speech tools.
+on:
+  pull_request:
+    paths: ["voice/**", ".github/workflows/voice.yml"]
+  push:
+    branches: [main]
+    paths: ["voice/**", ".github/workflows/voice.yml"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  voice:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: voice
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: voice
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest,cargo-deny
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo nextest run --workspace --locked
+      - run: cargo deny check

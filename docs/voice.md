@@ -1,0 +1,84 @@
+# Voice: the roj-voice listener
+
+`roj-voice` is a hands-free listener for a Mac.
+Say the wake phrase, speak a request, and your own Claude Code answers aloud.
+It is a separate program in its own Cargo workspace (`voice/`); `roj` itself has no voice and starts no model.
+At work, voice stays dictation into Copilot Chat.
+The design is in [architecture chapter 12](architecture.md#12-voice), with the reasons in [ADR-0020](adr/0020-voice-designed-now-built-later.md) and [ADR-0038](adr/0038-voice-listener-libraries.md).
+
+## What you need
+
+- A Mac with Apple silicon, Rust (pinned in `rust-toolchain.toml`) and an internet connection for the first build and the first run.
+- Claude Code (`claude`) installed and signed in as you. `roj-voice` starts that program; it never uses `--bare`, never reads a credential file and never asks for a key.
+- `roj` installed and `roj setup` run, so `/roj` exists in Claude Code.
+
+## Install
+
+```sh
+cd voice
+cargo build --release
+cp target/release/roj-voice ~/.local/bin/
+roj-voice            # first run: fetches about 520 MB of models, then listens
+roj-voice install    # start at every login
+roj-voice stop       # stop it and remove the login item
+```
+
+The build downloads the speech library's native archive (`sherpa-onnx-sys`), so the first build needs the network.
+Models are fetched once into `~/Library/Application Support/roj-voice/models` and each file is checked against a pinned SHA-256 sum; a wrong sum installs nothing.
+macOS asks for the microphone for `roj-voice` itself, because the program carries its own `Info.plist`.
+No audio is kept.
+
+## Use
+
+1. Say **First Mate**. A chime means it heard you; speech that is still playing stops.
+2. Speak your request. It ends after 0.8 seconds of silence, or at 30 seconds.
+3. The words go to one long-lived `claude -p` conversation started with `ROJ_HOST=voice`, so a run of `/roj` leaves a journal line with host `voice`. The first sentence of the answer is spoken as it arrives.
+4. When Claude Code wants to use a tool, `roj-voice` asks aloud ("May I use ...? Say yes or no.") and listens. Anything but a clear yes, silence included, is no. Typing `yes` in the terminal works too.
+
+Run in a terminal, `roj-voice` also takes typed lines into the same conversation and prints the replies.
+
+## Settings
+
+`~/.config/roj-voice/config.toml`; every key is optional and a mistyped key is an error.
+
+```toml
+work_dir = "/Users/you"        # where Claude Code works; your home folder by default
+voice = "Samantha"             # a macOS voice for `say -v`; the system voice by default
+silence_secs = 0.8
+max_request_secs = 30
+chime = true
+claude = "claude"
+
+[wake]
+phrase = "First Mate"          # "Hey First Mate" is also known; any other phrase needs phones
+# phones = "F ER1 S T M EY1 T" # the sounds, in the spotter's phone set
+threshold = 0.3
+boost = 1.0
+```
+
+The wake log, `~/Library/Application Support/roj-voice/wake.log`, holds one line per wake: the time and the threshold that was met.
+The spotter reports no score per wake, so there is none to log.
+
+## Choosing the wake word
+
+Results from the plan on the zh-en spotter at threshold 0.3: 259 synthetic voices, 130 sentences that mention a first mate, and 21.25 hours of LibriSpeech.
+
+| Phrase | Wakes (quiet) | Wakes (second talker) | False wakes | Wakes on mention sentences |
+|---|---|---|---|---|
+| First Mate | 87% | 56% | 5 in 21.25 h | 61% |
+| Hey First Mate | 78% | 49% | 0 | 0% |
+
+Talking about "the first mate" aloud near the Mac can wake the default phrase; this app also calls its desktop assistant the first mate.
+Set `phrase = "Hey First Mate"` to avoid that at the cost of fewer wakes.
+
+## Checks
+
+The gate for `voice/` is `.github/workflows/voice.yml` on a Mac: format, clippy with warnings denied, tests and `cargo deny`.
+Live checks need audio, a microphone-free replay and a signed-in Claude Code, so they run on a Mac by hand:
+
+```sh
+roj-voice replay clips/*.wav --transcribe   # 16 kHz mono WAV files; one JSON line per file
+```
+
+The replay uses the same spotter and speech to text as the listener.
+The replay of the plan's clips and the LibriSpeech recordings, the speech to text check, the recorded spoken `/roj` session, the refused silent prompt and the end-of-speech to first-word time are recorded in the pull request that added the listener.

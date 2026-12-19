@@ -75,6 +75,7 @@ Every command: [docs/usage.md](docs/usage.md).
 - [Usage](docs/usage.md) - what each command does, the files Roj keeps and how tools run.
 - [How it works](docs/architecture.md) - design and limits; [tech spec](docs/tech-spec.md) and [PRD](docs/prd.md).
 - [TLA+ models](docs/models/README.md) - checked step orders for sync, registry, ledger and more; rerun with `scripts/check-models.sh`.
+- [Voice listener](docs/voice.md) - `roj-voice`, a hands-free listener for the Mac; a separate program.
 - [Design records](docs/adr/README.md) - why each choice was made; [review skills compared](docs/review-comparison.md).
 
 ## Contributing

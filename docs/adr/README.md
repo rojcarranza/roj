@@ -27,7 +27,7 @@ All take effect when they merge.
 | [ADR-0017](0017-tools-and-run.md) | Roj registers and runs tools, through three checks, and is not an MCP client |
 | [ADR-0018](0018-advice-and-notes.md) | Ask Kun now; the user’s own four notes files later, in the root of the memory place |
 | [ADR-0019](0019-infinitary-bridge.md) | The Infinitary bridge uses commands that already exist |
-| [ADR-0020](0020-voice-designed-now-built-later.md) | Voice is designed now and built after the first release |
+| [ADR-0020](0020-voice-designed-now-built-later.md) | Voice is a separate Mac listener in its own workspace (revised) |
 | [ADR-0021](0021-file-formats.md) | TOML for manifest, lock and playbooks; YAML read only for skill headers |
 | [ADR-0022](0022-journal-jsonl.md) | The journal is JSON Lines under the standard file lock |
 | [ADR-0023](0023-mcp-mode-rmcp.md) | MCP mode uses `rmcp` and starts an async runtime only for `roj mcp` |
@@ -49,7 +49,8 @@ All take effect when they merge.
 | [ADR-0039](0039-claude-duet-through-a-session.md) | Claude Duet reaches Roj through a Claude Code session, not a public address |
 | [ADR-0040](0040-one-line-install.md) | One pasted line installs Roj, puts it on the path and runs `roj init` |
 | [ADR-0041](0041-text-view-beside-agent-lines.md) | A designed text view for people, beside unchanged agent lines and JSON |
+| [ADR-0038](0038-voice-listener-libraries.md) | The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code |
 
-The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline) and 0036 (lints).
+The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0038 (voice listener).
 
 The research behind them was read on 10 December 2026 from each crate's registry page and repository; no measurement was run and nothing was built.

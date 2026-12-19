@@ -1,0 +1,199 @@
+//! One long-lived `claude -p` process in stream-json mode: the user's own Claude Code and sign-in.
+//! Never `--bare` (it ignores the plan sign-in) and never any credential file or key.
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::Sender;
+
+pub const SYSTEM_PROMPT: &str = "The user is speaking to you aloud and your reply is read aloud by a speech voice. \
+Answer in short plain sentences, at most three unless asked for more. No markdown, lists, code blocks or file paths read out in full. \
+Say what you did and what you found. For a request to plan, route or pick skills, run /roj.";
+
+#[derive(Debug, PartialEq)]
+pub enum Event {
+    /// A piece of the answer text as it streams in.
+    Text(String),
+    /// Claude Code asks whether it may use a tool.
+    Permission {
+        id: String,
+        tool: String,
+        summary: String,
+    },
+    /// The turn is over.
+    Done,
+}
+
+pub fn parse_line(line: &str) -> Option<Event> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    match v.get("type")?.as_str()? {
+        "stream_event" => {
+            let delta = v.pointer("/event/delta")?;
+            if delta.get("type")?.as_str()? == "text_delta" {
+                return Some(Event::Text(delta.get("text")?.as_str()?.to_string()));
+            }
+            None
+        }
+        "control_request" => {
+            let req = v.get("request")?;
+            if req.get("subtype")?.as_str()? != "can_use_tool" {
+                return None;
+            }
+            let tool = req.get("tool_name")?.as_str()?.to_string();
+            let input = req.get("input").cloned().unwrap_or(Value::Null);
+            Some(Event::Permission {
+                id: v.get("request_id")?.as_str()?.to_string(),
+                summary: describe(&tool, &input),
+                tool,
+            })
+        }
+        "result" => Some(Event::Done),
+        _ => None,
+    }
+}
+
+/// A short phrase to read out when asking permission.
+pub fn describe(tool: &str, input: &Value) -> String {
+    let detail = ["command", "file_path", "url", "pattern"]
+        .iter()
+        .find_map(|k| input.get(*k).and_then(Value::as_str));
+    match detail {
+        Some(d) => format!("{tool}: {}", d.chars().take(120).collect::<String>()),
+        None => tool.to_string(),
+    }
+}
+
+pub fn user_message(text: &str) -> String {
+    json!({"type":"user","message":{"role":"user","content":text}}).to_string()
+}
+
+pub fn permission_reply(id: &str, allow: bool) -> String {
+    let behavior = if allow {
+        json!({"behavior":"allow","updatedInput":null})
+    } else {
+        json!({"behavior":"deny","message":"The user did not say a clear yes."})
+    };
+    json!({"type":"control_response","response":{"subtype":"success","request_id":id,"response":behavior}}).to_string()
+}
+
+pub struct Session {
+    child: Child,
+    stdin: ChildStdin,
+}
+
+impl Session {
+    /// Manual permission mode: every tool use is asked, and the answer comes by voice or typing.
+    pub fn start(
+        program: &str,
+        work_dir: &Path,
+        events: Sender<Event>,
+    ) -> std::io::Result<Session> {
+        let mut child = Command::new(program)
+            .args([
+                "-p",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--include-partial-messages",
+                "--permission-mode",
+                "manual",
+                "--permission-prompt-tool",
+                "stdio",
+                "--append-system-prompt",
+                SYSTEM_PROMPT,
+            ])
+            .current_dir(work_dir)
+            .env("ROJ_HOST", "voice")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()?;
+        let stdin = child.stdin.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
+        let stdout = child.stdout.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if let Some(event) = parse_line(&line)
+                    && events.send(event).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Ok(Session { child, stdin })
+    }
+
+    fn send(&mut self, line: &str) -> std::io::Result<()> {
+        writeln!(self.stdin, "{line}")?;
+        self.stdin.flush()
+    }
+
+    pub fn ask(&mut self, text: &str) -> std::io::Result<()> {
+        self.send(&user_message(text))
+    }
+
+    pub fn answer_permission(&mut self, id: &str, allow: bool) -> std::io::Result<()> {
+        self.send(&permission_reply(id, allow))
+    }
+
+    pub fn is_alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Intent: one long-lived stream-json conversation; replies are spoken as they stream (ROJ-55 spec items 4, 5).
+    #[test]
+    fn streamed_text_delta_becomes_text_and_other_events_are_ignored() {
+        let delta = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello there."}}}"#;
+        assert_eq!(parse_line(delta), Some(Event::Text("Hello there.".into())));
+        let start = r#"{"type":"stream_event","event":{"type":"message_start"}}"#;
+        assert_eq!(parse_line(start), None);
+        assert_eq!(parse_line(r#"{"type":"system","subtype":"init"}"#), None);
+        assert_eq!(parse_line("not json"), None);
+        assert_eq!(
+            parse_line(r#"{"type":"result","subtype":"success"}"#),
+            Some(Event::Done)
+        );
+    }
+
+    // Intent: permission prompts are asked aloud with what the tool will do (ROJ-55 spec item 4).
+    #[test]
+    fn a_tool_permission_request_carries_its_id_and_a_speakable_summary() {
+        let req = r#"{"type":"control_request","request_id":"req_7","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"roj list"}}}"#;
+        assert_eq!(
+            parse_line(req),
+            Some(Event::Permission {
+                id: "req_7".into(),
+                tool: "Bash".into(),
+                summary: "Bash: roj list".into()
+            })
+        );
+    }
+
+    #[test]
+    fn replies_are_one_json_line_each_and_a_refusal_never_allows() {
+        let allow: Value = serde_json::from_str(&permission_reply("req_7", true)).unwrap();
+        assert_eq!(
+            allow.pointer("/response/response/behavior").unwrap(),
+            "allow"
+        );
+        assert_eq!(allow.pointer("/response/request_id").unwrap(), "req_7");
+        let deny: Value = serde_json::from_str(&permission_reply("req_7", false)).unwrap();
+        assert_eq!(deny.pointer("/response/response/behavior").unwrap(), "deny");
+        let user: Value = serde_json::from_str(&user_message("hi\nthere")).unwrap();
+        assert_eq!(user.pointer("/message/content").unwrap(), "hi\nthere");
+        assert!(!user_message("hi\nthere").contains('\n'));
+    }
+}
