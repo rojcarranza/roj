@@ -42,11 +42,12 @@ for cfg in "$models"/*.cfg; do
   ran=$((ran + 1))
   log=$work/$name.log
   # TLC writes a trace module beside the spec on a violation; keep it out of the repository.
-  cp "$models/$spec.tla" "$work/$spec.tla"
+  # TLC 1.7.4 looks for the config beside the spec, so both go there.
+  cp "$models/$spec.tla" "$models/$name.cfg" "$work/"
   # -deadlock: the models end in terminal states on purpose.
   status=0
   java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock \
-    -metadir "$work/states-$name" -config "$cfg" "$work/$spec.tla" >"$log" 2>&1 || status=$?
+    -metadir "$work/states-$name" -config "$work/$name.cfg" "$work/$spec.tla" >"$log" 2>&1 || status=$?
   if [[ $name == *.probe-* ]]; then
     if grep -q 'is violated' "$log"; then
       printf 'ok    %-52s reached\n' "$name"
