@@ -118,6 +118,22 @@ fn a_run_not_yet_pushed_when_another_computer_forgets_is_forgotten_too() {
     assert_eq!(remote_ids(&a, &remote, "peek2"), Vec::<String>::new());
 }
 
+fn unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+/// Run ids and a forget's moment carry the time to the second, so a run made in the same
+/// second as the forget would count as covered. Wait for the clock to leave that second.
+fn wait_for_next_second() {
+    let second = unix_secs();
+    while unix_secs() == second {
+        std::thread::yield_now();
+    }
+}
+
 /// Source: ROJ-95 S1: a run that began after the forget is not covered by it.
 #[test]
 fn a_run_that_begins_after_the_forget_is_kept() {
@@ -129,8 +145,7 @@ fn a_run_that_begins_after_the_forget_is_kept() {
     load(&b, &dir_b, "before");
     sync(&b, &dir_b);
     forget_app(&a, &dir_a);
-    // Run ids carry the time to the second.
-    std::thread::sleep(std::time::Duration::from_millis(1100));
+    wait_for_next_second();
     let later = load(&b, &dir_b, "after");
     sync(&b, &dir_b);
     sync(&a, &dir_a);

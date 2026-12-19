@@ -32,7 +32,8 @@ If none fits, say so and offer to answer without a skill; otherwise take the pla
 
 ## 2. Pick the mode
 
-- **Direct**: one skill, touches only this project; a one-line plan, no ledger. With `ask` = `always`, wait for a yes first; otherwise go.
+- **Direct**: one skill, touches only this project; a one-line plan, no ledger.
+  With `ask` = `always`, wait for a yes first; otherwise go.
 - **Playbook**: a chain of jobs, with a ledger on disk; steps run in this chat, in order.
 - **Crew**: a playbook whose steps gain from fresh context.
   One subagent per crew step, using the `roj-crew` agent where the host has it, else the host's task tool; with no subagents, run the steps in this chat.
@@ -63,13 +64,15 @@ It prints the ledger id; a subagent reads `roj ledger show <id>` first.
 **Kun's take.**
 When the need has more than one sound technical direction, or the user types `/roj ask kun: ...`, add a block headed "Kun's take", apart from your own recommendation.
 Run `roj show kun/kun --files` (register it once with `roj add kun`, which pins a commit and copies nothing), read the notes at the path it prints, and list each point with its heading, its evidence link and the `copied` date it prints.
-Reading advice opens no run. Then write "My recommendation" and say where it differs, quoting nothing you cannot link.
+Reading advice opens no run.
+Then write "My recommendation" and say where it differs, quoting nothing you cannot link.
 
 **Page.**
 If the user answers `page`: `roj ledger page <id>`.
 If it names a `review_tool`, run the `next:` line with your terminal (ask first if it says the tool acts outside this machine) and read the notes the tool returns.
 Change the plan, saving it with `roj ledger revise <id>` (same JSON on standard input), redraw the page and ask again.
-Without a review tool the plan stays in this chat and you do not offer `page`. Only "go" starts the run.
+Without a review tool the plan stays in this chat and you do not offer `page`.
+Only "go" starts the run.
 
 ## 4. The yes
 
@@ -104,7 +107,8 @@ Load the brainstorm skill (Superpowers' brainstorming unless a profile prefers a
 4. Write a short design that ends by naming the smallest first version.
    Save it: `roj ledger design <id> --file <design.md>`.
 
-"Just plan it" skips the rest. The plan step reads the saved design, then shows the plan as in step 3.
+"Just plan it" skips the rest.
+The plan step reads the saved design, then shows the plan as in step 3.
 
 ## 6. Check
 
@@ -112,7 +116,8 @@ When every other step is done: `roj ledger state <id> --to checking`, then
 `roj check --run <id>`
 
 It runs the project's `[checks]` (format, lint, test), saves the output on the ledger and stops at the first failure, exit 3. On a failure the run is stopped: show the last lines and fix the cause, then plan again; do not reword the check.
-When it passes, go to Record. With no `[checks]`, say so and suggest `roj setup --checks`.
+When it passes, go to Record.
+With no `[checks]`, say so and suggest `roj setup --checks`.
 
 ## 7. Record
 
@@ -127,7 +132,9 @@ A direct run has no ledger: its run id is the one the first `roj load` printed.
 `OPINIONS.md`, `ENTRY.md`, `TOOLS.md` and `VOICE.md` in the root of this profile's memory place hold what the user prefers; Roj writes only a line the user said yes to and never touches a file it did not write (a refusal names the file: say so and stop).
 `/roj note: <words>`: the typed line is the yes. `roj note "<words, unchanged>" [--to tools|voice|entry] --yes`; opinions are the default.
 `/roj learn`: `roj learn`, show each proposal with its runs, ask which to keep, then `roj learn --accept <ids> --yes`.
-`/roj advise <question>`: `roj advise "<question>"`. Answer from `mine` first, naming each line's file and number (`silent`: say your notes do not speak to it), then add "Kun's take" from `kun.path` as in step 3 and say where it differs. Read `VOICE.md` only when writing as the user.
+`/roj advise <question>`: `roj advise "<question>"`.
+Answer from `mine` first, naming each line's file and number (`silent`: say your notes do not speak to it), then add "Kun's take" from `kun.path` as in step 3 and say where it differs.
+Read `VOICE.md` only when writing as the user.
 
 ## Handoff
 

@@ -499,7 +499,8 @@ There is no notes folder.
 | `project`: the project keeps its memory | The project's root | The project's own `CLAUDE.md` or `AGENTS.md`, which Roj does not edit; the first profile to write owns the files and another profile is refused |
 | `local`: this machine only | The profile's folder in the machine's data folder | Nothing; `/roj advise` reads them by path |
 
-One profile per memory repository: two profiles never share a root. A project store holds every profile's journal, so the first profile to write there owns the notes, named in each file's mark line.
+One profile per memory repository: two profiles never share a root.
+A project store holds every profile's journal, so the first profile to write there owns the notes, named in each file's mark line.
 Roj overwrites nothing: it marks the files it writes with a first line, and if a file of that name exists without it, Roj stops before writing anything and says so.
 
 The user says a preference and Roj writes it down (`/roj note: one small pull request per change`, `roj note`). `roj learn` reads this profile's journal and proposes lines, such as "For bug, I choose superpowers/test-driven-development over addy/test-driven-development, which my settings name", each with the run ids behind it; the user names the ones to keep, and nothing is written without a yes. `/roj advise` (`roj advise`) answers from the user's notes first, names the lines it used, then adds Kun's take and says where it differs. `VOICE.md` is read only when writing as the user.
