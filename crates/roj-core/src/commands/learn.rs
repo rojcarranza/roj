@@ -9,13 +9,13 @@ use crate::journal::{Journal, Line};
 use crate::notes::{self, NoteFile};
 use crate::output::Report;
 use crate::paths::display;
-use crate::profile;
+use crate::profile::{self, StoreKind};
 use crate::registry::Ctx;
 use crate::skill::hex;
 use crate::tool;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A choice is a habit after this many runs.
 pub const DEFAULT_MIN_RUNS: u32 = 3;
@@ -35,6 +35,8 @@ pub struct Proposal {
     pub text: String,
     /// The journal runs behind the line.
     pub runs: Vec<String>,
+    /// How many finished runs the line is counted among, for its evidence.
+    pub of: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -47,14 +49,27 @@ pub struct LearnResult {
     pub root: String,
 }
 
-fn proposal(file: NoteFile, text: String, runs: Vec<String>) -> Proposal {
+fn proposal(file: NoteFile, text: String, runs: Vec<String>, of: usize) -> Proposal {
     let digest = Sha256::digest(format!("{}\n{text}", file.file_name()).as_bytes());
     Proposal {
         id: hex(&digest[..4]),
         file: file.file_name().to_string(),
         text,
         runs,
+        of,
     }
+}
+
+/// A line's evidence: how many runs, among how many, and the newest five ids; `roj history`
+/// holds the rest, so the line stays short as the journal grows.
+fn evidence(p: &Proposal) -> String {
+    let latest: Vec<&str> = p.runs.iter().rev().take(5).map(String::as_str).collect();
+    format!(
+        "{} of {} runs, latest {}",
+        p.runs.len(),
+        p.of.max(p.runs.len()),
+        latest.join(", ")
+    )
 }
 
 /// The runs of each key, in the order the journal lists them.
@@ -66,29 +81,92 @@ fn group<'a, K: Ord>(lines: impl Iterator<Item = (K, &'a Line)>) -> BTreeMap<K, 
     out
 }
 
-/// The most common skill of each kind among `done` runs, if it leads and reaches `min`.
-fn leaders(done: &[&Line], min: u32) -> BTreeMap<String, (String, Vec<String>)> {
-    let counts = group(done.iter().flat_map(|l| {
-        l.skills
-            .iter()
-            .map(move |s| ((l.kind.clone(), s.clone()), *l))
-    }));
-    let mut by_kind: BTreeMap<String, Vec<(String, Vec<String>)>> = BTreeMap::new();
-    for ((kind, skill), runs) in counts {
-        by_kind.entry(kind).or_default().push((skill, runs));
+fn tail(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
+}
+
+/// The job a skill did in a run: the job a `[prefer]` line gives it, or gives a skill of the
+/// same name (a rival of the preferred one), else its own name. A run carries one skill per
+/// playbook step, so a run's kind says nothing about which skill did which job.
+fn job_key(prefs: &[jobs::Preference], skill: &str) -> String {
+    if prefs.iter().any(|p| p.line.skill == skill) {
+        return jobs::job_of(prefs, skill);
     }
-    let mut out = BTreeMap::new();
-    for (kind, mut skills) in by_kind {
-        skills.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then_with(|| a.0.cmp(&b.0)));
-        let top = &skills[0];
-        let ahead = skills
-            .get(1)
-            .is_none_or(|second| top.1.len() > second.1.len());
-        if ahead && top.1.len() >= min as usize {
-            out.insert(kind, (top.0.clone(), top.1.clone()));
+    prefs
+        .iter()
+        .find(|p| tail(&p.line.skill) == tail(skill))
+        .map_or_else(|| tail(skill).to_string(), |p| p.line.job.clone())
+}
+
+/// Per job and skill, the ids of the runs that used it once each.
+type ByJob = BTreeMap<String, BTreeMap<String, Vec<String>>>;
+
+fn by_job(lines: &[&Line], prefs: &[jobs::Preference]) -> ByJob {
+    let mut out = ByJob::new();
+    for l in lines {
+        let mut seen = BTreeSet::new();
+        for skill in l.skills.iter().filter(|s| seen.insert(*s)) {
+            out.entry(job_key(prefs, skill))
+                .or_default()
+                .entry(skill.clone())
+                .or_default()
+                .push(l.id.clone());
         }
     }
     out
+}
+
+/// Opinions about skills: the skill that leads a job, a choice over a `[prefer]` line, and a
+/// skill dropped more often than it finished.
+fn skill_opinions(
+    done: &ByJob,
+    dropped: &ByJob,
+    prefs: &[jobs::Preference],
+    min: u32,
+) -> Vec<Proposal> {
+    let min = min as usize;
+    let mut found = Vec::new();
+    for (job, skills) in done {
+        let mut ranked: Vec<(&String, &Vec<String>)> = skills.iter().collect();
+        ranked.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then_with(|| a.0.cmp(b.0)));
+        let (skill, runs) = ranked[0];
+        let ahead = ranked
+            .get(1)
+            .is_none_or(|second| runs.len() > second.1.len());
+        if !ahead || runs.len() < min {
+            continue;
+        }
+        let text = match jobs::preferred(prefs, job) {
+            Some(p) if &p.line.skill != skill => format!(
+                "For {job}, I choose {skill} over {}, which my settings name.",
+                p.line.skill
+            ),
+            // Where one skill did the job every time there was no choice to record.
+            _ if ranked.len() > 1 => format!("For {job}, I use {skill}."),
+            _ => continue,
+        };
+        let among: BTreeSet<&String> = skills.values().flatten().collect();
+        found.push(proposal(
+            NoteFile::Opinions,
+            text,
+            runs.clone(),
+            among.len(),
+        ));
+    }
+    for (job, skills) in dropped {
+        for (skill, runs) in skills {
+            let finished = done.get(job).and_then(|d| d.get(skill)).map_or(0, Vec::len);
+            if runs.len() >= min && runs.len() > finished {
+                found.push(proposal(
+                    NoteFile::Opinions,
+                    format!("For {job}, I drop {skill}."),
+                    runs.clone(),
+                    runs.len() + finished,
+                ));
+            }
+        }
+    }
+    found
 }
 
 fn gather(ctx: &Ctx, read: &crate::journal::Read, min: u32) -> Result<Vec<Proposal>> {
@@ -96,39 +174,19 @@ fn gather(ctx: &Ctx, read: &crate::journal::Read, min: u32) -> Result<Vec<Propos
         read.runs
             .iter()
             .map(|r| &r.latest)
-            .filter(|l| l.outcome == outcome && !l.kind.is_empty() && l.kind != "other")
+            .filter(|l| l.outcome == outcome)
             .collect()
     };
     let done = finished("done");
     let dropped = finished("dropped");
     let prefs = jobs::preferences(ctx)?;
 
-    let mut found = Vec::new();
-    let top = leaders(&done, min);
-    for (kind, (skill, runs)) in &top {
-        let text = match jobs::preferred(&prefs, kind) {
-            Some(p) if &p.line.skill != skill => format!(
-                "For {kind}, I choose {skill} over {}, which my settings name.",
-                p.line.skill
-            ),
-            _ => format!("For {kind}, I use {skill}."),
-        };
-        found.push(proposal(NoteFile::Opinions, text, runs.clone()));
-    }
-    let drops = group(dropped.iter().flat_map(|l| {
-        l.skills
-            .iter()
-            .map(move |s| ((l.kind.clone(), s.clone()), *l))
-    }));
-    for ((kind, skill), runs) in drops {
-        if runs.len() >= min as usize && top.get(&kind).is_none_or(|(s, _)| s != &skill) {
-            found.push(proposal(
-                NoteFile::Opinions,
-                format!("For {kind}, I drop {skill}."),
-                runs,
-            ));
-        }
-    }
+    let mut found = skill_opinions(
+        &by_job(&done, &prefs),
+        &by_job(&dropped, &prefs),
+        &prefs,
+        min,
+    );
     let uses = group(
         done.iter()
             .flat_map(|l| l.tools.iter().map(move |t| (t.name.clone(), *l))),
@@ -139,11 +197,13 @@ fn gather(ctx: &Ctx, read: &crate::journal::Read, min: u32) -> Result<Vec<Propos
                 NoteFile::Tools,
                 format!("{}: {}", t.name, t.use_line),
                 runs.clone(),
+                done.len(),
             ));
         }
     }
     let recipes = group(
         done.iter()
+            .filter(|l| !l.kind.is_empty() && l.kind != "other")
             .filter_map(|l| l.playbook.clone().map(|p| ((l.kind.clone(), p), *l))),
     );
     let mut best: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
@@ -157,6 +217,7 @@ fn gather(ctx: &Ctx, read: &crate::journal::Read, min: u32) -> Result<Vec<Propos
             NoteFile::Entry,
             format!("An ask that is a {kind} goes to the {playbook} recipe."),
             runs,
+            done.iter().filter(|l| l.kind == kind).count(),
         ));
     }
     Ok(found)
@@ -173,7 +234,7 @@ pub fn learn(ctx: &Ctx, args: &LearnArgs, ask: &mut dyn Ask) -> Result<LearnResu
     let mut proposals = Vec::new();
     for p in found {
         let file = NoteFile::parse(p.file.trim_end_matches(".md")).unwrap_or(NoteFile::Opinions);
-        let has = notes::lines(&root, file)?
+        let has = notes::lines(&root, file, &memory.profile)?
             .iter()
             .any(|l| l.text.starts_with(&p.text));
         if !has {
@@ -209,7 +270,8 @@ pub fn learn(ctx: &Ctx, args: &LearnArgs, ask: &mut dyn Ask) -> Result<LearnResu
                 })
         })
         .collect::<Result<_>>()?;
-    notes::preflight(&root)?;
+    notes::preflight(&root, &memory.profile)?;
+    let sync = memory.kind == StoreKind::Sync;
     if !args.yes {
         let listing: Vec<String> = chosen
             .iter()
@@ -217,10 +279,11 @@ pub fn learn(ctx: &Ctx, args: &LearnArgs, ask: &mut dyn Ask) -> Result<LearnResu
             .collect();
         if !ask.confirm(
             &format!(
-                "Write {} lines to {}: {}",
+                "Write {} lines to {}: {}{}",
                 chosen.len(),
                 result.root,
-                listing.join("; ")
+                listing.join("; "),
+                notes::pointer_notice(sync, &root)
             ),
             "Write them?",
         ) {
@@ -230,10 +293,14 @@ pub fn learn(ctx: &Ctx, args: &LearnArgs, ask: &mut dyn Ask) -> Result<LearnResu
             );
         }
     }
+    // The sync round rewrites these files under this lock, so a write waits for it.
+    let journal = Journal::open(ctx, &memory)?;
+    let _guard = journal.lock(journal.own_path(), true)?;
+    notes::preflight(&root, &memory.profile)?;
     for p in chosen {
         let file = NoteFile::parse(p.file.trim_end_matches(".md")).unwrap_or(NoteFile::Opinions);
-        let line = super::note::render(file, &p.text, &format!("runs {}", p.runs.join(", ")));
-        notes::append(&root, file, &line)?;
+        let line = super::note::render(file, &p.text, &evidence(&p));
+        notes::append(&root, file, &line, &memory.profile, sync)?;
         result.written.push(p.id);
     }
     result.proposals.retain(|p| !result.written.contains(&p.id));

@@ -419,7 +419,7 @@ Without it a three-step run that loses its chat would start over, or skip a step
 | `roj.lock` | Exact commit and content hash of each skill | A skill could change without telling you |
 | skill store | Skill files, a collection's tool scripts and the untouched copy of each as installed | Every skill would sit in every host's folder |
 | `playbooks/*.toml` | Named chains of jobs | Multi-step work re-invented each time |
-| four notes files (later) | The user's own preferences | Advice would come from Kun's notes only |
+| four notes files | The user's own preferences | Advice would come from Kun's notes only |
 
 The journal is kept until the user prunes it with `roj forget`.
 On a sync profile, `roj forget` removes the lines from every machine's file in the clone and pushes, but the private repository's Git history keeps them.
@@ -496,10 +496,10 @@ There is no notes folder.
 | Where a profile's memory is kept | Where the four files sit | Beside |
 |---|---|---|
 | `sync`: a private memory repository | Its root | Its `AGENTS.md` or `CLAUDE.md`, which gains one line that points an agent at `ENTRY.md` |
-| `project`: the project keeps its memory | The project's root | The project's own `CLAUDE.md` or `AGENTS.md` |
+| `project`: the project keeps its memory | The project's root | The project's own `CLAUDE.md` or `AGENTS.md`, which Roj does not edit; the first profile to write owns the files and another profile is refused |
 | `local`: this machine only | The profile's folder in the machine's data folder | Nothing; `/roj advise` reads them by path |
 
-One profile per memory repository: two profiles never share a root.
+One profile per memory repository: two profiles never share a root. A project store holds every profile's journal, so the first profile to write there owns the notes, named in each file's mark line.
 Roj overwrites nothing: it marks the files it writes with a first line, and if a file of that name exists without it, Roj stops before writing anything and says so.
 
 The user says a preference and Roj writes it down (`/roj note: one small pull request per change`, `roj note`). `roj learn` reads this profile's journal and proposes lines, such as "For bug, I choose superpowers/test-driven-development over addy/test-driven-development, which my settings name", each with the run ids behind it; the user names the ones to keep, and nothing is written without a yes. `/roj advise` (`roj advise`) answers from the user's notes first, names the lines it used, then adds Kun's take and says where it differs. `VOICE.md` is read only when writing as the user.

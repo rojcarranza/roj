@@ -365,7 +365,7 @@ Sources: N10, N22.
 The user says a preference and `/roj note` writes it. `roj learn` reads the journal and proposes lines, each with its date and the runs behind it.
 Nothing is written without a yes. `/roj advise` answers from the user's notes first and says where Kun differs.
 Acceptance: a proposal names the runs behind it; refusing writes nothing.
-Piece 11.
+Piece 11, built.
 Sources: N10, N22.
 
 ### ADV-4 The optional start line

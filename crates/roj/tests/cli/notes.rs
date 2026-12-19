@@ -19,20 +19,60 @@ fn local_root(h: &Home, profile: &str) -> PathBuf {
     h.data().join("profiles").join(profile)
 }
 
-/// `n` finished runs of `skill` for a job of `kind`; returns their run ids.
-fn habit(h: &Home, dir: &Path, profile: &str, skill: &str, kind: &str, n: usize) -> Vec<String> {
-    (0..n)
+/// Two collections that both have a test-driven-development skill, so the profile has a real
+/// choice between `pack/` and `other/`.
+fn two_packs(h: &Home) {
+    register(h, &real_pack(h));
+    register(
+        h,
+        &collection(
+            h.dir.path(),
+            "other",
+            &[(
+                "test-driven-development",
+                "Use when implementing any feature, write the failing test first",
+            )],
+        ),
+    );
+}
+
+/// One run that loaded each of `skills` (a playbook run holds a skill per step) and ended `outcome`.
+fn run_with(
+    h: &Home,
+    dir: &Path,
+    profile: &str,
+    skills: &[&str],
+    kind: &str,
+    outcome: &str,
+) -> String {
+    let mut args = vec!["load"];
+    args.extend(skills);
+    args.extend(["--kind", kind, "--need", "work"]);
+    let run = ok_json(roj_in(h, dir, profile).args(args))["run"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ok_json(roj_in(h, dir, profile).args(["done", "--run", &run, "--outcome", outcome]));
+    run
+}
+
+/// Three bug runs that chose `winner` for the test-driven-development job beside a debugging
+/// skill, and one that chose `loser`; returns the three runs.
+fn tdd_habit(h: &Home, dir: &Path, profile: &str, winner: &str, loser: &str) -> Vec<String> {
+    let runs = (0..3)
         .map(|_| {
-            let run = ok_json(
-                roj_in(h, dir, profile).args(["load", skill, "--kind", kind, "--need", "work"]),
-            )["run"]
-                .as_str()
-                .unwrap()
-                .to_string();
-            ok_json(roj_in(h, dir, profile).args(["done", "--run", &run, "--outcome", "done"]));
-            run
+            run_with(
+                h,
+                dir,
+                profile,
+                &["pack/systematic-debugging", winner],
+                "bug",
+                "done",
+            )
         })
-        .collect()
+        .collect();
+    run_with(h, dir, profile, &[loser], "bug", "done");
+    runs
 }
 
 fn names_in(dir: &Path) -> Vec<String> {
@@ -60,14 +100,20 @@ fn proposal_texts(out: &Value) -> Vec<String> {
 #[test]
 fn a_proposed_line_is_written_only_after_a_yes_and_names_its_date_and_runs() {
     let h = Home::new();
-    register(&h, &real_pack(&h));
+    two_packs(&h);
     let dir = project(&h, "app");
-    let runs = habit(&h, &dir, "work", "pack/refactoring", "refactor", 3);
+    let runs = tdd_habit(
+        &h,
+        &dir,
+        "work",
+        "other/test-driven-development",
+        "pack/test-driven-development",
+    );
 
     let proposed = ok_json(roj_in(&h, &dir, "work").arg("learn"));
     assert_eq!(
         proposal_texts(&proposed),
-        ["For refactor, I use pack/refactoring."]
+        ["For test-driven-development, I use other/test-driven-development."]
     );
     let id = proposed["proposals"][0]["id"].as_str().unwrap().to_string();
     assert!(!local_root(&h, "work").exists(), "proposing writes nothing");
@@ -82,18 +128,13 @@ fn a_proposed_line_is_written_only_after_a_yes_and_names_its_date_and_runs() {
     let root = local_root(&h, "work");
     assert_eq!(
         names_in(&root),
-        [
-            "AGENTS.md",
-            "ENTRY.md",
-            "OPINIONS.md",
-            "TOOLS.md",
-            "VOICE.md"
-        ]
+        ["ENTRY.md", "OPINIONS.md", "TOOLS.md", "VOICE.md"],
+        "a local store gets the four files and no pointer line"
     );
     let opinions = read(&root.join("OPINIONS.md"));
     let line = opinions
         .lines()
-        .find(|l| l.starts_with("- For refactor"))
+        .find(|l| l.starts_with("- For test-driven-development"))
         .unwrap();
     let today = line
         .split_once('(')
@@ -105,69 +146,103 @@ fn a_proposed_line_is_written_only_after_a_yes_and_names_its_date_and_runs() {
         .to_string();
     assert_eq!(today.len(), 10, "a date such as 2026-12-19 in {line}");
     assert!(
-        line.ends_with(&format!("evidence: runs {})", runs.join(", "))),
+        line.ends_with(&format!(
+            "evidence: 3 of 4 runs, latest {}, {}, {})",
+            runs[2], runs[1], runs[0]
+        )),
         "{line}"
     );
-    let pointer = read(&root.join("AGENTS.md"));
-    assert_eq!(pointer.lines().count(), 1);
-    assert!(pointer.contains("ENTRY.md"));
     // Written, so no longer proposed.
     let again = ok_json(roj_in(&h, &dir, "work").arg("learn"));
     assert_eq!(again["proposals"].as_array().unwrap().len(), 0);
 }
 
 #[test]
-fn a_dropped_skill_and_an_override_of_a_preference_are_proposed_as_opinions() {
+fn a_choice_over_a_job_keyed_preference_is_proposed_from_playbook_runs() {
     let h = Home::new();
-    register(&h, &real_pack(&h));
+    two_packs(&h);
     let dir = project(&h, "app");
+    // The preference is keyed by a job name, which no run's kind shares.
     ok_json(
         h.roj()
-            .args(["add", "--prefer", "refactor=pack/writing-plans"]),
+            .args(["add", "--prefer", "tdd=pack/test-driven-development"]),
     );
-    habit(&h, &dir, "work", "pack/refactoring", "refactor", 3);
+    let runs = tdd_habit(
+        &h,
+        &dir,
+        "work",
+        "other/test-driven-development",
+        "pack/test-driven-development",
+    );
+    let out = ok_json(roj_in(&h, &dir, "work").arg("learn"));
+    assert_eq!(
+        proposal_texts(&out),
+        [
+            "For tdd, I choose other/test-driven-development over pack/test-driven-development, which my settings name."
+        ]
+    );
+    let seen: Vec<&str> = out["proposals"][0]["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r.as_str().unwrap())
+        .collect();
+    assert_eq!(seen, runs);
+}
+
+#[test]
+fn a_skill_is_dropped_only_when_it_was_dropped_more_often_than_it_finished() {
+    let h = Home::new();
+    two_packs(&h);
+    let dir = project(&h, "app");
+    // Six playbook runs hold the same three skills; brainstorming was in every dropped run and
+    // in one finished run, the others finished in four.
+    let all = [
+        "pack/brainstorming",
+        "pack/writing-plans",
+        "pack/refactoring",
+    ];
+    for _ in 0..4 {
+        run_with(&h, &dir, "work", &all, "idea", "done");
+    }
     for _ in 0..3 {
-        let run = ok_json(roj_in(&h, &dir, "work").args([
-            "load",
-            "pack/brainstorming",
-            "--kind",
-            "idea",
-        ]))["run"]
-            .as_str()
-            .unwrap()
-            .to_string();
-        ok_json(roj_in(&h, &dir, "work").args(["done", "--run", &run, "--outcome", "dropped"]));
+        run_with(&h, &dir, "work", &all, "idea", "dropped");
     }
     let out = ok_json(roj_in(&h, &dir, "work").arg("learn"));
-    let texts = proposal_texts(&out);
-    assert!(
-        texts.contains(
-            &"For refactor, I choose pack/refactoring over pack/writing-plans, which my settings name."
-                .to_string()
-        ),
-        "{texts:?}"
-    );
-    assert!(
-        texts.contains(&"For idea, I drop pack/brainstorming.".to_string()),
-        "{texts:?}"
+    assert_eq!(proposal_texts(&out), Vec::<String>::new());
+
+    for _ in 0..3 {
+        run_with(&h, &dir, "work", &["pack/brainstorming"], "idea", "dropped");
+    }
+    let out = ok_json(roj_in(&h, &dir, "work").arg("learn"));
+    assert_eq!(
+        proposal_texts(&out),
+        ["For brainstorming, I drop pack/brainstorming."]
     );
 }
 
 #[test]
 fn a_profile_learns_only_from_its_own_journal() {
     let h = Home::new();
-    register(&h, &real_pack(&h));
+    two_packs(&h);
     let dir = project(&h, "app");
-    let work = habit(&h, &dir, "work", "pack/refactoring", "refactor", 3);
-    let personal = habit(&h, &dir, "personal", "pack/brainstorming", "idea", 3);
+    let (other, pack) = (
+        "other/test-driven-development",
+        "pack/test-driven-development",
+    );
+    let work = tdd_habit(&h, &dir, "work", other, pack);
+    let personal = tdd_habit(&h, &dir, "personal", pack, other);
 
     let w = ok_json(roj_in(&h, &dir, "work").arg("learn"));
     let p = ok_json(roj_in(&h, &dir, "personal").arg("learn"));
     assert_eq!(
         proposal_texts(&w),
-        ["For refactor, I use pack/refactoring."]
+        ["For test-driven-development, I use other/test-driven-development."]
     );
-    assert_eq!(proposal_texts(&p), ["For idea, I use pack/brainstorming."]);
+    assert_eq!(
+        proposal_texts(&p),
+        ["For test-driven-development, I use pack/test-driven-development."]
+    );
     let runs_of = |o: &Value| -> Vec<String> {
         o["proposals"][0]["runs"]
             .as_array()
@@ -184,13 +259,24 @@ fn a_profile_learns_only_from_its_own_journal() {
 #[test]
 fn a_project_store_that_holds_both_profiles_still_teaches_each_only_its_own() {
     let h = Home::new();
-    register(&h, &real_pack(&h));
+    two_packs(&h);
     let dir = project(&h, "app");
     write(&dir, "roj.toml", "[memory]\nstore = \"project\"\n");
-    habit(&h, &dir, "work", "pack/refactoring", "refactor", 3);
-    habit(&h, &dir, "personal", "pack/brainstorming", "idea", 3);
+    let (other, pack) = (
+        "other/test-driven-development",
+        "pack/test-driven-development",
+    );
+    tdd_habit(&h, &dir, "work", other, pack);
+    let personal = tdd_habit(&h, &dir, "personal", pack, other);
     let p = ok_json(roj_in(&h, &dir, "personal").arg("learn"));
-    assert_eq!(proposal_texts(&p), ["For idea, I use pack/brainstorming."]);
+    assert_eq!(
+        proposal_texts(&p),
+        ["For test-driven-development, I use pack/test-driven-development."]
+    );
+    assert_eq!(
+        p["proposals"][0]["runs"].as_array().unwrap().len(),
+        personal.len()
+    );
 }
 
 #[test]
@@ -245,8 +331,14 @@ fn a_file_roj_did_not_write_is_left_untouched_and_nothing_else_is_written() {
     assert_eq!(names_in(&root), ["OPINIONS.md"]);
 
     // Learning stops the same way, and a proposal's yes does not override it.
-    register(&h, &real_pack(&h));
-    habit(&h, &dir, "work", "pack/refactoring", "refactor", 3);
+    two_packs(&h);
+    tdd_habit(
+        &h,
+        &dir,
+        "work",
+        "other/test-driven-development",
+        "pack/test-driven-development",
+    );
     let id = ok_json(roj_in(&h, &dir, "work").arg("learn"))["proposals"][0]["id"]
         .as_str()
         .unwrap()
@@ -257,7 +349,7 @@ fn a_file_roj_did_not_write_is_left_untouched_and_nothing_else_is_written() {
 }
 
 #[test]
-fn a_project_store_keeps_the_four_files_in_the_project_root_with_one_pointer_line() {
+fn a_project_store_keeps_the_four_files_in_the_project_root_and_edits_no_instruction_file() {
     let h = Home::new();
     let dir = project(&h, "app");
     write(&dir, "roj.toml", "[memory]\nstore = \"project\"\n");
@@ -267,15 +359,33 @@ fn a_project_store_keeps_the_four_files_in_the_project_root_with_one_pointer_lin
         assert!(dir.join(f).is_file(), "{f} sits in the project root");
     }
     assert!(!dir.join("notes").exists());
-    let agents = read(&dir.join("AGENTS.md"));
-    assert_eq!(agents.lines().count(), 3, "{agents}");
-    assert!(agents.starts_with("# Agents\nBe brief.\n") && agents.contains("ENTRY.md"));
-    ok_json(roj_in(&h, &dir, "work").args(["note", "Another", "--yes"]));
-    assert_eq!(
-        read(&dir.join("AGENTS.md")),
-        agents,
-        "the pointer is added once"
+    assert_eq!(read(&dir.join("AGENTS.md")), "# Agents\nBe brief.\n");
+    assert!(!dir.join("CLAUDE.md").exists());
+}
+
+#[test]
+fn the_first_profile_to_write_in_a_project_store_owns_the_notes_and_the_other_is_refused() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    write(&dir, "roj.toml", "[memory]\nstore = \"project\"\n");
+    ok_json(roj_in(&h, &dir, "work").args(["note", "I review before I commit", "--yes"]));
+    let before = read(&dir.join("OPINIONS.md"));
+
+    let (_, err) = fails(roj_in(&h, &dir, "personal").args(["note", "I ship on Fridays", "--yes"]));
+    assert_eq!(err["error"]["kind"], "refused");
+    assert!(
+        err["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("belongs to profile work")
     );
+    assert_eq!(read(&dir.join("OPINIONS.md")), before);
+
+    // The other profile's advice does not cite the owner's lines, and the owner's still does.
+    let other = ok_json(roj_in(&h, &dir, "personal").args(["advise", "when should I commit"]));
+    assert_eq!(other["silent"], true);
+    let own = ok_json(roj_in(&h, &dir, "work").args(["advise", "when should I commit"]));
+    assert_eq!(own["silent"], false);
 }
 
 #[test]
@@ -401,4 +511,101 @@ fn a_sync_profile_keeps_its_notes_in_the_repository_root_and_two_machines_keep_b
             );
         }
     }
+}
+
+#[test]
+fn advice_matches_what_a_line_says_and_not_its_date_or_evidence() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    ok_json(roj_in(&h, &dir, "work").args(["note", "I keep pull requests small", "--yes"]));
+    // "your", "words" and "evidence" appear only in the closing "(date; evidence: your words)".
+    let out = ok_json(roj_in(&h, &dir, "work").args(["advise", "what is your evidence in words"]));
+    assert_eq!(out["silent"], true);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_pointer_goes_through_a_symlinked_instruction_file_and_keeps_the_link() {
+    let h = Home::new();
+    let remote = bare_remote(&h);
+    let dir = sync_machine(&h, &remote);
+    let clone = h.data().join("sync").join("personal");
+    std::fs::create_dir_all(&clone).unwrap();
+    let real = h.dir.path().join("dotfiles-agents.md");
+    std::fs::write(&real, "# Agents\n").unwrap();
+    std::os::unix::fs::symlink(&real, clone.join("AGENTS.md")).unwrap();
+    ok_json(roj_in(&h, &dir, "personal").args(["note", "I review before I commit", "--yes"]));
+    assert!(
+        std::fs::symlink_metadata(clone.join("AGENTS.md"))
+            .unwrap()
+            .file_type()
+            .is_symlink(),
+        "the link stays a link"
+    );
+    assert!(
+        read(&real).contains("ENTRY.md"),
+        "the target gained the line"
+    );
+}
+
+#[test]
+fn a_learned_line_names_a_count_and_only_the_newest_five_runs() {
+    let h = Home::new();
+    two_packs(&h);
+    let dir = project(&h, "app");
+    let (other, pack) = (
+        "other/test-driven-development",
+        "pack/test-driven-development",
+    );
+    let mut runs = Vec::new();
+    for _ in 0..7 {
+        runs.push(run_with(&h, &dir, "work", &[other], "bug", "done"));
+    }
+    run_with(&h, &dir, "work", &[pack], "bug", "done");
+    let id = ok_json(roj_in(&h, &dir, "work").arg("learn"))["proposals"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ok_json(roj_in(&h, &dir, "work").args(["learn", "--accept", &id, "--yes"]));
+    let opinions = read(&local_root(&h, "work").join("OPINIONS.md"));
+    let newest: Vec<&str> = runs.iter().rev().take(5).map(String::as_str).collect();
+    assert!(
+        opinions.contains(&format!(
+            "evidence: 7 of 8 runs, latest {})",
+            newest.join(", ")
+        )),
+        "{opinions}"
+    );
+}
+
+#[test]
+fn after_a_sync_conflict_a_line_the_other_machine_deleted_stays_deleted() {
+    let a = Home::new();
+    let b = Home::new();
+    let remote = bare_remote(&a);
+    let dir_a = sync_machine(&a, &remote);
+    let dir_b = sync_machine(&b, &remote);
+    ok_json(roj_in(&a, &dir_a, "personal").args(["note", "an old opinion", "--yes"]));
+    ok_json(roj_in(&a, &dir_a, "personal").arg("sync"));
+    ok_json(roj_in(&b, &dir_b, "personal").arg("sync"));
+
+    // Machine B drops the old opinion and adds its own; machine A adds one beside it.
+    let file_b = b.data().join("sync").join("personal").join("OPINIONS.md");
+    let kept: Vec<String> = read(&file_b)
+        .lines()
+        .filter(|l| !l.contains("an old opinion"))
+        .map(str::to_string)
+        .collect();
+    std::fs::write(&file_b, kept.join("\n") + "\n").unwrap();
+    ok_json(roj_in(&b, &dir_b, "personal").args(["note", "b opinion", "--yes"]));
+    ok_json(roj_in(&b, &dir_b, "personal").arg("sync"));
+    ok_json(roj_in(&a, &dir_a, "personal").args(["note", "a opinion", "--yes"]));
+    ok_json(roj_in(&a, &dir_a, "personal").arg("sync"));
+
+    let opinions = read(&a.data().join("sync").join("personal").join("OPINIONS.md"));
+    assert!(
+        opinions.contains("a opinion") && opinions.contains("b opinion"),
+        "{opinions}"
+    );
+    assert!(!opinions.contains("an old opinion"), "{opinions}");
 }

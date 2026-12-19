@@ -69,8 +69,10 @@ pub fn advise(ctx: &Ctx, args: &AdviseArgs) -> Result<AdviseResult> {
     let want = words(&args.need);
     let mut scored: Vec<(usize, Hit)> = Vec::new();
     for file in [NoteFile::Opinions, NoteFile::Entry, NoteFile::Tools] {
-        for l in notes::lines(&root, file)? {
-            let shared = words(&l.text).intersection(&want).count();
+        for l in notes::lines(&root, file, &memory.profile)? {
+            // The date and evidence in the closing parentheses are not what the line says.
+            let said = l.text.rsplit_once(" (").map_or(l.text.as_str(), |(t, _)| t);
+            let shared = words(said).intersection(&want).count();
             if shared > 0 {
                 scored.push((
                     shared,

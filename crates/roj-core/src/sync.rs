@@ -212,8 +212,8 @@ impl Repo {
         self.must(&["fetch", "-q", "origin"]).map(|_| ())
     }
 
-    /// Commits this machine's shard, if it changed, and puts it on top of the remote's
-    /// history. The caller holds the machine's journal lock, since this rewrites files.
+    /// Commits this machine's shard and the notes files, if they changed, and puts them on top
+    /// of the remote's history. The caller holds the machine's journal lock, since this rewrites files.
     fn commit_and_rebase(&self) -> Result<()> {
         let mut paths = vec![self.shard.clone()];
         paths.extend(crate::notes::synced_names());
@@ -280,9 +280,11 @@ impl Repo {
         Ok(())
     }
 
-    /// Only `roj forget` on another machine can make the rebase conflict: it removed lines
-    /// of this machine's shard. Start from the remote's copy and add back what this machine
-    /// wrote since the commit both sides share, which nothing but this machine appends to.
+    /// The rebase conflicts when `roj forget` on another machine removed lines of this
+    /// machine's shard, or when both machines changed the same notes file. Start from the
+    /// remote's copy and add back what this machine wrote since the commit both sides share:
+    /// nothing but this machine appends to its shard, and a notes line is added back only when
+    /// this machine wrote it.
     fn take_remote_shard(&self) -> Result<()> {
         let origin = format!("origin/{BRANCH}");
         let base = self
@@ -295,7 +297,28 @@ impl Repo {
         };
         let mine = self.own_lines();
         let added: Vec<&String> = mine.iter().filter(|l| !in_base.contains(*l)).collect();
-        let notes = crate::notes::read_synced(&self.dir);
+        // Only what this machine added since the commit both sides share comes back, so a
+        // line the other machine deleted or reworded stays gone.
+        let notes: Vec<(String, String)> = crate::notes::read_synced(&self.dir)
+            .into_iter()
+            .map(|(name, text)| {
+                let before = if base.is_empty() {
+                    String::new()
+                } else {
+                    self.git(&["show", &format!("{}:{name}", base.trim())])
+                        .ok()
+                        .filter(|r| r.ok)
+                        .map(|r| r.out)
+                        .unwrap_or_default()
+                };
+                let added: Vec<&str> = text
+                    .lines()
+                    .filter(|l| !l.trim().is_empty() && !before.lines().any(|b| b == *l))
+                    .collect();
+                (name, added.join("\n"))
+            })
+            .filter(|(_, added)| !added.is_empty())
+            .collect();
         self.must(&["reset", "-q", "--hard", &origin])?;
         // Two machines edited the notes: the reset takes the remote's copy, and the lines only
         // this machine had are added back, so no line the person confirmed is lost.

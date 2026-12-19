@@ -8,7 +8,7 @@ use crate::error::{Error, Kind, Result};
 use crate::notes::{self, NoteFile};
 use crate::output::Report;
 use crate::paths::display;
-use crate::profile;
+use crate::profile::{self, StoreKind};
 use crate::registry::Ctx;
 use serde::Serialize;
 
@@ -67,14 +67,16 @@ pub fn note(ctx: &Ctx, args: &NoteArgs, ask: &mut dyn Ask) -> Result<NoteResult>
     };
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let root = notes::root(ctx, &memory);
-    notes::preflight(&root)?;
+    notes::preflight(&root, &memory.profile)?;
     let line = render(file, &text, "your words");
+    let sync = memory.kind == StoreKind::Sync;
     if !args.yes
         && !ask.confirm(
             &format!(
-                "Add to {} for profile {}: {line}",
+                "Add to {} for profile {}: {line}{}",
                 display(&root.join(file.file_name())),
-                memory.profile
+                memory.profile,
+                notes::pointer_notice(sync, &root)
             ),
             "Write it?",
         )
@@ -84,7 +86,10 @@ pub fn note(ctx: &Ctx, args: &NoteArgs, ask: &mut dyn Ask) -> Result<NoteResult>
                 .next("run it again with --yes once the person has said yes, or on a terminal"),
         );
     }
-    let wrote = notes::append(&root, file, &line)?;
+    // The sync round rewrites these files under this lock, so a write waits for it.
+    let journal = crate::journal::Journal::open(ctx, &memory)?;
+    let _guard = journal.lock(journal.own_path(), true)?;
+    let wrote = notes::append(&root, file, &line, &memory.profile, sync)?;
     Ok(NoteResult {
         profile: memory.profile,
         file: display(&root.join(file.file_name())),

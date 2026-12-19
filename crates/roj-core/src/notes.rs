@@ -11,9 +11,23 @@ use std::path::{Path, PathBuf};
 
 /// First line of every file Roj writes. A file without it was written by the person or
 /// another program, and Roj stops instead of appending to it.
-const MARK: &str =
-    "<!-- roj-notes: Roj writes this file and only appends lines to it; edit it freely -->";
 const MARK_PREFIX: &str = "<!-- roj-notes";
+
+/// The mark names the profile that owns the files: a project store holds every profile's
+/// journal in one folder, and the first profile to write there keeps its notes apart from the
+/// others'.
+fn mark(profile: &str) -> String {
+    format!(
+        "{MARK_PREFIX} profile={profile}: Roj writes this file and only appends lines to it; edit it freely -->"
+    )
+}
+
+/// The profile named in a file's mark; none for a mark a person wrote without one.
+fn owner(text: &str) -> Option<&str> {
+    let first = text.lines().next()?;
+    let rest = first.strip_prefix(MARK_PREFIX)?.trim_start();
+    rest.strip_prefix("profile=")?.split([':', ' ']).next()
+}
 
 /// The one line added to the instruction file beside the notes.
 const POINTER: &str = "Read ENTRY.md in this folder first: it holds my own notes for sorting an ask and naming a recipe.";
@@ -122,7 +136,7 @@ pub(crate) fn union_back(dir: &Path, mine: &[(String, String)]) -> Result<Vec<St
             }
         }
         if added {
-            atomic_file::write_atomic(&path, &now)?;
+            atomic_file::write_person_file(&path, &now)?;
             changed.push(name.clone());
         }
     }
@@ -138,9 +152,24 @@ fn is_ours(text: &str) -> bool {
 
 /// Stops when any of the four files exists and Roj did not write it, before anything is
 /// written, so a refusal leaves the folder as it was.
-pub(crate) fn preflight(root: &Path) -> Result<()> {
+pub(crate) fn preflight(root: &Path, profile: &str) -> Result<()> {
     for file in NoteFile::ALL {
         let path = root.join(file.file_name());
+        if let Some(text) = atomic_file::read_to_string_if_exists(&path)?
+            && is_ours(&text)
+            && let Some(o) = owner(&text).filter(|o| *o != profile)
+        {
+            return Err(Error::new(
+                Kind::Refused,
+                format!(
+                    "{} belongs to profile {o}, which wrote it first, so profile {profile} does not write there",
+                    display(&path)
+                ),
+            )
+            .next(format!(
+                "give profile {profile} its own place with roj setup --profile {profile} --memory local"
+            )));
+        }
         if let Some(text) = atomic_file::read_to_string_if_exists(&path)?
             && !is_ours(&text)
         {
@@ -152,7 +181,8 @@ pub(crate) fn preflight(root: &Path) -> Result<()> {
                 ),
             )
             .next(format!(
-                "move or rename it, or make its first line {MARK} to let Roj append to it"
+                "move or rename it, or make its first line {} to let Roj append to it",
+                mark(profile)
             )));
         }
     }
@@ -166,12 +196,13 @@ pub(crate) struct NoteLine {
     pub text: String,
 }
 
-/// The `- ` lines of `file` in `root`; none when the file does not exist or is not Roj's.
-pub(crate) fn lines(root: &Path, file: NoteFile) -> Result<Vec<NoteLine>> {
+/// The `- ` lines of `file` in `root`; none when the file does not exist, is not Roj's, or
+/// belongs to another profile.
+pub(crate) fn lines(root: &Path, file: NoteFile, profile: &str) -> Result<Vec<NoteLine>> {
     let Some(text) = atomic_file::read_to_string_if_exists(root.join(file.file_name()))? else {
         return Ok(Vec::new());
     };
-    if !is_ours(&text) {
+    if !is_ours(&text) || owner(&text).is_some_and(|o| o != profile) {
         return Ok(Vec::new());
     }
     Ok(text
@@ -197,16 +228,38 @@ pub(crate) struct Wrote {
     pub duplicate: bool,
 }
 
-/// Appends `- {line}` to `file`, creating the four files and the pointer on the first write.
-/// The caller has the person's yes.
-pub(crate) fn append(root: &Path, file: NoteFile, line: &str) -> Result<Wrote> {
-    preflight(root)?;
+/// What a yes also allows, said in the question: the first write in a sync repository adds a
+/// line to its instruction file.
+pub(crate) fn pointer_notice(sync: bool, root: &Path) -> String {
+    if !sync {
+        return String::new();
+    }
+    format!(
+        "; the first write also adds one line pointing at ENTRY.md to {}/AGENTS.md or CLAUDE.md, whichever exists (AGENTS.md is created if neither does)",
+        display(root)
+    )
+}
+
+/// Appends `- {line}` to `file`, creating the four files on the first write, and for a sync
+/// store (`with_pointer`) the pointer in the repository's instruction file. The caller has the
+/// person's yes.
+pub(crate) fn append(
+    root: &Path,
+    file: NoteFile,
+    line: &str,
+    profile: &str,
+    with_pointer: bool,
+) -> Result<Wrote> {
+    preflight(root, profile)?;
     atomic_file::create_dir_all(root)?;
     let mut wrote = Wrote::default();
     for f in NoteFile::ALL {
         let path = root.join(f.file_name());
         if !path.exists() {
-            atomic_file::write_atomic(&path, &format!("{MARK}\n\n{}", f.heading()))?;
+            atomic_file::write_person_file(
+                &path,
+                &format!("{}\n\n{}", mark(profile), f.heading()),
+            )?;
             wrote.created.push(f.file_name().to_string());
         }
     }
@@ -221,9 +274,11 @@ pub(crate) fn append(root: &Path, file: NoteFile, line: &str) -> Result<Wrote> {
         }
         text.push_str(&entry);
         text.push('\n');
-        atomic_file::write_atomic(&path, &text)?;
+        atomic_file::write_person_file(&path, &text)?;
     }
-    wrote.pointer = ensure_pointer(root)?;
+    if with_pointer {
+        wrote.pointer = ensure_pointer(root)?;
+    }
     Ok(wrote)
 }
 
@@ -246,11 +301,11 @@ fn ensure_pointer(root: &Path) -> Result<Vec<String>> {
         }
         text.push_str(POINTER);
         text.push('\n');
-        atomic_file::write_atomic(&path, &text)?;
+        atomic_file::write_person_file(&path, &text)?;
         changed.push(name.to_string());
     }
     if !any {
-        atomic_file::write_atomic(&root.join("AGENTS.md"), &format!("{POINTER}\n"))?;
+        atomic_file::write_person_file(&root.join("AGENTS.md"), &format!("{POINTER}\n"))?;
         changed.push("AGENTS.md".to_string());
     }
     Ok(changed)
@@ -268,7 +323,7 @@ mod tests {
         let d = tempfile::TempDir::new().unwrap();
         let mine = "# my opinions\n- tabs are fine\n";
         std::fs::write(d.path().join("OPINIONS.md"), mine).unwrap();
-        let err = append(d.path(), NoteFile::Tools, "ripgrep: search").unwrap_err();
+        let err = append(d.path(), NoteFile::Tools, "ripgrep: search", "work", true).unwrap_err();
         assert_eq!(err.kind, Kind::Refused);
         assert_eq!(
             std::fs::read_to_string(d.path().join("OPINIONS.md")).unwrap(),
@@ -282,8 +337,8 @@ mod tests {
     fn the_pointer_is_one_line_added_once_to_the_existing_instruction_file() {
         let d = tempfile::TempDir::new().unwrap();
         std::fs::write(d.path().join("AGENTS.md"), "# Agents\nBe brief.").unwrap();
-        append(d.path(), NoteFile::Voice, "short sentences").unwrap();
-        append(d.path(), NoteFile::Voice, "no semicolons").unwrap();
+        append(d.path(), NoteFile::Voice, "short sentences", "work", true).unwrap();
+        append(d.path(), NoteFile::Voice, "no semicolons", "work", true).unwrap();
         assert_eq!(
             std::fs::read_to_string(d.path().join("AGENTS.md")).unwrap(),
             format!("# Agents\nBe brief.\n{POINTER}\n")
@@ -293,11 +348,11 @@ mod tests {
     #[test]
     fn the_same_line_is_not_written_twice() {
         let d = tempfile::TempDir::new().unwrap();
-        append(d.path(), NoteFile::Voice, "short sentences").unwrap();
-        let again = append(d.path(), NoteFile::Voice, "short sentences").unwrap();
+        append(d.path(), NoteFile::Voice, "short sentences", "work", true).unwrap();
+        let again = append(d.path(), NoteFile::Voice, "short sentences", "work", true).unwrap();
         assert!(again.duplicate);
         assert_eq!(
-            lines(d.path(), NoteFile::Voice).unwrap(),
+            lines(d.path(), NoteFile::Voice, "work").unwrap(),
             [NoteLine {
                 number: 6,
                 text: "short sentences".into()

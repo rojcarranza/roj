@@ -127,7 +127,7 @@ A direct run has no ledger: its run id is the one the first `roj load` printed.
 `OPINIONS.md`, `ENTRY.md`, `TOOLS.md` and `VOICE.md` in the root of this profile's memory place hold what the user prefers; Roj writes only a line the user said yes to and never touches a file it did not write (a refusal names the file: say so and stop).
 `/roj note: <words>`: the typed line is the yes. `roj note "<words, unchanged>" [--to tools|voice|entry] --yes`; opinions are the default.
 `/roj learn`: `roj learn`, show each proposal with its runs, ask which to keep, then `roj learn --accept <ids> --yes`.
-`/roj advise <question>`: `roj advise "<question>"`. Answer from `mine` first, naming each line's file and number (`silent`: say your notes do not speak to it), then add "Kun's take" from `kun.path` as in step 1 and say where it differs. Read `VOICE.md` only when writing as the user.
+`/roj advise <question>`: `roj advise "<question>"`. Answer from `mine` first, naming each line's file and number (`silent`: say your notes do not speak to it), then add "Kun's take" from `kun.path` as in step 3 and say where it differs. Read `VOICE.md` only when writing as the user.
 
 ## Handoff
 
