@@ -125,8 +125,9 @@ fn unix_secs() -> u64 {
         .as_secs()
 }
 
-/// Run ids and a forget's moment carry the time to the second, so a run made in the same
-/// second as the forget would count as covered. Wait for the clock to leave that second.
+/// The cover rule compares a run's start in whole seconds with the forget's whole-second
+/// moment (`started <= at`), so a run begun in the same second as the forget counts as
+/// covered. Wait for the clock to leave that second.
 fn wait_for_next_second() {
     let second = unix_secs();
     while unix_secs() == second {
