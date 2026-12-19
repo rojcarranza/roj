@@ -1,9 +1,11 @@
 //! The registry lock: one command at a time changes what is registered, and a command that
 //! was killed part-way is rolled back before the next one looks (ADR-0037).
 //!
-//! The lock is held for the whole command, so every read it makes is already the latest and a
-//! save can never replace a newer one. The operating system frees it when the program ends,
-//! however it ends, so no stale lock file is ever left to clean up.
+//! A command holds the lock while it writes, after reading the registry again and checking
+//! that what it planned from has not changed; that re-read, under the lock, keeps a save from
+//! replacing a newer one. `roj doctor --fix` holds it for its whole run, fetch included. The
+//! operating system frees the lock when the program ends, however it ends, so no stale lock
+//! file is ever left to clean up.
 
 use crate::atomic_file::{self, Rollback};
 use crate::error::{Error, Kind, Result};
@@ -12,7 +14,8 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// A fetch or a question to the person may hold the lock; longer than that is a stuck command.
+/// A command holds the lock only for its writes, except `roj doctor --fix`, which also fetches
+/// under it; waiting longer than this means a stuck command.
 const WAIT: Duration = Duration::from_secs(120);
 
 /// Held while a command changes the registry; dropping it lets the next command in.
@@ -35,6 +38,7 @@ pub(crate) fn acquire(dirs: &Dirs) -> Result<RegistryLock> {
 }
 
 fn acquire_within(dirs: &Dirs, wait: Duration) -> Result<RegistryLock> {
+    pause_before_lock();
     let path = lock_file(dirs);
     atomic_file::create_dir_all(&dirs.data)?;
     let file = OpenOptions::new()
@@ -84,6 +88,22 @@ fn say_waiting() {
 
 #[cfg(not(debug_assertions))]
 fn say_waiting() {}
+
+/// Holds a command just before it takes the lock, after it planned and was told yes, so a
+/// test can change the registry in that gap. Not in release builds.
+#[cfg(debug_assertions)]
+fn pause_before_lock() {
+    if std::env::var_os("ROJ_TEST_PAUSE_BEFORE_LOCK").is_some()
+        && let Some(dir) = std::env::var_os("ROJ_TEST_PAUSE_DIR")
+    {
+        let dir = PathBuf::from(dir);
+        let _ = std::fs::write(dir.join("started"), "");
+        let _ = std::fs::read(dir.join("release"));
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn pause_before_lock() {}
 
 fn roll_back_killed(dirs: &Dirs) -> Result<()> {
     let intent = intent_file(dirs);

@@ -136,25 +136,37 @@ mod concurrent {
 
     /// Runs `held` and, once it is stopped inside its fetch, `other`; then lets `held` go on
     /// as soon as `other` is either waiting for the registry lock or already finished.
-    pub(super) fn race(h: &Home, held: &[&str], other: &[&str]) -> (Output, Output) {
-        race_at(h, held, other, None)
+    /// Where the first command is held.
+    #[derive(Clone, Copy)]
+    pub(super) enum Hold {
+        /// Inside its fetch, before it has any reason to take the registry lock.
+        Fetch,
+        /// At its n-th write of the intent file, which it makes while it holds the lock.
+        Write(usize),
+        /// After it planned and was told yes, just before it takes the lock.
+        BeforeLock,
     }
 
-    /// Like `race`, but `held` stops at its `n`-th write of the intent file, which it makes
-    /// while it holds the registry lock, instead of in its fetch.
-    pub(super) fn race_at(
-        h: &Home,
-        held: &[&str],
-        other: &[&str],
-        write: Option<usize>,
-    ) -> (Output, Output) {
+    pub(super) struct Raced {
+        pub(super) first: Output,
+        pub(super) second: Output,
+        /// The second command had to wait for the registry lock.
+        pub(super) waited: bool,
+    }
+
+    /// Runs `held` and, once it is stopped at `hold`, `other`; then lets `held` go on as soon as
+    /// `other` is either waiting for the registry lock or already finished.
+    pub(super) fn race(h: &Home, held: &[&str], other: &[&str], hold: Hold) -> Raced {
         let gate = shim(h);
         let mut first = command(h, held, &gate);
-        match write {
-            None => first.env("ROJ_TEST_GATE", &gate.dir),
-            Some(n) => first
+        match hold {
+            Hold::Fetch => first.env("ROJ_TEST_GATE", &gate.dir),
+            Hold::Write(n) => first
                 .env("ROJ_TEST_PAUSE_DIR", &gate.dir)
                 .env("ROJ_TEST_PAUSE_AT_INTENT_WRITE", n.to_string()),
+            Hold::BeforeLock => first
+                .env("ROJ_TEST_PAUSE_DIR", &gate.dir)
+                .env("ROJ_TEST_PAUSE_BEFORE_LOCK", "1"),
         };
         let mut second = command(h, other, &gate);
         second.env("ROJ_TEST_LOCK_WAITING", gate.pipe("waiting"));
@@ -184,10 +196,14 @@ mod concurrent {
         let tx2 = tx.clone();
         let t2 = std::thread::spawn(move || tx2.send(Event::Second(second.output().unwrap())));
         let mut second_out = None;
+        let mut waited = false;
         // The second command is waiting for the lock, or it did not need to.
         loop {
             match rx.recv().unwrap() {
-                Event::Waiting => break,
+                Event::Waiting => {
+                    waited = true;
+                    break;
+                }
                 Event::Second(o) => {
                     second_out = Some(o);
                     break;
@@ -208,11 +224,15 @@ mod concurrent {
         t2.join().unwrap().unwrap();
         // A signal pipe nobody wrote to keeps its reader blocked; the test process ends it.
         drop(readers);
-        (first_out.unwrap(), second_out.unwrap())
+        Raced {
+            first: first_out.unwrap(),
+            second: second_out.unwrap(),
+            waited,
+        }
     }
 
-    pub(super) fn both_ok(a: &Output, b: &Output) {
-        for o in [a, b] {
+    pub(super) fn both_ok(raced: &Raced) {
+        for o in [&raced.first, &raced.second] {
             assert!(
                 o.status.success(),
                 "{}{}",
@@ -231,12 +251,17 @@ fn two_adds_at_once_register_both_collections() {
     let h = Home::new();
     let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
     let beta_repo = collection(h.dir.path(), "beta", &[("beta-skill", "Second.")]);
-    let (first, second) = concurrent::race(
+    let raced = concurrent::race(
         &h,
         &["add", &path_arg(&alpha_repo), "--yes"],
         &["add", &path_arg(&beta_repo), "--yes"],
+        concurrent::Hold::Fetch,
     );
-    concurrent::both_ok(&first, &second);
+    concurrent::both_ok(&raced);
+    assert!(
+        !raced.waited,
+        "the second command waited for the lock during the first one's fetch"
+    );
     let l = listed(&h);
     assert_eq!(skill(&l, "alpha/alpha-skill").unwrap()["state"], "current");
     assert_eq!(skill(&l, "beta/beta-skill").unwrap()["state"], "current");
@@ -254,12 +279,17 @@ fn an_update_during_an_add_is_kept_and_can_be_undone() {
     let beta_repo = collection(h.dir.path(), "beta", &[("beta-skill", "Second.")]);
     add(&h, &alpha_repo);
     let new = moved(&alpha_repo, "alpha-skill", "First, reworded.");
-    let (first, second) = concurrent::race(
+    let raced = concurrent::race(
         &h,
         &["add", &path_arg(&beta_repo), "--yes"],
         &["update", "alpha", "--yes"],
+        concurrent::Hold::Fetch,
     );
-    concurrent::both_ok(&first, &second);
+    concurrent::both_ok(&raced);
+    assert!(
+        !raced.waited,
+        "the second command waited for the lock during the first one's fetch"
+    );
     let l = listed(&h);
     let alpha = skill(&l, "alpha/alpha-skill").unwrap();
     assert_eq!(alpha["state"], "current");
@@ -276,12 +306,17 @@ fn a_removal_during_an_add_stays_removed() {
     let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
     let beta_repo = collection(h.dir.path(), "beta", &[("beta-skill", "Second.")]);
     add(&h, &alpha_repo);
-    let (first, second) = concurrent::race(
+    let raced = concurrent::race(
         &h,
         &["add", &path_arg(&beta_repo), "--yes"],
         &["remove", "alpha/alpha-skill"],
+        concurrent::Hold::Fetch,
     );
-    concurrent::both_ok(&first, &second);
+    concurrent::both_ok(&raced);
+    assert!(
+        !raced.waited,
+        "the second command waited for the lock during the first one's fetch"
+    );
     let l = listed(&h);
     assert!(skill(&l, "alpha/alpha-skill").is_none(), "{l}");
     assert_eq!(skill(&l, "beta/beta-skill").unwrap()["state"], "current");
@@ -303,12 +338,17 @@ fn an_update_undo_during_an_add_stays_undone() {
         .args(["update", "alpha", "--yes"])
         .assert()
         .success();
-    let (first, second) = concurrent::race(
+    let raced = concurrent::race(
         &h,
         &["add", &path_arg(&beta_repo), "--yes"],
         &["update", "--undo"],
+        concurrent::Hold::Fetch,
     );
-    concurrent::both_ok(&first, &second);
+    concurrent::both_ok(&raced);
+    assert!(
+        !raced.waited,
+        "the second command waited for the lock during the first one's fetch"
+    );
     let l = listed(&h);
     assert_eq!(skill(&l, "alpha/alpha-skill").unwrap()["commit"], old);
     assert_eq!(skill(&l, "beta/beta-skill").unwrap()["state"], "current");
@@ -459,14 +499,79 @@ fn a_command_in_the_middle_of_its_writes_keeps_another_one_waiting() {
     let h = Home::new();
     let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
     let beta_repo = collection(h.dir.path(), "beta", &[("beta-skill", "Second.")]);
-    let (first, second) = concurrent::race_at(
+    let raced = concurrent::race(
         &h,
         &["add", &path_arg(&alpha_repo), "--yes"],
         &["add", &path_arg(&beta_repo), "--yes"],
-        Some(2),
+        concurrent::Hold::Write(2),
     );
-    concurrent::both_ok(&first, &second);
+    concurrent::both_ok(&raced);
+    assert!(raced.waited, "the second command did not wait for the lock");
     let l = listed(&h);
     assert_eq!(skill(&l, "alpha/alpha-skill").unwrap()["state"], "current");
     assert_eq!(skill(&l, "beta/beta-skill").unwrap()["state"], "current");
+}
+
+fn conflict(out: &std::process::Output) {
+    assert!(!out.status.success(), "{out:?}");
+    assert_eq!(json(&out.stdout)["error"]["kind"], "conflict", "{out:?}");
+}
+
+/// Source: ADR-0037, re-read under the lock: an add that planned a new source finds it
+/// registered by another command and refuses, instead of registering it twice.
+#[cfg(unix)]
+#[test]
+fn an_add_whose_source_was_added_meanwhile_is_refused() {
+    let h = Home::new();
+    let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
+    let raced = concurrent::race(
+        &h,
+        &["add", &path_arg(&alpha_repo), "--yes"],
+        &["add", &path_arg(&alpha_repo), "--yes"],
+        concurrent::Hold::BeforeLock,
+    );
+    assert!(raced.second.status.success());
+    conflict(&raced.first);
+    assert_eq!(
+        skill(&listed(&h), "alpha/alpha-skill").unwrap()["state"],
+        "current"
+    );
+}
+
+/// Source: ADR-0037, re-read under the lock: an update planned for a skill that another
+/// command removed meanwhile is refused and the removal stays.
+#[cfg(unix)]
+#[test]
+fn an_update_of_a_skill_removed_meanwhile_is_refused_and_the_removal_stays() {
+    let h = Home::new();
+    let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
+    add(&h, &alpha_repo);
+    moved(&alpha_repo, "alpha-skill", "First, reworded.");
+    let raced = concurrent::race(
+        &h,
+        &["update", "alpha", "--yes"],
+        &["remove", "alpha/alpha-skill"],
+        concurrent::Hold::BeforeLock,
+    );
+    assert!(raced.second.status.success());
+    conflict(&raced.first);
+    assert!(skill(&listed(&h), "alpha/alpha-skill").is_none());
+}
+
+/// Source: ADR-0037, re-read under the lock: skills the person said yes to for removal are
+/// found again, and a removal that another command already made is refused.
+#[cfg(unix)]
+#[test]
+fn an_unused_removal_of_a_skill_removed_meanwhile_is_refused() {
+    let h = Home::new();
+    let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
+    add(&h, &alpha_repo);
+    let raced = concurrent::race(
+        &h,
+        &["remove", "--unused", "--days", "1", "--yes"],
+        &["remove", "alpha/alpha-skill"],
+        concurrent::Hold::BeforeLock,
+    );
+    assert!(raced.second.status.success());
+    conflict(&raced.first);
 }

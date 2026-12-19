@@ -22,5 +22,5 @@ Both were reproduced with the real program.
 
 ## Consequences
 
-Registry writes run one after another; the only waiting is for another command's writes, never for its fetch or its questions.
+Registry writes run one after another; the only waiting is for another command's writes, never for its fetch or its questions, except `roj doctor --fix`: it asks nothing and runs only on a damaged registry, so it fetches a missing copy while it holds the lock rather than re-checking after the fetch.
 A copy of the data folder made while a command runs may carry `registry.intent`; the next command rolls it back.

@@ -640,7 +640,6 @@ struct Item {
     written_hash: String,
 }
 
-/// Writes every planned skill and the undo record; on any failure puts everything back.
 /// Refuses to write a plan made from lock lines another command has since changed.
 fn still_current(scopes: &[&Scope], plan: &Plan) -> Result<()> {
     let moved = |what: &str| {
@@ -665,6 +664,7 @@ fn still_current(scopes: &[&Scope], plan: &Plan) -> Result<()> {
     Ok(())
 }
 
+/// Writes every planned skill and the undo record; on any failure puts everything back.
 fn apply(ctx: &Ctx, scopes: &[&Scope], plan: &Plan) -> Result<()> {
     let batch = batch_id();
     let mut rollback = ctx.rollback();
