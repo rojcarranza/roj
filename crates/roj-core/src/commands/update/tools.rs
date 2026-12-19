@@ -162,12 +162,10 @@ pub(super) fn apply(
     let stored = ctx.store().tools(&scope.id, &plan.source);
     let had_dir = stored.is_dir();
     if had_dir {
-        rollback
-            .moves
-            .mv(&stored, &record_dir.join("tools").join(&plan.source))?;
+        rollback.mv(&stored, &record_dir.join("tools").join(&plan.source))?;
     }
     if plan.staged.is_dir() && !plan.after.is_empty() {
-        rollback.moves.mv(&plan.staged, &stored)?;
+        rollback.mv(&plan.staged, &stored)?;
     }
     lock.set_tools(&plan.source, plan.after.clone());
     Ok(ToolItem {
@@ -185,14 +183,14 @@ pub(super) fn undo(
     item: &ToolItem,
     record_dir: &Path,
     lock: &mut Lock,
-    moves: &mut atomic_file::Moves,
+    rollback: &mut atomic_file::Rollback,
 ) -> Result<()> {
     let stored = ctx.store().tools(&scope.id, &item.source);
     if stored.is_dir() {
-        moves.mv(&stored, &record_dir.join("tools-after").join(&item.source))?;
+        rollback.mv(&stored, &record_dir.join("tools-after").join(&item.source))?;
     }
     if item.had_dir {
-        moves.mv(&record_dir.join("tools").join(&item.source), &stored)?;
+        rollback.mv(&record_dir.join("tools").join(&item.source), &stored)?;
     }
     lock.set_tools(&item.source, item.before.clone());
     Ok(())

@@ -78,6 +78,7 @@ pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
             "--start-line and --remove-start-line cannot go together",
         ));
     }
+    let _registry = ctx.registry_lock()?;
     let file = ctx.machine().manifest;
     let mut manifest = Manifest::load(&file)?;
     let before = atomic_file::read_to_string_if_exists(&file)?;

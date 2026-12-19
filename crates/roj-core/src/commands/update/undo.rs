@@ -2,7 +2,7 @@
 //! A working copy edited after the update is kept aside, never deleted.
 
 use super::{Item, Record, tools, undo_dir};
-use crate::atomic_file::{self, Moves};
+use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::lock::Lock;
 use crate::output::Report;
@@ -13,6 +13,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 
 pub fn update_undo(ctx: &Ctx, only: Option<ScopeKind>) -> Result<UpdateUndoResult> {
+    let _registry = ctx.registry_lock()?;
     let candidates: Vec<(Scope, Record)> = ctx
         .scopes()
         .into_iter()
@@ -121,37 +122,37 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<Restored> {
     let dir = undo_dir(ctx, scope);
     let store = ctx.store();
     let mut lock = Lock::load(&scope.lock)?;
-    let old_lock = atomic_file::read_to_string(&scope.lock).ok();
-    let mut moves = Moves::default();
+    let mut rollback = ctx.rollback();
     let mut kept: Vec<(String, String)> = Vec::new();
     let result = (|| -> Result<()> {
+        rollback.will_save(&scope.lock)?;
         for (n, item) in record.items.iter().enumerate() {
             let slot = dir.join("skills").join(n.to_string());
             let work = store.work(&scope.id, &item.source, &item.skill);
             let meta = store.meta_file(&scope.id, &item.source, &item.skill);
             if work.is_dir() {
                 if skill::hash_dir(&work)? == item.written_hash {
-                    moves.mv(&work, &slot.join("after"))?;
+                    rollback.mv(&work, &slot.join("after"))?;
                 } else {
                     let aside = kept_dir(ctx, scope, record, item);
-                    moves.mv(&work, &aside)?;
+                    rollback.mv(&work, &aside)?;
                     kept.push((format!("{}/{}", item.source, item.skill), display(&aside)));
                 }
             }
             if meta.is_file() {
-                moves.mv(&meta, &slot.join("after-meta.toml"))?;
+                rollback.mv(&meta, &slot.join("after-meta.toml"))?;
             }
             if item.had_work {
-                moves.mv(&slot.join("work"), &work)?;
+                rollback.mv(&slot.join("work"), &work)?;
             }
             if item.had_meta {
-                moves.mv(&slot.join("meta.toml"), &meta)?;
+                rollback.mv(&slot.join("meta.toml"), &meta)?;
             }
             for c in &item.kept_pristine {
                 let pristine = store.pristine(&item.source, &item.skill, c);
                 // The same commit may have been fetched again since: keep that copy.
                 if !pristine.exists() {
-                    moves.mv(&slot.join("pristine").join(c), &pristine)?;
+                    rollback.mv(&slot.join("pristine").join(c), &pristine)?;
                 }
             }
             match &item.before {
@@ -169,22 +170,19 @@ fn undo_scope(ctx: &Ctx, scope: &Scope, record: &Record) -> Result<Restored> {
                 && !pristine_in_use(ctx, scope, &lock, &item.source, &item.skill, c)
             {
                 let slot = dir.join("skills").join(n.to_string());
-                moves.mv(&pristine, &slot.join("after-pristine"))?;
+                rollback.mv(&pristine, &slot.join("after-pristine"))?;
             }
         }
         for item in &record.tools {
-            tools::undo(ctx, scope, item, &dir, &mut lock, &mut moves)?;
+            tools::undo(ctx, scope, item, &dir, &mut lock, &mut rollback)?;
         }
         lock.save(&scope.lock)
     })();
     if let Err(e) = result {
-        moves.rollback();
-        let _ = match &old_lock {
-            Some(text) => atomic_file::write(&scope.lock, text),
-            None => atomic_file::remove_file(&scope.lock),
-        };
+        rollback.undo_all();
         return Err(e);
     }
+    rollback.commit();
     atomic_file::remove_dir_all(&dir)?;
     let names = record
         .items

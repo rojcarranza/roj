@@ -1,6 +1,6 @@
 //! The steps of `roj add` that check, copy and save, each undoing its own writes on failure.
 
-use crate::atomic_file;
+use crate::atomic_file::{self, Rollback};
 use crate::error::{Error, Kind, Result};
 use crate::index::Target;
 use crate::lock::{Entry, Lock};
@@ -11,17 +11,6 @@ use crate::skill::{self, Found};
 use crate::store::Meta;
 use crate::tool::{self, Brought};
 use std::path::{Path, PathBuf};
-
-/// Undoes the copies of a failed add, so a failure writes nothing.
-pub(super) fn remove_installed(paths: &[PathBuf]) {
-    for p in paths {
-        let _ = if p.is_dir() {
-            atomic_file::remove_dir_all(p)
-        } else {
-            atomic_file::remove_file(p)
-        };
-    }
-}
 
 pub(super) struct Stage(pub(super) PathBuf);
 
@@ -154,38 +143,46 @@ pub(super) fn check_no_stray_copies(
     Ok(())
 }
 
-/// Copies each fresh skill into the store. Returns every path made, for undoing a later
-/// failure, and the lock entries to write. A failure here undoes its own copies.
+/// Where a source was fetched and the licence found there.
+#[derive(Clone, Copy)]
+pub(super) struct Pinned<'a> {
+    pub(super) commit: &'a str,
+    pub(super) git_ref: Option<&'a str>,
+    pub(super) licence: &'a str,
+}
+
+/// Copies each fresh skill into the store, writing each path made into the intent first so a
+/// later failure, or a kill, takes it away again. Returns the lock entries to write.
 pub(super) fn install_copies(
     ctx: &Ctx,
     scope: &Scope,
     target: &Target,
     fresh: &[&Found],
-    commit: &str,
-    git_ref: Option<&str>,
-    licence: &str,
-) -> Result<(Vec<PathBuf>, Vec<Entry>)> {
+    pinned: &Pinned<'_>,
+    rollback: &mut Rollback,
+) -> Result<Vec<Entry>> {
+    let Pinned {
+        commit,
+        git_ref,
+        licence,
+    } = *pinned;
     let store = ctx.store();
-    let mut installed: Vec<PathBuf> = Vec::new();
     let mut new_entries = Vec::new();
     for f in fresh {
         let hash = skill::hash_dir(&f.dir)?;
         // Another scope may already use this untouched copy; a failed add must not delete it.
         let pristine = store.pristine(&target.name, &f.name, commit);
         if !pristine.exists() {
-            installed.push(pristine);
+            rollback.will_write(&pristine)?;
         }
-        installed.push(store.work(&scope.id, &target.name, &f.name));
-        installed.push(store.meta_file(&scope.id, &target.name, &f.name));
+        rollback.will_write(&store.work(&scope.id, &target.name, &f.name))?;
+        rollback.will_write(&store.meta_file(&scope.id, &target.name, &f.name))?;
         let meta = Meta {
             commit: commit.to_string(),
             hash: hash.clone(),
             licence: Some(licence.to_string()),
         };
-        if let Err(e) = store.install(&scope.id, &target.name, &f.name, &f.dir, &meta) {
-            remove_installed(&installed);
-            return Err(e);
-        }
+        store.install(&scope.id, &target.name, &f.name, &f.dir, &meta)?;
         new_entries.push(Entry {
             name: format!("{}/{}", target.name, f.name),
             repo: target.repo.clone(),
@@ -196,18 +193,18 @@ pub(super) fn install_copies(
             copied: Some(crate::clock::today()),
         });
     }
-    Ok((installed, new_entries))
+    Ok(new_entries)
 }
 
-/// Stores the tools a source brings, entries and scripts, at the fetched commit, and adds
-/// the folder to `installed` so a later failure takes it away again. Nothing is run.
+/// Stores the tools a source brings, entries and scripts, at the fetched commit, and writes
+/// the folder into the intent so a later failure takes it away again. Nothing is run.
 pub(super) fn install_tools(
     ctx: &Ctx,
     scope: &Scope,
     repo_dir: &Path,
     source: &str,
     brought: &[Brought],
-    installed: &mut Vec<PathBuf>,
+    rollback: &mut Rollback,
 ) -> Result<()> {
     if brought.is_empty() {
         return Ok(());
@@ -217,34 +214,37 @@ pub(super) fn install_tools(
     if dir.exists() {
         atomic_file::remove_dir_all(&dir)?;
     }
-    installed.push(dir.clone());
-    if let Err(e) = tool::stage(repo_dir, brought, &dir) {
-        remove_installed(installed);
-        return Err(e);
+    rollback.will_write(&dir)?;
+    tool::stage(repo_dir, brought, &dir)
+}
+
+/// Puts the source and its new lines into the manifest and lock held in memory.
+pub(super) fn register(
+    manifest: &mut Manifest,
+    lock: &mut Lock,
+    source: &Source,
+    entries: Vec<Entry>,
+    tools: Option<Vec<crate::lock::ToolEntry>>,
+) -> Result<()> {
+    manifest.put_source(source)?;
+    for e in entries {
+        lock.put(e);
+    }
+    if let Some(lines) = tools {
+        lock.set_tools(&source.name, lines);
     }
     Ok(())
 }
 
-/// Writes the lock, then the manifest; if either fails the copies and the old lock come back.
-pub(super) fn save_or_undo(
+/// Writes the lock, then the manifest; the caller undoes everything if either fails.
+pub(super) fn save(
     scope: &Scope,
     lock: &mut Lock,
     manifest: &Manifest,
-    installed: &[PathBuf],
+    rollback: &mut Rollback,
 ) -> Result<()> {
-    let old_lock = atomic_file::read_to_string(&scope.lock).ok();
-    let saved = lock.save(&scope.lock).and_then(|()| manifest.save());
-    if let Err(e) = saved {
-        remove_installed(installed);
-        match old_lock {
-            Some(text) => {
-                let _ = atomic_file::write(&scope.lock, text);
-            }
-            None => {
-                let _ = atomic_file::remove_file(&scope.lock);
-            }
-        }
-        return Err(e);
-    }
-    Ok(())
+    rollback.will_save(&scope.lock)?;
+    rollback.will_save(&scope.manifest)?;
+    lock.save(&scope.lock)?;
+    manifest.save()
 }

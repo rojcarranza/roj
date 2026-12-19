@@ -2,8 +2,9 @@
 //! names the path it was about, plus the helpers that keep a failed write from leaving half
 //! a file and let a failed command put everything back.
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Kind, Result};
 use crate::paths::display;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Writes beside the target and renames over it, so a reader sees the old file or the new one.
@@ -42,27 +43,6 @@ pub(crate) fn write_person_file(path: &Path, text: &str) -> Result<()> {
         return Err(e);
     }
     Ok(())
-}
-
-/// Moves that can be taken back, so a failure part-way leaves everything where it was.
-#[derive(Default)]
-pub(crate) struct Moves(Vec<(PathBuf, PathBuf)>);
-
-impl Moves {
-    pub(crate) fn mv(&mut self, from: &Path, to: &Path) -> Result<()> {
-        if let Some(p) = to.parent() {
-            create_dir_all(p)?;
-        }
-        rename(from, to)?;
-        self.0.push((from.to_path_buf(), to.to_path_buf()));
-        Ok(())
-    }
-
-    pub(crate) fn rollback(&mut self) {
-        while let Some((from, to)) = self.0.pop() {
-            let _ = std::fs::rename(to, from);
-        }
-    }
 }
 
 /// Shared by the undo records one command writes, so one undo restores them all.
@@ -178,28 +158,121 @@ pub(crate) fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf> {
     at(path.as_ref(), dunce::canonicalize(path.as_ref()))
 }
 
-/// What a command has done so far, so a failure part-way can put all of it back.
-#[derive(Default)]
+/// What a registry command has done so far, kept in an intent file beside the registry lock,
+/// so a failure part-way puts all of it back, and so does the next command if this one was
+/// killed. Each step is written down before it is done: undoing a step that never happened
+/// is harmless, while one that happened and was not written down could not be undone.
+#[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Rollback {
-    pub(crate) moves: Moves,
+    #[serde(skip)]
+    intent: Option<PathBuf>,
+    moves: Vec<(PathBuf, PathBuf)>,
     /// Old undo slots wait aside until the whole command has succeeded.
-    pub(crate) parked: Vec<(PathBuf, PathBuf)>,
+    parked: Vec<(PathBuf, PathBuf)>,
     /// Only folders this run made may be deleted on failure; an older record that could not
     /// be parked is the one the last undo needs.
-    pub(crate) created: Vec<PathBuf>,
-    /// Files this run wrote that did not exist before.
-    pub(crate) written: Vec<PathBuf>,
+    created: Vec<PathBuf>,
+    /// Files and folders this run makes that did not exist before.
+    written: Vec<PathBuf>,
     /// Each lock and manifest as it stood before this run wrote it.
-    pub(crate) saved: Vec<(PathBuf, Option<String>)>,
+    saved: Vec<(PathBuf, Option<String>)>,
 }
 
 impl Rollback {
+    /// Starts a command's intent; `intent` is where it is written down.
+    pub(crate) fn begin(intent: PathBuf) -> Rollback {
+        Rollback {
+            intent: Some(intent),
+            ..Rollback::default()
+        }
+    }
+
+    /// Takes back what the intent file at `intent` says a killed command did, then deletes it.
+    pub(crate) fn recover(intent: &Path) -> Result<()> {
+        let text = read_to_string(intent)?;
+        let mut rollback: Rollback = serde_json::from_str(&text).map_err(|e| {
+            Error::new(
+                Kind::Parse,
+                format!("{} is not an intent record: {e}", display(intent)),
+            )
+            .next("move it away and run the command again")
+        })?;
+        rollback.undo_all();
+        remove_file(intent)
+    }
+
+    /// Writes the intent down. A failure to write it stops the command before its next step.
+    fn persist(&self) -> Result<()> {
+        let Some(path) = &self.intent else {
+            return Ok(());
+        };
+        let text =
+            serde_json::to_string(self).map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
+        write_atomic(path, &text)?;
+        fail_point();
+        Ok(())
+    }
+
+    pub(crate) fn mv(&mut self, from: &Path, to: &Path) -> Result<()> {
+        if let Some(p) = to.parent() {
+            create_dir_all(p)?;
+        }
+        self.moves.push((from.to_path_buf(), to.to_path_buf()));
+        self.persist()?;
+        if let Err(e) = rename(from, to) {
+            self.moves.pop();
+            self.persist()?;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// Moves an old undo slot aside until the command has succeeded.
+    pub(crate) fn park(&mut self, slot: &Path, aside: &Path) -> Result<()> {
+        self.parked.push((slot.to_path_buf(), aside.to_path_buf()));
+        self.persist()?;
+        if let Err(e) = rename(slot, aside) {
+            self.parked.pop();
+            self.persist()?;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// Call before making `dir`: a failure deletes it, whatever it holds by then.
+    pub(crate) fn will_create(&mut self, dir: &Path) -> Result<()> {
+        self.created.push(dir.to_path_buf());
+        self.persist()
+    }
+
+    /// Call before making the file or folder `path`, which did not exist.
+    pub(crate) fn will_write(&mut self, path: &Path) -> Result<()> {
+        self.written.push(path.to_path_buf());
+        self.persist()
+    }
+
+    /// Call before changing the file `path`: a failure puts back what it holds now.
+    pub(crate) fn will_save(&mut self, path: &Path) -> Result<()> {
+        self.saved
+            .push((path.to_path_buf(), read_to_string(path).ok()));
+        self.persist()
+    }
+
     pub(crate) fn undo_all(&mut self) {
         // New files first, so the moves back land where they started.
-        for file in &self.written {
-            let _ = remove_file(file);
+        for path in &self.written {
+            let _ = if path.is_dir() {
+                remove_dir_all(path)
+            } else {
+                remove_file(path)
+            };
         }
-        self.moves.rollback();
+        // A replayed intent may list a move that was never made, or already put back.
+        for (from, to) in self.moves.iter().rev() {
+            if to.exists() && !from.exists() {
+                let _ = std::fs::rename(to, from);
+            }
+        }
         for (path, old) in self.saved.iter().rev() {
             let _ = match old {
                 Some(text) => write(path, text),
@@ -210,16 +283,44 @@ impl Rollback {
             let _ = remove_dir_all(dir);
         }
         for (orig, aside) in self.parked.iter().rev() {
-            let _ = rename(aside, orig);
+            if aside.exists() {
+                let _ = rename(aside, orig);
+            }
+        }
+        if let Some(path) = &self.intent {
+            let _ = remove_file(path);
         }
     }
 
-    pub(crate) fn discard_parked(&self) {
+    /// The command's changes stand. Dropping the intent comes first, so a kill after it only
+    /// leaves old slots aside, never a half-finished command.
+    pub(crate) fn commit(&self) {
+        fail_point();
+        if let Some(path) = &self.intent {
+            let _ = remove_file(path);
+        }
         for (_, aside) in &self.parked {
             let _ = remove_dir_all(aside);
         }
     }
 }
+
+/// Lets a test end the program after its n-th step on the intent file, to show what the next
+/// command makes of a command killed at that point. Not in release builds.
+#[cfg(debug_assertions)]
+fn fail_point() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static STEPS: AtomicUsize = AtomicUsize::new(0);
+    let stop_at = std::env::var("ROJ_TEST_ABORT_AFTER_INTENT_WRITES")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok());
+    if stop_at == Some(STEPS.fetch_add(1, Ordering::SeqCst) + 1) {
+        std::process::abort();
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn fail_point() {}
 
 /// Names the path in an io error, so a failure says which file it was about.
 fn at<T>(path: &Path, result: std::io::Result<T>) -> Result<T> {

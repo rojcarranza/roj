@@ -44,6 +44,7 @@ pub fn update(
                 .next("roj update <source>/<skill> --resolve mine, or --resolve theirs"),
         );
     }
+    let _registry = ctx.registry_lock()?;
     let mut all = Vec::new();
     for scope in ctx.scopes() {
         if args.scope.is_none_or(|k| k == scope.kind) {
@@ -640,7 +641,7 @@ struct Item {
 /// Writes every planned skill and the undo record; on any failure puts everything back.
 fn apply(ctx: &Ctx, scopes: &[&Scope], plan: &Plan) -> Result<()> {
     let batch = batch_id();
-    let mut rollback = atomic_file::Rollback::default();
+    let mut rollback = ctx.rollback();
     let mut scope_ids: Vec<usize> = plan.planned.iter().map(|p| p.scope).collect();
     scope_ids.extend(plan.tools.iter().map(|t| t.scope));
     scope_ids.sort_unstable();
@@ -651,7 +652,7 @@ fn apply(ctx: &Ctx, scopes: &[&Scope], plan: &Plan) -> Result<()> {
             return Err(e);
         }
     }
-    rollback.discard_parked();
+    rollback.commit();
     Ok(())
 }
 
@@ -668,10 +669,9 @@ fn apply_scope(
     let record_dir = undo_dir(ctx, scope);
     if record_dir.exists() {
         let aside = record_dir.with_extension(format!("old{batch}"));
-        atomic_file::rename(&record_dir, &aside)?;
-        rollback.parked.push((record_dir.clone(), aside));
+        rollback.park(&record_dir, &aside)?;
     }
-    rollback.created.push(record_dir.clone());
+    rollback.will_create(&record_dir)?;
     let ours: Vec<&Planned> = plan.planned.iter().filter(|p| p.scope == si).collect();
     let mut items = Vec::new();
     for (n, p) in ours.iter().enumerate() {
@@ -681,21 +681,21 @@ fn apply_scope(
         let meta = store.meta_file(&scope.id, &p.source, &p.skill);
         let had_work = work.is_dir();
         if had_work {
-            rollback.moves.mv(&work, &slot.join("work"))?;
+            rollback.mv(&work, &slot.join("work"))?;
         }
         let had_meta = meta.is_file();
         if had_meta {
-            rollback.moves.mv(&meta, &slot.join("meta.toml"))?;
+            rollback.mv(&meta, &slot.join("meta.toml"))?;
         }
-        rollback.moves.mv(&p.staged.join("work"), &work)?;
+        rollback.mv(&p.staged.join("work"), &work)?;
         let pristine = store.pristine(&p.source, &p.skill, &p.after.commit);
         let made_pristine = !pristine.exists();
         if made_pristine {
             let copy = p.staged.join("pristine");
             skill::copy_dir(&p.upstream, &copy)?;
-            rollback.moves.mv(&copy, &pristine)?;
+            rollback.mv(&copy, &pristine)?;
         }
-        rollback.written.push(meta);
+        rollback.will_write(&meta)?;
         store.write_meta(
             &scope.id,
             &p.source,
@@ -725,7 +725,7 @@ fn apply_scope(
             let old = store.pristine(&p.source, &p.skill, c);
             if old.is_dir() && !pristine_in_use(ctx, scope, &lock, &p.source, &p.skill, c) {
                 let slot = record_dir.join("skills").join(n.to_string());
-                rollback.moves.mv(&old, &slot.join("pristine").join(c))?;
+                rollback.mv(&old, &slot.join("pristine").join(c))?;
                 items[n].kept_pristine.push(c.clone());
             }
         }
@@ -748,10 +748,7 @@ fn apply_scope(
     })
     .map_err(|e| Error::new(Kind::Internal, e.to_string()))?;
     crate::atomic_file::write_atomic(&record_dir.join("record.json"), &text)?;
-    rollback.saved.push((
-        scope.lock.clone(),
-        atomic_file::read_to_string(&scope.lock).ok(),
-    ));
+    rollback.will_save(&scope.lock)?;
     lock.save(&scope.lock)?;
     Ok(())
 }

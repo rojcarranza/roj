@@ -154,6 +154,9 @@ pub fn snapshot(dir: &Path) -> std::collections::BTreeMap<String, Option<Vec<u8>
         for entry in entries {
             let path = entry.unwrap().path();
             let rel = path_arg(path.strip_prefix(root).unwrap());
+            if rel.ends_with("registry.lock") {
+                continue;
+            }
             if path.is_dir() {
                 out.insert(rel, None);
                 walk(root, &path, out);
@@ -164,6 +167,28 @@ pub fn snapshot(dir: &Path) -> std::collections::BTreeMap<String, Option<Vec<u8>
     }
     let mut out = std::collections::BTreeMap::new();
     walk(dir, dir, &mut out);
+    // The registry lock file is made by any command that looks at the registry and holds
+    // nothing, so it is left out, and the folders made only to hold it count as not there.
+    let mut holders: Vec<String> = out
+        .keys()
+        .filter(|rel| dir.join(rel).join("registry.lock").exists())
+        .flat_map(|rel| {
+            let mut chain = vec![rel.clone()];
+            let mut up = rel.as_str();
+            while let Some((parent, _)) = up.rsplit_once('/') {
+                chain.push(parent.to_string());
+                up = parent;
+            }
+            chain
+        })
+        .collect();
+    holders.sort_by_key(|rel| std::cmp::Reverse(rel.len()));
+    holders.dedup();
+    for rel in holders {
+        if !out.keys().any(|k| k.starts_with(&format!("{rel}/"))) {
+            out.remove(&rel);
+        }
+    }
     out
 }
 

@@ -24,6 +24,8 @@ pub struct DoctorArgs {
 }
 
 pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
+    // A fix moves files and rewrites the lock, so it waits for any registry command.
+    let _registry = args.fix.then(|| ctx.registry_lock()).transpose()?;
     let mut errors: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     let mut fixed: Vec<String> = Vec::new();

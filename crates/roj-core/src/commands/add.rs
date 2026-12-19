@@ -40,6 +40,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     if !crate::lock::safe_address(&target.repo) {
         return Err(Error::new(Kind::Usage, "an address may not start with '-'"));
     }
+    let _registry = ctx.registry_lock()?;
     let scope = target_scope(ctx, args.project)?;
     let mut manifest = Manifest::load(&scope.manifest)?;
     manifest.check_sources_editable()?;
@@ -83,48 +84,43 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         &mut manifest,
     )?;
 
-    let (mut installed, new_entries) = steps::install_copies(
-        ctx,
-        &scope,
-        &target,
-        &fresh,
-        &commit,
-        git_ref.as_deref(),
-        &trust.licence,
-    )?;
-    steps::install_tools(
-        ctx,
-        &scope,
-        &repo_dir,
-        &target.name,
-        &brought,
-        &mut installed,
-    )?;
-
-    let put = manifest.put_source(&Source {
-        name: target.name.clone(),
-        repo: target.repo.clone(),
-        git_ref: git_ref.clone(),
-        skills: skills_list(existing.as_ref(), &wanted),
-    });
-    if let Err(e) = put {
-        steps::remove_installed(&installed);
+    let mut rollback = ctx.rollback();
+    let saved = (|| {
+        let new_entries = steps::install_copies(
+            ctx,
+            &scope,
+            &target,
+            &fresh,
+            &steps::Pinned {
+                commit: &commit,
+                git_ref: git_ref.as_deref(),
+                licence: &trust.licence,
+            },
+            &mut rollback,
+        )?;
+        steps::install_tools(
+            ctx,
+            &scope,
+            &repo_dir,
+            &target.name,
+            &brought,
+            &mut rollback,
+        )?;
+        let source = Source {
+            name: target.name.clone(),
+            repo: target.repo.clone(),
+            git_ref: git_ref.clone(),
+            skills: skills_list(existing.as_ref(), &wanted),
+        };
+        let tools = tool_lines(&target, git_ref.as_deref(), &commit, &brought);
+        steps::register(&mut manifest, &mut lock, &source, new_entries, tools)?;
+        steps::save(&scope, &mut lock, &manifest, &mut rollback)
+    })();
+    if let Err(e) = saved {
+        rollback.undo_all();
         return Err(e);
     }
-    for e in new_entries {
-        lock.put(e);
-    }
-    if !brought.is_empty() {
-        let lines = tool::entries(
-            &target.name,
-            &target.repo,
-            git_ref.as_deref(),
-            &commit,
-            &brought,
-        );
-        lock.set_tools(&target.name, lines);
-    }
-    steps::save_or_undo(&scope, &mut lock, &manifest, &installed)?;
+    rollback.commit();
 
     Ok(AddResult {
         registered: fresh.len(),
@@ -170,6 +166,17 @@ fn brought_tools(repo_dir: &Path, whole: bool, lock: &Lock, source: &str) -> Res
     } else {
         Ok(Vec::new())
     }
+}
+
+/// The tool lines of a collection registered whole, none when it brings no tools.
+fn tool_lines(
+    target: &index::Target,
+    git_ref: Option<&str>,
+    commit: &str,
+    brought: &[Brought],
+) -> Option<Vec<crate::lock::ToolEntry>> {
+    (!brought.is_empty())
+        .then(|| tool::entries(&target.name, &target.repo, git_ref, commit, brought))
 }
 
 fn full_names(source: &str, fresh: &[&Found]) -> Vec<String> {
