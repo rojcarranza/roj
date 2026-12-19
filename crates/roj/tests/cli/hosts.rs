@@ -421,3 +421,74 @@ fn setup_finds_vs_code_by_the_folder_its_wsl_extension_creates() {
     assert_eq!(out["hosts"][0]["host"], "copilot-vscode");
     assert_eq!(skill_files(&h), [".agents/skills/roj/SKILL.md"]);
 }
+
+/// Source: the bug where `--start-line` replaced a linked instruction file with a plain copy: a linked
+/// `~/.claude/CLAUDE.md` stays a link when `--start-line` adds and `--remove-start-line` takes out the line; the real file in the
+/// dotfiles folder is the one that changes, and keeps its permissions.
+#[cfg(unix)]
+#[test]
+fn the_start_line_is_written_through_a_linked_instruction_file() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let h = Home::new();
+    let mine = "# My rules\n\nUse tabs.\n";
+    write(h.dir.path(), "dotfiles/CLAUDE.md", mine);
+    let real = h.dir.path().join("dotfiles/CLAUDE.md");
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let link = h.dir.path().join(".claude/CLAUDE.md");
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let is_link = || {
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    };
+
+    setup(&h, &["--hosts", "claude-code", "--start-line"]);
+    assert!(is_link(), "the start line replaced the link with a copy");
+    let text = read(&h, "dotfiles/CLAUDE.md");
+    assert!(text.starts_with(mine) && text.contains(START_LINE));
+    assert_eq!(std::fs::metadata(&real).unwrap().mode() & 0o777, 0o600);
+
+    setup(&h, &["--hosts", "claude-code", "--remove-start-line"]);
+    assert!(is_link());
+    assert_eq!(read(&h, "dotfiles/CLAUDE.md"), mine);
+}
+
+/// Source: the same bug: taking the start line out of a linked file that holds nothing else
+/// empties the real file and keeps the link, instead of deleting the link.
+#[cfg(unix)]
+#[test]
+fn removing_the_start_line_from_a_linked_file_with_nothing_else_keeps_the_link() {
+    let h = Home::new();
+    write(h.dir.path(), "dotfiles/CLAUDE.md", "");
+    let real = h.dir.path().join("dotfiles/CLAUDE.md");
+    let link = h.dir.path().join(".claude/CLAUDE.md");
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    setup(&h, &["--hosts", "claude-code", "--start-line"]);
+    assert!(read(&h, "dotfiles/CLAUDE.md").contains(START_LINE));
+    setup(&h, &["--hosts", "claude-code", "--remove-start-line"]);
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(read(&h, "dotfiles/CLAUDE.md"), "");
+}
+
+/// Source: the tech spec, "every target is checked before the first write": an instruction
+/// file setup cannot read stops it before the skill files are written.
+#[test]
+fn an_unreadable_instruction_file_stops_setup_before_any_write() {
+    let h = Home::new();
+    std::fs::create_dir_all(h.dir.path().join(".claude/CLAUDE.md")).unwrap();
+    let out = h
+        .roj()
+        .args(["setup", "--hosts", "claude-code", "--start-line"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(!h.dir.path().join(".claude/skills/roj/SKILL.md").exists());
+}

@@ -169,7 +169,7 @@ enum Target {
     },
     Mcp {
         config: std::path::PathBuf,
-        text: String,
+        roj: std::path::PathBuf,
         plan: Write,
     },
 }
@@ -192,7 +192,11 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
             };
             plans.push(HostPlan {
                 host: h,
-                target: Target::Mcp { config, text, plan },
+                target: Target::Mcp {
+                    config,
+                    roj: roj.clone(),
+                    plan,
+                },
             });
             continue;
         }
@@ -267,9 +271,23 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     written,
                 });
             }
-            Target::Mcp { config, text, plan } => {
-                if *plan != Write::Same {
-                    atomic_file::write_person_file(config, text)?;
+            Target::Mcp { config, roj, plan } => {
+                // Read again right before writing: another program may have added an entry
+                // since the plan, and the entry must be put into what is there now.
+                let mut plan = *plan;
+                if plan != Write::Same {
+                    let old = mcp_config::read(config)?;
+                    let text = mcp_config::with_entry(config, old.as_deref(), roj)?;
+                    plan = if old.as_deref() == Some(text.as_str()) {
+                        Write::Same
+                    } else if old.is_some() {
+                        Write::Replace
+                    } else {
+                        Write::New
+                    };
+                    if plan != Write::Same {
+                        atomic_file::write_person_file(config, &text)?;
+                    }
                 }
                 rows.push(HostRow {
                     host: p.host.id,
@@ -278,7 +296,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     mcp_config: Some(display(config)),
                     crew_file: None,
                     shared_with: None,
-                    written: label(*plan),
+                    written: label(plan),
                 });
             }
         }
@@ -297,10 +315,35 @@ fn label(w: Write) -> &'static str {
 /// One instruction file the start line is added to or taken out of.
 struct LineEdit {
     file: std::path::PathBuf,
-    /// The file as it will be; none removes it.
-    text: Option<String>,
-    write: bool,
-    on: bool,
+    intent: Intent,
+}
+
+#[derive(Clone, Copy)]
+enum Intent {
+    Add,
+    Remove,
+    Keep,
+}
+
+/// Whether to write, whether the line is on afterwards, and the file as it will be (none
+/// removes it), for the file as it is now.
+fn decide(intent: Intent, old: Option<&str>) -> (bool, bool, Option<String>) {
+    match intent {
+        Intent::Add => {
+            let text = host::with_start_line(old.unwrap_or_default());
+            (old != Some(text.as_str()), true, Some(text))
+        }
+        Intent::Remove if old.is_some() => {
+            let old = old.unwrap_or_default();
+            let text = host::without_start_line(old);
+            (text != old, false, (!text.is_empty()).then_some(text))
+        }
+        _ => (
+            false,
+            old.is_some_and(host::has_start_line),
+            old.map(String::from),
+        ),
+    }
 }
 
 /// What the start line flags would do, with nothing written. Nothing touches an instruction
@@ -330,45 +373,47 @@ fn plan_start_line(
         if edits.iter().any(|e: &LineEdit| e.file == file) {
             continue;
         }
-        let old = atomic_file::read_to_string_if_exists(&file)?;
-        let mut edit = LineEdit {
-            text: old.clone(),
-            file,
-            write: false,
-            on: old.as_deref().is_some_and(host::has_start_line),
+        let intent = if args.start_line {
+            Intent::Add
+        } else if args.remove_start_line {
+            Intent::Remove
+        } else {
+            Intent::Keep
         };
-        if args.start_line {
-            let text = host::with_start_line(old.as_deref().unwrap_or_default());
-            edit.write = old.as_deref() != Some(text.as_str());
-            edit.text = Some(text);
-            edit.on = true;
-        } else if args.remove_start_line
-            && let Some(old) = old
-        {
-            let text = host::without_start_line(&old);
-            edit.write = text != old;
-            edit.text = (!text.is_empty()).then_some(text);
-            edit.on = false;
-        }
+        // A file that cannot be read is refused now, before anything is written.
+        atomic_file::read_to_string_if_exists(&file)?;
+        let edit = LineEdit { file, intent };
         edits.push(edit);
     }
     Ok((edits, skipped))
+}
+
+fn is_link(path: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
 fn apply_start_line(
     plan: &(Vec<LineEdit>, Vec<String>),
 ) -> Result<(&'static str, Vec<String>, Vec<String>)> {
     let mut files = Vec::new();
+    let mut on = false;
     for e in &plan.0 {
-        if e.write {
-            match &e.text {
-                Some(text) => atomic_file::write_atomic(&e.file, text)?,
+        // Read again just before writing: the plan may be seconds old, and an edit made since
+        // must be kept, not overwritten with the plan's copy.
+        let old = atomic_file::read_to_string_if_exists(&e.file)?;
+        let (write, line_on, text) = decide(e.intent, old.as_deref());
+        on |= line_on;
+        if write {
+            match &text {
+                // Written through a link, so a linked instruction file stays linked.
+                Some(text) => atomic_file::write_person_file(&e.file, text)?,
+                // A link is emptied through, never deleted: its target is the person's file.
+                None if is_link(&e.file) => atomic_file::write_person_file(&e.file, "")?,
                 None => atomic_file::remove_file(&e.file)?,
             }
             files.push(display(&e.file));
         }
     }
-    let on = plan.0.iter().any(|e| e.on);
     Ok((if on { "on" } else { "off" }, files, plan.1.clone()))
 }
 
@@ -461,5 +506,58 @@ impl Report for SetupResult {
 
     fn next(&self) -> Option<String> {
         (self.memory == StoreKind::Sync).then(|| "roj sync".into())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// Source: the bug where an edit made between setup's read and its write was lost: an edit
+    /// made after the plan is kept, not overwritten with the plan's old copy.
+    #[test]
+    fn an_edit_made_after_the_plan_survives_the_start_line_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("CLAUDE.md");
+        std::fs::write(&file, "# Mine\n").unwrap();
+        let plan = (
+            vec![LineEdit {
+                file: file.clone(),
+                intent: Intent::Add,
+            }],
+            Vec::new(),
+        );
+        std::fs::write(&file, "# Mine\n\nAdded meanwhile.\n").unwrap();
+        let (state, files, _) = apply_start_line(&plan).unwrap();
+        assert_eq!(state, "on");
+        assert_eq!(files.len(), 1);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("Added meanwhile."), "edit lost: {text}");
+        assert!(host::has_start_line(&text));
+    }
+
+    /// Source: the same lost-edit bug for the MCP config: an entry another program adds after
+    /// the plan is kept beside Roj's.
+    #[test]
+    fn an_entry_added_after_the_plan_survives_the_mcp_config_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("claude_desktop_config.json");
+        std::fs::write(&config, "{}").unwrap();
+        let roj = std::path::PathBuf::from("/bin/roj");
+        let plans = vec![HostPlan {
+            host: host::HOSTS[0],
+            target: Target::Mcp {
+                config: config.clone(),
+                roj,
+                plan: Write::Replace,
+            },
+        }];
+        std::fs::write(&config, r#"{"mcpServers":{"other":{"command":"x"}}}"#).unwrap();
+        write_hosts(&plans).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+        assert_eq!(v["mcpServers"]["other"]["command"], "x");
+        assert!(v["mcpServers"]["roj"].is_object());
     }
 }
