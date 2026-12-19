@@ -19,7 +19,7 @@ Local only; a hosted service; one shared file merged by Git.
 
 A project store shares needs with everyone who reads the repository.
 Two machines syncing one journal is designed, not built.
-Sync carries the journal and, later, the notes; it does not sync `roj.toml`.
+Sync carries the journal and the notes; it does not sync `roj.toml`.
 
 ## Traces to
 

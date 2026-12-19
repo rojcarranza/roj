@@ -39,8 +39,8 @@ fixtures/                  real skill edits the merge is checked on; later, more
 docs/                      these documents
 ```
 
-`roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
+`roj-core` modules: `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `notes`, `host`, `check`, `output`, `error`.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes, moves that roll back, scratch folders), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `textdiff` (a script's changed lines), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 `scripts/` holds the install smoke test, the intent check and the quick check; `.github/workflows/gate.yml` runs the gate on the three systems.
@@ -54,7 +54,7 @@ The async runtime is used only inside `roj mcp`.
 | data | `~/.local/share/roj` | `%LOCALAPPDATA%/roj` | store, journal, ledgers, allow list, undo state, sync clones |
 
 `ROJ_HOME`, when set, replaces both with `$ROJ_HOME/config` and `$ROJ_HOME/data`; tests use a scratch `ROJ_HOME`.
-A project's own files are `roj.toml` and `roj.lock` in its root, and `.roj/` when its memory store is `project`.
+A project's own files are `roj.toml` and `roj.lock` in its root, and `.roj/` when its memory store is `project`; a project store also keeps the four notes files in the project's root.
 On Windows Roj prints every path with forward slashes.
 
 ```text
@@ -62,7 +62,8 @@ data/
   store/pristine/<source>/<skill>@<commit>/   untouched copy as installed
   store/work/<scope>/<source>/<skill>/        the copy that is read and edited
   journal/<profile>.jsonl                     store = local
-  sync/<profile>/                             clone of the private repository
+  sync/<profile>/                             clone of the private repository, with the notes files in its root
+  profiles/<profile>/                         the four notes files of a local profile
   ledgers/<project-id>/<run-id>.md            run ledgers
   store/tools/<scope>/<source>/               a collection's tool entries and scripts at the locked commit
   allow.toml                                  scripts the user allowed, by version
@@ -335,17 +336,17 @@ A job with no registered skill and no starter-pack pick is reported by `roj doct
 `machine-id` is a random id made on first use and stored in the data folder.
 Each machine appends only to its own shard in a sync clone, so ordinary writes never conflict; `roj forget` is the one command that removes lines from any shard (see [`roj forget`](#roj-forget)); a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`.
 A run is written by one machine, so this is how a merge keeps every run once.
-The notes files (piece 11) sit in the clone's root.
+The notes files sit in the clone's root, and `roj sync` commits them with the shard; if a rebase must be taken from the remote, the lines only this machine had are added back to each notes file.
 
 **`roj sync`.**
-For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) commit the machine's shard; (3) `git pull --rebase`; if it stops on a conflict, which only `roj forget` on another machine can cause (it removed the last lines of this machine's shard while this machine appended), abort the rebase, take the remote's copy of this machine's shard, append again the lines this machine added since its last push, and commit; (4) `git push`, retried once after another pull if the host rejects it.
+For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) commit the machine's shard and the notes files (`ENTRY.md`, `OPINIONS.md`, `TOOLS.md`, `VOICE.md`, `AGENTS.md`, `CLAUDE.md`) that exist; (3) `git pull --rebase`; if it stops on a conflict, which `roj forget` on another machine or two machines changing the same notes file can cause, abort the rebase, take the remote's copy, append again the shard lines and the notes lines this machine added since the commit both sides share, and commit; (4) `git push`, retried once after another pull if the host rejects it.
 Committing first keeps the rebase clean, and ordinary appends to a machine's own shard do not conflict.
 Offline or an authentication failure: skip with one line and sync next time.
 Roj stores no token; it uses the machine's Git and sign-in.
 Lines that `roj forget` removed stay in the private repository's Git history.
 A profile whose store is `local` is never read by sync.
 
-The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.md` pointing an agent at `ENTRY.md`, after piece 11 and with the user's yes.
+The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.md` pointing an agent at `ENTRY.md`, written with the user's first yes; no other store gets one.
 One profile per memory repository.
 
 ## 6. Commands
@@ -397,7 +398,8 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 | [`roj run`](#roj-run) | 9 | Run a registered tool |
 | [`roj mcp`](#roj-mcp) | 9 | Serve `route`, `load`, `done`, `run` over MCP |
 | [`roj learn`](#roj-learn) | 11 | Propose notes from the journal |
-| [`roj note`](#roj-note) | 11 | Write a preference line |
+| [`roj note`](#roj-note) | 11 | Write a line in the user's words |
+| [`roj advise`](#roj-advise) | 11 | The user's own notes for a question, then Kun's |
 | [`roj starter`](#roj-starter) | 10 | Register the starter pack |
 | [`roj import`](#roj-import) | 10 | Import the old tool's manifest and lock |
 | [`roj version`](#roj-version) | 3 | Print version and commit |
@@ -899,36 +901,55 @@ The command's `--format json` text, which holds the `next` text on a refusal.
 
 ### `roj learn`
 
-`roj learn [--profile <name>] [--since <date>]`
+`roj learn [--min <runs>] [--accept <id>...] [--yes]`
 
 **Inputs.**
-The profile to read; a start date.
+`--min`: how many runs make a choice a habit (default 3).
+`--accept`: proposal ids to write.
+The profile is the current one (`--profile`); another profile's journal is never read.
 **Output.**
-Proposed lines for `OPINIONS.md`, each with a count of the runs behind it ("you chose A over B in 9 of 10 bug runs").
-Writes nothing; the skill shows each and asks.
-**Failures.** `not-found` (no journal); `usage`.
-**Agent output.**
-```text
-proposals[1]:
-  id: p1  line: Prefer superpowers/test-driven-development over addy for tests-first  runs: 9 of 10
-next: roj note --apply p1, or drop it
-```
+Proposals from the profile's finished runs, each with a stable id, the file it belongs in and the run ids behind it. Skills are grouped by the job they did (the job a `[prefer]` line gives them, or their own name), because one run holds a skill for each step: the skill used most for a job that more than one skill did (`OPINIONS.md`), a choice that overrides a `[prefer]` line, a skill dropped in more runs than it finished, a registered tool used in at least `--min` runs (`TOOLS.md`) and the recipe a kind of ask usually follows (`ENTRY.md`).
+`VOICE.md` is never proposed: the journal holds nothing of how the user writes.
+A line already in its file is not proposed again.
+Without `--accept` nothing is written.
+With it, a terminal asks once; anywhere else the call is refused unless `--yes`, which the skill passes only after the user's yes in the chat.
+Each opinion line is written as `- <text> (<date>; evidence: 9 of 10 runs, latest <the newest five run ids>)`; the journal holds the rest.
+**Failures.** `not-found` (a proposal id); `refused` (no yes, or a notes file Roj did not write); `usage`.
 
 ### `roj note`
 
-`roj note "<preference>" [--profile <name>] [--apply <id>]`
+`roj note "<line>" [--to opinions|tools|voice|entry] [--yes]`
 
 **Inputs.**
-A preference in words, or the id of a proposal from `roj learn`.
+One line in the user's own words, 1 to 500 characters, no line break; the file defaults to `OPINIONS.md`.
 **Output.**
-Appends the line to `OPINIONS.md` in the root of the profile's memory place, with the date and the journal runs behind it.
-Creates the four files on first use.
-Needs the user's yes before it writes, recorded by the skill.
-**Failures.** `refused` (a file of that name exists and Roj did not write it); `not-found` (a proposal id); `io`.
+Appends the line to the file in the root of the profile's memory place and creates the four files on first use.
+An opinion is written as `- <words> (<date>; evidence: your words)`.
+In a sync store the first write also adds one line pointing at `ENTRY.md` to each of `AGENTS.md` and `CLAUDE.md` that exists in the repository's root, or creates `AGENTS.md` with that line when neither does; the question to the user names that file. A project store and a local store get no pointer line and no edit to any instruction file.
+The mark line of each file names the profile that wrote it first (`<!-- roj-notes profile=work: ... -->`); another profile in the same project store is refused with a message naming the owner, and its `roj advise` skips those files.
+The same yes rule as `roj learn` applies.
+**Failures.** `refused` (no yes; or one of the four files exists and Roj did not write it, which is checked before anything is written); `usage`; `io`.
+Roj marks its own files with a first line `<!-- roj-notes: ... -->`; a person who wants Roj to append to a file of theirs puts that line first.
 **Agent output.**
 ```text
-noted: OPINIONS.md  profile: personal  place: sync (root of the memory repository)
+wrote to /home/you/.local/share/roj/profiles/personal/OPINIONS.md  profile: personal
+  - I keep pull requests small (2026-12-19; evidence: your words)
+created: ENTRY.md, OPINIONS.md, TOOLS.md, VOICE.md
+pointer line added to: AGENTS.md  (sync store only)
 ```
+
+### `roj advise`
+
+`roj advise "<question>"`
+
+**Inputs.** The question in words.
+**Output.**
+`mine`: the lines of `OPINIONS.md`, `ENTRY.md` and `TOOLS.md` that share a word with the question, best match first, each with its file and line number; `silent` is true when none does.
+Then `kun`: the registered `kun/kun` copy's path, commit and copied date, or null.
+The order of the result is the order an answer cites them: the user's own lines, then Kun's, with where they differ.
+`VOICE.md` is not read.
+Roj calls no model; the skill writes the answer.
+**Failures.** None for an empty notes place: it reports `silent`.
 
 ### `roj starter`
 

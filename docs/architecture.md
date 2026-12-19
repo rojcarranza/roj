@@ -419,7 +419,7 @@ Without it a three-step run that loses its chat would start over, or skip a step
 | `roj.lock` | Exact commit and content hash of each skill | A skill could change without telling you |
 | skill store | Skill files, a collection's tool scripts and the untouched copy of each as installed | Every skill would sit in every host's folder |
 | `playbooks/*.toml` | Named chains of jobs | Multi-step work re-invented each time |
-| four notes files (later) | The user's own preferences | Advice would come from Kun's notes only |
+| four notes files | The user's own preferences | Advice would come from Kun's notes only |
 
 The journal is kept until the user prunes it with `roj forget`.
 On a sync profile, `roj forget` removes the lines from every machine's file in the clone and pushes, but the private repository's Git history keeps them.
@@ -460,7 +460,7 @@ A journal only gains lines; each line is a full snapshot of its run and each mac
 It runs at the end of a run and on `roj sync`, and is skipped offline.
 Sync is switched on per profile and never by default, so a work profile can stay `local` and work project names stay on the work computer.
 Roj creates no hosted repository; the private repository is created once, outside the product, after the user's click in piece 6, and `roj sync` says so if it is missing.
-Sync carries the profile's journal, and from piece 11 the user's notes; it does not sync `roj.toml`.
+Sync carries the profile's journal and the user's notes; it does not sync `roj.toml`.
 See ADR-0015 and [tech-spec.md, chapter 5](tech-spec.md#5-memory-stores-and-sync).
 
 ### The wording
@@ -481,7 +481,7 @@ Advice is never an instruction.
 Roj runs no step from an adviser's notes that installs, sets up or sends anything.
 The repository has no licence, so Roj only points at it.
 
-### Later (piece 11): the user's own notes
+### The user's own notes (piece 11)
 
 | File | In Kun's repository | In the user's notes |
 |---|---|---|
@@ -496,14 +496,14 @@ There is no notes folder.
 | Where a profile's memory is kept | Where the four files sit | Beside |
 |---|---|---|
 | `sync`: a private memory repository | Its root | Its `AGENTS.md` or `CLAUDE.md`, which gains one line that points an agent at `ENTRY.md` |
-| `project`: the project keeps its memory | The project's root | The project's own `CLAUDE.md` or `AGENTS.md` |
+| `project`: the project keeps its memory | The project's root | The project's own `CLAUDE.md` or `AGENTS.md`, which Roj does not edit; the first profile to write owns the files and another profile is refused |
 | `local`: this machine only | The profile's folder in the machine's data folder | Nothing; `/roj advise` reads them by path |
 
-One profile per memory repository: two profiles never share a root.
-Roj overwrites nothing: if a file of that name exists and Roj did not write it, Roj stops and asks.
+One profile per memory repository: two profiles never share a root. A project store holds every profile's journal, so the first profile to write there owns the notes, named in each file's mark line.
+Roj overwrites nothing: it marks the files it writes with a first line, and if a file of that name exists without it, Roj stops before writing anything and says so.
 
-The user says a preference and Roj writes it down (`/roj note: one small pull request per change`). `roj learn` reads the journal and proposes lines, such as "you chose Superpowers' tests-first skill over Addy Osmani's in 9 of 10 bug runs"; the user approves, edits or drops each, and nothing is written without a yes. `/roj advise` then answers from the user's notes first and says where Kun differs.
-The journal records every choice and every override from the first release, so piece 11 starts with real history.
+The user says a preference and Roj writes it down (`/roj note: one small pull request per change`, `roj note`). `roj learn` reads this profile's journal and proposes lines, such as "For bug, I choose superpowers/test-driven-development over addy/test-driven-development, which my settings name", each with the run ids behind it; the user names the ones to keep, and nothing is written without a yes. `/roj advise` (`roj advise`) answers from the user's notes first, names the lines it used, then adds Kun's take and says where it differs. `VOICE.md` is read only when writing as the user.
+The journal records every choice and every override from the first release, so the notes start with real history.
 See ADR-0018.
 
 ## 10. Hosts and the optional start line
@@ -837,7 +837,7 @@ Each limit is a decision.
     A Windows-side Roj serves Windows projects.
     They do not share a store.
 13. **Roj does not sync `roj.toml`.**
-    Sync carries the journal and, from piece 11, the user's notes.
+    Sync carries the journal and the user's notes.
 14. **The first releases are unsigned.**
     Signing is considered only if the Windows side is needed and refused.
 15. **No PowerShell installer** and no `cargo install` route tested as a way to install.

@@ -12,6 +12,7 @@ mod mcp;
 mod merge_oracle;
 mod migrate;
 mod names;
+mod notes;
 mod profiles;
 mod registry;
 mod results;

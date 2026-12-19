@@ -17,6 +17,7 @@ mod lock;
 mod manifest;
 mod mcp_config;
 mod merge;
+mod notes;
 mod output;
 mod paths;
 mod playbook;
@@ -38,6 +39,7 @@ pub use ask::Ask;
 pub use commands::add::{
     AddArgs, AddResult, AddedTool, Overlap, PreferArgs, PreferResult, Preferred, add, prefer,
 };
+pub use commands::advise::{AdviseArgs, AdviseResult, Hit, KunNotes, advise};
 pub use commands::check::{CheckArgs, CheckResult, CheckRow, check};
 pub use commands::doctor::{DoctorArgs, DoctorResult, MemoryRow, doctor};
 pub use commands::done::{DoneArgs, DoneResult, done};
@@ -49,6 +51,7 @@ pub use commands::history::{
     Count, HistoryArgs, HistoryResult, ProfileHistory, ProjectHistory, history,
 };
 pub use commands::import::{ImportArgs, ImportResult, ImportRow, import};
+pub use commands::learn::{DEFAULT_MIN_RUNS, LearnArgs, LearnResult, Proposal, learn};
 pub use commands::ledger::{
     LedgerApproveArgs, LedgerDesignArgs, LedgerIdArgs, LedgerListArgs, LedgerListResult,
     LedgerNewArgs, LedgerPageResult, LedgerResult, LedgerReviseArgs, LedgerRow, LedgerStateArgs,
@@ -58,6 +61,7 @@ pub use commands::ledger::{
 pub use commands::list::{ListArgs, ListResult, SkillRow, list};
 pub use commands::load::{LoadArgs, LoadResult, LoadedSkill, load};
 pub use commands::mcp::mcp;
+pub use commands::note::{NoteArgs, NoteResult, note};
 pub use commands::outdated::{FailedSource, OutdatedArgs, OutdatedResult, OutdatedRow, outdated};
 pub use commands::remove::{
     Kept, RemoveArgs, RemoveResult, RemoveUndoResult, RemoveUnusedArgs, RemoveUnusedResult, remove,
