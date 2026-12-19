@@ -117,7 +117,7 @@ pub(crate) fn new_id() -> String {
     id_at(ms)
 }
 
-fn id_at(ms: u64) -> String {
+pub(crate) fn id_at(ms: u64) -> String {
     let ms = u128::from(ms);
     let random = (u128::from(random_u64()) << 16) | u128::from(random_u64() & 0xffff);
     let mut bits = (ms << 80) | random;
@@ -127,6 +127,24 @@ fn id_at(ms: u64) -> String {
         bits >>= 5;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// When the id was made, in whole seconds since 1970: its first ten characters hold the
+/// creation time in milliseconds. `None` for text that is not such an id.
+pub(crate) fn id_secs(id: &str) -> Option<i64> {
+    if id.len() != 26 {
+        return None;
+    }
+    let mut ms: i64 = 0;
+    for c in id.bytes().take(10) {
+        let digit = CROCKFORD
+            .iter()
+            .position(|k| *k == c.to_ascii_uppercase())?;
+        ms = ms
+            .checked_mul(32)?
+            .checked_add(i64::try_from(digit).ok()?)?;
+    }
+    Some(ms / 1000)
 }
 
 #[cfg(test)]
@@ -164,5 +182,11 @@ mod tests {
         assert!(a.starts_with("01M9J630WG"), "{a}");
         assert!(id_at(1_796_980_442_001).starts_with("01M9J630WH"));
         assert!(a < id_at(1_796_980_442_001));
+    }
+
+    #[test]
+    fn an_id_tells_when_it_was_made() {
+        assert_eq!(id_secs(&id_at(1_796_980_442_999)), Some(1_796_980_442));
+        assert_eq!(id_secs("not an id"), None);
     }
 }

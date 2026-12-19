@@ -220,17 +220,9 @@ impl Repo {
     }
 
     /// Commits this machine's shard and the notes files, if they changed, and puts them on top
-    /// of the remote's history, then drops what rules that just arrived cover. The caller holds
-    /// the machine's journal lock, since this rewrites files.
-    fn commit_and_rebase(&self) -> Result<()> {
-        self.commit_and_rebase_once()?;
-        if self.apply_rules()? > 0 {
-            self.must(&["add", "--", &self.shard])?;
-            self.commit_all()?;
-        }
-        Ok(())
-    }
-
+    /// of the remote's history. Rules the fetch brought are applied first, so a late line of a
+    /// forgotten run never reaches the repository. The caller holds the machine's journal lock,
+    /// since this rewrites files.
     fn commit_all(&self) -> Result<()> {
         self.must(&[
             "-c",
@@ -247,7 +239,7 @@ impl Repo {
         .map(|_| ())
     }
 
-    fn commit_and_rebase_once(&self) -> Result<()> {
+    fn commit_and_rebase(&self) -> Result<()> {
         self.apply_rules()?;
         let mut paths = vec![self.shard.clone(), self.rules.clone()];
         paths.extend(crate::notes::synced_names());
@@ -303,16 +295,43 @@ impl Repo {
         Ok(())
     }
 
+    /// Every forget rule this machine has seen: the clone's rule files and the fetched branch's.
+    fn all_rules(&self) -> Result<Vec<forgotten::Rule>> {
+        let files = journal::shards(&self.dir.join(journal::FORGET_DIR))?;
+        let mut rules = forgotten::read_rules(&files);
+        if self.remote_has_branch()? {
+            let origin = format!("origin/{BRANCH}");
+            let listed = self.git(&[
+                "ls-tree",
+                "-r",
+                "--name-only",
+                &origin,
+                "--",
+                journal::FORGET_DIR,
+            ])?;
+            for name in listed.out.lines().filter(|n| {
+                std::path::Path::new(n)
+                    .extension()
+                    .is_some_and(|x| x == "jsonl")
+            }) {
+                let shown = self.git(&["show", &format!("{origin}:{name}")])?;
+                if shown.ok {
+                    rules.extend(forgotten::parse_rules(&shown.out));
+                }
+            }
+        }
+        Ok(rules)
+    }
+
     /// Drops from this machine's shard every run a forget rule of any machine covers. Each
     /// machine edits only its own shard, so a machine still writing a run never has it
     /// brought back by another machine's edit.
     fn apply_rules(&self) -> Result<usize> {
-        let files = journal::shards(&self.dir.join(journal::FORGET_DIR))?;
-        let rules = forgotten::read_rules(&files);
         let shard = self.dir.join(&self.shard);
         let Some(text) = atomic_file::read_to_string_if_exists(&shard)? else {
             return Ok(0);
         };
+        let rules = self.all_rules()?;
         if rules.is_empty() {
             return Ok(0);
         }
@@ -326,7 +345,7 @@ impl Repo {
     /// The rebase conflicts only when both machines changed the same notes file. Start from the
     /// remote's branch and merge each notes file by line against the commit both sides share:
     /// the lines this machine added stay, the lines it deleted stay deleted, and so do the
-    /// lines the other machine deleted. This machine's shard is its own, so it is kept as it is.
+    /// lines the other machine deleted. This machine's shard and rule file are its own, so they are kept as they are.
     /// The clone holds no uncommitted change here (`commit_and_rebase` checked), so moving the
     /// branch loses nothing.
     fn merge_notes_from_remote(&self) -> Result<()> {
@@ -345,7 +364,16 @@ impl Repo {
                 .map(|r| r.out)
                 .unwrap_or_default()
         };
-        let shard_text = atomic_file::read_to_string_if_exists(self.dir.join(&self.shard))?;
+        // This machine's own files: nothing else writes them, so the remote's copies are older.
+        let own_files: Vec<(&String, String)> = [&self.shard, &self.rules]
+            .into_iter()
+            .filter_map(|name| {
+                let text = atomic_file::read_to_string_if_exists(self.dir.join(name))
+                    .ok()
+                    .flatten()?;
+                Some((name, text))
+            })
+            .collect();
         let ours: Vec<(String, String, String)> = crate::notes::synced_names()
             .into_iter()
             .filter_map(|name| {
@@ -367,9 +395,9 @@ impl Repo {
                 changed.push(name.clone());
             }
         }
-        if let Some(text) = shard_text {
-            atomic_file::write_atomic(&self.dir.join(&self.shard), &text)?;
-            changed.push(self.shard.clone());
+        for (name, text) in own_files {
+            atomic_file::write_atomic(&self.dir.join(name), &text)?;
+            changed.push(name.clone());
         }
         if changed.is_empty() {
             return Ok(());
@@ -513,13 +541,22 @@ pub(crate) fn forget_everywhere(
     clone.round(&held, true)?;
     // Opened again: the pull may have brought shards and rules of machines not seen before.
     let journal = Journal::open(ctx, mem)?;
-    let rule = forgotten::Rule::now(project.map(str::to_string), before);
+    let rule = forgotten::Rule::now(&mem.profile, project.map(str::to_string), before);
     let runs = forgotten::matching(&journal.read_locked()?, &rule).len();
     // Written even when this computer sees no match: a run another computer has not pushed yet
     // began before this moment and is covered when that computer syncs.
     forgotten::append(&clone.dir.join(&clone.rules), &rule)?;
     let removed = clone.apply_rules()?;
-    clone.round(&held, true)?;
+    clone.round(&held, true).map_err(|e| {
+        Error::new(
+            e.kind,
+            format!(
+                "the forget is recorded and this machine's lines are removed, but it was not pushed: {}",
+                e.message
+            ),
+        )
+        .next("roj sync sends it")
+    })?;
     clone.mark_synced()?;
     Ok((removed, runs))
 }

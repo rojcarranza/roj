@@ -240,3 +240,151 @@ fn a_project_store_merge_does_not_bring_a_forgotten_run_back() {
 
     assert_eq!(runs(&h, &dir), 0);
 }
+
+#[cfg(unix)]
+fn reject_pushes(remote: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let hook = remote.join("hooks/pre-receive");
+    std::fs::write(&hook, "#!/bin/sh\necho 'remote moved on' >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Source: the plan's "a forget that cannot push stays queued and says so", and ROJ-95 S1: the
+/// queued rule must survive a notes conflict at the next sync and reach the other computer.
+#[cfg(unix)]
+#[test]
+fn a_queued_forget_says_so_and_survives_a_notes_conflict_at_the_next_sync() {
+    let a = Home::new();
+    let b = Home::new();
+    let remote = bare_remote(&a);
+    let dir_a = machine(&a, &remote);
+    let dir_b = machine(&b, &remote);
+    append_note(&a, &dir_a, "an old opinion");
+    sync(&a, &dir_a);
+    sync(&b, &dir_b);
+    let y = load(&b, &dir_b, "client work");
+
+    reject_pushes(&remote);
+    let (_, error) =
+        fails(roj_in(&a, &dir_a, "personal").args(["forget", "--project", "app", "--yes"]));
+    let message = error["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("recorded") && message.contains("not pushed"),
+        "{message}"
+    );
+    assert_eq!(error["error"]["next"], "roj sync sends it");
+
+    // Both computers now add a line to the same notes file, so A's rebase conflicts.
+    std::fs::remove_file(remote.join("hooks/pre-receive")).unwrap();
+    append_note(&a, &dir_a, "a opinion");
+    append_note(&b, &dir_b, "b opinion");
+    sync(&b, &dir_b);
+    sync(&a, &dir_a);
+    sync(&b, &dir_b);
+
+    assert_eq!(remote_ids(&a, &remote, "peek4"), Vec::<String>::new());
+    assert_eq!(runs(&b, &dir_b), 0, "{y}");
+    assert!(opinions(&a).contains("b opinion") && opinions(&a).contains("a opinion"));
+}
+
+/// Source: the plan: "a late line of a forgotten run never reaches the repository". Git's
+/// history of the repository, not only its head, must not hold the run.
+#[test]
+fn a_late_line_of_a_forgotten_run_never_reaches_the_repositorys_history() {
+    let a = Home::new();
+    let b = Home::new();
+    let remote = bare_remote(&a);
+    let dir_a = machine(&a, &remote);
+    let dir_b = machine(&b, &remote);
+    let x = load(&b, &dir_b, "client work");
+    sync(&a, &dir_a);
+    forget_app(&a, &dir_a);
+    done(&b, &dir_b, &x);
+
+    let history = git(&remote, &["log", "--all", "-p"]);
+    assert!(!history.contains(&x), "the run was already pushed");
+    sync(&b, &dir_b);
+    let history = git(&remote, &["log", "--all", "-p"]);
+    assert!(
+        !history.contains(&x),
+        "a forgotten run reached the repository's history"
+    );
+}
+
+/// Source: the plan: "`Journal::append` refuses to continue a covered run". A ledger's id is its
+/// run's id, so loading with it after a forget would open the forgotten run again.
+#[test]
+fn a_forgotten_ledger_run_is_not_opened_again_by_load() {
+    let a = Home::new();
+    let remote = bare_remote(&a);
+    let dir = machine(&a, &remote);
+    let ledger = ok_json(
+        roj_in(&a, &dir, "personal")
+            .args(["ledger", "new", "--need", "ship it", "--kind", "feature"])
+            .write_stdin(r#"{"mode":"playbook","touches":["src"],"steps":[{"job":"debug","skill":"pack/refactoring"}]}"#),
+    );
+    let id = ledger["id"].as_str().unwrap().to_string();
+    forget_app(&a, &dir);
+
+    let (_, error) =
+        fails(roj_in(&a, &dir, "personal").args(["load", "pack/refactoring", "--run", &id]));
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("was forgotten"),
+        "{error}"
+    );
+    assert_eq!(runs(&a, &dir), 0);
+}
+
+/// Source: docs/architecture.md, "`roj forget --profile work` removes one profile's history and
+/// nothing else": in a project store, shared by two profiles, a merge that brings lines back
+/// leaves the forgetting profile's run hidden and the other profile's run in view.
+#[test]
+fn a_project_store_forget_hides_only_its_own_profiles_runs() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let dir = project(&h, "app");
+    std::fs::write(dir.join("roj.toml"), "[memory]\nstore = \"project\"\n").unwrap();
+    let mine = load(&h, &dir, "mine");
+    let theirs =
+        ok_json(roj_in(&h, &dir, "work").args(["load", "pack/refactoring", "--need", "t"]))["run"]
+            .as_str()
+            .unwrap()
+            .to_string();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "runs started"]);
+    git(&dir, &["checkout", "-q", "-b", "feature"]);
+    done(&h, &dir, &mine);
+    ok_json(roj_in(&h, &dir, "work").args(["done", "--run", &theirs, "--outcome", "done"]));
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "runs done"]);
+    git(&dir, &["checkout", "-q", "-"]);
+
+    forget_app(&h, &dir);
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "forget"]);
+    git(&dir, &["merge", "-q", "--no-edit", "feature"]);
+
+    assert_eq!(runs(&h, &dir), 0);
+    let work = ok_json(roj_in(&h, &dir, "work").arg("history"));
+    assert_eq!(work["profiles"][0]["runs"], 1, "{work}");
+}
+
+/// Source: the plan: say accurately what a sync forget did. A computer that sees no match still
+/// pushed a rule, and the person is told the others apply it at their next sync.
+#[test]
+fn a_forget_that_finds_nothing_here_still_says_other_machines_apply_it_later() {
+    let a = Home::new();
+    let remote = bare_remote(&a);
+    let dir = machine(&a, &remote);
+    let out = ok_json(roj_in(&a, &dir, "personal").args(["forget", "--project", "app", "--yes"]));
+    assert_eq!(out["other_machines_at_next_sync"], true, "{out}");
+    let text = roj_in(&a, &dir, "personal")
+        .args(["--format", "text", "forget", "--project", "app", "--yes"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("at its next roj sync"), "{text}");
+}

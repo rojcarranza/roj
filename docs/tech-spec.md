@@ -331,7 +331,7 @@ A job with no registered skill and no starter-pack pick is reported by `roj doct
 |---|---|---|
 | `local` | `data/journal/<profile>.jsonl` | `load`, `done` |
 | `sync` | `data/sync/<profile>/journal/<machine-id>.jsonl`, one shard per machine | the same, then `roj sync` |
-| `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it; Roj writes `.roj/.gitattributes` with `journal.jsonl merge=union` so branches that both append do not conflict, and readers keep the highest `seq` per run |
+| `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it; Roj writes `.roj/.gitattributes` with `journal.jsonl merge=union` (and `forget.jsonl merge=union` for the forget rules) so branches that both append do not conflict, and readers keep the highest `seq` per run |
 
 `machine-id` is a random id made on first use and stored in the data folder.
 Each machine appends only to its own shard in a sync clone, so ordinary writes never conflict; no machine edits another's shard: `roj forget` writes a forget rule into the machine's own file `forget/<machine-id>.jsonl` and each machine drops the covered runs from its own shard when it next syncs (see [`roj forget`](#roj-forget)); a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`.
@@ -777,7 +777,7 @@ Git's history in the private repository keeps the removed lines, which `roj forg
 **Built.**
 Times in the journal are UTC (`2026-12-14T09:14:02Z`); `--before` and `--since` take a date such as `2026-12-01`, read as midnight UTC.
 `--closed` deletes the ledger files whose state is `done` or `stopped` and that nothing has touched for 30 days; the ledgers themselves arrive with the ledger piece.
-**Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from every machine's shard and remain in the repository's Git history; needs `--yes` and says so); `network` (offline: one line, nothing removed, exit `1`, because a removal the user asked for did not happen); `git` (authentication, or a push still rejected after the retry: the rule and this machine's removal stay in the clone and the next `roj sync` pushes them); `io` (a file cannot be read or written).
+**Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from this machine's shard now and from every other machine's at its next sync, and remain in the repository's Git history; needs `--yes` and says so); `network` (offline during the first pull: one line, nothing removed, exit `1`, because a removal the user asked for did not happen; offline after the rule is written: the error says the forget is recorded and not pushed, and the next `roj sync` sends it); `git` (authentication, or a push still rejected after the retry: the rule and this machine's removal stay in the clone and the next `roj sync` pushes them); `io` (a file cannot be read or written).
 **Agent output.**
 ```text
 forgot: 41 lines  profile: work  project: acme/web
@@ -795,7 +795,7 @@ For each synced profile: lines pulled from other machines, lines pushed, or `loc
 Each profile's shard is `data/sync/<profile>/journal/<machine-id>.jsonl` in a clone of the repository on branch `main`; a run appends its own line and syncs afterwards, unless it is offline.
 A remote that refuses the connection counts as offline; one that answers "not found" is not offline and gets the `not-found` failure.
 `github.com/<you>/<repo>` and `owner/repo` mean GitHub over the machine's own Git sign-in; any other address goes to Git as written.
-The rebase conflict path aborts, resets to the remote and appends again every line of this machine's shard that the commit both sides share does not have.
+The rebase conflict path (two machines changed the same notes file) aborts, moves the branch to the remote's, merges each notes file by line and keeps this machine's shard and rule file as they are; it never resets the clone.
 **Failures.** `network` (offline: skipped with one line, exit `0`); `git` (authentication or a rejected push, with the Git message); `not-found` (the remote the profile names does not exist: says to create the private repository first); `state` (the clone has uncommitted foreign changes).
 **Agent output.**
 ```text

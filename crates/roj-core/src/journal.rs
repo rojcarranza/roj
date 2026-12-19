@@ -164,12 +164,7 @@ impl Journal {
             }
         }
         let mut runs = runs_of(lines);
-        runs.retain(|r| {
-            !self
-                .rules
-                .iter()
-                .any(|rule| rule.covers(&r.latest.project, &r.started))
-        });
+        runs.retain(|r| !forgotten::any_covers(&self.rules, &self.memory.profile, &r.latest));
         Ok(Read { runs, bad })
     }
 
@@ -187,6 +182,13 @@ impl Journal {
             None => None,
         };
         let line = build(previous.as_ref())?;
+        if run.is_some() && forgotten::any_covers(&self.rules, &self.memory.profile, &line) {
+            return Err(Error::new(
+                Kind::Refused,
+                format!("run {} was forgotten, so it cannot continue", line.id),
+            )
+            .next("roj load <skill> starts a new run"));
+        }
         let mut bytes = Vec::new();
         // A crash in the middle of a line leaves no newline; the next line then starts on its own.
         if ends_without_newline(&self.own) {

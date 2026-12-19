@@ -12,12 +12,14 @@ use crate::error::{Error, Kind, Result};
 use crate::journal::{Line, Read};
 use crate::paths::display;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Rule {
+    /// The profile that forgot: a project store holds several profiles' lines in one file.
+    pub profile: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     /// Runs that began before this time, in seconds since the epoch.
@@ -29,31 +31,49 @@ pub(crate) struct Rule {
 
 impl Rule {
     /// The rule `roj forget` makes now.
-    pub(crate) fn now(project: Option<String>, before: Option<i64>) -> Rule {
+    pub(crate) fn now(profile: &str, project: Option<String>, before: Option<i64>) -> Rule {
         Rule {
+            profile: profile.to_string(),
             project,
             before,
             at: clock::now_secs(),
         }
     }
 
-    /// Whether a run of `project` that began at `started` is covered. A start time that does
-    /// not parse is never covered, so a damaged line is not removed by a guess.
-    pub(crate) fn covers(&self, project: &str, started: &str) -> bool {
-        let Some(started) = clock::parse(started) else {
+    /// Whether a line of run `id` is covered. A run began when its id was made, so a snapshot
+    /// that survives a merge without the run's first line is still covered; `written` (the
+    /// line's own time) stands in for an id that carries no time. A start that cannot be read
+    /// is never covered, so a damaged line is not removed by a guess.
+    pub(crate) fn covers(&self, profile: &str, project: &str, id: &str, written: &str) -> bool {
+        let Some(started) = clock::id_secs(id).or_else(|| clock::parse(written)) else {
             return false;
         };
-        self.project.as_deref().is_none_or(|p| p == project)
+        self.profile == profile
+            && self.project.as_deref().is_none_or(|p| p == project)
             && self.before.is_none_or(|b| started < b)
             && started <= self.at
     }
+}
+
+/// Whether any of `rules` covers a line.
+pub(crate) fn any_covers(rules: &[Rule], profile: &str, line: &Line) -> bool {
+    rules
+        .iter()
+        .any(|r| r.covers(profile, &line.project, &line.id, &line.t))
 }
 
 /// The ids of the runs of `read` that `rule` covers.
 pub(crate) fn matching(read: &Read, rule: &Rule) -> BTreeSet<String> {
     read.runs
         .iter()
-        .filter(|run| rule.covers(&run.latest.project, &run.started))
+        .filter(|run| {
+            rule.covers(
+                &rule.profile,
+                &run.latest.project,
+                &run.latest.id,
+                &run.started,
+            )
+        })
         .map(|run| run.latest.id.clone())
         .collect()
 }
@@ -65,9 +85,16 @@ pub(crate) fn read_rules(files: &[std::path::PathBuf]) -> Vec<Rule> {
         let Ok(Some(text)) = atomic_file::read_to_string_if_exists(file) else {
             continue;
         };
-        rules.extend(text.lines().filter_map(|l| serde_json::from_str(l).ok()));
+        rules.extend(parse_rules(&text));
     }
     rules
+}
+
+/// The rules in `text`, one per line; a line that is not a rule is skipped.
+pub(crate) fn parse_rules(text: &str) -> Vec<Rule> {
+    text.lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
 }
 
 /// Adds `rule` to the end of `file`.
@@ -92,41 +119,13 @@ pub(crate) fn append(file: &Path, rule: &Rule) -> Result<()> {
 }
 
 /// `text` without the lines of `profile`'s runs that `rules` cover, and how many lines went.
-/// A run began at its lowest `seq`, and the whole run goes or stays.
 pub(crate) fn drop_covered(text: &str, profile: &str, rules: &[Rule]) -> (String, usize) {
-    let lines: Vec<(&str, Option<Line>)> = text
-        .lines()
-        .map(|raw| (raw, serde_json::from_str::<Line>(raw).ok()))
-        .collect();
-    let mut first: BTreeMap<&str, (u64, &str)> = BTreeMap::new();
-    for line in lines.iter().filter_map(|(_, l)| l.as_ref()) {
-        if line.profile != profile {
-            continue;
-        }
-        let entry = first
-            .entry(line.id.as_str())
-            .or_insert((line.seq, line.t.as_str()));
-        if line.seq < entry.0 {
-            *entry = (line.seq, line.t.as_str());
-        }
-    }
-    let covered: BTreeSet<&str> = lines
-        .iter()
-        .filter_map(|(_, l)| l.as_ref())
-        .filter(|l| l.profile == profile)
-        .filter(|l| {
-            let started = first.get(l.id.as_str()).map_or(l.t.as_str(), |f| f.1);
-            rules.iter().any(|r| r.covers(&l.project, started))
-        })
-        .map(|l| l.id.as_str())
-        .collect();
     let mut kept = String::new();
     let mut removed = 0;
-    for (raw, line) in &lines {
-        if line
-            .as_ref()
-            .is_some_and(|l| l.profile == profile && covered.contains(l.id.as_str()))
-        {
+    for raw in text.lines() {
+        let hit = serde_json::from_str::<Line>(raw)
+            .is_ok_and(|l| l.profile == profile && any_covers(rules, profile, &l));
+        if hit {
             removed += 1;
         } else {
             kept.push_str(raw);
@@ -146,25 +145,38 @@ mod tests {
         )
     }
 
-    /// Source: ROJ-95 S1: a run goes whole, even the snapshot written after the forget.
+    fn id(at: &str) -> String {
+        clock::id_at(u64::try_from(clock::parse(at).unwrap()).unwrap() * 1000)
+    }
+
+    /// Source: ROJ-95 S1 and the plan's "a union merge cannot bring a forgotten run back into
+    /// view": a run goes whole, even a later snapshot whose first line is gone, and a run that
+    /// began after the forget or belongs to another profile stays.
     #[test]
-    fn a_covered_run_goes_whole_and_a_later_run_stays() {
+    fn a_covered_run_goes_whole_and_a_later_or_other_profiles_run_stays() {
         let rule = Rule {
+            profile: "p".into(),
             project: Some("app".into()),
             before: None,
             at: clock::parse("2026-12-19T10:00:00Z").unwrap(),
         };
+        let (old, later, other) = (
+            id("2026-12-19T09:00:00Z"),
+            id("2026-12-19T10:00:01Z"),
+            id("2026-12-19T09:00:00Z"),
+        );
         let text = [
-            line("old", 1, "2026-12-19T09:00:00Z", "app"),
-            line("old", 2, "2026-12-19T11:00:00Z", "app"),
-            line("later", 1, "2026-12-19T10:00:01Z", "app"),
-            line("other", 1, "2026-12-19T09:00:00Z", "web"),
+            line(&old, 2, "2026-12-19T11:00:00Z", "app"),
+            line(&later, 1, "2026-12-19T10:00:01Z", "app"),
+            line(&other, 1, "2026-12-19T09:00:00Z", "web"),
         ]
         .join("\n")
             + "\n";
-        let (kept, removed) = drop_covered(&text, "p", &[rule]);
-        assert_eq!(removed, 2);
-        assert!(kept.contains(r#""id":"later""#) && kept.contains(r#""id":"other""#));
-        assert!(!kept.contains(r#""id":"old""#));
+        let (kept, removed) = drop_covered(&text, "p", std::slice::from_ref(&rule));
+        assert_eq!(removed, 1);
+        assert!(kept.contains(&later) && kept.contains(&other));
+        assert!(!kept.contains(&old));
+        let (_, removed) = drop_covered(&text, "q", &[rule]);
+        assert_eq!(removed, 0, "another profile's rule is not this profile's");
     }
 }
