@@ -8,6 +8,7 @@ use crate::atomic_file;
 use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Raw, git_raw};
+use crate::forgotten;
 use crate::journal::{self, Journal};
 use crate::paths::display;
 use crate::profile::{Memory, StoreKind};
@@ -113,6 +114,9 @@ struct Repo {
     dir: PathBuf,
     /// This machine's shard, relative to the clone.
     shard: String,
+    /// This machine's forget rules, relative to the clone.
+    rules: String,
+    profile: String,
 }
 
 impl Repo {
@@ -120,10 +124,13 @@ impl Repo {
         let remote = remote_of(mem)?;
         let dir = journal::sync_dir(ctx, &mem.profile);
         atomic_file::create_dir_all(&dir)?;
+        let machine = journal::machine_id(ctx)?;
         Ok(Repo {
             remote,
             dir,
-            shard: format!("journal/{}.jsonl", journal::machine_id(ctx)?),
+            shard: format!("journal/{machine}.jsonl"),
+            rules: format!("{}/{machine}.jsonl", journal::FORGET_DIR),
+            profile: mem.profile.clone(),
         })
     }
 
@@ -212,10 +219,29 @@ impl Repo {
         self.must(&["fetch", "-q", "origin"]).map(|_| ())
     }
 
+    fn commit_all(&self) -> Result<()> {
+        self.must(&[
+            "-c",
+            "user.name=roj",
+            "-c",
+            "user.email=roj@localhost",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "roj sync",
+        ])
+        .map(|_| ())
+    }
+
     /// Commits this machine's shard and the notes files, if they changed, and puts them on top
-    /// of the remote's history. The caller holds the machine's journal lock, since this rewrites files.
+    /// of the remote's history. Rules the fetch brought are applied first, so a late line of a
+    /// forgotten run never reaches the repository. The caller holds the machine's journal lock,
+    /// since this rewrites files.
     fn commit_and_rebase(&self) -> Result<()> {
-        let mut paths = vec![self.shard.clone()];
+        self.apply_rules()?;
+        let mut paths = vec![self.shard.clone(), self.rules.clone()];
         paths.extend(crate::notes::synced_names());
         paths.retain(|p| self.dir.join(p).is_file());
         if !paths.is_empty() {
@@ -225,22 +251,11 @@ impl Repo {
             let mut status = vec!["status", "--porcelain", "--"];
             status.extend(paths.iter().map(String::as_str));
             if !self.must(&status)?.is_empty() {
-                self.must(&[
-                    "-c",
-                    "user.name=roj",
-                    "-c",
-                    "user.email=roj@localhost",
-                    "-c",
-                    "commit.gpgsign=false",
-                    "commit",
-                    "-q",
-                    "-m",
-                    "roj sync",
-                ])?;
+                self.commit_all()?;
             }
         }
-        // A rebase that fails resets the clone to the remote, which would discard any change
-        // that is not Roj's own shard.
+        // A rebase that fails moves the branch to the remote's, which would discard any change
+        // that is not Roj's own files.
         if !self
             .must(&["status", "--porcelain", "--untracked-files=no"])?
             .is_empty()
@@ -275,84 +290,126 @@ impl Repo {
         ])?;
         if !rebase.ok {
             let _ = self.git(&["rebase", "--abort"]);
-            self.take_remote_shard()?;
+            self.merge_notes_from_remote()?;
         }
         Ok(())
     }
 
-    /// The rebase conflicts when `roj forget` on another machine removed lines of this
-    /// machine's shard, or when both machines changed the same notes file. Start from the
-    /// remote's copy and add back what this machine wrote since the commit both sides share:
-    /// nothing but this machine appends to its shard, and a notes line is added back only when
-    /// this machine wrote it.
-    fn take_remote_shard(&self) -> Result<()> {
+    /// Every forget rule this machine has seen: the clone's rule files and the fetched branch's.
+    fn all_rules(&self) -> Result<Vec<forgotten::Rule>> {
+        let files = journal::shards(&self.dir.join(journal::FORGET_DIR))?;
+        let mut rules = forgotten::read_rules(&files);
+        if self.remote_has_branch()? {
+            let origin = format!("origin/{BRANCH}");
+            let listed = self.git(&[
+                "ls-tree",
+                "-r",
+                "--name-only",
+                &origin,
+                "--",
+                journal::FORGET_DIR,
+            ])?;
+            for name in listed.out.lines().filter(|n| {
+                std::path::Path::new(n)
+                    .extension()
+                    .is_some_and(|x| x == "jsonl")
+            }) {
+                let shown = self.git(&["show", &format!("{origin}:{name}")])?;
+                if shown.ok {
+                    rules.extend(forgotten::parse_rules(&shown.out));
+                }
+            }
+        }
+        Ok(rules)
+    }
+
+    /// Drops from this machine's shard every run a forget rule of any machine covers. Each
+    /// machine edits only its own shard, so a machine still writing a run never has it
+    /// brought back by another machine's edit.
+    fn apply_rules(&self) -> Result<usize> {
+        let shard = self.dir.join(&self.shard);
+        let Some(text) = atomic_file::read_to_string_if_exists(&shard)? else {
+            return Ok(0);
+        };
+        let rules = self.all_rules()?;
+        if rules.is_empty() {
+            return Ok(0);
+        }
+        let (kept, removed) = forgotten::drop_covered(&text, &self.profile, &rules);
+        if removed > 0 {
+            atomic_file::write_atomic(&shard, &kept)?;
+        }
+        Ok(removed)
+    }
+
+    /// The rebase conflicts only when both machines changed the same notes file. Start from the
+    /// remote's branch and merge each notes file by line against the commit both sides share:
+    /// the lines this machine added stay, the lines it deleted stay deleted, and so do the
+    /// lines the other machine deleted. This machine's shard and rule file are its own, so they are kept as they are.
+    /// The clone holds no uncommitted change here (`commit_and_rebase` checked), so moving the
+    /// branch loses nothing.
+    fn merge_notes_from_remote(&self) -> Result<()> {
         let origin = format!("origin/{BRANCH}");
         let base = self
             .must(&["merge-base", "HEAD", &origin])
             .unwrap_or_default();
-        let in_base = if base.is_empty() {
-            BTreeSet::new()
-        } else {
-            self.lines_at(base.trim())
+        let base = base.trim();
+        let at_base = |name: &str| -> String {
+            if base.is_empty() {
+                return String::new();
+            }
+            self.git(&["show", &format!("{base}:{name}")])
+                .ok()
+                .filter(|r| r.ok)
+                .map(|r| r.out)
+                .unwrap_or_default()
         };
-        let mine = self.own_lines();
-        let added: Vec<&String> = mine.iter().filter(|l| !in_base.contains(*l)).collect();
-        // Only what this machine added since the commit both sides share comes back, so a
-        // line the other machine deleted or reworded stays gone.
-        let notes: Vec<(String, String)> = crate::notes::read_synced(&self.dir)
+        // This machine's own files: nothing else writes them, so the remote's copies are older.
+        let own_files: Vec<(&String, String)> = [&self.shard, &self.rules]
             .into_iter()
-            .map(|(name, text)| {
-                let before = if base.is_empty() {
-                    String::new()
-                } else {
-                    self.git(&["show", &format!("{}:{name}", base.trim())])
-                        .ok()
-                        .filter(|r| r.ok)
-                        .map(|r| r.out)
-                        .unwrap_or_default()
-                };
-                let added: Vec<&str> = text
-                    .lines()
-                    .filter(|l| !l.trim().is_empty() && !before.lines().any(|b| b == *l))
-                    .collect();
-                (name, added.join("\n"))
+            .filter_map(|name| {
+                let text = atomic_file::read_to_string_if_exists(self.dir.join(name))
+                    .ok()
+                    .flatten()?;
+                Some((name, text))
             })
-            .filter(|(_, added)| !added.is_empty())
             .collect();
-        self.must(&["reset", "-q", "--hard", &origin])?;
-        // Two machines edited the notes: the reset takes the remote's copy, and the lines only
-        // this machine had are added back, so no line the person confirmed is lost.
-        let restored = crate::notes::union_back(&self.dir, &notes)?;
-        let shard = self.dir.join(&self.shard);
-        let mut text = atomic_file::read_to_string_if_exists(&shard)?.unwrap_or_default();
-        if !text.is_empty() && !text.ends_with('\n') {
-            text.push('\n');
+        let ours: Vec<(String, String, String)> = crate::notes::synced_names()
+            .into_iter()
+            .filter_map(|name| {
+                let text = atomic_file::read_to_string_if_exists(self.dir.join(&name))
+                    .ok()
+                    .flatten()?;
+                let before = at_base(&name);
+                Some((name, before, text))
+            })
+            .collect();
+        self.must(&["checkout", "-q", "-B", BRANCH, &origin])?;
+        let mut changed = Vec::new();
+        for (name, before, mine) in &ours {
+            let path = self.dir.join(name);
+            let theirs = atomic_file::read_to_string_if_exists(&path)?.unwrap_or_default();
+            let merged = crate::notes::merge_lines(before, mine, &theirs);
+            if merged != theirs {
+                atomic_file::write_person_file(&path, &merged)?;
+                changed.push(name.clone());
+            }
         }
-        for line in added {
-            text.push_str(line);
-            text.push('\n');
+        for (name, text) in own_files {
+            atomic_file::write_atomic(&self.dir.join(name), &text)?;
+            changed.push(name.clone());
         }
-        atomic_file::write_atomic(&shard, &text)?;
-        self.must(&["add", "--", &self.shard])?;
-        for name in &restored {
-            self.must(&["add", "--", name])?;
+        if changed.is_empty() {
+            return Ok(());
         }
+        let mut add = vec!["add", "--"];
+        add.extend(changed.iter().map(String::as_str));
+        self.must(&add)?;
         if !self
             .must(&["status", "--porcelain", "--untracked-files=no"])?
             .is_empty()
         {
-            self.must(&[
-                "-c",
-                "user.name=roj",
-                "-c",
-                "user.email=roj@localhost",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "-m",
-                "roj sync",
-            ])?;
+            self.commit_all()?;
         }
         Ok(())
     }
@@ -464,60 +521,44 @@ pub(crate) fn after_run(ctx: &Ctx, mem: &Memory) -> Option<String> {
     })
 }
 
-/// `roj forget` on a sync profile: removes the matching runs from every machine's shard
-/// in the clone and pushes, holding this machine's journal lock from the first Git call
-/// to the last. `pick` names the runs to remove, from the journal as it stands after the
-/// pull, so runs other machines pushed since the last sync are included. Returns how many
-/// lines and runs it removed, or the failure with nothing removed.
+/// `roj forget` on a sync profile: pulls, writes a forget rule into this machine's rule file
+/// and drops the matching runs from this machine's own shard, then pushes, holding this
+/// machine's journal lock from the first Git call to the last. Every other machine drops its
+/// own lines when it next syncs, so a machine still writing a run is never overwritten and a
+/// run not yet pushed is covered too. `project` and `before` choose the runs; they are looked
+/// for after the pull, so runs other machines pushed count. Returns how many lines it removed
+/// from this machine's shard and how many runs the rule covers.
 pub(crate) fn forget_everywhere(
     ctx: &Ctx,
     mem: &Memory,
-    pick: &dyn Fn(&Journal) -> Result<BTreeSet<String>>,
+    project: Option<&str>,
+    before: Option<i64>,
 ) -> Result<(usize, usize)> {
     let clone = Repo::open(ctx, mem)?;
     let held = Journal::open(ctx, mem)?;
     let _guard = held.lock(held.own_path(), true)?;
     clone.init()?;
     clone.round(&held, true)?;
-    for attempt in 0..2 {
-        // Opened again each time: the pull may have brought shards of machines not seen before.
-        let journal = Journal::open(ctx, mem)?;
-        let ids = pick(&journal)?;
-        let mut removed = 0;
-        for shard in journal::shards(&clone.dir.join("journal"))? {
-            removed += journal.rewrite_locked(&shard, &|id| ids.contains(id))?;
-        }
-        if removed == 0 {
-            return Ok((0, 0));
-        }
-        clone.must(&["add", "-A", "--", "journal"])?;
-        clone.must(&[
-            "-c",
-            "user.name=roj",
-            "-c",
-            "user.email=roj@localhost",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "-m",
-            "roj forget",
-        ])?;
-        if !clone.push()? {
-            clone.mark_synced()?;
-            return Ok((removed, ids.len()));
-        }
-        // Everything else was pushed first, so resetting to the remote drops only this removal.
-        clone.fetch()?;
-        clone.must(&["reset", "-q", "--hard", &format!("origin/{BRANCH}")])?;
-        if attempt == 1 {
-            break;
-        }
-    }
-    Err(Error::new(
-        Kind::Git,
-        "the remote kept changing during the removal; nothing was removed, run roj forget again",
-    ))
+    // Opened again: the pull may have brought shards and rules of machines not seen before.
+    let journal = Journal::open(ctx, mem)?;
+    let rule = forgotten::Rule::now(&mem.profile, project.map(str::to_string), before);
+    let runs = forgotten::matching(&journal.read_locked()?, &rule).len();
+    // Written even when this computer sees no match: a run another computer has not pushed yet
+    // began before this moment and is covered when that computer syncs.
+    forgotten::append(&clone.dir.join(&clone.rules), &rule)?;
+    let removed = clone.apply_rules()?;
+    clone.round(&held, true).map_err(|e| {
+        Error::new(
+            e.kind,
+            format!(
+                "the forget is recorded and this machine's lines are removed, but it was not pushed: {}",
+                e.message
+            ),
+        )
+        .next("roj sync sends it")
+    })?;
+    clone.mark_synced()?;
+    Ok((removed, runs))
 }
 
 /// When the clone last pushed or pulled, for `roj doctor`.

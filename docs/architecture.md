@@ -422,7 +422,7 @@ Without it a three-step run that loses its chat would start over, or skip a step
 | four notes files | The user's own preferences | Advice would come from Kun's notes only |
 
 The journal is kept until the user prunes it with `roj forget`.
-On a sync profile, `roj forget` removes the lines from every machine's file in the clone and pushes, but the private repository's Git history keeps them.
+On a sync profile, `roj forget` records a forget rule that every machine applies to its own file when it next syncs, and pushes, but the private repository's Git history keeps the lines.
 
 ### Profiles keep work and personal apart
 
@@ -437,7 +437,7 @@ See ADR-0014.
 |---|---|---|---|
 | `local` | The machine's data folder; nothing leaves the machine; no account | Other machines do not share it | **New users** |
 | `sync` | A private Git repository the user names; every machine with that profile shares one history | One repository and a sync step | Chosen per profile |
-| `project` | `.roj/journal.jsonl` in the project, shared with every machine and teammate | Roj writes `.roj/.gitattributes` (`journal.jsonl merge=union`) so branches that both append do not conflict; lines become part of the project's history, visible to everyone who can read it | Chosen per project |
+| `project` | `.roj/journal.jsonl` in the project, shared with every machine and teammate | Roj writes `.roj/.gitattributes` (`journal.jsonl merge=union`, and `forget.jsonl merge=union` for forget rules) so branches that both append do not conflict; lines become part of the project's history, visible to everyone who can read it | Chosen per project |
 
 ```toml
 # the user's roj.toml on each machine
@@ -456,7 +456,7 @@ store = "project"
 ```
 
 How sync works: Roj uses the installed Git and the sign-in the machine already has, and stores no token.
-A journal only gains lines; each line is a full snapshot of its run and each machine appends only to its own file (`roj forget` is the one command that removes lines from any file), so a merge keeps every run once, at its latest snapshot.
+A journal only gains lines; each line is a full snapshot of its run and each machine appends only to its own file (`roj forget` removes lines only from its own machine's file and leaves a rule for the others), so a merge keeps every run once, at its latest snapshot.
 It runs at the end of a run and on `roj sync`, and is skipped offline.
 Sync is switched on per profile and never by default, so a work profile can stay `local` and work project names stay on the work computer.
 Roj creates no hosted repository; the private repository is created once, outside the product, after the user's click in piece 6, and `roj sync` says so if it is missing.

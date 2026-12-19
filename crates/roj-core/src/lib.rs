@@ -7,6 +7,7 @@ mod clock;
 mod commands;
 mod error;
 mod fetch;
+mod forgotten;
 mod host;
 mod index;
 mod infinitary;

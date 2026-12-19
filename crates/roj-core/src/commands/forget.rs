@@ -5,6 +5,7 @@ use crate::ask::Ask;
 use crate::atomic_file;
 use crate::clock;
 use crate::error::{Error, Kind, Result};
+use crate::forgotten::{self, Rule};
 use crate::journal::{self, Journal};
 use crate::output::Report;
 use crate::profile::{self, StoreKind};
@@ -36,6 +37,8 @@ pub struct ForgetResult {
     pub ledgers: usize,
     /// The lines stay in the private repository's Git history after a sync profile forgets.
     pub history_kept_in_git: bool,
+    /// A sync profile's forget leaves a rule: every other machine drops its own lines when it syncs.
+    pub other_machines_at_next_sync: bool,
 }
 
 pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetResult> {
@@ -73,7 +76,10 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
     let mut ids = BTreeSet::new();
     let mut lines = 0;
     if project.is_some() || before.is_some() {
-        ids = matching(&journal.read()?, project.as_deref(), before);
+        ids = forgotten::matching(
+            &journal.read()?,
+            &Rule::now(&memory.profile, project.clone(), before),
+        );
         lines = count_lines(&journal, &ids)?;
     }
     let ledgers = if args.closed {
@@ -91,7 +97,7 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
     let summary = if on_sync {
         // This machine's copy may hold none of the runs; the repository decides, after the pull.
         format!(
-            "Remove every journal line of the matching runs of profile {profile} from every machine's file in the private repository (Git's history there keeps them), and {} closed ledgers? This machine's copy holds {lines} such lines of {} runs.",
+            "Remove the journal lines of the matching runs of profile {profile} from this machine's file now and from each other machine's file at its next sync, in the private repository (Git's history there keeps them), and {} closed ledgers? This machine's copy holds {lines} such lines of {} runs.",
             ledgers.len(),
             ids.len()
         )
@@ -119,13 +125,13 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
 
     let (removed, runs) = if on_sync {
         // The runs are chosen again after the pull, so runs another machine pushed count too.
-        sync::forget_everywhere(ctx, &memory, &|fresh| {
-            Ok(matching(&fresh.read_locked()?, project.as_deref(), before))
-        })?
+        sync::forget_everywhere(ctx, &memory, project.as_deref(), before)?
     } else if ids.is_empty() {
         (0, 0)
     } else {
         let _guard = journal.lock(journal.own_path(), true)?;
+        // A project store is shared through Git: the rule keeps a merge from bringing the lines back.
+        journal.record_forget(&Rule::now(&memory.profile, project.clone(), before))?;
         (
             journal.rewrite_locked(journal.own_path(), &|id| ids.contains(id))?,
             ids.len(),
@@ -159,19 +165,8 @@ fn result(
         project,
         ledgers,
         history_kept_in_git: on_sync && lines > 0,
+        other_machines_at_next_sync: on_sync,
     }
-}
-
-/// The runs of `read` that began before `before` and, when a project is named, belong to it.
-fn matching(read: &journal::Read, project: Option<&str>, before: Option<i64>) -> BTreeSet<String> {
-    read.runs
-        .iter()
-        .filter(|run| {
-            project.is_none_or(|p| p == run.latest.project)
-                && before.is_none_or(|b| clock::parse(&run.started).unwrap_or(i64::MAX) < b)
-        })
-        .map(|run| run.latest.id.clone())
-        .collect()
 }
 
 /// How many lines of the runs `ids` the journal's files hold now (a run has one line per
@@ -240,6 +235,12 @@ impl Report for ForgetResult {
         let mut lines = vec![head];
         if self.ledgers > 0 {
             lines.push(format!("ledgers: {} closed ledgers removed", self.ledgers));
+        }
+        if self.other_machines_at_next_sync {
+            lines.push(format!(
+                "other machines: each removes its lines of the matching runs ({} seen now) at its next roj sync",
+                self.runs
+            ));
         }
         if self.history_kept_in_git {
             lines.push(

@@ -23,5 +23,6 @@ mod scopes;
 mod session;
 mod stores;
 mod support;
+mod sync_forget;
 mod tools;
 mod update;

@@ -331,19 +331,20 @@ A job with no registered skill and no starter-pack pick is reported by `roj doct
 |---|---|---|
 | `local` | `data/journal/<profile>.jsonl` | `load`, `done` |
 | `sync` | `data/sync/<profile>/journal/<machine-id>.jsonl`, one shard per machine | the same, then `roj sync` |
-| `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it; Roj writes `.roj/.gitattributes` with `journal.jsonl merge=union` so branches that both append do not conflict, and readers keep the highest `seq` per run |
+| `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it; Roj writes `.roj/.gitattributes` with `journal.jsonl merge=union` (and `forget.jsonl merge=union` for the forget rules) so branches that both append do not conflict, and readers keep the highest `seq` per run |
 
 `machine-id` is a random id made on first use and stored in the data folder.
-Each machine appends only to its own shard in a sync clone, so ordinary writes never conflict; `roj forget` is the one command that removes lines from any shard (see [`roj forget`](#roj-forget)); a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`.
+Each machine appends only to its own shard in a sync clone, so ordinary writes never conflict; no machine edits another's shard: `roj forget` writes a forget rule into the machine's own file `forget/<machine-id>.jsonl` and each machine drops the covered runs from its own shard when it next syncs (see [`roj forget`](#roj-forget)); a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`.
 A run is written by one machine, so this is how a merge keeps every run once.
-The notes files sit in the clone's root, and `roj sync` commits them with the shard; if a rebase must be taken from the remote, the lines only this machine had are added back to each notes file.
+The notes files sit in the clone's root, and `roj sync` commits them with the shard; when two machines changed the same notes file, each file is merged by line: the lines this machine added stay, the lines this machine deleted stay deleted, and so do the lines the other machine deleted.
 
 **`roj sync`.**
-For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) commit the machine's shard and the notes files (`ENTRY.md`, `OPINIONS.md`, `TOOLS.md`, `VOICE.md`, `AGENTS.md`, `CLAUDE.md`) that exist; (3) `git pull --rebase`; if it stops on a conflict, which `roj forget` on another machine or two machines changing the same notes file can cause, abort the rebase, take the remote's copy, append again the shard lines and the notes lines this machine added since the commit both sides share, and commit; (4) `git push`, retried once after another pull if the host rejects it.
+For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) drop from this machine's shard every run a forget rule covers, taking the rules of the fetched branch as well as the clone's own, then commit the machine's shard, its rule file and the notes files (`ENTRY.md`, `OPINIONS.md`, `TOOLS.md`, `VOICE.md`, `AGENTS.md`, `CLAUDE.md`) that exist; (3) `git pull --rebase`; if it stops on a conflict, which only two machines changing the same notes file can cause, abort the rebase, move the branch to the remote's and merge each notes file by line against the commit both sides share, keep this machine's shard and rule file as they are, and commit; (4) `git push`, retried once after another pull if the host rejects it.
 Committing first keeps the rebase clean, and ordinary appends to a machine's own shard do not conflict.
 Offline or an authentication failure: skip with one line and sync next time.
 Roj stores no token; it uses the machine's Git and sign-in.
 Lines that `roj forget` removed stay in the private repository's Git history.
+Sync never runs `git reset --hard` on the clone.
 A profile whose store is `local` is never read by sync.
 
 The memory repository's root also holds one line in its `AGENTS.md` or `CLAUDE.md` pointing an agent at `ENTRY.md`, written with the user's first yes; no other store gets one.
@@ -638,7 +639,7 @@ For each skill, the path in the store's working copy, the file list and the skil
 The host agent reads the files by path.
 Writes one journal line to the current profile's store with `outcome: "started"`.
 A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
-**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `io`.
+**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue); `io`.
 **Built so far.**
 Built: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one; the journal line (a new run id on every load, or `--run` to add skills to a run that exists), `--need`, `--kind`, `--host`, `--playbook` and `--mode`, with `ROJ_HOST` standing for `--host`.
 `--step` arrives with the ledger, which is a later piece.
@@ -663,7 +664,7 @@ The run id from `roj load`; the outcome; an optional note.
 **Output.**
 Appends a new full-snapshot line for the run with the next `seq` and the outcome.
 If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
-**Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome); `state` (the ledger is not in a state that can end this way).
+**Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome); `refused` (the run was forgotten and cannot continue); `state` (the ledger is not in a state that can end this way).
 **Agent output.**
 ```text
 done: 01JF4Z  outcome: done  profile: work
@@ -771,12 +772,12 @@ At least one filter. `--closed` prunes closed ledgers older than 30 days.
 **Output.**
 The number of lines or ledgers removed and from which profile; asks before removing unless `--yes`.
 Removes whole lines only.
-On a `sync` profile it takes this machine's journal lock and holds it until it finishes, runs `roj sync`'s steps for the profile (commit this machine's shard, pull --rebase, push) and stops with `network` or `git`, removing nothing, if they fail; then it removes the matching runs from every machine's shard in the clone, commits and pushes at once (if the push is rejected, it resets the clone to the remote, which drops only its own removal because everything else was pushed first, runs the removal again and pushes once more); this is the one command that writes other machines' shards.
+On a `sync` profile it takes this machine's journal lock and holds it until it finishes, runs `roj sync`'s steps for the profile (commit this machine's shard, pull --rebase, push) and stops with `network` or `git`, removing nothing, if they fail; then it appends a forget rule (the filter and the moment of the forget) to this machine's rule file in the clone, removes the covered runs from this machine's own shard, commits and pushes (a rejected push is retried after another pull, with no reset). A rule belongs to the profile that forgot, and covers every run of that profile and project that began before the date given and no later than the forget (a run began when its id was made), so a run another machine has not pushed yet, or is still writing, is covered too. Every other machine drops its covered lines when it next syncs, and readers skip covered runs at once; no machine edits another's shard. A `project` store records the same rule in `.roj/forget.jsonl`, which merges by union, so a merge cannot bring a forgotten run back. `roj load` and `roj done` refuse (`refused`) to continue a run a rule covers. `roj run --run <id>` has already run the tool by then, so it writes no journal line, passes the tool's own exit code through and reports the refusal in `record_error`.
 Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
 **Built.**
 Times in the journal are UTC (`2026-12-14T09:14:02Z`); `--before` and `--since` take a date such as `2026-12-01`, read as midnight UTC.
 `--closed` deletes the ledger files whose state is `done` or `stopped` and that nothing has touched for 30 days; the ledgers themselves arrive with the ledger piece.
-**Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from every machine's shard and remain in the repository's Git history; needs `--yes` and says so); `network` (offline: one line, nothing removed, exit `1`, because a removal the user asked for did not happen); `git` (authentication, or a push still rejected after the retry: the clone is reset to the remote, which is safe because everything else was pushed first, so nothing is half-removed and no unpushed line is lost); `io` (a file cannot be read or written).
+**Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from this machine's shard now and from every other machine's at its next sync, and remain in the repository's Git history; needs `--yes` and says so); `network` (offline during the first pull: one line, nothing removed, exit `1`, because a removal the user asked for did not happen; offline after the rule is written: the error says the forget is recorded and not pushed, and the next `roj sync` sends it); `git` (authentication, or a push still rejected after the retry: the rule and this machine's removal stay in the clone and the next `roj sync` pushes them); `io` (a file cannot be read or written).
 **Agent output.**
 ```text
 forgot: 41 lines  profile: work  project: acme/web
@@ -794,7 +795,7 @@ For each synced profile: lines pulled from other machines, lines pushed, or `loc
 Each profile's shard is `data/sync/<profile>/journal/<machine-id>.jsonl` in a clone of the repository on branch `main`; a run appends its own line and syncs afterwards, unless it is offline.
 A remote that refuses the connection counts as offline; one that answers "not found" is not offline and gets the `not-found` failure.
 `github.com/<you>/<repo>` and `owner/repo` mean GitHub over the machine's own Git sign-in; any other address goes to Git as written.
-The rebase conflict path aborts, resets to the remote and appends again every line of this machine's shard that the commit both sides share does not have.
+The rebase conflict path (two machines changed the same notes file) aborts, moves the branch to the remote's, merges each notes file by line and keeps this machine's shard and rule file as they are; it never resets the clone.
 **Failures.** `network` (offline: skipped with one line, exit `0`); `git` (authentication or a rejected push, with the Git message); `not-found` (the remote the profile names does not exist: says to create the private repository first); `state` (the clone has uncommitted foreign changes).
 **Agent output.**
 ```text
@@ -871,7 +872,7 @@ Roj's own flags go before the name; everything after the name is the tool's.
 A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
 **Output.**
 Resolves the name; for a script, checks the allow; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
-**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names `roj remove`, then `roj add`). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
+**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names `roj remove`, then `roj add`). `io`: the tool cannot start (not found on the path, or the interpreter is missing). A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
 A tool's own failure is its own exit code.
 **Agent output.**
 On success: the tool's own output.

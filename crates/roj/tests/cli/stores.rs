@@ -114,7 +114,8 @@ fn two_machines_sync_one_profile_and_each_ends_with_every_line_once() {
 }
 
 /// Source: tech spec, `roj forget`: the matching runs go from every machine's shard, including
-/// runs another machine pushed since this one last pulled.
+/// runs another machine pushed since this one last pulled. Each machine drops its own lines
+/// when it next syncs (ROJ-95 S1), so the repository is clean once every machine has synced.
 #[test]
 fn forget_reaches_runs_another_machine_pushed_after_the_last_pull() {
     let a = Home::new();
@@ -132,17 +133,18 @@ fn forget_reaches_runs_another_machine_pushed_after_the_last_pull() {
 
     let out = ok_json(roj_in(&a, &dir_a, "personal").args(["forget", "--project", ".", "--yes"]));
     assert_eq!(out["runs"], 2, "{out}");
+    sync(&b, &dir_b);
+    sync(&a, &dir_a);
     let left = remote_lines(&a, &remote, "peek2");
     assert_eq!(left, vec![(kept.clone(), 1)]);
     assert!(!left.iter().any(|(id, _)| *id == from_b));
-    sync(&b, &dir_b);
     assert_eq!(clone_lines(&clone_of(&b)), vec![(kept, 1)]);
 }
 
-/// Source: tech spec, `roj sync` step 3: another machine's forget removed lines this one had
-/// pushed, while this one appended. Its new line survives, once, and the forgotten one stays gone.
+/// Source: tech spec, `roj forget`: another machine forgot a project while this one wrote a new
+/// run. At this machine's next sync its forgotten run goes, and its new run stays, once.
 #[test]
-fn a_line_written_while_another_machine_forgot_survives_the_conflict_once() {
+fn a_run_written_while_another_machine_forgot_survives_its_next_sync_once() {
     let a = Home::new();
     let b = Home::new();
     let remote = bare_remote(&a);
@@ -154,10 +156,6 @@ fn a_line_written_while_another_machine_forgot_survives_the_conflict_once() {
     sync(&a, &dir_a);
     sync(&b, &dir_b);
     ok_json(roj_in(&b, &dir_b, "personal").args(["forget", "--project", "app", "--yes"]));
-    assert_eq!(
-        remote_lines(&a, &remote, "peek3"),
-        Vec::<(String, u64)>::new()
-    );
 
     let new = run_once(&a, &keep, "personal", "a-new");
     sync(&a, &dir_a);
@@ -222,11 +220,16 @@ fn forget_finds_runs_that_only_another_machine_holds() {
         .as_str()
         .unwrap()
         .to_string();
-    assert!(message.contains("every machine's file"), "{message}");
+    assert!(
+        message.contains("each other machine's file at its next sync"),
+        "{message}"
+    );
     assert!(!message.starts_with("Remove 0 journal lines"), "{message}");
 
     let out = ok_json(roj_in(&a, &dir_a, "personal").args(["forget", "--project", "app", "--yes"]));
     assert_eq!(out["runs"], 1, "{out}");
+    // The run is b's line: b drops it when it next syncs.
+    sync(&b, &dir_b);
     assert_eq!(
         remote_lines(&a, &remote, "peek8"),
         Vec::<(String, u64)>::new()
@@ -234,7 +237,8 @@ fn forget_finds_runs_that_only_another_machine_holds() {
 }
 
 /// Source: the captain's brief, "keeps every line once". A forget that removes nothing still
-/// pushes this machine's lines; a conflict afterwards must not bring them back or copy them.
+/// pushes this machine's lines; another machine's later forget must not copy them or bring back
+/// what it forgot.
 #[test]
 fn lines_another_machine_forgot_stay_gone_after_a_forget_that_removed_nothing() {
     let a = Home::new();
@@ -259,8 +263,8 @@ fn lines_another_machine_forgot_stay_gone_after_a_forget_that_removed_nothing() 
 }
 
 /// Source: tech spec, `roj sync` step 3. A line written while the push runs is not in that
-/// commit, so a later conflict must add it back. A hook that appends a line to this machine's
-/// shard during the push puts one in exactly that window.
+/// commit, so it is still pending afterwards and the next sync pushes it. A hook that appends a
+/// line to this machine's shard during the push puts one in exactly that window.
 #[cfg(unix)]
 #[test]
 fn a_line_written_during_the_push_is_not_counted_as_pushed() {
