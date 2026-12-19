@@ -38,3 +38,26 @@ case "$out" in
   "roj $version "*"target: $host"*) ;;
   *) echo "unexpected version output: $out" >&2; exit 1 ;;
 esac
+
+# Uninstall: deleting only the program and the folders leaves the start-up lines
+# pointing at a missing env script, so every new shell prints an error. Check that
+# first, then run the removal block that docs/install.md gives and check the shell is clean.
+env_line=$(grep -h '/roj/env\.sh"$' "$home/.profile" | head -n 1)
+env_dir=$(printf '%s' "$env_line" | sed 's/^\. "\(.*\)\/env\.sh"$/\1/')
+case "$env_dir" in *\\*) env_dir=$(printf '%s' "$env_dir" | tr '\\' '/') ;; esac
+if command -v cygpath >/dev/null 2>&1; then env_dir=$(cygpath -u "$env_dir"); fi
+env_dir=$(eval "printf '%s' \"$env_dir\"")
+rm -f "$home/.local/bin/roj" "$home/.local/bin/roj.exe"
+rm -rf "$env_dir" "$home/.config/roj" "$home/.local/share/roj"
+if [ -z "$(bash -lc true 2>&1)" ]; then
+  echo "deleting only the folders left a clean shell; the uninstall docs would not be needed" >&2
+  exit 1
+fi
+removal=$(sed -n '/^## Uninstall/,$p' docs/install.md | sed -n '/^```sh$/,/^```$/p' | sed '1d;$d')
+bash -c "$removal"
+left=$(bash -lc true 2>&1 || true)
+if [ -n "$left" ] || grep -rqs '/roj/env\.sh"$' "$home"/.profile "$home"/.bashrc "$home"/.bash_profile "$home"/.bash_login "$home"/.zshrc "$home"/.zshenv; then
+  echo "the documented uninstall left a start-up line or a shell error: $left" >&2
+  exit 1
+fi
+echo "uninstall leaves a clean shell"

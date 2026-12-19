@@ -86,15 +86,18 @@ Delete the old skill folder and the start rule yourself once `roj doctor` is cle
 Delete the program (`~/.local/bin/roj`) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).
 
 Also remove the line the installer added to your start-up files, or every new shell prints "No such file or directory" for `env.sh`.
-The line is `. "<folder>/env.sh"`, where the folder is `roj` in the config folder above (`~/.config/roj` on Linux and macOS).
-It sits in `~/.profile`, `~/.bashrc`, `~/.bash_profile`, `~/.bash_login`, `~/.zshrc` and `~/.zshenv`, whichever of them exist.
-Delete that line by hand, or on Linux and macOS run:
+The line ends in `/roj/env.sh"`, whatever folder it names.
+It sits in `~/.profile`, `~/.bashrc`, `~/.bash_profile`, `~/.bash_login`, `~/.zshrc` and `~/.zshenv`, whichever of them exist; zsh reads the last two from `$ZDOTDIR` when you set it.
+Delete that line by hand, or run this, which works on Linux, macOS and Git Bash:
 
 ```sh
-for f in ~/.profile ~/.bashrc ~/.bash_profile ~/.bash_login ~/.zshrc ~/.zshenv; do
+for f in ~/.profile ~/.bashrc ~/.bash_profile ~/.bash_login "${ZDOTDIR:-$HOME}/.zshrc" "${ZDOTDIR:-$HOME}/.zshenv"; do
   [ -f "$f" ] && grep -v '/roj/env\.sh"$' "$f" > "$f.tmp" && cat "$f.tmp" > "$f"; rm -f "$f.tmp"
 done
 ```
 
 For fish, delete `~/.config/fish/conf.d/roj.env.fish`.
-In Git Bash the files are the same ones in your Windows home folder (`~`).
+In Git Bash, `~` is your Windows home folder.
+
+That line also put `~/.local/bin` on your `PATH`.
+If other programs live in that folder, add `export PATH="$HOME/.local/bin:$PATH"` to the same file in its place.
