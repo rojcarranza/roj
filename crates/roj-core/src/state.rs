@@ -99,13 +99,18 @@ pub(crate) fn derive(f: &Facts) -> Option<State> {
     if manifest.repo != lock.repo || ref_differs {
         return Some(State::Drifted);
     }
-    let behind = work.from_commit != lock.commit;
-    Some(match (behind, work.edited) {
+    Some(of_copy(work.from_commit != lock.commit, work.edited))
+}
+
+/// The state of a registered working copy whose facts agree: written from an older commit
+/// than its lock line names, edited since, both or neither.
+pub(crate) fn of_copy(behind: bool, edited: bool) -> State {
+    match (behind, edited) {
         (false, false) => State::Current,
         (false, true) => State::Edited,
         (true, false) => State::Behind,
         (true, true) => State::EditedBehind,
-    })
+    }
 }
 
 #[cfg(test)]

@@ -238,6 +238,55 @@ fn a_stray_copy_stops_a_plain_add_and_the_adopt_it_names_keeps_it() {
     assert_eq!(read(&work.join("SKILL.md")), text);
 }
 
+/// Source: tech spec `roj add`, the adopt a refused plain add names keeps the call's scope and
+/// ref: a project's stray copy is adopted in the project at the ref it follows, not added to the
+/// machine's list, which would copy it and leave the project's copy unmanaged.
+#[test]
+fn a_stray_project_copy_names_the_adopt_that_keeps_it_in_the_project() {
+    let h = Home::new();
+    let pack = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    git(&pack, &["tag", "v1"]);
+    let root = path_arg(&project(&h, "app"));
+    let add = ["add", &path_arg(&pack), "--project", "--ref", "v1", "--yes"];
+    run(&h, &in_root(&root, &add));
+    let loaded = run(&h, &in_root(&root, &["load", "pack/tdd"]));
+    let work = Path::new(loaded["loaded"][0]["path"].as_str().unwrap()).to_path_buf();
+    let text = skill_md("tdd", "Tests first.") + MINE;
+    write(&work, "SKILL.md", &text);
+    for file in ["roj.toml", "roj.lock"] {
+        std::fs::remove_file(Path::new(&root).join(file)).unwrap();
+    }
+
+    let (code, error) = refused(&h, &in_root(&root, &add));
+    assert_eq!((code, error["kind"].as_str()), (3, Some("state")));
+    let named = format!(
+        "roj add {} --project --ref v1 --skill tdd --adopt {} keeps it, or roj doctor --fix removes it after a backup",
+        canonical(&pack),
+        path_arg(&work)
+    );
+    assert_eq!(error["next"], named.as_str());
+
+    let adopt = named.strip_suffix(" keeps it, or roj doctor --fix removes it after a backup");
+    let words: Vec<&str> = adopt.unwrap().split(' ').skip(1).collect();
+    run(&h, &in_root(&root, &[&words[..], &["--yes"]].concat()));
+    let listed = run(&h, &in_root(&root, &["list"]));
+    let rows: Vec<(&str, &str, &str)> = listed["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["name"].as_str().unwrap(),
+                s["scope"].as_str().unwrap(),
+                s["state"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(rows, [("pack/tdd", "project", "edited")]);
+    assert!(read(&Path::new(&root).join("roj.toml")).contains("ref = \"v1\""));
+    assert_eq!(read(&work.join("SKILL.md")), text);
+}
+
 /// Source: tech spec `roj add --adopt`, "edited against the nearest stored copy": a copy made
 /// from an older version is recorded against that version's stored copy, so an update brings
 /// upstream's newer change in and keeps the person's edit. Recorded against the newer commit,
@@ -344,6 +393,11 @@ fn a_refused_adopt_writes_nothing_and_leaves_the_folder() {
         read(&registered.join("SKILL.md")),
         skill_md("debug", "x") + MINE
     );
+}
+
+/// The arguments of a command run in the project at `root`.
+fn in_root<'a>(root: &'a str, args: &[&'a str]) -> Vec<&'a str> {
+    [&["--root", root], args].concat()
 }
 
 fn read(p: &Path) -> String {

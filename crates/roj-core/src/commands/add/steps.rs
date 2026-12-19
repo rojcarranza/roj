@@ -7,7 +7,7 @@ use crate::error::{Error, Kind, Result};
 use crate::index::Target;
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
-use crate::paths::Scope;
+use crate::paths::{Scope, ScopeKind};
 use crate::registry::Ctx;
 use crate::skill::{self, Found};
 use crate::store::Meta;
@@ -129,11 +129,13 @@ pub(super) fn pick_fresh<'a>(
 }
 
 /// A working copy this call did not make may hold edits, so it is never written over: it is
-/// adopted where it is, or the call stops and names how to adopt or remove it.
+/// adopted where it is, or the call stops and names how to adopt or remove it. The adopt it
+/// names keeps the call's scope and ref, so it registers the copy where the copy is.
 pub(super) fn check_no_stray_copies(
     ctx: &Ctx,
     scope: &Scope,
     target: &Target,
+    git_ref: Option<&str>,
     fresh: &[&Found],
     adopt: Option<&Adopt>,
 ) -> Result<()> {
@@ -149,8 +151,14 @@ pub(super) fn check_no_stray_copies(
                 ),
             )
             .next(format!(
-                "roj add {} --skill {} --adopt {} keeps it, or roj doctor --fix removes it after a backup",
+                "roj add {}{}{} --skill {} --adopt {} keeps it, or roj doctor --fix removes it after a backup",
                 target.repo,
+                if scope.kind == ScopeKind::Project {
+                    " --project"
+                } else {
+                    ""
+                },
+                git_ref.map(|r| format!(" --ref {r}")).unwrap_or_default(),
                 f.name,
                 crate::paths::display(&work)
             )));

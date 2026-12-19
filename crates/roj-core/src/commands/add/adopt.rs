@@ -12,7 +12,7 @@ use crate::merge::{self, Tree};
 use crate::paths::{Scope, display};
 use crate::registry::Ctx;
 use crate::skill::{self, Found};
-use crate::state::State;
+use crate::state::{self, State};
 use crate::store::Meta;
 use crate::textdiff;
 use serde::Serialize;
@@ -150,12 +150,7 @@ pub(super) fn install(
     };
     store.write_meta(&scope.id, &target.name, &adopt.skill, &meta)?;
     let edited = skill::hash_dir(&work)? != base.hash;
-    let state = match (base.commit == pinned.commit, edited) {
-        (true, false) => State::Current,
-        (true, true) => State::Edited,
-        (false, false) => State::Behind,
-        (false, true) => State::EditedBehind,
-    };
+    let state = state::of_copy(base.commit != pinned.commit, edited);
     let name = format!("{}/{}", target.name, adopt.skill);
     let entry = Entry {
         name: name.clone(),

@@ -86,19 +86,18 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         &target.name,
         adopting,
     );
-    steps::check_no_stray_copies(ctx, &scope, &target, &fresh, adopt.as_ref())?;
+    steps::check_no_stray_copies(
+        ctx,
+        &scope,
+        &target,
+        git_ref.as_deref(),
+        &fresh,
+        adopt.as_ref(),
+    )?;
     let whole = !explicit && existing.as_ref().is_none_or(Source::whole);
     let brought = brought_tools(&repo_dir, whole, &lock, &target.name)?;
 
-    // The adopted skill's files are the folder's, so the summary counts those.
-    let dirs: Vec<&Path> = fresh
-        .iter()
-        .map(|f| match &adopt {
-            Some(a) if a.skill == f.name => a.from.as_path(),
-            _ => f.dir.as_path(),
-        })
-        .collect();
-    let trust = Trust::of(&repo_dir, &dirs, &brought)?;
+    let trust = Trust::of(&repo_dir, &copied_from(&fresh, adopt.as_ref()), &brought)?;
     if !(fresh.is_empty() && brought.is_empty()) {
         trust.confirm(&target.name, args.yes, ask)?;
     }
@@ -194,7 +193,7 @@ fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<Option<Adopted>> {
     if let Some(a) = p.adopt {
         adopt::check_not_registered(a, p.target, manifest.source(name).as_ref(), &lock)?;
     }
-    steps::check_no_stray_copies(ctx, p.scope, p.target, p.found, p.adopt)?;
+    steps::check_no_stray_copies(ctx, p.scope, p.target, p.pinned.git_ref, p.found, p.adopt)?;
     for pref in p.preferred {
         manifest.put_prefer(&pref.job, &pref.skill)?;
     }
@@ -443,6 +442,18 @@ impl Report for AddResult {
 
 pub(crate) fn yes_no(b: bool) -> &'static str {
     if b { "yes" } else { "no" }
+}
+
+/// The folder each new skill's working copy is made from: the adopted skill's is the
+/// person's folder, so the trust summary counts what is actually installed.
+fn copied_from<'a>(fresh: &[&'a Found], adopt: Option<&'a adopt::Adopt>) -> Vec<&'a Path> {
+    fresh
+        .iter()
+        .map(|f| match adopt {
+            Some(a) if a.skill == f.name => a.from.as_path(),
+            _ => f.dir.as_path(),
+        })
+        .collect()
 }
 
 /// What the person is asked to trust before the skills are registered (PRD REG-8).
