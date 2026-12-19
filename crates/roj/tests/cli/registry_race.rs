@@ -156,9 +156,9 @@ mod concurrent {
 
     /// Runs `held` and, once it is stopped at `hold`, `other`; then lets `held` go on as soon as
     /// `other` is either waiting for the registry lock or already finished.
-    pub(super) fn race(h: &Home, held: &[&str], other: &[&str], hold: Hold) -> Raced {
+    pub(super) fn race(h: &Home, first_args: &[&str], second_args: &[&str], hold: Hold) -> Raced {
         let gate = shim(h);
-        let mut first = command(h, held, &gate);
+        let mut first = command(h, first_args, &gate);
         match hold {
             Hold::Fetch => first.env("ROJ_TEST_GATE", &gate.dir),
             Hold::Write(n) => first
@@ -168,7 +168,7 @@ mod concurrent {
                 .env("ROJ_TEST_PAUSE_DIR", &gate.dir)
                 .env("ROJ_TEST_PAUSE_BEFORE_LOCK", "1"),
         };
-        let mut second = command(h, other, &gate);
+        let mut second = command(h, second_args, &gate);
         second.env("ROJ_TEST_LOCK_WAITING", gate.pipe("waiting"));
         let (tx, rx) = mpsc::channel();
         let signals = [("started", Event::Started), ("waiting", Event::Waiting)];
