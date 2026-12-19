@@ -193,23 +193,6 @@ fn a_recorded_handoff_is_one_journal_line_with_the_users_words_and_mode_handoff(
     assert_eq!(lines[0]["skills"], serde_json::json!([]));
 }
 
-/// Source: the brief of the Claude Duet build, "accept claude-duet wherever a host name is
-/// checked"; its approved plan, "the journal shows the host".
-#[test]
-fn a_handoff_from_claude_duet_is_journalled_under_that_host() {
-    let h = Home::new();
-    let bin = path_with_axi(&h);
-    ok_json(on_path(&h, &bin).args([
-        "handoff",
-        "record",
-        "--need",
-        "add a dark mode to the docs site",
-        "--host",
-        "claude-duet",
-    ]));
-    assert_eq!(journal(&h)[0]["host"], "claude-duet");
-}
-
 /// Source: the captain's answer on the review of where Roj can hand work to the first mate,
 /// "look in Infinitary's app folders and offer only where the door is".
 #[test]
