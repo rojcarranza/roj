@@ -364,7 +364,7 @@ impl Trust {
     fn confirm(&self, source: &str, yes: bool, ask: &mut dyn Ask) -> Result<()> {
         if (self.scripts == 0 && self.licence != "none")
             || yes
-            || ask.confirm(&self.summary(), "Register anyway?")
+            || ask.confirm(&self.summary(), &format!("Register {source} anyway?"))
         {
             return Ok(());
         }
@@ -394,4 +394,45 @@ fn overlaps(ctx: &Ctx, source: &str, fresh: &[&Found]) -> Result<Vec<Overlap>> {
     out.sort();
     out.dedup();
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: a bug found running a plain `roj starter` on a terminal: its three trust
+    //! questions showed only the summary, so a person could not tell which collection each
+    //! one was about. Layer: unit, because the end-to-end tests cannot drive a terminal; the
+    //! answer here is scripted.
+    use super::Trust;
+    use crate::ask::Ask;
+
+    /// Says no to every question and keeps each question it was asked.
+    struct Refuses {
+        questions: Vec<String>,
+    }
+
+    impl Ask for Refuses {
+        fn confirm(&mut self, _summary: &str, question: &str) -> bool {
+            self.questions.push(question.to_string());
+            false
+        }
+        fn choose(&mut self, _question: &str, _options: &[String]) -> Option<usize> {
+            None
+        }
+    }
+
+    /// Fixture: kun's summary at the starter pack's commit: no licence, no scripts, 2 KiB.
+    #[test]
+    fn the_trust_question_names_the_collection_it_is_about() {
+        let trust = Trust {
+            licence: "none".into(),
+            scripts: 0,
+            tools: 0,
+            size: 2048,
+        };
+        let mut ask = Refuses {
+            questions: Vec::new(),
+        };
+        assert!(trust.confirm("kun", false, &mut ask).is_err());
+        assert_eq!(ask.questions, ["Register kun anyway?"]);
+    }
 }
