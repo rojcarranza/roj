@@ -33,7 +33,7 @@ impl Ctx {
         })
     }
 
-    /// Held by a command from before its first read of the registry until it ends.
+    /// Held while a command writes, after it has read the registry again and checked that what it planned from is unchanged.
     pub(crate) fn registry_lock(&self) -> Result<crate::registry_lock::RegistryLock> {
         crate::registry_lock::acquire(&self.dirs)
     }
