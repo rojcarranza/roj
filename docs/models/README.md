@@ -1,0 +1,40 @@
+# TLA+ models of Roj's design
+
+Seven small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models check every order of steps in parts of Roj's design, looking for orders that reach a bad state.
+They came from a review of the design at commit `808f378`; 20 kinds of bad order were found, 11 of them reproduced with the real program in scratch homes.
+The models here are in their **fixed form**: each one models the design change that removes the bad orders, and TLC finds no violation.
+None of the fixes is built yet, so the fixed form describes the intended design, not the current code.
+
+## Rerun them
+
+```sh
+scripts/check-models.sh                 # all 22 configs, a few minutes
+scripts/check-models.sh RojLedger       # any config whose name contains the text
+```
+
+It needs Java 11 or newer. On first use it downloads TLC (`tla2tools.jar`, release 1.7.4) into `~/.cache/roj/` and checks it against a pinned hash; set `TLA2TOOLS` to use your own jar.
+It exits non-zero and prints TLC's trace when an invariant fails. It is not part of the gate: the sync model alone has 11.9 million states. The `models` workflow (`.github/workflows/models.yml`) runs it nightly and on request.
+
+Seven configs named `*.probe-*.cfg` are reachability probes. Each states an order the fixed model must still be able to reach, such as both registry commands finishing, so TLC must report a violation; the script fails a probe that passes, because a model that stops making progress would otherwise pass every invariant.
+
+## What each model checks
+
+Each model has a switch: `FIX = FALSE` (`Fixed = FALSE` in `RegistryRace` and `ToolAllowRun`, `LEVEL = 0` in `RojVoice`) models the code as built or designed.
+Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
+
+| Model | Configs | Part of Roj | Bad orders found in the as-built form | Fix it models |
+| --- | --- | --- | --- | --- |
+| `RojSync` | `RojSync.fixed` | `roj sync`, `roj forget --project`, notes | A forgotten run comes back from another computer; forget misses a run not yet pushed; a hand-deleted note line comes back | Synced forget rules each computer applies to its own shard, per-line notes merge keeping this computer's deletions, no `reset --hard` (found from code and Git, outside the model: the project store's `merge=union` brings a forgotten line back, and `git reset --hard` drops hand edits) |
+| `RegistryRace` | `RegistryRace.fixed-*` (seven scenarios) | `roj add`, `update`, `update --undo`, `remove` | Two commands at once both say ok but the slower saves a stale `roj.toml` and `roj.lock`; a kill between install and lock save leaves a skill unmanaged, behind or missing | A registry lock with a re-read under it, plus an intent record the next command rolls back |
+| `ToolAllowRun` | `ToolAllowRun.fixed` | `roj run`, `tool allow`, `update --yes`, `update --undo` | `roj run` checks the hash then runs by path, so an update in between runs an unallowed version; an allow covers whatever is stored now; undo does not restore an allow | Run a checked private copy, `allow --version`, keep allows in the undo record |
+| `RojLedger` | `RojLedger.fixed-one-writer`, `RojLedger.fixed-two-writers` | The run ledger and its journal | A background `roj check` saves a stale copy and reopens a stopped or dropped run; `approve` records the current revision, not the one read; an approved run cannot be stopped; `done` writes the journal before the ledger | A lock or version on every save, `approve --rev N`, ledger first, `approved` to `stopped` |
+| `RojHandoff` | `RojHandoff.fixed-crash-FALSE`, `RojHandoff.fixed-crash-TRUE` | `roj handoff` to the app | `record` is refused once the app quits, so a sent handoff has no journal line; a record can be dropped; a handoff can be sent twice | A begin line, a record that does not need the app, reading the card list before a resend |
+| `RojSetup` | `RojSetup.fixed` | `roj setup --start-line` | The write replaces a linked `~/.claude/CLAUDE.md` with a plain copy; edits between read and write are lost | Write through the person-file path and re-read before writing |
+| `RojVoice` | `RojVoice.fixed` | The planned voice listener (ADR 0020) | A second wake session can record the yes for a plan it never read; any voice in the room can approve an outside step | A yes bound to the session and revision that read the plan; an outside step's yes must be typed (`LEVEL = 2`) |
+
+## Limits
+
+- Sizes are small: two computers, two runs, up to three revisions. A bad order that needs more of them is not covered.
+- Each model abstracts the code; a passing model shows the design is sound at that size, not that the code is.
+- The models do not test microsecond races or how often an order happens in daily use.
+- Nine of the 20 bad orders rest on the model and code reading alone; the rest were reproduced.

@@ -1,0 +1,367 @@
+---------------------------- MODULE RegistryRace ----------------------------
+(***************************************************************************)
+(* Roj's registry on one computer: the manifest (roj.toml), the lock       *)
+(* (roj.lock) and the store (working copy + meta) of one scope, written by *)
+(* `roj add`, `roj update`, `roj update --undo` and `roj remove`.          *)
+(*                                                                         *)
+(* Each process runs one command as the sequence of file-system steps the  *)
+(* code takes, in the code's order (file:line in the comments).  Between   *)
+(* any two steps another Roj process may run its own steps (two agent      *)
+(* sessions, Infinitary crewmates sharing one ROJ_HOME, a person in a      *)
+(* terminal), and with Crash = TRUE a process may be killed (kill -9,      *)
+(* power loss, a closed terminal) between any two steps.  The in-memory    *)
+(* Rollback only runs on an error return, never on a kill, so a kill       *)
+(* leaves the files exactly as the last step wrote them.                   *)
+(*                                                                         *)
+(* Fixed = FALSE models the code as written: no inter-process lock around  *)
+(* manifest/lock/store, and each command saves the copy it loaded first.   *)
+(* Fixed = TRUE models the proposed design: (1) an exclusive registry lock *)
+(* file taken AFTER the fetch and the person's yes, (2) manifest and lock  *)
+(* re-read and re-checked under that lock, (3) an intent record written    *)
+(* under the lock before the first change and removed after the last, and *)
+(* (4) the next Roj command that takes the lock rolls back an intent left  *)
+(* by a killed process.                                                    *)
+(*                                                                         *)
+(* Abstraction: one source per skill; commits c1 (installed / pinned) and  *)
+(* c2 (upstream after an update); a skill's working copy is represented by *)
+(* the commit its meta names ("none" = no working copy); the update undo   *)
+(* record of the scope is `urec`.                                          *)
+(***************************************************************************)
+EXTENDS Naturals, FiniteSets, TLC
+
+CONSTANTS Scenario,  \* which commands run at once (see Scenarios below)
+          Crash,     \* may a process be killed between steps?
+          Fixed      \* FALSE = code as written, TRUE = proposed design
+
+Skills == {"a", "b"}
+None == "none"
+Commits == {"c1", "c2"}
+Val == Commits \cup {None}
+NoRec == [s |-> None, before |-> None, after |-> None]   \* no update undo record
+Add(s) == [cmd |-> "add", s |-> s]
+Upd(s) == [cmd |-> "update", s |-> s]
+Rem(s) == [cmd |-> "remove", s |-> s]
+Undo == [cmd |-> "undo", s |-> "a"]
+
+(* Scenarios: the commands that run, one per process, and the start.       *)
+(*  AddAdd    : `roj add A` and `roj add B` at once, nothing registered.   *)
+(*  UpdateAdd : `roj update a` and `roj add b` at once, a at c1.           *)
+(*  UndoAdd   : `roj update --undo` (a went c1 -> c2) and `roj add b`.     *)
+(*  RemoveAdd : `roj remove a` and `roj add b` at once, a at c1.           *)
+(*  Add, Update, Remove : one command alone (for Crash = TRUE).            *)
+Prog ==
+  CASE Scenario = "AddAdd"    -> ("p1" :> Add("a") @@ "p2" :> Add("b"))
+    [] Scenario = "UpdateAdd" -> ("p1" :> Upd("a") @@ "p2" :> Add("b"))
+    [] Scenario = "UndoAdd"   -> ("p1" :> Undo     @@ "p2" :> Add("b"))
+    [] Scenario = "RemoveAdd" -> ("p1" :> Rem("a") @@ "p2" :> Add("b"))
+    [] Scenario = "Add"       -> ("p1" :> Add("a"))
+    [] Scenario = "Update"    -> ("p1" :> Upd("a"))
+    [] Scenario = "Remove"    -> ("p1" :> Rem("a"))
+Procs == DOMAIN Prog
+InitReg == IF Scenario \in {"AddAdd", "Add"} THEN {} ELSE {"a"}
+InitCommit == IF Scenario = "UndoAdd" THEN "c2" ELSE "c1"
+InitUrec == IF Scenario = "UndoAdd" THEN [s |-> "a", before |-> "c1", after |-> "c2"] ELSE NoRec
+
+
+VARIABLES manifest,  \* SUBSET Skills: sources with a [[source]] table in roj.toml
+          lock,      \* [Skills -> Val]: commit on the skill's line in roj.lock
+          work,      \* [Skills -> Val]: commit of the stored working copy (meta.toml)
+          urec,      \* update undo record: None or [s, before, after]
+          pc,        \* [Procs -> step name]
+          res,       \* [Procs -> "run" | "ok" | "fail" | "crashed"]
+          lm, ll,    \* per process: the manifest / lock the process loaded
+          saved,     \* per process: undo record parked aside by an update
+          holder,    \* Fixed only: who holds the registry lock file
+          intent     \* Fixed only: None or the files as they stood before a command
+
+vars == <<manifest, lock, work, urec, pc, res, lm, ll, saved, holder, intent>>
+
+Snapshot == [on |-> TRUE, m |-> manifest, l |-> lock, w |-> work, u |-> urec]
+NoIntent == [on |-> FALSE, m |-> {}, l |-> [s \in Skills |-> None], w |-> [s \in Skills |-> None], u |-> NoRec]
+
+Init ==
+  /\ manifest = InitReg
+  /\ lock = [s \in Skills |-> IF s \in InitReg THEN InitCommit ELSE None]
+  /\ work = [s \in Skills |-> IF s \in InitReg THEN InitCommit ELSE None]
+  /\ urec = InitUrec
+  /\ pc = [p \in Procs |-> "start"]
+  /\ res = [p \in Procs |-> "run"]
+  /\ lm = [p \in Procs |-> {}]
+  /\ ll = [p \in Procs |-> [s \in Skills |-> None]]
+  /\ saved = [p \in Procs |-> NoRec]
+  /\ holder = None
+  /\ intent = NoIntent
+
+Goto(p, step) == pc' = [pc EXCEPT ![p] = step]
+Finish(p, r) ==
+  /\ pc' = [pc EXCEPT ![p] = "done"]
+  /\ res' = [res EXCEPT ![p] = r]
+  \* Fixed: a finished command drops its intent and releases the lock.
+  /\ IF Fixed /\ holder = p
+       THEN /\ holder' = None
+            /\ intent' = IF r = "ok" \/ r = "fail" THEN NoIntent ELSE intent
+       ELSE UNCHANGED <<holder, intent>>
+
+(* Fixed only: take the registry lock; roll back an intent a killed        *)
+(* process left; re-read manifest and lock under the lock.                 *)
+Acquire(p, next) ==
+  /\ holder = None
+  /\ holder' = p
+  /\ LET base == IF intent.on THEN intent ELSE Snapshot IN
+       /\ manifest' = base.m /\ lock' = base.l /\ work' = base.w /\ urec' = base.u
+       /\ lm' = [lm EXCEPT ![p] = base.m]
+       /\ ll' = [ll EXCEPT ![p] = base.l]
+       /\ intent' = [base EXCEPT !.on = TRUE]   \* the intent record of this command
+  /\ Goto(p, next)
+  /\ UNCHANGED <<res, saved>>
+
+----------------------------------------------------------------------------
+(* roj add <source>   (commands/add.rs, commands/add/steps.rs)             *)
+(*   add.rs:44,46   load manifest and lock                                  *)
+(*   add.rs:58      fetch (git, can take minutes)                           *)
+(*   add.rs:65      pick_fresh: skills not yet in the LOADED lock           *)
+(*   add.rs:66      check_no_stray_copies: a working copy on disk refuses   *)
+(*   add.rs:72      trust.confirm: the person's yes (can take minutes)      *)
+(*   add.rs:86      install_copies writes the store                         *)
+(*   add.rs:127 -> steps.rs:237  lock.save then manifest.save, both from    *)
+(*                  the copies loaded at add.rs:44,46                       *)
+(* An add whose skill is already in the loaded lock still re-saves both.   *)
+AddStep(p, s) ==
+  \/ /\ pc[p] = "start"
+     /\ lm' = [lm EXCEPT ![p] = manifest]
+     /\ ll' = [ll EXCEPT ![p] = lock]
+     /\ Goto(p, "check")
+     /\ UNCHANGED <<manifest, lock, work, urec, res, saved, holder, intent>>
+  \/ /\ pc[p] = "check"           \* after the fetch; before the yes
+     /\ IF ll[p][s] = None /\ work[s] # None
+          THEN /\ Finish(p, "fail")       \* "already has a working copy but no lock line"
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved>>
+          ELSE /\ Goto(p, IF Fixed THEN "acquire" ELSE "install")
+               /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "acquire" /\ Fixed  \* after the yes: lock, re-read, re-check
+     /\ Acquire(p, "recheck")
+  \/ /\ pc[p] = "recheck"
+     /\ IF ll[p][s] = None /\ work[s] # None
+          THEN /\ Finish(p, "fail")
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved>>
+          ELSE /\ Goto(p, "install")
+               /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "install"
+     /\ work' = IF ll[p][s] = None THEN [work EXCEPT ![s] = "c1"] ELSE work
+     /\ Goto(p, "savelock")
+     /\ UNCHANGED <<manifest, lock, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "savelock"
+     /\ lock' = IF ll[p][s] = None THEN [ll[p] EXCEPT ![s] = "c1"] ELSE ll[p]
+     /\ Goto(p, "savemanifest")
+     /\ UNCHANGED <<manifest, work, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "savemanifest"
+     /\ manifest' = lm[p] \cup {s}
+     /\ Finish(p, "ok")
+     /\ UNCHANGED <<lock, work, urec, lm, ll, saved>>
+
+----------------------------------------------------------------------------
+(* roj update <skill>   (commands/update.rs)                               *)
+(*   update.rs:50   skills_in reads the state from disk; plan + fetch       *)
+(*   update.rs:82   the yes for changed scripts                             *)
+(*   update.rs:667  apply_scope loads the lock                              *)
+(*   update.rs:669  the last undo record is renamed aside ("parked")        *)
+(*   update.rs:684-708 old working copy into the record slot, new one in,   *)
+(*                  meta written                                            *)
+(*   update.rs:750  record.json written                                     *)
+(*   update.rs:755  lock saved from the copy loaded at 667                  *)
+(*   update.rs:654  the parked record is deleted                            *)
+UpdateStep(p, s) ==
+  \/ /\ pc[p] = "start"
+     /\ IF s \in manifest /\ lock[s] # None /\ work[s] # None /\ lock[s] # "c2"
+          THEN /\ Goto(p, IF Fixed THEN "acquire" ELSE "apply")
+               /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent>>
+          ELSE /\ Finish(p, "fail")
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved>>
+  \/ /\ pc[p] = "acquire" /\ Fixed
+     /\ Acquire(p, "recheck")
+  \/ /\ pc[p] = "recheck"
+     /\ IF s \in manifest /\ ll[p][s] # None /\ work[s] # None /\ ll[p][s] # "c2"
+          THEN /\ Goto(p, "park")
+               /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent>>
+          ELSE /\ Finish(p, "fail")
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved>>
+  \/ /\ pc[p] = "apply"
+     /\ ll' = [ll EXCEPT ![p] = lock]
+     /\ Goto(p, "park")
+     /\ UNCHANGED <<manifest, lock, work, urec, res, lm, saved, holder, intent>>
+  \/ /\ pc[p] = "park"
+     /\ saved' = [saved EXCEPT ![p] = urec]
+     /\ urec' = NoRec
+     /\ Goto(p, "move")
+     /\ UNCHANGED <<manifest, lock, work, res, lm, ll, holder, intent>>
+  \/ /\ pc[p] = "move"
+     /\ work' = [work EXCEPT ![s] = "c2"]
+     /\ Goto(p, "record")
+     /\ UNCHANGED <<manifest, lock, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "record"
+     /\ urec' = [s |-> s, before |-> ll[p][s], after |-> "c2"]
+     /\ Goto(p, "savelock")
+     /\ UNCHANGED <<manifest, lock, work, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "savelock"
+     /\ lock' = [ll[p] EXCEPT ![s] = "c2"]
+     /\ Finish(p, "ok")
+     /\ UNCHANGED <<manifest, work, urec, lm, ll, saved>>
+
+----------------------------------------------------------------------------
+(* roj update --undo   (commands/update/undo.rs)                           *)
+(*   undo.rs:33-41  every record line must equal the lock line, else refuse *)
+(*   undo.rs:126    undo_scope loads the lock again                         *)
+(*   undo.rs:133-158 working copy and meta moved back                       *)
+(*   undo.rs:183    lock saved from the copy loaded at 126                  *)
+(*   undo.rs:193    record folder removed                                   *)
+UndoStep(p) ==
+  \/ /\ pc[p] = "start"
+     /\ IF urec # NoRec /\ lock[urec.s] = urec.after
+          THEN /\ Goto(p, IF Fixed THEN "acquire" ELSE "load")
+               /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent>>
+          ELSE /\ Finish(p, "fail")
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved>>
+  \/ /\ pc[p] = "acquire" /\ Fixed
+     /\ Acquire(p, "recheck")
+  \/ /\ pc[p] = "recheck"
+     /\ IF urec # NoRec /\ ll[p][urec.s] = urec.after
+          THEN /\ Goto(p, "moves")
+               /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent>>
+          ELSE /\ Finish(p, "fail")
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved>>
+  \/ /\ pc[p] = "load"
+     /\ ll' = [ll EXCEPT ![p] = lock]
+     /\ Goto(p, "moves")
+     /\ UNCHANGED <<manifest, lock, work, urec, res, lm, saved, holder, intent>>
+  \/ /\ pc[p] = "moves"
+     /\ urec # NoRec
+     /\ work' = [work EXCEPT ![urec.s] = urec.before]
+     /\ Goto(p, "savelock")
+     /\ UNCHANGED <<manifest, lock, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "savelock"
+     /\ urec # NoRec
+     /\ lock' = [ll[p] EXCEPT ![urec.s] = urec.before]
+     /\ Goto(p, "rmrecord")
+     /\ UNCHANGED <<manifest, work, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "rmrecord"
+     /\ urec' = NoRec
+     /\ Finish(p, "ok")
+     /\ UNCHANGED <<manifest, lock, work, lm, ll, saved>>
+
+----------------------------------------------------------------------------
+(* roj remove <skill>   (commands/remove.rs)                               *)
+(*   remove.rs:28   targets resolved from the state on disk                 *)
+(*   remove.rs:440-441 load manifest and lock                               *)
+(*   remove.rs:560  working copy moved into the remove record               *)
+(*   remove.rs:500  record.json written                                     *)
+(*   remove.rs:505  lock saved; remove.rs:510 manifest saved                *)
+RemoveStep(p, s) ==
+  \/ /\ pc[p] = "start"
+     /\ IF lock[s] # None \/ s \in manifest
+          THEN /\ Goto(p, IF Fixed THEN "acquire" ELSE "load")
+               /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent>>
+          ELSE /\ Finish(p, "fail")
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved>>
+  \/ /\ pc[p] = "acquire" /\ Fixed
+     /\ Acquire(p, "move")
+  \/ /\ pc[p] = "load"
+     /\ lm' = [lm EXCEPT ![p] = manifest]
+     /\ ll' = [ll EXCEPT ![p] = lock]
+     /\ Goto(p, "move")
+     /\ UNCHANGED <<manifest, lock, work, urec, res, saved, holder, intent>>
+  \/ /\ pc[p] = "move"
+     /\ work' = [work EXCEPT ![s] = None]
+     /\ Goto(p, "savelock")
+     /\ UNCHANGED <<manifest, lock, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "savelock"
+     /\ lock' = [ll[p] EXCEPT ![s] = None]
+     /\ Goto(p, "savemanifest")
+     /\ UNCHANGED <<manifest, work, urec, res, lm, ll, saved, holder, intent>>
+  \/ /\ pc[p] = "savemanifest"
+     /\ manifest' = lm[p] \ {s}
+     /\ Finish(p, "ok")
+     /\ UNCHANGED <<lock, work, urec, lm, ll, saved>>
+
+----------------------------------------------------------------------------
+Step(p) ==
+  /\ pc[p] # "done"
+  /\ CASE Prog[p].cmd = "add"    -> AddStep(p, Prog[p].s)
+       [] Prog[p].cmd = "update" -> UpdateStep(p, Prog[p].s)
+       [] Prog[p].cmd = "undo"   -> UndoStep(p)
+       [] Prog[p].cmd = "remove" -> RemoveStep(p, Prog[p].s)
+
+(* A kill between two steps.  The OS releases a killed process's file     *)
+(* lock; its files stay as they are; in Fixed its intent record stays.     *)
+Kill(p) ==
+  /\ Crash
+  /\ pc[p] \notin {"start", "done"}
+  /\ pc' = [pc EXCEPT ![p] = "done"]
+  /\ res' = [res EXCEPT ![p] = "crashed"]
+  /\ holder' = IF holder = p THEN None ELSE holder
+  /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, intent>>
+
+(* Fixed only: the next Roj command (any command; also `roj doctor`)      *)
+(* takes the lock and rolls back an intent a killed process left.          *)
+Recover ==
+  /\ Fixed /\ holder = None /\ intent.on
+  /\ \A p \in Procs : pc[p] = "done"
+  /\ manifest' = intent.m /\ lock' = intent.l /\ work' = intent.w /\ urec' = intent.u
+  /\ intent' = NoIntent
+  /\ UNCHANGED <<pc, res, lm, ll, saved, holder>>
+
+Done == \A p \in Procs : pc[p] = "done"
+
+Next == (\E p \in Procs : Step(p) \/ Kill(p)) \/ Recover
+        \/ (Done /\ (~Fixed \/ intent = NoIntent) /\ UNCHANGED vars)
+
+Spec == Init /\ [][Next]_vars
+
+----------------------------------------------------------------------------
+(* The state the code derives for a skill (state.rs:83 `derive`).          *)
+StateOf(s) ==
+  IF work[s] = None
+    THEN IF s \in manifest \/ lock[s] # None THEN "missing" ELSE "absent"
+  ELSE IF s \notin manifest THEN "unmanaged"
+  ELSE IF lock[s] = None THEN "missing"
+  ELSE IF work[s] # lock[s] THEN "behind"
+  ELSE "current"
+
+(* INVARIANT NoBrokenSkill: once every command has ended (and, in the     *)
+(* fixed design, any leftover intent was rolled back), no skill is left    *)
+(* unmanaged, missing or behind by Roj's own writes.  Rules out: lost      *)
+(* registrations, lock lines without a working copy, a working copy newer  *)
+(* than its lock line.                                                     *)
+NoBrokenSkill ==
+  (Done /\ intent = NoIntent) => \A s \in Skills : StateOf(s) \in {"current", "absent"}
+
+(* INVARIANT AddSticks: an add that reported success is still registered   *)
+(* when everything ends, unless a remove of the same skill also succeeded. *)
+AddSticks ==
+  (Done /\ intent = NoIntent) =>
+    \A p \in Procs :
+      (Prog[p].cmd = "add" /\ res[p] = "ok"
+       /\ ~\E q \in Procs : Prog[q].cmd = "remove" /\ Prog[q].s = Prog[p].s /\ res[q] = "ok")
+        => (Prog[p].s \in manifest /\ lock[Prog[p].s] # None)
+
+(* INVARIANT UndoStillPossible: after an update that reported success, and *)
+(* with no later command meant to change that skill, its undo record still *)
+(* matches the lock, so `roj update --undo` can restore the last state      *)
+(* (flows.md 7.5).  Only meaningful in models where no other process       *)
+(* touches the updated skill.                                              *)
+UndoStillPossible ==
+  (Done /\ intent = NoIntent) =>
+    \A p \in Procs :
+      (Prog[p].cmd = "update" /\ res[p] = "ok"
+       /\ ~\E q \in Procs : q # p /\ Prog[q].s = Prog[p].s) =>
+        (urec # NoRec /\ lock[urec.s] = urec.after)
+
+\* Reachability probes (run as *.probe-*.cfg): each must be VIOLATED in the fixed model,
+\* which shows it still reaches both commands succeeding and a kill mid-command.
+BothOk == ~(\A p \in Procs : res[p] = "ok")
+NeverKilledMidway == ~(\E p \in Procs : res[p] = "crashed" /\ intent.on)
+TypeOK ==
+  /\ manifest \subseteq Skills
+  /\ lock \in [Skills -> Val]
+  /\ work \in [Skills -> Val]
+  /\ res \in [Procs -> {"run", "ok", "fail", "crashed"}]
+=============================================================================
