@@ -355,6 +355,10 @@ UndoStillPossible ==
        /\ ~\E q \in Procs : q # p /\ Prog[q].s = Prog[p].s) =>
         (urec # NoRec /\ lock[urec.s] = urec.after)
 
+\* Reachability probes (run as *.probe-*.cfg): each must be VIOLATED in the fixed model,
+\* which shows it still reaches both commands succeeding and a kill mid-command.
+BothOk == ~(\A p \in Procs : res[p] = "ok")
+NeverKilledMidway == ~(\E p \in Procs : res[p] = "crashed" /\ intent.on)
 TypeOK ==
   /\ manifest \subseteq Skills
   /\ lock \in [Skills -> Val]

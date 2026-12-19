@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Re-runs TLC on the TLA+ models in docs/models, each in its fixed form.
+# A config named *.probe-*.cfg is a reachability probe: it must be VIOLATED, which shows the
+# fixed model still reaches the order it names (otherwise a stuck model would pass vacuously).
 # Usage: scripts/check-models.sh [name-filter]   (e.g. RojLedger, RegistryRace.fixed-CrashAdd)
 # Needs Java 11+. The TLC jar is downloaded once and checked against a pinned hash;
 # set TLA2TOOLS=/path/to/tla2tools.jar to use your own copy instead.
 set -euo pipefail
 
-version=1.8.0
-sha256=b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7
+# 1.7.4 is an old release that upstream no longer rebuilds; 1.8.0 is republished with each
+# rolling build, so its hash changes.
+version=1.7.4
+sha256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 url=https://github.com/tlaplus/tlaplus/releases/download/v$version/tla2tools.jar
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -40,9 +44,19 @@ for cfg in "$models"/*.cfg; do
   # TLC writes a trace module beside the spec on a violation; keep it out of the repository.
   cp "$models/$spec.tla" "$work/$spec.tla"
   # -deadlock: the models end in terminal states on purpose.
-  if java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock \
-       -metadir "$work/states-$name" -config "$cfg" "$work/$spec.tla" >"$log" 2>&1; then
-    printf 'ok    %-40s %s\n' "$name" "$(grep -E 'distinct states found' "$log" | tail -1 | sed -E 's/.* ([0-9]+) distinct.*/\1 states/')"
+  status=0
+  java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock \
+    -metadir "$work/states-$name" -config "$cfg" "$work/$spec.tla" >"$log" 2>&1 || status=$?
+  if [[ $name == *.probe-* ]]; then
+    if grep -q 'is violated' "$log"; then
+      printf 'ok    %-52s reached\n' "$name"
+    else
+      failed=$((failed + 1))
+      printf 'FAIL  %s: the probe was not violated, so the fixed model no longer reaches it\n' "$name"
+      sed 's/^/    /' "$log"
+    fi
+  elif [[ $status -eq 0 ]]; then
+    printf 'ok    %-52s %s\n' "$name" "$(grep -E 'distinct states found' "$log" | tail -1 | sed -E 's/.* ([0-9]+) distinct.*/\1 states/')"
   else
     failed=$((failed + 1))
     printf 'FAIL  %s\n' "$name"
