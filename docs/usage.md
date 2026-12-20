@@ -106,8 +106,10 @@ Roj is not an MCP client and connects to no MCP server.
 
 Claude Duet can call Roj through a Claude Code session on the computer where Infinitary's first mate lives.
 Roj's own repository is a Claude plugin marketplace named `roj` with one plugin, `call-roj`.
-Add the marketplace `rojcarranza/roj` in Claude once and turn on `call-roj`; later versions arrive by themselves.
+On claude.ai, open Customize, Plugins, + (Personal plugins), Add marketplace, enter `rojcarranza/roj`, and turn on `call-roj`; later versions arrive by themselves.
+Installing it with `/plugin` or `claude plugin` in Claude Code stays on that computer and never reaches the account Duet reads.
 Then, on the computer where the first mate lives, open a Code session named `roj` in Claude Desktop, with Settings, Code, Remote Control set to Continue and start new sessions.
+Claude Desktop must stay open for that session to be reachable.
 Tell Duet "call Roj", followed by what you want done.
 Without the marketplace, `roj setup --host claude-duet --dir <folder>` writes the same `call-roj` skill into that folder; zip the `call-roj` folder and add it in Claude under Customize, Skills (where Claude shows Plugins instead: Plugins, Add, Upload plugin).
 The skill syncs into signed-in Claude Code sessions too, so it tells Claude Code to use `/roj` there and stop.
