@@ -1,0 +1,8 @@
+{
+  "name": "call-roj",
+  "description": "Lets Claude Duet pass your words to Roj, which runs in your own Claude Code session.",
+  "author": { "name": "Roj" },
+  "homepage": "https://github.com/rojcarranza/roj",
+  "repository": "https://github.com/rojcarranza/roj",
+  "license": "MIT"
+}
