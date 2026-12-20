@@ -666,7 +666,7 @@ mod tests {
     use super::*;
     use crate::output::Output;
 
-    fn first_line(registered: usize, failed: Option<&str>) -> String {
+    fn view_text(registered: usize, failed: Option<&str>) -> String {
         let row = |source: &str, failed: Option<&str>| ImportRow {
             scope: "machine".into(),
             source: source.into(),
@@ -695,6 +695,10 @@ mod tests {
         };
         let out = Output::of(&result).unwrap();
         crate::view::plain(&out.text_lines(80))
+    }
+
+    fn first_line(registered: usize, failed: Option<&str>) -> String {
+        view_text(registered, failed)
             .lines()
             .next()
             .unwrap()
@@ -718,6 +722,11 @@ mod tests {
         assert_eq!(
             first_line(2, Some("no network")),
             "! Imported 2 skills from 1 source; 1 source was left out"
+        );
+        assert!(
+            view_text(2, Some("no network")).contains("\n  matt         left out: no network\n"),
+            "{}",
+            view_text(2, Some("no network"))
         );
     }
 }
