@@ -158,10 +158,10 @@ impl Report for StarterResult {
         let left_out = self.rows.iter().filter(|r| r.failed.is_some()).count();
         let sources = self.rows.len() - left_out;
         let new: usize = self.rows.iter().map(|r| r.skills.len()).sum();
-        let (verb, done) = if self.dry_run {
-            ("Would register", "Would register")
+        let verb = if self.dry_run {
+            "Would register"
         } else {
-            ("Registered", "Registered")
+            "Registered"
         };
         let skills = |n: usize| plural(n, "skill", "skills");
         let (mark, text) = if left_out > 0 && new == 0 {
@@ -176,7 +176,7 @@ impl Report for StarterResult {
             (
                 Mark::Attention,
                 format!(
-                    "{done} {new} starter {} from {sources} {}; {left_out} {} left out",
+                    "{verb} {new} starter {} from {sources} {}; {left_out} {} left out",
                     skills(new),
                     plural(sources, "source", "sources"),
                     plural(left_out, "source was", "sources were")

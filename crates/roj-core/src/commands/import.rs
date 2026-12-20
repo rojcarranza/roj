@@ -666,14 +666,14 @@ mod tests {
     use super::*;
     use crate::output::Output;
 
-    fn rerun(failed: Option<&str>) -> String {
+    fn first_line(registered: usize, failed: Option<&str>) -> String {
         let row = |source: &str, failed: Option<&str>| ImportRow {
             scope: "machine".into(),
             source: source.into(),
             repo: format!("owner/{source}"),
             commit: Some("522986dabe61efd8bee711a6ffe30df679cf6195".into()),
             skills: vec!["a".into(), "b".into()],
-            already: 2,
+            already: if registered == 0 { 2 } else { 0 },
             failed: failed.map(str::to_string),
         };
         let mut rows = vec![row("superpowers", None)];
@@ -682,7 +682,7 @@ mod tests {
         }
         let result = ImportResult {
             dry_run: false,
-            registered: 0,
+            registered,
             sources: rows.len(),
             rows,
             unmapped_fields: Vec::new(),
@@ -704,7 +704,7 @@ mod tests {
     #[test]
     fn a_rerun_that_registered_nothing_is_a_dot_not_a_check() {
         assert_eq!(
-            rerun(None),
+            first_line(0, None),
             "· Every skill is already registered; nothing changed"
         );
     }
@@ -712,8 +712,12 @@ mod tests {
     #[test]
     fn a_left_out_source_is_named_and_not_counted_as_imported() {
         assert_eq!(
-            rerun(Some("no network")),
+            first_line(0, Some("no network")),
             "! No skill was imported; 1 source was left out"
+        );
+        assert_eq!(
+            first_line(2, Some("no network")),
+            "! Imported 2 skills from 1 source; 1 source was left out"
         );
     }
 }

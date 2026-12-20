@@ -575,7 +575,21 @@ pub(crate) fn friendly_text(text: &str) -> String {
     if home.is_empty() {
         return text.to_string();
     }
-    text.replace(&format!("{home}/"), "~/")
+    let prefix = format!("{home}/");
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(&prefix) {
+        out.push_str(&rest[..i]);
+        // A home path inside a longer one (`/mnt/<home>/x`) is not the home folder.
+        let inside = out
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || "/._-~".contains(c));
+        out.push_str(if inside { &prefix } else { "~/" });
+        rest = &rest[i + prefix.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A date as a person reads it, by calendar days in the reader's own time zone: `today` or
@@ -683,6 +697,21 @@ mod tests {
         // 2 indent + "kun" + 2 gap = 7; the line stops at 39 columns, ellipsis included.
         assert_eq!(line.width(), 39);
         assert_eq!(line, "  kun  Summon Kun to solve your proble…");
+    }
+
+    #[test]
+    fn friendly_text_shortens_the_home_folder_only_where_a_path_starts() {
+        // Intent: the review's finding that a home path inside a longer one lost its prefix.
+        let home = std::env::var("HOME").unwrap_or_default();
+        if cfg!(windows) || home.trim_end_matches('/').is_empty() {
+            return;
+        }
+        let home = home.trim_end_matches('/');
+        let text = format!("named in {home}/roj.toml, not /mnt{home}/roj.toml");
+        assert_eq!(
+            friendly_text(&text),
+            format!("named in ~/roj.toml, not /mnt{home}/roj.toml")
+        );
     }
 
     #[test]
