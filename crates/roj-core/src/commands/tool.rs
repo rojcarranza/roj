@@ -106,7 +106,15 @@ impl Report for ToolAddResult {
         } else {
             v.answer(Mark::Ok, format!("Registered tool {}", self.name));
         }
-        let mut facts = vec![format!("{} scope", self.scope.name())];
+        if self.found.is_none()
+            && let Some(i) = &self.install
+        {
+            v.pairs(vec![("Install", format!("{i}  (Roj does not run it)"))]);
+        }
+        let mut facts: Vec<String> = Vec::new();
+        if self.scope == ScopeKind::Project {
+            facts.push("project scope".into());
+        }
         facts.push(match &self.found {
             Some(p) => format!("found at {}", crate::view::friendly_path(p)),
             None => "not found on the path".into(),
@@ -115,11 +123,6 @@ impl Report for ToolAddResult {
             facts.push("asks first".into());
         }
         v.context(facts.join(" · "));
-        if self.found.is_none()
-            && let Some(i) = &self.install
-        {
-            v.pairs(vec![("Install", format!("{i}  (Roj does not run it)"))]);
-        }
         if let Some(n) = self.next() {
             v.next(n, None);
         }
@@ -368,10 +371,11 @@ pub struct ToolRemoveResult {
 impl Report for ToolRemoveResult {
     fn view(&self, v: &mut View) {
         v.answer(Mark::Ok, format!("Removed tool {}", self.removed))
-            .context(format!(
-                "{} scope · the program itself is untouched",
-                self.scope.name()
-            ));
+            .context(if self.scope == ScopeKind::Project {
+                "project scope · the program itself is untouched"
+            } else {
+                "the program itself is untouched"
+            });
     }
 
     fn lines(&self) -> Vec<String> {
@@ -499,13 +503,13 @@ impl Report for ToolAllowResult {
             ("Runs", self.run.join(" ")),
             ("Script", crate::view::friendly_path(&self.script)),
         ])
+        .section("What was allowed")
+        .raw(self.script_lines.iter().map(|l| format!("  {l}")).collect())
         .context(format!(
             "commit {} · version {}",
             short(&self.commit),
             self.version.get(..19).unwrap_or(&self.version)
-        ))
-        .section("What was allowed")
-        .raw(self.script_lines.iter().map(|l| format!("  {l}")).collect());
+        ));
         if let Some(n) = self.next() {
             v.next(n, None);
         }

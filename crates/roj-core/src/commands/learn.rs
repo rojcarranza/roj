@@ -17,6 +17,7 @@ use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 
 /// A choice is a habit after this many runs.
 pub const DEFAULT_MIN_RUNS: u32 = 3;
@@ -319,8 +320,7 @@ impl Report for LearnResult {
                     plural(self.written.len(), "line", "lines")
                 ),
             )
-            .pairs(vec![("Ids", self.written.join(", "))])
-            .context(format!("in {}", crate::view::friendly_path(&self.root)));
+            .pairs(vec![("Ids", self.written.join(", "))]);
         } else if self.proposals.is_empty() {
             v.answer(
                 Mark::Nothing,
@@ -349,7 +349,15 @@ impl Report for LearnResult {
                 })
                 .collect(),
         );
-        v.context(format!("profile {}", self.profile));
+        let mut facts = format!("profile {}", self.profile);
+        if !self.written.is_empty() {
+            let _ = write!(
+                facts,
+                " · written in {}",
+                crate::view::friendly_path(&self.root)
+            );
+        }
+        v.context(facts);
         if let Some(n) = self.next() {
             v.next(n, Some("writes the first one"));
         }

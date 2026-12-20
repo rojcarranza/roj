@@ -562,6 +562,22 @@ pub(crate) fn friendly_path(path: &str) -> String {
     }
 }
 
+/// `text` with the home folder written `~` wherever a path in it starts there.
+pub(crate) fn friendly_text(text: &str) -> String {
+    if cfg!(windows) {
+        return text.to_string();
+    }
+    let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) else {
+        return text.to_string();
+    };
+    let home = crate::paths::display(std::path::Path::new(&home));
+    let home = home.trim_end_matches('/');
+    if home.is_empty() {
+        return text.to_string();
+    }
+    text.replace(&format!("{home}/"), "~/")
+}
+
 /// A date as a person reads it, by calendar days in the reader's own time zone: `today` or
 /// `3 days ago` within a week, else `Dec 20, 2026`. Text that is not a date comes back as it was.
 pub(crate) fn friendly_date(text: &str) -> String {

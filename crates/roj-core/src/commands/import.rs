@@ -9,7 +9,7 @@ use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::paths::display;
-use crate::registry::Ctx;
+use crate::registry::{Ctx, short};
 use crate::view::{Cell, Mark, Row, View, plural};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -461,38 +461,79 @@ fn find_old(out: &mut ImportResult) {
     }
 }
 
-impl Report for ImportResult {
-    fn view(&self, v: &mut View) {
+impl ImportResult {
+    /// The one answer line: nothing to do, nothing imported, or the count with what was left out.
+    fn answer(&self, v: &mut View) {
         let left_out = self.rows.iter().filter(|r| r.failed.is_some()).count();
         let verb = if self.dry_run {
             "Would import"
         } else {
             "Imported"
         };
-        v.answer(
-            if left_out > 0 {
-                Mark::Attention
-            } else {
-                Mark::Ok
-            },
-            format!(
-                "{verb} {} {} from {} {}{}",
-                self.registered,
-                plural(self.registered, "skill", "skills"),
-                self.sources,
-                plural(self.sources, "source", "sources"),
-                if left_out > 0 {
-                    format!("; {left_out} left out")
-                } else {
-                    String::new()
-                }
-            ),
+        let sources = self.rows.len() - left_out;
+        let left = format!(
+            "{left_out} {} left out",
+            plural(left_out, "source was", "sources were")
         );
+        if self.registered == 0 && left_out == 0 {
+            v.answer(
+                Mark::Nothing,
+                format!(
+                    "Every skill is already registered; {}",
+                    if self.dry_run {
+                        "nothing would change"
+                    } else {
+                        "nothing changed"
+                    }
+                ),
+            );
+        } else if self.registered == 0 {
+            v.answer(
+                Mark::Attention,
+                format!(
+                    "No skill {}; {left}",
+                    if self.dry_run {
+                        "would be imported"
+                    } else {
+                        "was imported"
+                    }
+                ),
+            );
+        } else {
+            v.answer(
+                if left_out > 0 {
+                    Mark::Attention
+                } else {
+                    Mark::Ok
+                },
+                format!(
+                    "{verb} {} {} from {sources} {}{}",
+                    self.registered,
+                    plural(self.registered, "skill", "skills"),
+                    plural(sources, "source", "sources"),
+                    if left_out > 0 {
+                        format!("; {left}")
+                    } else {
+                        String::new()
+                    }
+                ),
+            );
+        }
+    }
+}
+
+impl Report for ImportResult {
+    fn view(&self, v: &mut View) {
+        self.answer(v);
         v.table(
             self.rows
                 .iter()
                 .map(|r| {
-                    let name = Cell::name_noted(r.source.clone(), &r.scope);
+                    let name = if r.scope == "machine" {
+                        Cell::name(r.source.clone())
+                    } else {
+                        Cell::name_noted(r.source.clone(), &r.scope)
+                    };
                     match &r.failed {
                         Some(why) => Row::new(vec![name, Cell::dim(format!("left out: {why}"))]),
                         None => Row::new(vec![
@@ -500,9 +541,7 @@ impl Report for ImportResult {
                             Cell::dim(
                                 r.commit
                                     .as_deref()
-                                    .map_or("default branch".to_string(), |c| {
-                                        c[..c.len().min(7)].to_string()
-                                    }),
+                                    .map_or("default branch".to_string(), |c| short(c).to_string()),
                             ),
                             Cell::dim(if r.already > 0 {
                                 format!(
@@ -616,5 +655,65 @@ fn found(list: &[String]) -> String {
         "none".into()
     } else {
         format!("found {}", list.join(", "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the review's finding that a re-run import said "Imported 0 skills" with a check
+    //! mark; the tech spec gives `·` for nothing to do. Layer: unit, the view is a pure function
+    //! of the result.
+    use super::*;
+    use crate::output::Output;
+
+    fn rerun(failed: Option<&str>) -> String {
+        let row = |source: &str, failed: Option<&str>| ImportRow {
+            scope: "machine".into(),
+            source: source.into(),
+            repo: format!("owner/{source}"),
+            commit: Some("522986dabe61efd8bee711a6ffe30df679cf6195".into()),
+            skills: vec!["a".into(), "b".into()],
+            already: 2,
+            failed: failed.map(str::to_string),
+        };
+        let mut rows = vec![row("superpowers", None)];
+        if failed.is_some() {
+            rows.push(row("matt", failed));
+        }
+        let result = ImportResult {
+            dry_run: false,
+            registered: 0,
+            sources: rows.len(),
+            rows,
+            unmapped_fields: Vec::new(),
+            unmapped_skills: Vec::new(),
+            moved_commits: Vec::new(),
+            old_sources: Vec::new(),
+            no_lock: Vec::new(),
+            old_skill: Vec::new(),
+            start_rule: Vec::new(),
+        };
+        let out = Output::of(&result).unwrap();
+        crate::view::plain(&out.text_lines(80))
+            .lines()
+            .next()
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn a_rerun_that_registered_nothing_is_a_dot_not_a_check() {
+        assert_eq!(
+            rerun(None),
+            "· Every skill is already registered; nothing changed"
+        );
+    }
+
+    #[test]
+    fn a_left_out_source_is_named_and_not_counted_as_imported() {
+        assert_eq!(
+            rerun(Some("no network")),
+            "! No skill was imported; 1 source was left out"
+        );
     }
 }

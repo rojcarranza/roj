@@ -365,19 +365,52 @@ pub struct Overlap {
     pub preferred: Option<String>,
 }
 
-impl Report for AddResult {
-    fn view(&self, v: &mut View) {
-        let at = short(&self.commit);
-        if self.registered == 0 && self.adopted.is_none() {
-            let nothing = if self.preferred.is_empty() {
+impl AddResult {
+    /// The answer line for a source that was registered before this call.
+    fn already_registered(&self, v: &mut View, at: &str) {
+        // A source registered before can still gain tools or `[prefer]` lines in this call.
+        let mut done: Vec<String> = Vec::new();
+        if !self.tools.is_empty() {
+            done.push(format!(
+                "stored {} {}",
+                self.tools.len(),
+                plural(self.tools.len(), "tool", "tools")
+            ));
+        }
+        if !self.preferred.is_empty() {
+            done.push(format!(
+                "saved {} {}",
+                self.preferred.len(),
+                plural(self.preferred.len(), "preference", "preferences")
+            ));
+        }
+        if done.is_empty() {
+            v.answer(
+                Mark::Nothing,
                 format!(
                     "{} is already registered at {at}; nothing changed",
                     self.source
-                )
-            } else {
-                format!("{} is already registered at {at}", self.source)
-            };
-            v.answer(Mark::Nothing, nothing);
+                ),
+            );
+        } else {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "{} is already registered at {at}; {}",
+                    self.source,
+                    done.join(" and ")
+                ),
+            );
+        }
+    }
+}
+
+impl Report for AddResult {
+    fn view(&self, v: &mut View) {
+        let at = short(&self.commit);
+        let mut facts: Option<String> = None;
+        if self.registered == 0 && self.adopted.is_none() {
+            self.already_registered(v, at);
         } else if let Some(a) = &self.adopted {
             v.answer(
                 Mark::Ok,
@@ -386,7 +419,7 @@ impl Report for AddResult {
                     a.skill, self.source
                 ),
             );
-            v.context(format!(
+            facts = Some(format!(
                 "recorded as written from {} · {}",
                 short(&a.base),
                 a.state.name()
@@ -402,12 +435,12 @@ impl Report for AddResult {
                 ),
             );
             v.groups(vec![("Skills".into(), self.skills.clone())]);
-            v.context(skill::trust_words(&skill::trust_line(
+            facts = Some(skill::trust_words(
                 &self.licence,
                 self.scripts,
                 self.tools.len(),
                 self.size_bytes,
-            )));
+            ));
         }
         if !self.tools.is_empty() {
             v.section("Tools stored, not run").table(
@@ -455,6 +488,9 @@ impl Report for AddResult {
                     .map(|p| (p.job.as_str(), p.skill.clone()))
                     .collect(),
             );
+        }
+        if let Some(f) = facts {
+            v.context(f);
         }
         if let Some(n) = self.next() {
             v.next(n, None);

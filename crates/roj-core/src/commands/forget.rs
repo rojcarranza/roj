@@ -233,15 +233,34 @@ impl Report for ForgetResult {
             .project
             .as_ref()
             .map_or(String::new(), |p| format!(" of project {p}"));
-        v.answer(
-            Mark::Ok,
-            format!(
-                "Forgot {} {}{scope} from profile {}",
-                self.lines,
-                plural(self.lines, "line", "lines"),
-                self.profile
-            ),
-        );
+        if self.lines == 0 && self.ledgers == 0 {
+            if self.other_machines_at_next_sync {
+                v.answer(
+                    Mark::Ok,
+                    format!(
+                        "No lines{scope} matched here; the forget is recorded for other machines"
+                    ),
+                );
+            } else {
+                v.answer(
+                    Mark::Nothing,
+                    format!(
+                        "Nothing to forget{scope} in profile {}; nothing changed",
+                        self.profile
+                    ),
+                );
+            }
+        } else {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "Forgot {} {}{scope} from profile {}",
+                    self.lines,
+                    plural(self.lines, "line", "lines"),
+                    self.profile
+                ),
+            );
+        }
         if self.ledgers > 0 {
             v.pairs(vec![(
                 "Ledgers",

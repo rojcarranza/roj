@@ -264,9 +264,7 @@ fn tool_add_twice_changes_nothing_and_remove_leaves_the_program() {
     let first = text(&h, &add);
     ok(&first);
     assert!(
-        first
-            .out
-            .starts_with("✓ Registered tool git\nmachine scope · found at "),
+        first.out.starts_with("✓ Registered tool git\nfound at "),
         "{}",
         first.out
     );
@@ -284,7 +282,7 @@ fn tool_add_twice_changes_nothing_and_remove_leaves_the_program() {
     ok(&gone);
     assert_eq!(
         gone.out,
-        "✓ Removed tool git\nmachine scope · the program itself is untouched\n"
+        "✓ Removed tool git\nthe program itself is untouched\n"
     );
 }
 
@@ -386,11 +384,116 @@ fn advise_with_no_notes_says_so_and_names_the_way_to_get_kuns() {
         r.out,
         "\
 · Your notes say nothing about this
-profile default · need: small commits
 
   Kun's notes  not registered
 
+profile default · need: small commits
 Next: roj add kun   brings them in
 "
     );
+}
+
+/// Source: the review's finding that "nothing changed" must be true: the same source added
+/// again with a `--prefer` line did write something, so the answer names it and the line shows.
+#[test]
+fn add_of_a_registered_source_with_a_preference_does_not_claim_nothing_changed() {
+    let h = Home::new();
+    let pack = pack(&h);
+    register(&h, &pack);
+    let c = &head(&pack)[..7];
+    let r = text(
+        &h,
+        &[
+            "add",
+            &path_arg(&pack),
+            "--prefer",
+            "tdd=pack/alpha",
+            "--scope",
+            "machine",
+        ],
+    );
+    ok(&r);
+    assert_eq!(
+        r.out,
+        format!(
+            "\
+✓ pack is already registered at {c}; saved 1 preference
+
+Preferred
+  tdd  pack/alpha
+
+Next: roj list
+"
+        )
+    );
+}
+
+/// Source: the tech spec's "`·` dim for nothing to do" and "names, paths and commands are never
+/// cut": a forget that found nothing is a `·` answer, and a kept skill's reason names its file
+/// whole, with the home folder as `~`.
+#[test]
+fn forget_with_nothing_to_remove_is_a_dot_and_a_kept_reason_is_uncut() {
+    let h = Home::new();
+    let r = text(
+        &h,
+        &["setup", "--profile", "default", "--host", "claude-code"],
+    );
+    ok(&r);
+    let r = text(&h, &["forget", "--before", "2000-01-01", "--yes"]);
+    ok(&r);
+    assert_eq!(
+        r.out,
+        "· Nothing to forget in profile default; nothing changed\n"
+    );
+    let pack = pack(&h);
+    register(&h, &pack);
+    ok(&text(
+        &h,
+        &[
+            "add",
+            &path_arg(&pack),
+            "--prefer",
+            "tdd=pack/alpha",
+            "--scope",
+            "machine",
+        ],
+    ));
+    let r = text(&h, &["remove", "--unused", "--days", "0", "--yes"]);
+    ok(&r);
+    assert!(r.out.contains("\n  pack/alpha\n"), "{}", r.out);
+    assert!(
+        r.out
+            .lines()
+            .any(|l| l.contains("~/roj-home/config/roj.toml") && !l.contains('…')),
+        "{}",
+        r.out
+    );
+}
+
+/// Source: the review's finding that `ledger show` printed the need twice: the answer line
+/// quotes it, so the paragraph under it is left out when it says the same.
+#[test]
+fn ledger_show_says_the_need_once() {
+    let h = Home::new();
+    let dir = project_with_checks(&h, "app", &[("hold", "git --version")]);
+    let id = ledger_new(
+        &h,
+        &dir,
+        "feature",
+        "add a login page",
+        r#"{"steps":[{"job":"verify","checks":["hold"]}]}"#,
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut cmd = h.roj();
+    let r = super::text_view::ran(
+        cmd.current_dir(&dir)
+            .env("ROJ_FORMAT", "text")
+            .env("ROJ_WIDTH", "80")
+            .env("NO_COLOR", "1")
+            .args(["ledger", "show", &id]),
+    );
+    ok(&r);
+    assert_eq!(r.out.matches("add a login page").count(), 1, "{}", r.out);
 }

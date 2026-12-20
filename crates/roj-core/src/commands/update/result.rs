@@ -4,7 +4,6 @@ use super::tools::ToolChange;
 use super::{Outcome, Plan, Planned, resolve_hint};
 use crate::error::Kind;
 use crate::output::Report;
-use crate::skill;
 use crate::state::State;
 use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
@@ -36,6 +35,9 @@ pub struct UpdateResult {
     pub trust: Option<String>,
     /// The command that takes the update back, present only when it wrote something.
     pub undo: Option<String>,
+    /// The trust facts said for a person, for the text view.
+    #[serde(skip)]
+    trust_words: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -69,7 +71,7 @@ pub struct SkippedSkill {
     pub way_out: String,
 }
 
-pub(super) fn from_plan(plan: &Plan, summary: &str) -> UpdateResult {
+pub(super) fn from_plan(plan: &Plan, summary: &str, trust_words: String) -> UpdateResult {
     let with_outcome =
         |o: Outcome| -> Vec<&Planned> { plan.planned.iter().filter(|p| p.outcome == o).collect() };
     let names = |v: &[&Planned]| v.iter().map(|p| p.name()).collect::<Vec<_>>();
@@ -145,6 +147,7 @@ pub(super) fn from_plan(plan: &Plan, summary: &str) -> UpdateResult {
             .collect(),
         trust: wrote.then(|| summary.to_string()),
         undo: wrote.then(|| "roj update --undo".into()),
+        trust_words,
     }
 }
 
@@ -257,7 +260,7 @@ impl Report for UpdateResult {
                 Row::new(vec![
                     Cell::name(n.clone()),
                     Cell::dim(what),
-                    Cell::prose(files_of(n)),
+                    Cell::dim(files_of(n)),
                 ])
             }));
         }
@@ -267,7 +270,7 @@ impl Report for UpdateResult {
                     Row::new(vec![
                         Cell::name(s.skill.clone()),
                         Cell::dim(what),
-                        Cell::prose(s.files.join(", ")),
+                        Cell::dim(s.files.join(", ")),
                     ])
                 })
                 .collect()
@@ -312,17 +315,14 @@ impl Report for UpdateResult {
             self.skipped
                 .iter()
                 .map(|s| {
-                    Row::new(vec![
-                        Cell::name(s.skill.clone()),
-                        Cell::dim(s.state.name()),
-                        Cell::prose(s.way_out.clone()),
-                    ])
+                    Row::new(vec![Cell::name(s.skill.clone()), Cell::dim(s.state.name())])
+                        .detail(vec![crate::view::friendly_text(&s.way_out)])
                 })
                 .collect(),
         );
         let mut notes: Vec<String> = Vec::new();
         if self.changed() {
-            notes.extend(self.trust.as_deref().map(skill::trust_words));
+            notes.extend(self.trust.as_ref().map(|_| self.trust_words.clone()));
             notes.extend(self.undo.as_ref().map(|u| format!("Undo: {u}")));
         }
         if !notes.is_empty() {

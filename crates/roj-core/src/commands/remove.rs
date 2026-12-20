@@ -243,7 +243,10 @@ impl Report for RemoveUnusedResult {
         v.section("Kept").table(
             self.kept
                 .iter()
-                .map(|k| Row::new(vec![Cell::name(k.name.clone()), Cell::prose(k.why.clone())]))
+                .map(|k| {
+                    Row::new(vec![Cell::name(k.name.clone())])
+                        .detail(vec![crate::view::friendly_text(&k.why)])
+                })
                 .collect(),
         );
         if !self.removed.is_empty() {

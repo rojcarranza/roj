@@ -145,7 +145,6 @@ impl Report for AdviseResult {
                 })
                 .collect(),
         );
-        v.context(format!("profile {} · need: {}", self.profile, self.need));
         if let Some(k) = &self.kun {
             let mut pairs = vec![("Kun's notes", friendly_path(&k.path))];
             if let Some(d) = &k.copied {
@@ -154,6 +153,9 @@ impl Report for AdviseResult {
             v.pairs(pairs);
         } else {
             v.pairs(vec![("Kun's notes", "not registered".to_string())]);
+        }
+        v.context(format!("profile {} · need: {}", self.profile, self.need));
+        if self.kun.is_none() {
             v.next("roj add kun", Some("brings them in"));
         }
     }

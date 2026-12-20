@@ -7,7 +7,7 @@ use crate::error::Result;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
-use crate::registry::Ctx;
+use crate::registry::{Ctx, short};
 use crate::starter::{Group, PACK};
 use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
@@ -147,7 +147,7 @@ impl StarterRow {
         }
         Row::new(vec![
             Cell::name(self.source.clone()),
-            Cell::dim(self.commit[..self.commit.len().min(7)].to_string()),
+            Cell::dim(short(&self.commit).to_string()),
             Cell::dim(counts),
         ])
     }

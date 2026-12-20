@@ -834,7 +834,8 @@ impl Report for LedgerResult {
     fn view(&self, v: &mut View) {
         let (mark, text) = self.answer();
         v.answer(mark, text);
-        if let Some(w) = &self.words {
+        // The answer line already quotes a one-line need.
+        if let Some(w) = self.words.as_ref().filter(|w| w.trim() != self.need) {
             v.paragraph(w.clone());
         }
         v.table(
