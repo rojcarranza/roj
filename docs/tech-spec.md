@@ -678,7 +678,8 @@ next: read SKILL.md at path
 
 `roj done --run <id> --outcome done|partial|dropped [--note "<text>"]`
 
-A ledger's id is its run's id: `roj load --run <ledger id>` opens the journal run on the first load, and `roj done` moves that ledger (`done`, or `stopped` for `partial` and `dropped`), refusing with `state` before it records anything when the ledger cannot end that way. The ledger ends first and the journal line follows, so a `roj done` cut short between them is run again to finish.
+A ledger's id is its run's id: `roj load --run <ledger id>` opens the journal run on the first load, and `roj done` moves that ledger (`done`, or `stopped` for `partial` and `dropped`), refusing with `state` before it records anything when the ledger cannot end that way.
+The ledger ends first and the journal line follows, so a `roj done` cut short between them is run again to finish.
 
 **Inputs.**
 The run id from `roj load`; the outcome; an optional note.
@@ -696,7 +697,8 @@ done: 01JF4Z  outcome: done  profile: work
 `roj handoff check ; roj handoff begin --need "<words>" [--kind <kind>] [--host <host>] ; roj handoff record --run <id> [--outcome done|dropped] [--note "<text>"]`; `record --need "<words>"` with no `--run` writes the whole line in one step.
 
 Roj sends nothing to Infinitary and keeps no copy of its tasks or its skill (ADR-0019).
-`begin` writes a `started` journal line before the words are sent, the agent runs the printed program as `<program> say "<words>" --wait` itself after the user's yes, and `record --run` ends that line. If `say` fails, the skill reads `card list` before it sends again, so the words are not sent twice.
+`begin` writes a `started` journal line before the words are sent, the agent runs the printed program as `<program> say "<words>" --wait` itself after the user's yes, and `record --run` ends that line.
+If `say` fails, the skill reads `card list` before it sends again, so the words are not sent twice.
 
 **Inputs.** `check`: none. `begin`: the user's words, optionally a kind (default `other`) and a host; it is refused where `check` offers none. `record`: the run id `begin` printed (or, without it, the user's words and optionally a kind and a host), `done` (the words were sent, with or without a reply yet; the default) or `dropped` (nothing was sent), and the reply line or the reason as the note.
 **Output.** `check` says whether a handoff may be offered.
@@ -722,7 +724,8 @@ next: after the user's yes: roj handoff begin --need "<their words>", then /Appl
 
 **Inputs.** `new`: the user's words, the kind and the plan (jobs, skills or tools, touches, outside flag) as JSON on standard input; optionally a design file. `show`, `page`: a ledger id. `step`: a step number and one of `planned`, `running`, `done`, `failed`, `skipped`. `state`: a target run state. `revise`: the whole plan again; steps that have started stay as they were and later ones are replaced. `design`: the saved design for the plan step. `approve`: the user's yes for a ledger, or for one step that acts outside the machine; `--by-setting` stands in for the yes only for a one-step playbook that stays on the machine with no crew step, and for a chain without crew steps only when `ask = never`; a crew or handoff plan, a plan with an outside step and `ask = always` always wait for the user's own yes.
 A step moves to `running` or `done` only with the yes it needs; skipping or failing a step needs none.
-**Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers; with `--rev <n>` it refuses with `state` when the plan is no longer at revision `n`, so a plan revised after it was shown is never approved unseen, and every change to a ledger re-reads it under a lock, so one command never saves over another's change: a `roj check` that ends after the user stopped the run writes nothing to it, and a plan revised meanwhile stays revised. A step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
+**Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers; with `--rev <n>` it refuses with `state` when the plan is no longer at revision `n`, so a plan revised after it was shown is never approved unseen, and every change to a ledger re-reads it under a lock, so one command never saves over another's change: a `roj check` that ends after the user stopped the run writes nothing to it, and a plan revised meanwhile stays revised.
+A step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
 The `ask` and `[safety] approve` settings take the strictest value found in the project's and the machine's `roj.toml`, so a project never loosens what the machine asks for.
 Every state change appends to the state history.
 **Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal; `--by-setting` where the setting may not stand in; a step moved to `running` or `done` without the yes it needs, including one added or changed after the run's yes); `parse` (a malformed plan).
@@ -795,7 +798,10 @@ At least one filter. `--closed` prunes closed ledgers older than 30 days.
 **Output.**
 The number of lines or ledgers removed and from which profile; asks before removing unless `--yes`.
 Removes whole lines only.
-On a `sync` profile it takes this machine's journal lock and holds it until it finishes, runs `roj sync`'s steps for the profile (commit this machine's shard, pull --rebase, push) and stops with `network` or `git`, removing nothing, if they fail; then it appends a forget rule (the filter and the moment of the forget) to this machine's rule file in the clone, removes the covered runs from this machine's own shard, commits and pushes (a rejected push is retried after another pull, with no reset). A rule belongs to the profile that forgot, and covers every run of that profile and project that began before the date given and no later than the forget (a run began when its id was made), so a run another machine has not pushed yet, or is still writing, is covered too. Every other machine drops its covered lines when it next syncs, and readers skip covered runs at once; no machine edits another's shard. A `project` store records the same rule in `.roj/forget.jsonl`, which merges by union, so a merge cannot bring a forgotten run back. `roj load` and `roj done` refuse (`refused`) to continue a run a rule covers. `roj run --run <id>` has already run the tool by then, so it writes no journal line, passes the tool's own exit code through and reports the refusal in `record_error`.
+On a `sync` profile it takes this machine's journal lock and holds it until it finishes, runs `roj sync`'s steps for the profile (commit this machine's shard, pull --rebase, push) and stops with `network` or `git`, removing nothing, if they fail; then it appends a forget rule (the filter and the moment of the forget) to this machine's rule file in the clone, removes the covered runs from this machine's own shard, commits and pushes (a rejected push is retried after another pull, with no reset).
+A rule belongs to the profile that forgot, and covers every run of that profile and project that began before the date given and no later than the forget (a run began when its id was made), so a run another machine has not pushed yet, or is still writing, is covered too.
+Every other machine drops its covered lines when it next syncs, and readers skip covered runs at once; no machine edits another's shard.
+A `project` store records the same rule in `.roj/forget.jsonl`, which merges by union, so a merge cannot bring a forgotten run back. `roj load` and `roj done` refuse (`refused`) to continue a run a rule covers. `roj run --run <id>` has already run the tool by then, so it writes no journal line, passes the tool's own exit code through and reports the refusal in `record_error`.
 Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
 **Built.**
 Times in the journal are UTC (`2026-12-14T09:14:02Z`); `--before` and `--since` take a date such as `2026-12-01`, read as midnight UTC.
@@ -896,7 +902,8 @@ Roj's own flags go before the name; everything after the name is the tool's.
 A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
 **Output.**
 Resolves the name; for a script, checks the allow; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
-**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names `roj remove`, then `roj add`). `io`: the tool cannot start (not found on the path, or the interpreter is missing). A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
+**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names `roj remove`, then `roj add`). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
+A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
 A tool's own failure is its own exit code.
 **Agent output.**
 On success: the tool's own output.
@@ -933,7 +940,8 @@ The command's `--format json` text, which holds the `next` text on a refusal.
 `--accept`: proposal ids to write.
 The profile is the current one (`--profile`); another profile's journal is never read.
 **Output.**
-Proposals from the profile's finished runs, each with a stable id, the file it belongs in and the run ids behind it. Skills are grouped by the job they did (the job a `[prefer]` line gives them, or their own name), because one run holds a skill for each step: the skill used most for a job that more than one skill did (`OPINIONS.md`), a choice that overrides a `[prefer]` line, a skill dropped in more runs than it finished, a registered tool used in at least `--min` runs (`TOOLS.md`) and the recipe a kind of ask usually follows (`ENTRY.md`).
+Proposals from the profile's finished runs, each with a stable id, the file it belongs in and the run ids behind it.
+Skills are grouped by the job they did (the job a `[prefer]` line gives them, or their own name), because one run holds a skill for each step: the skill used most for a job that more than one skill did (`OPINIONS.md`), a choice that overrides a `[prefer]` line, a skill dropped in more runs than it finished, a registered tool used in at least `--min` runs (`TOOLS.md`) and the recipe a kind of ask usually follows (`ENTRY.md`).
 `VOICE.md` is never proposed: the journal holds nothing of how the user writes.
 A line already in its file is not proposed again.
 Without `--accept` nothing is written.
@@ -950,7 +958,8 @@ One line in the user's own words, 1 to 500 characters, no line break; the file d
 **Output.**
 Appends the line to the file in the root of the profile's memory place and creates the four files on first use.
 An opinion is written as `- <words> (<date>; evidence: your words)`.
-In a sync store the first write also adds one line pointing at `ENTRY.md` to each of `AGENTS.md` and `CLAUDE.md` that exists in the repository's root, or creates `AGENTS.md` with that line when neither does; the question to the user names that file. A project store and a local store get no pointer line and no edit to any instruction file.
+In a sync store the first write also adds one line pointing at `ENTRY.md` to each of `AGENTS.md` and `CLAUDE.md` that exists in the repository's root, or creates `AGENTS.md` with that line when neither does; the question to the user names that file.
+A project store and a local store get no pointer line and no edit to any instruction file.
 The mark line of each file names the profile that wrote it first (`<!-- roj-notes profile=work: ... -->`); another profile in the same project store is refused with a message naming the owner, and its `roj advise` skips those files.
 The same yes rule as `roj learn` applies.
 **Failures.** `refused` (no yes; or one of the four files exists and Roj did not write it, which is checked before anything is written); `usage`; `io`.
@@ -967,26 +976,30 @@ pointer line added to: AGENTS.md  (sync store only)
 
 `roj advise "<question>"`
 
-**Inputs.** The question in words.
+**Inputs.**
+The question in words.
 **Output.**
 `mine`: the lines of `OPINIONS.md`, `ENTRY.md` and `TOOLS.md` that share a word with the question, best match first, each with its file and line number; `silent` is true when none does.
 Then `kun`: the registered `kun/kun` copy's path, commit and copied date, or null.
 The order of the result is the order an answer cites them: the user's own lines, then Kun's, with where they differ.
 `VOICE.md` is not read.
 Roj calls no model; the skill writes the answer.
-**Failures.** None for an empty notes place: it reports `silent`.
+**Failures.**
+None for an empty notes place: it reports `silent`.
 
 ### `roj starter`
 
 `roj starter [--dry-run] [--yes]`
 
 **Inputs.** `--dry-run` says what would register and fetches nothing; `--yes` accepts every collection's trust summary.
-**Output.** Registers the nineteen skills of [architecture.md, chapter 13](architecture.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
+**Output.**
+Registers the nineteen skills of [architecture.md, chapter 13](architecture.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
 A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
 A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
 `superpowers` and `anthropic` carry scripts and `kun` has no licence, so each of the three asks for a yes that names it (`Register kun anyway?`).
 With no terminal every answer is no: a plain run registers the other eight and exits `1`, and `--yes` registers the rest.
-**Failures.** None as a whole; each collection's `git`, `refused` or `conflict` is reported on its own row.
+**Failures.**
+None as a whole; each collection's `git`, `refused` or `conflict` is reported on its own row.
 **Agent output.**
 ```text
 starter pack: registered 19 skills

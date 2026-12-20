@@ -16,9 +16,12 @@ Skills pile up across collections, machines and projects, so agents load too man
 Roj keeps one registry of them and one short list per request.
 
 - **One short list.** `roj route` offers at most five skills for a need, offline, with no model call, and one `/roj` skill is all the agent lists.
-- **Your edits survive.** Each skill is pinned at a commit, an untouched copy sits beside yours, and `roj update` merges upstream's changes into your edited copy.
-- **No name clashes.** Names carry their source, so two collections with a `test-driven-development` register side by side.
-- **A memory per profile.** Work and personal keep separate journals of what you used and how it ended.
+- **Your edits survive.**
+  Each skill is pinned at a commit, an untouched copy sits beside yours, and `roj update` merges upstream's changes into your edited copy.
+- **No name clashes.**
+  Names carry their source, so two collections with a `test-driven-development` register side by side.
+- **A memory per profile.**
+  Work and personal keep separate journals of what you used and how it ended.
 - **Nineteen skills to start.** `roj starter` registers one skill per job, each at a pinned commit.
 
 ## Install
@@ -45,7 +48,8 @@ roj doctor         # expect: nothing wrong
 Where no terminal can ask, such as an agent's shell, it registers the other eight, exits 1 and names `roj starter --yes`, which registers the rest.
 
 Then type `/roj` in your agent and say what you want done.
-Coming from the old tool? Run `roj import --from-old`.
+Coming from the old tool?
+Run `roj import --from-old`.
 Claude Duet can call Roj too, through a Claude Code session on your computer: see [Calling Roj from Claude Duet](docs/usage.md#calling-roj-from-claude-duet).
 
 ## Usage
@@ -81,4 +85,5 @@ The gate runs on macOS, Linux and Windows; the Windows test machine is described
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT.
+See [LICENSE](LICENSE).
