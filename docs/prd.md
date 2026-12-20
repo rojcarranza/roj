@@ -36,7 +36,8 @@ A requirement marked **piece N** is delivered in that piece of the plan in [sect
 ### 4.1 The orchestrator
 
 ### ORC-1 One front door
-Roj lists exactly one skill, `roj`, in each host.
+Roj lists exactly one skill, `roj`, in each host that reads skills from a folder on the computer.
+Claude Duet reads none, so its account gets the `call-roj` skill, which passes the user's words to `/roj`.
 The user types `/roj` and a need in words; no skill name is required.
 Acceptance: after `roj setup`, a host lists one Roj skill and nothing else from Roj; a request in words reaches the skill.
 Piece 7.
@@ -385,7 +386,7 @@ Piece 9.
 Sources: T5, N13.
 
 ### HST-2 More hosts later
-A host is one entry in `roj setup`: a folder to write the skill to, or the MCP mode.
+A host is one entry in `roj setup`: a folder to write the skill to, the MCP mode, or a skill to upload.
 Adding a host changes no other part.
 Acceptance: a test adds a fake host entry and changes no other module.
 Piece 9.

@@ -2,6 +2,8 @@
 //! Code Copilot, never replaces a file it did not write, and touches an instruction file only
 //! when the person asks for the optional start line (brief: "the crew agent file and setup for
 //! Claude Code and VS Code Copilot" and "the optional start line, off by default"; ADR-0031).
+//! It also writes the `call-roj` skill into a folder the person names, for Claude Duet (the
+//! user's ask: "when I ask claude duet to call roj, it would call you").
 //! Layer: end to end, because the files in a scratch HOME are what a host reads.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -95,6 +97,85 @@ fn a_skill_file_roj_did_not_write_stops_setup_with_nothing_changed() {
             .ends_with("exists and Roj did not write it")
     );
     assert_unchanged(&before, &snapshot(h.dir.path()));
+}
+
+const CALL_ROJ: &str = "upload/call-roj/SKILL.md";
+const MARKER: &str = "<!-- written by roj setup -->";
+
+/// Source: the brief of the Claude Duet build, "writes call-roj/SKILL.md into a folder the user
+/// names, with Roj's written-by marker, replacing only a file Roj wrote, and prints the next
+/// steps".
+#[test]
+fn setup_writes_the_call_roj_skill_into_the_named_folder_and_says_what_is_left() {
+    let h = Home::new();
+    let args = ["setup", "--host", "claude-duet", "--dir", "upload"];
+    let out = h
+        .roj()
+        .env("ROJ_FORMAT", "text")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    let steps: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("    1. ") || l.starts_with("    2. "))
+        .collect();
+    assert_eq!(steps.len(), 2, "{text}");
+    assert!(
+        steps[0].contains("zip") && steps[0].ends_with("call-roj"),
+        "{text}"
+    );
+    assert!(steps[1].contains("Customize, Skills"), "{text}");
+
+    let written = read(&h, CALL_ROJ);
+    assert!(written.starts_with("---\nname: call-roj\ndescription: "));
+    assert!(written.ends_with(&format!("{MARKER}\n")));
+    assert!(skill_files(&h).is_empty(), "no /roj skill for this host");
+
+    let before = snapshot(h.dir.path().join("upload").as_path());
+    let again = setup(&h, &args[1..]);
+    assert_eq!(again["hosts"][0]["written"], "unchanged");
+    assert_unchanged(&before, &snapshot(h.dir.path().join("upload").as_path()));
+
+    write(h.dir.path(), CALL_ROJ, &format!("older text\n{MARKER}\n"));
+    let newer = setup(&h, &args[1..]);
+    assert_eq!(newer["hosts"][0]["written"], "replaced");
+    assert_eq!(read(&h, CALL_ROJ), written);
+}
+
+/// Source: the same brief, "replacing only a file Roj wrote"; the other hosts named in the same
+/// run are not written either.
+#[test]
+fn a_call_roj_skill_roj_did_not_write_stops_setup_with_nothing_changed() {
+    let h = Home::new();
+    write(h.dir.path(), CALL_ROJ, "my own call-roj skill\n");
+    let before = snapshot(h.dir.path());
+    let (code, err) = fails(h.roj().args([
+        "setup",
+        "--hosts",
+        "claude-code,claude-duet",
+        "--dir",
+        "upload",
+    ]));
+    assert_eq!(code, 3);
+    assert_eq!(err["error"]["kind"], "refused");
+    assert_unchanged(&before, &snapshot(h.dir.path()));
+}
+
+/// Source: the same brief, "into a folder the user names": Roj picks none of its own.
+#[test]
+fn claude_duet_needs_a_named_folder_and_the_folder_needs_claude_duet() {
+    let h = Home::new();
+    let before = snapshot(h.dir.path());
+    for args in [
+        vec!["setup", "--hosts", "claude-duet"],
+        vec!["setup", "--hosts", "claude-code", "--dir", "upload"],
+    ] {
+        let (code, err) = fails(h.roj().args(&args));
+        assert_eq!(code, 2, "{args:?}: {err}");
+        assert_unchanged(&before, &snapshot(h.dir.path()));
+    }
 }
 
 /// Source: architecture chapter 10: setup "detects the hosts on a machine"; with none, it says so.

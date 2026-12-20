@@ -30,7 +30,7 @@ They are also a mess to live with.
 One orchestrator skill, `/roj`, over one Rust program, `roj`.
 
 - **The skill is the first mate.**
-  It is the only skill a host lists.
+  It is the only skill a host on your computer lists.
   It restates the need, asks the program for a short list, writes a plan, waits for your yes when a yes is needed, runs the steps, runs the project's checks and reports with evidence.
   The thinking is the host agent's.
 - **The program is the quartermaster.**

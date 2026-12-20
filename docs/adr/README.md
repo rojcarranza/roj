@@ -46,6 +46,7 @@ All take effect when they merge.
 | [ADR-0036](0036-strict-lints.md) | Strict lints are set once for the workspace; only the program prints |
 | [ADR-0037](0037-registry-lock-and-intent.md) | One lock for the registry, and an intent record a killed command leaves for the next |
 | [ADR-0038](0038-adopt-a-folder.md) | Adopting a folder records it against the nearest stored copy |
+| [ADR-0039](0039-claude-duet-through-a-session.md) | Claude Duet reaches Roj through a Claude Code session, not a public address |
 
 The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline) and 0036 (lints).
 
