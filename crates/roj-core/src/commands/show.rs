@@ -11,6 +11,7 @@ use crate::registry::{Ctx, SkillInfo, short, skills_in};
 use crate::skill;
 use crate::state::State;
 use crate::tool::{self, ToolInfo, ToolKind};
+use crate::view::{View, friendly_date, friendly_path, plural};
 use serde::Serialize;
 
 pub struct ShowArgs {
@@ -244,6 +245,16 @@ fn show_tool(t: &ToolInfo) -> ToolDetail {
 }
 
 impl Report for ShowResult {
+    fn view(&self, v: &mut View) {
+        match self {
+            ShowResult::Skill(s) => s.view(v),
+            ShowResult::Tool(t) => t.view(v),
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         match self {
             ShowResult::Skill(s) => s.lines(),
@@ -274,6 +285,68 @@ impl Report for ShowResult {
 }
 
 impl SkillDetail {
+    fn view(&self, v: &mut View) {
+        v.title(self.name.clone())
+            .paragraph(self.description.clone());
+        let mut pairs = vec![(
+            "Source",
+            format!(
+                "{} · {} at {}",
+                self.source,
+                self.repo,
+                self.commit.as_deref().map_or("-", short)
+            ),
+        )];
+        let mut contents = vec![format!("licence {}", self.licence)];
+        contents.push(match self.scripts.len() {
+            0 => "no scripts".to_string(),
+            n => format!(
+                "{n} {} ({})",
+                plural(n, "script", "scripts"),
+                self.scripts.join(", ")
+            ),
+        });
+        contents.push(match self.tools.len() {
+            0 => "no tools".to_string(),
+            n => format!(
+                "{n} {} ({})",
+                plural(n, "tool", "tools"),
+                self.tools.join(", ")
+            ),
+        });
+        pairs.push(("Contents", contents.join(" · ")));
+        if self.state != State::Current {
+            pairs.push((
+                "State",
+                format!("{} · way out: {}", self.state.name(), self.state.way_out()),
+            ));
+        }
+        if self.scope == ScopeKind::Project {
+            pairs.push(("Scope", "project".to_string()));
+        }
+        pairs.push(("Job", self.job.clone()));
+        if !self.named_by.is_empty() {
+            pairs.push(("Named by", self.named_by.join(" · ")));
+        }
+        if !self.requires.is_empty() {
+            pairs.push(("Requires", self.requires.join(", ")));
+        }
+        if self.host_loader {
+            pairs.push((
+                "Loader",
+                "its text tells the agent to use the host's skill loader".into(),
+            ));
+        }
+        if let Some(d) = &self.copied {
+            pairs.push(("Copied", friendly_date(d)));
+        }
+        pairs.push(("Path", friendly_path(&self.path)));
+        v.pairs(pairs);
+        if let Some(files) = &self.files {
+            v.section("Files")
+                .raw(files.iter().map(|f| format!("  {f}")).collect());
+        }
+    }
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![
             format!(
@@ -324,6 +397,58 @@ impl SkillDetail {
 }
 
 impl ToolDetail {
+    fn view(&self, v: &mut View) {
+        v.title(self.name.clone()).paragraph(self.use_line.clone());
+        let mut kind = format!("{} · {}", self.kind.name(), self.scope.name());
+        if self.outside {
+            kind.push_str(" · asks first, it acts outside this machine");
+        }
+        let mut pairs = vec![("Kind", kind)];
+        if let Some(s) = &self.source {
+            pairs.push((
+                "Source",
+                format!("{s} at {}", self.commit.as_deref().map_or("-", short)),
+            ));
+        }
+        pairs.push((
+            "Program",
+            match &self.found {
+                Some(p) => format!("{} · found at {}", self.program, friendly_path(p)),
+                None => format!("{} · not found", self.program),
+            },
+        ));
+        if let Some(i) = &self.install {
+            pairs.push(("Install", format!("{i} (Roj does not run it)")));
+        }
+        if let Some(script) = &self.script {
+            pairs.push((
+                "Runs",
+                format!("{} · script {}", self.run.join(" "), friendly_path(script)),
+            ));
+            if !self.stored {
+                pairs.push((
+                    "Stored",
+                    "the stored copy does not match the locked version".into(),
+                ));
+            }
+            if let Some(ver) = &self.version {
+                pairs.push(("Version", ver.clone()));
+            }
+            pairs.push((
+                "Allowed",
+                match (self.allowed, &self.allowed_at) {
+                    (Some(a), Some(c)) => format!("{} at {}", a.name(), short(c)),
+                    (Some(a), None) => a.name().to_string(),
+                    _ => "-".into(),
+                },
+            ));
+        }
+        v.pairs(pairs);
+        if let Some(text) = &self.script_lines {
+            v.section("Script")
+                .raw(text.iter().map(|l| format!("  {l}")).collect());
+        }
+    }
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "name: {}  kind: {}  scope: {}  outside: {}",

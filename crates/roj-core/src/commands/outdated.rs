@@ -12,6 +12,7 @@ use crate::output::Report;
 use crate::paths::ScopeKind;
 use crate::registry::{Ctx, short, skills_in};
 use crate::state::State;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -118,6 +119,92 @@ pub struct FailedSource {
 }
 
 impl Report for OutdatedResult {
+    fn view(&self, v: &mut View) {
+        let total = self.outdated.len() + self.current.len() + self.failed.len();
+        let changed: usize = self.outdated.iter().map(|r| r.changed.len()).sum();
+        let files = if changed == 0 {
+            "no skill files changed".to_string()
+        } else {
+            format!(
+                "{changed} skill {} changed",
+                plural(changed, "file", "files")
+            )
+        };
+        if !self.outdated.is_empty() {
+            v.answer(
+                Mark::Attention,
+                format!(
+                    "{} of {total} {} behind upstream · {files}",
+                    self.outdated.len(),
+                    plural(self.outdated.len(), "source is", "sources are"),
+                ),
+            );
+        } else if self.failed.is_empty() {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "All {total} {} up to date",
+                    plural(total, "source is", "sources are")
+                ),
+            );
+        } else {
+            v.answer(
+                Mark::Attention,
+                format!("Could not check {} of {total} sources", self.failed.len()),
+            );
+        }
+        v.table(
+            self.outdated
+                .iter()
+                .map(|r| {
+                    let behind = match r.behind {
+                        Some(n) => format!(
+                            "{n} {} behind",
+                            plural(usize::try_from(n).unwrap_or(2), "commit", "commits")
+                        ),
+                        None => "behind by an unknown number of commits".to_string(),
+                    };
+                    let mut notes: Vec<String> = Vec::new();
+                    if !r.changed.is_empty() {
+                        notes.push(format!(
+                            "{} {} changed",
+                            r.changed.len(),
+                            plural(r.changed.len(), "file", "files")
+                        ));
+                    }
+                    if r.edited > 0 {
+                        notes.push(format!("{} edited by you", r.edited));
+                    }
+                    Row::new(vec![
+                        Cell::name(r.source.clone()),
+                        Cell::name(behind),
+                        Cell::dim(notes.join(" · ")),
+                    ])
+                })
+                .collect(),
+        );
+        if !self.failed.is_empty() {
+            v.section("Could not check").table(
+                self.failed
+                    .iter()
+                    .map(|f| {
+                        Row::new(vec![
+                            Cell::Mark(Mark::Fail),
+                            Cell::name(f.source.clone()),
+                            Cell::prose(f.message.clone()),
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        if !self.current.is_empty() && !self.outdated.is_empty() {
+            v.paragraph(format!("Up to date: {}", self.current.join(", ")));
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let behind_text = |b: Option<u64>| b.map_or("unknown".to_string(), |n| n.to_string());
         let mut lines = vec![format!("outdated[{}]:", self.outdated.len())];

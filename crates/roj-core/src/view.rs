@@ -1,0 +1,703 @@
+//! The text view a person at a terminal reads: a command builds it from a few blocks, and
+//! `View::lines` lays them out for a width as styled lines. The core builds no escape codes
+//! and prints nothing; the program decides colour and width and draws the lines.
+
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+/// Two spaces between columns, and before a table's or a list's rows.
+const GAP: &str = "  ";
+const INDENT: &str = "  ";
+/// A prose column never gets less than this, so a long name beside it cannot squeeze it away.
+const MIN_PROSE: usize = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Color {
+    Cyan,
+    Green,
+    Yellow,
+    Red,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Style {
+    pub bold: bool,
+    pub dim: bool,
+    pub color: Option<Color>,
+}
+
+impl Style {
+    pub const PLAIN: Style = Style {
+        bold: false,
+        dim: false,
+        color: None,
+    };
+    pub const BOLD: Style = Style {
+        bold: true,
+        dim: false,
+        color: None,
+    };
+    pub const DIM: Style = Style {
+        bold: false,
+        dim: true,
+        color: None,
+    };
+    pub const COMMAND: Style = Style {
+        bold: false,
+        dim: false,
+        color: Some(Color::Cyan),
+    };
+    pub const RED: Style = Style {
+        bold: false,
+        dim: false,
+        color: Some(Color::Red),
+    };
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    pub text: String,
+    pub style: Style,
+}
+
+impl Span {
+    pub fn new(text: impl Into<String>, style: Style) -> Span {
+        Span {
+            text: text.into(),
+            style,
+        }
+    }
+}
+
+/// One line of the view: spans, each with its own style.
+pub type Line = Vec<Span>;
+
+/// The mark that opens a line, by how things went. `Plain` has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Plain,
+    Ok,
+    Attention,
+    Fail,
+    Nothing,
+}
+
+impl Mark {
+    fn span(self) -> Option<Span> {
+        let (glyph, color, dim) = match self {
+            Mark::Plain => return None,
+            Mark::Ok => ("✓", Some(Color::Green), false),
+            Mark::Attention => ("!", Some(Color::Yellow), false),
+            Mark::Fail => ("✗", Some(Color::Red), false),
+            Mark::Nothing => ("·", None, true),
+        };
+        Some(Span::new(
+            glyph,
+            Style {
+                bold: false,
+                dim,
+                color,
+            },
+        ))
+    }
+}
+
+/// One cell of a table row. Only `Prose` is cut to the width; names, paths, commands and ids
+/// are never cut.
+#[derive(Debug, Clone)]
+pub enum Cell {
+    Mark(Mark),
+    Spans(Vec<Span>),
+    Prose(String),
+}
+
+impl Cell {
+    pub fn name(text: impl Into<String>) -> Cell {
+        Cell::Spans(vec![Span::new(text, Style::PLAIN)])
+    }
+
+    pub fn dim(text: impl Into<String>) -> Cell {
+        Cell::Spans(vec![Span::new(text, Style::DIM)])
+    }
+
+    pub fn styled(text: impl Into<String>, style: Style) -> Cell {
+        Cell::Spans(vec![Span::new(text, style)])
+    }
+
+    pub fn prose(text: impl Into<String>) -> Cell {
+        Cell::Prose(text.into())
+    }
+
+    /// A name followed by a dim note, as in `skill-name (edited)`.
+    pub fn name_noted(text: impl Into<String>, note: impl AsRef<str>) -> Cell {
+        Cell::Spans(vec![
+            Span::new(text, Style::PLAIN),
+            Span::new(format!(" ({})", note.as_ref()), Style::DIM),
+        ])
+    }
+
+    fn spans(&self) -> Vec<Span> {
+        match self {
+            Cell::Mark(m) => m.span().into_iter().collect(),
+            Cell::Spans(s) => s.clone(),
+            Cell::Prose(t) => vec![Span::new(t.clone(), Style::PLAIN)],
+        }
+    }
+}
+
+/// A table row, with optional lines under it that are shown dim and uncut, such as the end
+/// of a failing check's output.
+#[derive(Debug, Clone, Default)]
+pub struct Row {
+    pub cells: Vec<Cell>,
+    pub detail: Vec<String>,
+}
+
+impl Row {
+    pub fn new(cells: Vec<Cell>) -> Row {
+        Row {
+            cells,
+            detail: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn detail(mut self, lines: Vec<String>) -> Row {
+        self.detail = lines;
+        self
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Block {
+    Answer(Mark, String),
+    Title(String),
+    Heading(String, Option<String>),
+    Prose(String),
+    Table(Vec<Row>),
+    Pairs(Vec<(String, Vec<Span>)>),
+    Context(String),
+    Next(String, Option<String>),
+    Raw(Vec<String>),
+    Wrapped(String),
+    Groups(Vec<(String, Vec<String>)>),
+}
+
+/// What a command says to a person, built block by block. A block with nothing to say is
+/// left out by the command, not here.
+#[derive(Debug, Clone, Default)]
+pub struct View {
+    blocks: Vec<Block>,
+}
+
+impl View {
+    pub fn new() -> View {
+        View::default()
+    }
+
+    /// The one-line answer, bold, led by a mark when the result passed, failed or needs you.
+    pub fn answer(&mut self, mark: Mark, text: impl Into<String>) -> &mut View {
+        self.blocks.push(Block::Answer(mark, text.into()));
+        self
+    }
+
+    /// A bold name that opens a block, such as the skill `roj show` describes.
+    pub fn title(&mut self, text: impl Into<String>) -> &mut View {
+        self.blocks.push(Block::Title(text.into()));
+        self
+    }
+
+    /// A bold heading, with a dim note beside it.
+    pub fn section(&mut self, title: impl Into<String>) -> &mut View {
+        self.blocks.push(Block::Heading(title.into(), None));
+        self
+    }
+
+    pub fn section_noted(
+        &mut self,
+        title: impl Into<String>,
+        note: impl Into<String>,
+    ) -> &mut View {
+        self.blocks
+            .push(Block::Heading(title.into(), Some(note.into())));
+        self
+    }
+
+    /// A sentence or more of prose, cut to the width.
+    pub fn prose(&mut self, text: impl Into<String>) -> &mut View {
+        self.blocks.push(Block::Prose(text.into()));
+        self
+    }
+
+    pub fn table(&mut self, rows: Vec<Row>) -> &mut View {
+        if !rows.is_empty() {
+            self.blocks.push(Block::Table(rows));
+        }
+        self
+    }
+
+    /// Labels in dim, values beside them, the labels aligned.
+    pub fn pairs(&mut self, pairs: Vec<(&str, String)>) -> &mut View {
+        let pairs: Vec<(String, Vec<Span>)> = pairs
+            .into_iter()
+            .map(|(l, v)| (l.to_string(), vec![Span::new(v, Style::PLAIN)]))
+            .collect();
+        if !pairs.is_empty() {
+            self.blocks.push(Block::Pairs(pairs));
+        }
+        self
+    }
+
+    /// Prose wrapped on word breaks to the width, never cut: text a person asked to read whole.
+    pub fn paragraph(&mut self, text: impl Into<String>) -> &mut View {
+        self.blocks.push(Block::Wrapped(text.into()));
+        self
+    }
+
+    /// A label and a list of names beside it, wrapped under the label, such as the skills of
+    /// each source.
+    pub fn groups(&mut self, groups: Vec<(String, Vec<String>)>) -> &mut View {
+        if !groups.is_empty() {
+            self.blocks.push(Block::Groups(groups));
+        }
+        self
+    }
+
+    /// One dim line of facts that matter only beside the answer.
+    pub fn context(&mut self, text: impl Into<String>) -> &mut View {
+        self.blocks.push(Block::Context(text.into()));
+        self
+    }
+
+    /// The one line that ends the view: the command to run, and optionally why.
+    pub fn next(&mut self, command: impl Into<String>, why: Option<&str>) -> &mut View {
+        self.blocks
+            .push(Block::Next(command.into(), why.map(str::to_string)));
+        self
+    }
+
+    /// Lines as they are, uncut and unstyled: what a command that has no designed view yet
+    /// shows a person.
+    pub fn raw(&mut self, lines: Vec<String>) -> &mut View {
+        self.blocks.push(Block::Raw(lines));
+        self
+    }
+
+    /// The view laid out for `width` columns. A line that has prose is at most `width - 1`
+    /// columns, so a terminal never wraps it.
+    pub fn lines(&self, width: usize) -> Vec<Line> {
+        let mut out: Vec<Line> = Vec::new();
+        let mut previous: Option<&Block> = None;
+        for block in &self.blocks {
+            let produced = layout(block, width);
+            if produced.is_empty() {
+                continue;
+            }
+            if let Some(prev) = previous
+                && blank_between(prev, block)
+            {
+                out.push(Vec::new());
+            }
+            out.extend(produced);
+            previous = Some(block);
+        }
+        out
+    }
+}
+
+/// A blank line separates blocks, except raw lines from raw lines, a heading from its body, a
+/// title from its text, and a Next line from an answer or a context line before it.
+fn blank_between(prev: &Block, next: &Block) -> bool {
+    !matches!(
+        (prev, next),
+        (Block::Raw(_), Block::Raw(_))
+            | (Block::Heading(..), _)
+            | (Block::Title(_), Block::Prose(_) | Block::Wrapped(_))
+            | (Block::Answer(..), Block::Context(_))
+            | (Block::Answer(..) | Block::Context(_), Block::Next(..))
+    )
+}
+
+fn plain_line(text: &str, style: Style) -> Line {
+    vec![Span::new(text, style)]
+}
+
+fn layout(block: &Block, width: usize) -> Vec<Line> {
+    match block {
+        Block::Answer(mark, text) => {
+            let mut line = Line::new();
+            if let Some(m) = mark.span() {
+                line.push(m);
+                line.push(Span::new(" ", Style::PLAIN));
+            }
+            line.push(Span::new(text.clone(), Style::BOLD));
+            vec![line]
+        }
+        Block::Title(t) => vec![plain_line(t, Style::BOLD)],
+        Block::Heading(title, note) => {
+            let mut line = plain_line(title, Style::BOLD);
+            if let Some(n) = note {
+                line.push(Span::new(GAP, Style::PLAIN));
+                line.push(Span::new(n.clone(), Style::DIM));
+            }
+            vec![line]
+        }
+        Block::Prose(text) => vec![plain_line(
+            &cut(text, width.saturating_sub(1)),
+            Style::PLAIN,
+        )],
+        Block::Table(rows) => table_lines(rows, width),
+        Block::Pairs(pairs) => {
+            let label_width = pairs.iter().map(|(l, _)| l.width()).max().unwrap_or(0);
+            pairs
+                .iter()
+                .map(|(label, value)| {
+                    let mut line = vec![
+                        Span::new(INDENT, Style::PLAIN),
+                        Span::new(pad(label, label_width), Style::DIM),
+                        Span::new(GAP, Style::PLAIN),
+                    ];
+                    line.extend(value.clone());
+                    line
+                })
+                .collect()
+        }
+        Block::Context(text) => vec![plain_line(text, Style::DIM)],
+        Block::Next(command, why) => {
+            let mut line = vec![
+                Span::new("Next: ", Style::BOLD),
+                Span::new(command.clone(), Style::COMMAND),
+            ];
+            if let Some(w) = why {
+                line.push(Span::new(format!("   {w}"), Style::DIM));
+            }
+            vec![line]
+        }
+        Block::Raw(lines) => lines.iter().map(|l| plain_line(l, Style::PLAIN)).collect(),
+        Block::Wrapped(text) => wrap(text, width.saturating_sub(1), "")
+            .iter()
+            .map(|l| plain_line(l, Style::PLAIN))
+            .collect(),
+        Block::Groups(groups) => {
+            let label_width = groups.iter().map(|(l, _)| l.width()).max().unwrap_or(0);
+            let lead = INDENT.width() + label_width + GAP.width();
+            let room = width.saturating_sub(1).saturating_sub(lead).max(MIN_PROSE);
+            let mut out = Vec::new();
+            for (label, names) in groups {
+                let text = names.join(", ");
+                for (n, part) in wrap(&text, room, "").iter().enumerate() {
+                    let shown = if n == 0 { label.as_str() } else { "" };
+                    out.push(vec![
+                        Span::new(INDENT, Style::PLAIN),
+                        Span::new(pad(shown, label_width), Style::DIM),
+                        Span::new(GAP, Style::PLAIN),
+                        Span::new(part.clone(), Style::PLAIN),
+                    ]);
+                }
+            }
+            out
+        }
+    }
+}
+
+fn pad(text: &str, to: usize) -> String {
+    let mut s = text.to_string();
+    s.push_str(&" ".repeat(to.saturating_sub(text.width())));
+    s
+}
+
+fn spans_width(spans: &[Span]) -> usize {
+    spans.iter().map(|s| s.text.width()).sum()
+}
+
+fn table_lines(rows: &[Row], width: usize) -> Vec<Line> {
+    let columns = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
+    // A column is as wide as its widest cell that is not prose; prose in the last column of a
+    // row takes what is left of the line.
+    let mut widths = vec![0usize; columns];
+    for row in rows {
+        for (i, cell) in row.cells.iter().enumerate() {
+            let is_last_prose = matches!(cell, Cell::Prose(_)) && i + 1 == row.cells.len();
+            if !is_last_prose {
+                widths[i] = widths[i].max(spans_width(&cell.spans()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for row in rows {
+        let mut line = vec![Span::new(INDENT, Style::PLAIN)];
+        let mut used = INDENT.width();
+        for (i, cell) in row.cells.iter().enumerate() {
+            let last = i + 1 == row.cells.len();
+            let mut spans = cell.spans();
+            if let (Cell::Prose(text), true) = (cell, last) {
+                let room = width.saturating_sub(1).saturating_sub(used).max(MIN_PROSE);
+                spans = vec![Span::new(cut(text, room), Style::PLAIN)];
+            }
+            let cell_width = spans_width(&spans);
+            line.extend(spans);
+            used += cell_width;
+            if !last {
+                let fill = widths[i].saturating_sub(cell_width);
+                let gap = format!("{}{GAP}", " ".repeat(fill));
+                used += gap.width();
+                line.push(Span::new(gap, Style::PLAIN));
+            }
+        }
+        out.push(line);
+        for d in &row.detail {
+            out.push(vec![
+                Span::new(format!("{INDENT}{INDENT}{INDENT}"), Style::PLAIN),
+                Span::new(d.clone(), Style::DIM),
+            ]);
+        }
+    }
+    out
+}
+
+/// `text` shortened to at most `room` columns, ending in `…` when anything was cut.
+pub(crate) fn cut(text: &str, room: usize) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.width() <= room {
+        return text;
+    }
+    let mut out = String::new();
+    let mut taken = 0;
+    for c in text.chars() {
+        let w = c.width().unwrap_or(0);
+        if taken + w + 1 > room {
+            break;
+        }
+        out.push(c);
+        taken += w;
+    }
+    let trimmed = out.trim_end();
+    format!("{trimmed}…")
+}
+
+pub(crate) fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
+    if n == 1 { one } else { many }
+}
+
+/// How a state reads in a count, such as `1 edited by you`.
+pub(crate) fn state_words(state: crate::state::State) -> &'static str {
+    match state {
+        crate::state::State::Edited => "edited by you",
+        other => other.name(),
+    }
+}
+
+/// `text` broken on spaces into lines of at most `room` columns; a word longer than that
+/// stays whole on a line of its own.
+fn wrap(text: &str, room: usize, lead: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    for word in text.split_whitespace() {
+        if !current.is_empty() && current.width() + 1 + word.width() > room {
+            lines.push(std::mem::take(&mut current));
+        }
+        if !current.is_empty() {
+            current.push(' ');
+        }
+        current.push_str(word);
+    }
+    if !current.is_empty() {
+        lines.push(current);
+    }
+    lines.into_iter().map(|l| format!("{lead}{l}")).collect()
+}
+
+/// A path as a person reads it: the home folder is `~` on macOS and Linux; Windows keeps the
+/// full path with forward slashes.
+pub(crate) fn friendly_path(path: &str) -> String {
+    if cfg!(windows) {
+        return path.to_string();
+    }
+    let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) else {
+        return path.to_string();
+    };
+    let home = crate::paths::display(std::path::Path::new(&home));
+    let home = home.trim_end_matches('/');
+    match path.strip_prefix(home) {
+        Some("") => "~".into(),
+        Some(rest) if rest.starts_with('/') => format!("~{rest}"),
+        _ => path.to_string(),
+    }
+}
+
+/// A date as a person reads it: `today` or `3 days ago` within a week, else `Dec 20, 2026`.
+/// Text that is not a date comes back as it was.
+pub(crate) fn friendly_date(text: &str) -> String {
+    friendly_date_at(text, crate::clock::now_secs())
+}
+
+fn friendly_date_at(text: &str, now: i64) -> String {
+    let Some(then) = crate::clock::parse(text) else {
+        return text.to_string();
+    };
+    let days_ago = now.div_euclid(86_400) - then.div_euclid(86_400);
+    match days_ago {
+        0 => "today".into(),
+        1 => "yesterday".into(),
+        2..=6 => format!("{days_ago} days ago"),
+        _ => {
+            const MONTHS: [&str; 12] = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ];
+            let (y, m, d) = crate::clock::civil_from_days(then.div_euclid(86_400));
+            let month = usize::try_from(m - 1)
+                .ok()
+                .and_then(|i| MONTHS.get(i))
+                .copied()
+                .unwrap_or("?");
+            format!("{month} {d}, {y}")
+        }
+    }
+}
+
+/// An error as a person reads it: what went wrong in red, then the way out. The hint wraps at
+/// `width` on word breaks and is never cut; a long word stays whole.
+pub fn error_lines(message: &str, hint: Option<&str>, width: usize) -> Vec<Line> {
+    let mut lines = vec![plain_line(&format!("error: {message}"), Style::RED)];
+    if let Some(hint) = hint {
+        const LABEL: &str = "hint: ";
+        let room = width.saturating_sub(LABEL.width()).max(MIN_PROSE);
+        let mut current = String::new();
+        let mut first = true;
+        let mut emit = |text: &str, first: &mut bool| {
+            let lead = if *first { LABEL } else { "      " };
+            lines.push(vec![
+                Span::new(lead, Style::DIM),
+                Span::new(text, Style::PLAIN),
+            ]);
+            *first = false;
+        };
+        for word in hint.split_whitespace() {
+            if !current.is_empty() && current.width() + 1 + word.width() > room {
+                emit(&current, &mut first);
+                current.clear();
+            }
+            if !current.is_empty() {
+                current.push(' ');
+            }
+            current.push_str(word);
+        }
+        if !current.is_empty() {
+            emit(&current, &mut first);
+        }
+    }
+    lines
+}
+
+/// The lines without any style, one string per line, as a file or a test reads them.
+pub(crate) fn plain(lines: &[Line]) -> String {
+    let mut out = String::new();
+    for line in lines {
+        for span in line {
+            out.push_str(&span.text);
+        }
+        let trimmed = out.trim_end_matches(' ').len();
+        out.truncate(trimmed);
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the card's shape rules for the text view: prose is cut with an ellipsis one
+    //! column short of the width, names are never cut, columns align on display width.
+    //! Layer: unit, because layout is a pure function of the blocks and the width.
+    use super::*;
+
+    #[test]
+    fn prose_is_cut_one_column_short_with_an_ellipsis() {
+        let mut v = View::new();
+        v.table(vec![Row::new(vec![
+            Cell::name("kun"),
+            Cell::prose(
+                "Summon Kun to solve your problems. Use on /kun or when asked how Kun thinks",
+            ),
+        ])]);
+        let text = plain(&v.lines(40));
+        let line = text.lines().next().unwrap();
+        // 2 indent + "kun" + 2 gap = 7; the line stops at 39 columns, ellipsis included.
+        assert_eq!(line.width(), 39);
+        assert_eq!(line, "  kun  Summon Kun to solve your proble…");
+    }
+
+    #[test]
+    fn a_name_longer_than_the_width_is_not_cut() {
+        let mut v = View::new();
+        v.table(vec![Row::new(vec![
+            Cell::name("superpowers/verification-before-completion"),
+            Cell::prose("Use when about to claim work is complete"),
+        ])]);
+        let text = plain(&v.lines(30));
+        assert!(text.starts_with("  superpowers/verification-before-completion  "));
+    }
+
+    #[test]
+    fn columns_align_on_display_width_not_on_characters() {
+        let mut v = View::new();
+        v.table(vec![
+            Row::new(vec![
+                Cell::Mark(Mark::Ok),
+                Cell::name("format"),
+                Cell::dim("0"),
+            ]),
+            Row::new(vec![
+                Cell::Mark(Mark::Fail),
+                Cell::name("lint-all"),
+                Cell::dim("101"),
+            ]),
+        ]);
+        let text = plain(&v.lines(80));
+        assert_eq!(text, "  ✓  format    0\n  ✗  lint-all  101\n");
+    }
+
+    #[test]
+    fn a_next_line_follows_an_answer_with_no_blank_and_a_body_with_one() {
+        let mut v = View::new();
+        v.answer(Mark::Nothing, "matt is already registered")
+            .next("roj list", None);
+        assert_eq!(
+            plain(&v.lines(80)),
+            "· matt is already registered\nNext: roj list\n"
+        );
+        let mut v = View::new();
+        v.answer(Mark::Ok, "2 skills")
+            .section("addy")
+            .table(vec![Row::new(vec![Cell::name("a")])])
+            .next("roj show a", None);
+        assert_eq!(
+            plain(&v.lines(80)),
+            "✓ 2 skills\n\naddy\n  a\n\nNext: roj show a\n"
+        );
+    }
+
+    #[test]
+    fn dates_within_a_week_read_as_days_ago_and_older_ones_in_full() {
+        // 2026-12-20 12:00 UTC.
+        let now = crate::clock::parse("2026-12-20T12:00:00Z").unwrap();
+        assert_eq!(friendly_date_at("2026-12-20T07:32:59Z", now), "today");
+        assert_eq!(friendly_date_at("2026-12-17", now), "3 days ago");
+        assert_eq!(friendly_date_at("2026-12-10", now), "Dec 10, 2026");
+        assert_eq!(friendly_date_at("never", now), "never");
+    }
+
+    #[test]
+    fn a_hint_wraps_on_words_and_keeps_a_long_word_whole() {
+        let lines = error_lines(
+            "no skill or tool named nothing/here",
+            Some(
+                "registered: addy/documentation-and-adrs, addy/git-workflow-and-versioning, kun/kun",
+            ),
+            40,
+        );
+        assert_eq!(
+            plain(&lines),
+            "error: no skill or tool named nothing/here\n\
+             hint: registered:\n      addy/documentation-and-adrs,\n      addy/git-workflow-and-versioning,\n      kun/kun\n"
+        );
+    }
+}

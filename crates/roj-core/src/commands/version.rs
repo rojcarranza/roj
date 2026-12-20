@@ -1,6 +1,7 @@
 //! `roj version`: the version, commit and target the program was built with.
 
 use crate::output::Report;
+use crate::view::{Mark, View};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -20,6 +21,11 @@ pub fn version(version: &str, commit: &str, target: &str) -> VersionResult {
 }
 
 impl Report for VersionResult {
+    fn view(&self, v: &mut View) {
+        v.answer(Mark::Plain, format!("roj {}", self.version))
+            .context(format!("commit {} · {}", self.commit, self.target));
+    }
+
     fn lines(&self) -> Vec<String> {
         vec![format!(
             "roj {}  commit: {}  target: {}",

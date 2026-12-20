@@ -363,19 +363,45 @@ One profile per memory repository.
 ### Conventions
 
 **Output formats.** `--format text|json|agent`. `--agent` means `--format agent`.
-The default is `text` on a terminal and `agent` otherwise; `ROJ_FORMAT` sets it.
 Every command returns one typed result that is printed in the chosen format, so the formats carry the same facts.
 
-- `text`: for a person, with colour unless `NO_COLOR` is set.
+- `text`: for a person at a terminal, a designed view described under "The text view" below.
 - `json`: one JSON object on standard output, stable keys, no colour.
   Errors are `{"error":{"kind","message","next"}}`.
 - `agent`: compact `key: value` lines, arrays as `name[n]:` with one indented line per item, at most five candidates in a list, always a final `next:` line when an action follows, and no decoration.
   On success a command prints only the result; on failure it prints `error: <kind>`, `message:` and `next:`.
 
+**Which format a run gets.** The first rule that applies decides:
+
+1. `--agent`, then `--format`, then `ROJ_FORMAT`.
+2. Standard output is not a terminal: `agent`.
+3. One of `AGENT`, `AI_AGENT`, `CLAUDECODE`, `CURSOR_AGENT`, `GEMINI_CLI` or `CODEX_SANDBOX` is set to a value that is not empty: `agent`.
+4. Otherwise: `text`.
+
+An agent whose shell is a real terminal and sets no marker, such as Copilot in VS Code, gets `text`; the `/roj` and `call-roj` skills tell the agent to pass `--agent`.
+
+**The text view.** The core builds it as styled lines (`View` in `roj-core`: an answer, a title, a section, a table, labelled pairs, prose, a context line and a Next line); the program decides the width and the colour and draws them.
+A command with no designed view yet shows its agent lines as they are, so commands move to the view one at a time; the commands with a view are `list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list` and `version`.
+
+- The first line is a bold answer, led by a mark when the result passed, failed or needs attention: `✓` green, `!` yellow, `✗` red, `·` dim for nothing to do.
+  Sections have bold headings, with a blank line between blocks; columns align on display width.
+- Prose, such as a skill's description, is cut to one line with `…`, ending one column short of the width so a terminal never wraps it.
+  Names, paths, commands and ids are never cut.
+  `roj show` prints a description whole.
+- Rows leave out the usual values (machine scope, current state, no scripts, empty lists) and internal flags; every field stays in `--agent` and `--format json`.
+  A path under the home folder shows as `~` on macOS and Linux; Windows keeps the full path with forward slashes.
+  A date within a week reads `today` or `3 days ago`, an older one `Dec 20, 2026`.
+- One `Next:` line ends the view, with the command in cyan.
+- The width is `ROJ_WIDTH` when set (for tests), else the terminal's, else 80, and never under 20.
+- Errors go to standard error as `error: <message>` in red, then `hint: <next>` wrapped under the label. The kind name stays in the exit code and in the agent and JSON errors, which do not change. A usage error keeps clap's own message.
+- `roj --help` groups the commands under Skills, Runs, Tools, History and notes, and Setting up.
+
+**Colour.** Colour is on only when the text view goes to a terminal. `NO_COLOR` (not empty), `--no-color` and `TERM=dumb` turn it off and win over `CLICOLOR_FORCE=1`, which turns it on away from a terminal. Marks stay without colour. Bold marks answers and headings, dim marks secondary facts and cyan marks a command to run.
+
 **Exit codes.** `0` success; `1` failed (I/O, network, Git); `2` usage; `3` refused by a rule (not registered, not allowed, no yes, a dependency); `4` conflict (a merge conflict or a recorded conflict); `5` not found. `roj run` exits with the tool's own code once the tool has started; Roj's own refusals use `3`, and a refusal is told apart from a tool's own exit `3` by its error object (`kind`, `message`, `next`) on standard output with `--format json`, or the error and `next:` lines on standard error otherwise.
 
 **Global flags.** `--profile <name>`, `--scope machine|project`, `--root <dir>` (project root; default the nearest ancestor with `roj.toml` or `.git`), `--format`, `--agent`, `--quiet`, `--no-color`.
-Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
+Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `ROJ_WIDTH`, `NO_COLOR`, `CLICOLOR_FORCE`.
 
 **Failure kinds** (for `json` and `agent` errors): `usage`, `not-registered`, `not-found`, `refused`, `conflict`, `network`, `git`, `io`, `parse`, `state`, `internal`.
 
@@ -1105,7 +1131,7 @@ A voice program, if built, shares `roj-core` and is never linked into `roj`.
 
 | Roj needs | Pick | Why | If it lets us down | Record |
 |---|---|---|---|---|
-| Commands and output | `clap` 4.6, derive | Nearly every Rust tool uses it; about 596 KiB and 1 ms over no parser; each command returns one typed result printed as text, JSON or agent | `lexopt`, a much smaller parser | ADR-0005 |
+| Commands and output | `clap` 4.6, derive, with `wrap_help` | Nearly every Rust tool uses it; about 596 KiB and 1 ms over no parser; each command returns one typed result printed as text, JSON or agent; `wrap_help` brings `terminal_size`, which gives the text view its width | `lexopt`, a much smaller parser | ADR-0005, ADR-0040 |
 | Fetching skills | The installed `git` | Reuses the sign-in, proxy and certificates the machine already has; uv, jj and mise do this and Cargo makes it its default fetch path; Git checks each fetched file against the pinned commit | `gix`, Git written in Rust | ADR-0012 |
 | GitHub lookups | `ureq` 3.6 with the platform certificate verifier | A small web client with no async runtime; trusts what the system trusts | A release archive over the same client | ADR-0012 |
 | Updates that keep edits | `git merge-file` from the installed Git, with no configuration read | Git's own merge, which the user already trusts for their code; Roj writes a clean result and writes nothing on a conflict; `diffy` 0.5 disagreed with it on 6 of 1,134 real merges and merged 2 that Git calls conflicts | `diffy` 0.5 | ADR-0035 |
@@ -1126,7 +1152,7 @@ Expected Windows file size is 4 to 6 MiB, going by a similar tool's 4.73 MiB wit
 
 **Typed results.**
 Each command returns its own struct, and one small trait turns it into the printed output.
-The JSON comes from `Serialize` on the struct and the text and agent lines from `lines`, so a fact is written once.
+The JSON comes from `Serialize` on the struct, the agent lines from `lines` and the person's text view from `view`, so a fact is written once.
 `State`, `ScopeKind` and `Kind` serialise as their kebab-case names.
 `Output::of` is the one place that builds the printed output from any `Report`; it serialises through `serde_json::Value` with `preserve_order` on (the MCP config merge needs it to keep the person's key order), so JSON keys print in the order the fields are declared.
 The built shape, in `crates/roj-core`:
@@ -1136,7 +1162,8 @@ The built shape, in `crates/roj-core`:
 pub struct ListResult { pub skills: Vec<SkillRow> }
 
 pub trait Report: Serialize {
-    fn lines(&self) -> Vec<String>;                  // text and agent output
+    fn lines(&self) -> Vec<String>;                  // agent output
+    fn view(&self, v: &mut View) { /* shows lines() */ } // the text view for a person
     fn next(&self) -> Option<String> { None }        // the `next:` line and the `next` JSON field
     fn exit(&self) -> u8 { 0 }                       // a finished run that is not a clean success
 }

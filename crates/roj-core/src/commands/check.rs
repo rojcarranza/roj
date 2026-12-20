@@ -9,6 +9,7 @@ use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::registry::Ctx;
 use crate::tool;
+use crate::view::{Cell, Mark, Row, View};
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -621,6 +622,76 @@ pub struct CheckResult {
 }
 
 impl Report for CheckResult {
+    fn view(&self, v: &mut View) {
+        let n = self.checks.len();
+        match &self.failed_check {
+            Some(name) if self.result == "interrupted" => {
+                v.answer(Mark::Attention, format!("Interrupted in {name}"));
+            }
+            Some(name) => {
+                let failed = self
+                    .checks
+                    .iter()
+                    .filter(|c| c.status == "fail")
+                    .count()
+                    .max(1);
+                v.answer(Mark::Fail, format!("{failed} of {n} checks failed: {name}"));
+            }
+            None if n == 0 => {
+                v.answer(Mark::Nothing, "No checks are set up");
+            }
+            None => {
+                v.answer(
+                    Mark::Ok,
+                    format!("{n} {} passed", if n == 1 { "check" } else { "checks" }),
+                );
+            }
+        }
+        v.table(
+            self.checks
+                .iter()
+                .map(|c| {
+                    let exit = match (c.timed_out, c.exit) {
+                        (true, _) => "timed out".to_string(),
+                        (_, Some(code)) if c.status == "fail" => format!("exit {code}"),
+                        _ if c.status == "skipped" => "skipped".to_string(),
+                        _ => String::new(),
+                    };
+                    let mark = match c.status {
+                        "pass" => Mark::Ok,
+                        "fail" => Mark::Fail,
+                        _ => Mark::Nothing,
+                    };
+                    let row = Row::new(vec![
+                        Cell::Mark(mark),
+                        Cell::name(c.name.clone()),
+                        Cell::dim(exit),
+                    ]);
+                    if c.status == "fail" {
+                        row.detail(c.tail.clone())
+                    } else {
+                        row
+                    }
+                })
+                .collect(),
+        );
+        if let Some(id) = &self.stopped_run {
+            v.context(format!("The run {id} is stopped."));
+        }
+        if let Some(why) = &self.not_recorded {
+            v.context(format!("Not written to the ledger: {why}"));
+        }
+        match &self.failed_check {
+            Some(name) if self.result == "interrupted" => {
+                v.next(format!("run roj check {name} again"), None);
+            }
+            Some(name) => {
+                v.next(format!("fix {name}, then roj check {name}"), None);
+            }
+            None => {}
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!("checks[{}]:", self.checks.len())];
         for c in &self.checks {

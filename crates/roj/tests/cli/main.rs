@@ -2,6 +2,7 @@
 //! real program, and `support` holds their shared fixtures.
 
 mod adopt;
+mod agent_lines;
 mod check;
 mod conflicts;
 mod history;
@@ -27,5 +28,6 @@ mod session;
 mod stores;
 mod support;
 mod sync_forget;
+mod text_view;
 mod tools;
 mod update;

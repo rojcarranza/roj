@@ -10,6 +10,7 @@ use crate::paths::{ScopeKind, display};
 use crate::registry::{Ctx, short};
 use crate::skill::ensure_clean_name;
 use crate::tool::{self, ToolInfo, ToolKind};
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -178,6 +179,38 @@ impl ToolRow {
         }
     }
 
+    /// The row a person reads: a mark, the name, what needs saying, then what it is for.
+    pub(crate) fn row(&self) -> Row {
+        let mut notes: Vec<&str> = Vec::new();
+        if self.kind == ToolKind::Script {
+            notes.push("script");
+        }
+        match self.allowed {
+            Some(Allowed::NotAllowed) => notes.push("not allowed yet"),
+            Some(Allowed::Changed) => notes.push("changed since allowed"),
+            _ => {}
+        }
+        if !self.found {
+            notes.push("not found");
+        }
+        if self.outside {
+            notes.push("asks first");
+        }
+        let mark = if !self.found
+            || matches!(self.allowed, Some(Allowed::NotAllowed | Allowed::Changed))
+        {
+            Mark::Attention
+        } else {
+            Mark::Ok
+        };
+        Row::new(vec![
+            Cell::Mark(mark),
+            Cell::name(self.name.clone()),
+            Cell::dim(notes.join(", ")),
+            Cell::prose(self.use_line.clone()),
+        ])
+    }
+
     pub(crate) fn line(&self) -> String {
         let mut line = format!(
             "  {}  {}  {}  {}  outside: {}",
@@ -198,6 +231,40 @@ impl ToolRow {
 }
 
 impl Report for ToolListResult {
+    fn view(&self, v: &mut View) {
+        let attention = self
+            .tools
+            .iter()
+            .filter(|t| {
+                !t.found || matches!(t.allowed, Some(Allowed::NotAllowed | Allowed::Changed))
+            })
+            .count();
+        if self.tools.is_empty() {
+            v.answer(Mark::Nothing, "No tools are registered");
+        } else {
+            let mut answer = format!(
+                "{} {}",
+                self.tools.len(),
+                plural(self.tools.len(), "tool", "tools")
+            );
+            if attention > 0 {
+                let _ = write!(answer, " · {attention} need you");
+            }
+            v.answer(
+                if attention > 0 {
+                    Mark::Attention
+                } else {
+                    Mark::Plain
+                },
+                answer,
+            );
+        }
+        v.table(self.tools.iter().map(ToolRow::row).collect());
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!("tools[{}]:", self.tools.len())];
         lines.extend(self.tools.iter().map(ToolRow::line));

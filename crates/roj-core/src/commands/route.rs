@@ -17,6 +17,7 @@ use crate::rank::{self, rank, words_of_name};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::state::State;
 use crate::tool;
+use crate::view::{Cell, Mark, Row, Style, View};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -404,7 +405,135 @@ fn candidate_tools(ctx: &Ctx, need: &str, limit: usize) -> Result<Vec<ToolCandid
         .collect())
 }
 
+/// A candidate's reason as a person reads it: the share of words matched stays in the JSON.
+fn reason_words(reason: &str) -> String {
+    reason
+        .split(", ")
+        .map(|part| match part.strip_prefix("text match ") {
+            Some(n) if n.parse::<f64>().is_ok() => "text match".to_string(),
+            _ => part.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+fn step_rows(p: &PlaybookPick) -> Vec<Row> {
+    p.steps
+        .iter()
+        .map(|s| {
+            let mut notes: Vec<String> = Vec::new();
+            if s.used_here > 0 {
+                notes.push(format!("used here {}x", s.used_here));
+            }
+            if s.crew {
+                notes.push("by a subagent".into());
+            }
+            if let Some(g) = &s.gate {
+                notes.push(format!("gate: {g}"));
+            }
+            if s.optional {
+                notes.push("optional".into());
+            }
+            Row::new(vec![
+                Cell::dim(s.n.to_string()),
+                Cell::name(s.job.clone()),
+                match &s.skill {
+                    Some(name) => Cell::name(name.clone()),
+                    None => Cell::dim("no skill registered"),
+                },
+                Cell::dim(notes.join(" · ")),
+            ])
+        })
+        .collect()
+}
+
 impl Report for RouteResult {
+    fn view(&self, v: &mut View) {
+        let also: Vec<&Candidate> = self.candidates.iter().filter(|c| !c.in_playbook).collect();
+        match &self.playbook {
+            Some(p) => {
+                v.answer(
+                    Mark::Plain,
+                    format!(
+                        "{} · the {} playbook, {} steps",
+                        capitalised(&self.kind),
+                        p.name,
+                        p.steps.len()
+                    ),
+                );
+                v.table(step_rows(p));
+            }
+            None if self.none_fits => {
+                v.answer(
+                    Mark::Nothing,
+                    format!("Nothing registered fits \"{}\"", self.need),
+                );
+            }
+            None => {
+                v.answer(Mark::Plain, format!("Best fits for \"{}\"", self.need));
+            }
+        }
+        if !also.is_empty() {
+            let heading = if self.playbook.is_some() {
+                "Also fits"
+            } else {
+                "Skills"
+            };
+            v.section(heading).table(
+                also.iter()
+                    .map(|c| {
+                        Row::new(vec![
+                            Cell::name(c.name.clone()),
+                            Cell::dim(reason_words(&c.reason)),
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        if !self.tools.is_empty() {
+            v.section("Tools").table(
+                self.tools
+                    .iter()
+                    .map(|t| {
+                        let mut notes: Vec<&str> = Vec::new();
+                        if t.asks_first {
+                            notes.push("asks first");
+                        }
+                        if !t.ready {
+                            notes.push("not found");
+                        }
+                        Row::new(vec![
+                            Cell::name(t.name.clone()),
+                            Cell::styled(notes.join(", "), Style::DIM),
+                            Cell::prose(t.use_line.clone()),
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        let ask = match self.ask.as_str() {
+            "chains" => Some("asks first for a chain"),
+            "always" => Some("asks first every time"),
+            _ => None,
+        };
+        let mut context: Vec<String> = [&self.project, &self.host]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .collect();
+        context.push(format!("profile {}", self.profile));
+        context.extend(ask.map(str::to_string));
+        v.context(context.join(" · "));
+        v.next(self.next_step.clone(), None);
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "kind: {}  project: {}  host: {}  profile: {}  ask: {}",
