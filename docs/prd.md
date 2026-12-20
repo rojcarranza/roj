@@ -669,7 +669,13 @@ The build is separate pieces, because each ends in something that can be checked
 | 9 | Other hosts, `roj run`, `roj mcp`, start line | Piece 7 |
 | 10 | Starter pack, the move from the old tool and the 1.0 release | Pieces 8 and 9; the author at a work computer |
 | 11 | The author's own notes and advice | Piece 10 |
-| Voice plan | Filed only after piece 10, as the answer to decision 4 | Piece 10 |
+| Voice plan | The plan for the voice listener, made after piece 10 as the answer to decision 4; it leads to piece 12 | Piece 10 |
+| 12 | Voice listener: `roj-voice`, a Mac-only program in its own workspace that wakes on a spoken phrase and hands the request to the user's own agent | The voice plan |
+| 13 | A call from Claude Duet: a `call-roj` skill and `roj setup --host claude-duet` that reach Roj through a Claude Code session on the user's computer | Piece 8 |
+| 14 | Fixes from the design models: `roj run` executes only the allowed tool version, a handoff is recorded even after the app quits, and `roj check` never marks a step with no checks done | Piece 10 |
+| 15 | Small fixes: a skill's own licence file in the trust summary, missing argument names in usage errors, and complete uninstall steps | Piece 10 |
+| 16 | `roj add --adopt`: register an existing folder of skill files, recorded as edited against the nearest stored copy | Piece 10 |
+| 17 | The 1.1 release | Pieces 13 to 16 |
 
 ## 8. Open items
 
