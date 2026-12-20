@@ -7,11 +7,18 @@ The shell you ran it in does not change, and PowerShell and cmd do not read thos
 ## The one command
 
 ```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh
-roj --version
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh && export PATH="$HOME/.local/bin:$PATH" && roj init
 ```
 
 It needs `curl` and Git.
+The line does three things in order: it installs Roj, puts `~/.local/bin` on the `PATH` of the shell you pasted it in, and runs `roj init`.
+The installer has no step to run after it, so the line runs `roj init` itself; a program cannot change the `PATH` of the shell that started it, so the line's own `export` does that.
+`roj init` registers the starter pack, writes the `/roj` skill and crew file for the hosts found, runs `roj doctor` and prints one summary that ends with what only you can do.
+
+It shows the trust summaries of `superpowers`, `anthropic` and `kun` and asks once for all three.
+To answer yes ahead of time, end the line with `roj init --yes`.
+Where no terminal can ask, every answer is no unless `--yes` is there.
+If a collection cannot be fetched, for example with no network, `roj init` still sets up the rest, exits 1 and names `roj starter --yes`.
 The installer picks the file for the system it runs on:
 
 | Where you run it | File installed |
@@ -23,12 +30,13 @@ The installer picks the file for the system it runs on:
 
 ## Using roj in the same shell
 
-Right after the install, the shell you ran it in may still say `roj: command not found`.
+The one line already did this for the shell you pasted it in.
+If you ran only the installer, the shell may still say `roj: command not found`.
 Run this once in that shell, or open a new terminal window:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
-roj --version
+roj init
 ```
 
 In Git Bash, do not use the `source ...env.sh` line the installer prints at the end.
@@ -55,6 +63,10 @@ Open an issue if you need Roj on the Windows side of a managed computer.
 
 ## First steps after installing
 
+`roj init` is all of it, and it is safe to run again: it changes nothing that is already right and, after an update, refreshes the `/roj` skill and crew file Roj wrote.
+It never replaces a file Roj did not write.
+Its steps are also commands of their own:
+
 ```sh
 roj starter     # nineteen skills, each at a pinned commit; say y to its three questions
 roj setup       # write the /roj skill to the agent folders found here
@@ -63,6 +75,7 @@ roj doctor
 
 `roj starter` asks for your yes before it registers `superpowers`, `anthropic` and `kun`, because they carry scripts or have no licence.
 Where no terminal can ask, such as an agent's shell, it registers the other eight, exits 1 and names `roj starter --yes`, which registers the rest.
+`roj init` leaves out what is yours to do: the Claude Duet steps (see [docs/usage.md](usage.md#calling-roj-from-claude-duet)), the start line (`roj init --start-line`), the sign-in to a private memory repository, and each script's `roj tool allow`.
 
 ## Moving from the old tool
 

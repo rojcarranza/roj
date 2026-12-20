@@ -6,6 +6,7 @@ Every command is listed here; its inputs, output and failure cases are in [tech-
 ## Commands
 
 ```sh
+roj init [--yes] [--memory local|sync|project] [--remote <repo>] [--hosts <list>] [--start-line]   # set this computer up in one go: starter pack, host skill files, doctor
 roj starter [--dry-run] [--yes]   # register the nineteen starter skills at pinned commits
 roj add superpowers               # register a collection by its short name, or owner/repo, a Git address or a folder
 roj add superpowers/brainstorming --adopt <folder>   # register your own copy of a skill, edits kept
@@ -100,6 +101,9 @@ Roj is not an MCP client and connects to no MCP server.
 
 `/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
 `roj handoff` offers and records a handoff of big work to Infinitary's first mate; it is absent where `infinitary-axi` is not installed and off inside a crew task.
+`roj init` is the one command after an install: it runs the starter pack, `roj setup` for the hosts found and `roj doctor`, asks one trust question for `superpowers`, `anthropic` and `kun`, and ends with what only you can do (the Claude Duet steps below).
+It is safe to run again and refreshes the `roj` skill and crew file Roj wrote; it never replaces one it did not write.
+With no terminal every answer is no unless `--yes` is given.
 `roj setup` writes the `roj` skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code.
 
 ## Calling Roj from Claude Duet

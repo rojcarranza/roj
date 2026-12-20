@@ -276,12 +276,22 @@ $ roj stats --unused
 
 ![Flow of install and setup.](diagrams/install.svg)
 
-1. Run the one shell command in the shell where the editor runs: Git Bash for VS Code on Windows, WSL Ubuntu for projects opened inside WSL.
-2. The installer detects the system, downloads the release file, checks its checksum and adds `~/.local/bin` to that shell's start-up files; open a new shell, or run `export PATH="$HOME/.local/bin:$PATH"` in the same one.
+1. Paste the one line in the shell where the editor runs: Git Bash for VS Code on Windows, WSL Ubuntu for projects opened inside WSL.
+2. The installer detects the system, downloads the release file, checks its checksum and adds `~/.local/bin` to that shell's start-up files.
+   The line's own `export PATH="$HOME/.local/bin:$PATH"` puts Roj on the path of the shell it runs in, and its last part, `roj init`, runs the setup below.
 3. Both shells can have Roj at once; each is its own Roj with its own skills and journal.
 4. On Windows, Roj prints paths with forward slashes, so a path survives a Git Bash command line.
 
-**Setup.**
+**Setup, in one run: `roj init`.**
+
+1. `roj init` runs `roj setup` for the hosts found, then the starter pack, then `roj doctor`.
+2. On a terminal it shows the trust summaries of `superpowers`, `anthropic` and `kun` and asks once; with `--yes` it asks nothing, and with no terminal every answer is no.
+3. A collection that cannot be fetched is left out with its reason, the rest of the run goes on, and the exit code is 1.
+4. A host file Roj did not write is kept, named as the problem, and the rest of the run goes on.
+5. It prints one summary that ends with what only the person can do: the Claude Duet steps, named once and pointing at docs/usage.md, a sync sign-in, and the way out of anything left.
+6. Running it again changes nothing that is right; after an update it refreshes the skill and crew files Roj wrote.
+
+**Setup, step by step: `roj setup`.**
 
 1. `roj setup` detects the hosts on the machine.
 2. It writes the `roj` skill to the fewest folders that reach them all, with Roj's full path inside the skill in case the agent's terminal is another shell.
