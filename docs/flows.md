@@ -306,7 +306,8 @@ Roj:   Sent. Your first mate replied: "Starting three tasks, one per service."
 0. The skill runs `roj handoff check`; if it says `offered: false` the handoff is not mentioned, unless the user asked for the first mate by name, who then gets the check's reason and nothing more.
 1. The skill sees a job that needs several sessions, parallel work, pull requests through review, hours of running or more than one repository or computer, or the user says "ask the first mate".
 2. It asks for a yes, always.
-3. It runs `roj handoff begin`, which writes a `started` journal line, then `infinitary-axi say` with the user's words unchanged and prints the reply line (`--wait`), reading the skill that `infinitary-axi setup` wrote; Roj adds no copy. If `say` fails, it reads `infinitary-axi card list` before sending again.
+3. It runs `roj handoff begin`, which writes a `started` journal line, then `infinitary-axi say` with the user's words unchanged and prints the reply line (`--wait`), reading the skill that `infinitary-axi setup` wrote; Roj adds no copy.
+   If `say` fails, it reads `infinitary-axi card list` before sending again.
 4. Status is read live with `infinitary-axi card list` and `infinitary-axi task list`; nothing is copied.
 5. `roj handoff record --run` ends that line (host and mode `handoff`); it works after the app has quit.
 

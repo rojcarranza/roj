@@ -12,10 +12,14 @@ scripts/check-models.sh                 # all 22 configs, a few minutes
 scripts/check-models.sh RojLedger       # any config whose name contains the text
 ```
 
-It needs Java 11 or newer. On first use it downloads TLC (`tla2tools.jar`, release 1.7.4) into `~/.cache/roj/` and checks it against a pinned hash; set `TLA2TOOLS` to use your own jar.
-It exits non-zero and prints TLC's trace when an invariant fails. It is not part of the gate: the sync model alone has 11.9 million states. The `models` workflow (`.github/workflows/models.yml`) runs it nightly and on request.
+It needs Java 11 or newer.
+On first use it downloads TLC (`tla2tools.jar`, release 1.7.4) into `~/.cache/roj/` and checks it against a pinned hash; set `TLA2TOOLS` to use your own jar.
+It exits non-zero and prints TLC's trace when an invariant fails.
+It is not part of the gate: the sync model alone has 11.9 million states.
+The `models` workflow (`.github/workflows/models.yml`) runs it nightly and on request.
 
-Seven configs named `*.probe-*.cfg` are reachability probes. Each states an order the fixed model must still be able to reach, such as both registry commands finishing, so TLC must report a violation; the script fails a probe that passes, because a model that stops making progress would otherwise pass every invariant.
+Seven configs named `*.probe-*.cfg` are reachability probes.
+Each states an order the fixed model must still be able to reach, such as both registry commands finishing, so TLC must report a violation; the script fails a probe that passes, because a model that stops making progress would otherwise pass every invariant.
 
 ## What each model checks
 
@@ -34,7 +38,8 @@ Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
 
 ## Limits
 
-- Sizes are small: two computers, two runs, up to three revisions. A bad order that needs more of them is not covered.
+- Sizes are small: two computers, two runs, up to three revisions.
+  A bad order that needs more of them is not covered.
 - Each model abstracts the code; a passing model shows the design is sound at that size, not that the code is.
 - The models do not test microsecond races or how often an order happens in daily use.
 - Nine of the 20 bad orders rest on the model and code reading alone; the rest were reproduced.
