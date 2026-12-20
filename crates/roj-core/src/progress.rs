@@ -88,7 +88,7 @@ mod tests {
             p.expect(n);
         }
         for s in sources {
-            p.fetching(s, || ());
+            p.fetching(s, || log.lock().unwrap().push("fetch".into()));
         }
         log.lock().unwrap().clone()
     }
@@ -97,16 +97,16 @@ mod tests {
     fn a_command_that_said_how_many_counts_up_to_it_and_clears_each_fetch() {
         assert_eq!(
             logged(Some(2), &["a/x", "b/y"]),
-            ["a/x 1/2", "done", "b/y 2/2", "done"]
+            ["a/x 1/2", "fetch", "done", "b/y 2/2", "fetch", "done"]
         );
     }
 
     #[test]
     fn a_command_that_said_nothing_is_one_of_one_and_never_reads_past_its_total() {
-        assert_eq!(logged(None, &["a/x"]), ["a/x 1/1", "done"]);
+        assert_eq!(logged(None, &["a/x"]), ["a/x 1/1", "fetch", "done"]);
         assert_eq!(
             logged(Some(1), &["a/x", "b/y"]),
-            ["a/x 1/1", "done", "b/y 2/2", "done"]
+            ["a/x 1/1", "fetch", "done", "b/y 2/2", "fetch", "done"]
         );
     }
 
@@ -114,8 +114,11 @@ mod tests {
     fn the_hook_hears_the_end_even_when_the_fetch_fails() {
         let log = std::sync::Arc::new(Mutex::new(Vec::new()));
         let p = FetchProgress::with_hook(Box::new(Log(log.clone())));
-        let r: Result<(), &str> = p.fetching("a/x", || Err("no route"));
+        let r: Result<(), &str> = p.fetching("a/x", || {
+            log.lock().unwrap().push("fetch".into());
+            Err("no route")
+        });
         assert!(r.is_err());
-        assert_eq!(*log.lock().unwrap(), ["a/x 1/1", "done"]);
+        assert_eq!(*log.lock().unwrap(), ["a/x 1/1", "fetch", "done"]);
     }
 }

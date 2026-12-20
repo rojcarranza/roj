@@ -143,7 +143,15 @@ fn main() -> ExitCode {
         cli.quiet,
     )
     .then(|| {
-        Box::new(progress::Line::new(std::io::stderr(), look.width)) as Box<dyn roj_core::Progress>
+        // Escape codes pass through only when colour is on; otherwise the line has none.
+        let choice = if look.color_err {
+            anstream::ColorChoice::Always
+        } else {
+            anstream::ColorChoice::Never
+        };
+        let stream = anstream::AutoStream::new(std::io::stderr(), choice);
+        Box::new(progress::Line::new(stream, look.width, look.color_err))
+            as Box<dyn roj_core::Progress>
     });
     match commands::run(&cli, hook) {
         Ok(out) => {

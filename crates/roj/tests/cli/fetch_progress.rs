@@ -1,5 +1,5 @@
 //! Intent: the brief's progress while roj fetches: one line on standard error,
-//! "Fetching <source>  n of m ...", updated in place and cleared before the result prints,
+//! "Fetching <source>  n of m …", updated in place and cleared before the result prints,
 //! only when standard error is a terminal and the format is text. Nothing changes in agent
 //! or JSON output, on a pipe or in a file ("progress never reaches standard output or a
 //! standard error that is not a terminal").
@@ -30,12 +30,18 @@ fn run_piped(h: &Home, format: &str, args: &[&str]) -> Ran {
     }
 }
 
+/// The same command with colour off, so the line reads as plain text.
+fn plain(mut cmd: std::process::Command) -> std::process::Command {
+    cmd.env("NO_COLOR", "1");
+    cmd
+}
+
 /// Runs `roj` with standard error on a pseudo-terminal and standard output on a pipe.
 #[cfg(unix)]
-fn run_on_terminal(h: &Home, format: &str, args: &[&str]) -> Ran {
+fn run_on_terminal(mut cmd: std::process::Command, format: &str, args: &[&str]) -> Ran {
     use std::io::Read;
     use std::os::unix::ffi::OsStrExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
     let master_fd = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).expect("no pseudo-terminal");
@@ -48,17 +54,8 @@ fn run_on_terminal(h: &Home, format: &str, args: &[&str]) -> Ran {
         .open(std::ffi::OsStr::from_bytes(name.to_bytes()))
         .unwrap();
     let mut master = std::fs::File::from(master_fd);
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin("roj"));
-    cmd.env("ROJ_HOME", h.dir.path().join("roj-home"))
-        .env("HOME", h.dir.path())
-        .env("USERPROFILE", h.dir.path())
-        .env("ROJ_FORMAT", format)
+    cmd.env("ROJ_FORMAT", format)
         .env("ROJ_WIDTH", "80")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env_remove("XDG_CONFIG_HOME")
-        .env_remove("INFINITARY_AXI_KEY")
-        .envs(NO_GIT_SETTINGS)
-        .current_dir(h.dir.path())
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::from(slave));
@@ -128,9 +125,9 @@ fn add_on_a_terminal_draws_one_fetching_line_and_clears_it_before_the_result() {
     let pack = real_pack(&h);
     let args = add_args(&pack);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let r = run_on_terminal(&h, "text", &args);
+    let r = run_on_terminal(plain(h.command()), "text", &args);
     assert!(
-        r.err.contains("Fetching pack  1 of 1 ..."),
+        r.err.contains("Fetching pack  1 of 1 \u{2026}"),
         "stderr was {:?}",
         r.err
     );
@@ -148,9 +145,17 @@ fn add_on_a_terminal_draws_one_fetching_line_and_clears_it_before_the_result() {
 fn outdated_counts_its_sources_up_to_the_total() {
     let h = Home::new();
     two_sources(&h);
-    let r = run_on_terminal(&h, "text", &["outdated"]);
-    assert!(r.err.contains("Fetching alpha  1 of 2 ..."), "{:?}", r.err);
-    assert!(r.err.contains("Fetching beta  2 of 2 ..."), "{:?}", r.err);
+    let r = run_on_terminal(plain(h.command()), "text", &["outdated"]);
+    assert!(
+        r.err.contains("Fetching alpha  1 of 2 \u{2026}"),
+        "{:?}",
+        r.err
+    );
+    assert!(
+        r.err.contains("Fetching beta  2 of 2 \u{2026}"),
+        "{:?}",
+        r.err
+    );
     assert_eq!(last_row(&r.err), "");
 }
 
@@ -159,15 +164,23 @@ fn outdated_counts_its_sources_up_to_the_total() {
 fn try_and_update_show_it_too() {
     let h = Home::new();
     two_sources(&h);
-    let tried = run_on_terminal(&h, "text", &["try", "alpha/one"]);
+    let tried = run_on_terminal(plain(h.command()), "text", &["try", "alpha/one"]);
     assert!(
-        tried.err.contains("Fetching alpha  1 of 1 ..."),
+        tried.err.contains("Fetching alpha  1 of 1 \u{2026}"),
         "{:?}",
         tried.err
     );
-    let updated = run_on_terminal(&h, "text", &["update", "--yes"]);
-    assert!(updated.err.contains("1 of 2 ..."), "{:?}", updated.err);
-    assert!(updated.err.contains("2 of 2 ..."), "{:?}", updated.err);
+    let updated = run_on_terminal(plain(h.command()), "text", &["update", "--yes"]);
+    assert!(
+        updated.err.contains("Fetching alpha  1 of 2 \u{2026}"),
+        "{:?}",
+        updated.err
+    );
+    assert!(
+        updated.err.contains("Fetching beta  2 of 2 \u{2026}"),
+        "{:?}",
+        updated.err
+    );
     assert!(!updated.out.contains("Fetching"));
 }
 
@@ -182,7 +195,7 @@ fn agent_and_json_output_on_a_terminal_get_no_progress() {
         let h = Home::new();
         let pack = real_pack(&h);
         let r = run_on_terminal(
-            &h,
+            h.command(),
             format,
             &add_args(&pack)
                 .iter()
@@ -193,7 +206,7 @@ fn agent_and_json_output_on_a_terminal_get_no_progress() {
         assert!(!r.out.contains("Fetching"), "{format}");
     }
     let quiet = run_on_terminal(
-        &h,
+        h.command(),
         "text",
         &[args[0], args[1], "--yes", "--scope=machine", "--quiet"],
     );
@@ -223,4 +236,84 @@ fn progress_never_reaches_stdout_or_a_stderr_that_is_not_a_terminal() {
             "{format}: the result still prints"
         );
     }
+}
+
+/// Source: the approved plan's headline case, "roj starter ... shows progress instead of
+/// silence", counted as "Fetching superpowers  2 of 6 …": the pack comes from six sources. The
+/// pinned commits are not in the scratch repositories, so every fetch fails, which is still a
+/// fetch and still clears its line.
+#[cfg(unix)]
+#[test]
+fn starter_counts_its_six_sources_and_clears_the_row() {
+    let h = Home::new();
+    let gh = h.dir.path().join("github");
+    collection(&gh, "obra/superpowers.git", &[("brainstorming", "Skill.")]);
+    let r = run_on_terminal(plain(h.github_command(&gh)), "text", &["starter", "--yes"]);
+    assert!(
+        r.err.contains("Fetching superpowers  1 of 6 \u{2026}"),
+        "{:?}",
+        r.err
+    );
+    assert!(r.err.contains("2 of 6 \u{2026}"), "{:?}", r.err);
+    assert!(r.err.contains("6 of 6 \u{2026}"), "{:?}", r.err);
+    assert!(!r.err.contains("7 of"), "{:?}", r.err);
+    assert_eq!(last_row(&r.err), "");
+    assert!(!r.out.contains("Fetching"), "{:?}", r.out);
+}
+
+/// Source: the change's own rule that a sync's line never shows the remote's address, which can
+/// carry a sign-in.
+#[cfg(unix)]
+#[test]
+fn sync_names_its_fetch_without_the_remote_address() {
+    let h = Home::new();
+    let remote = h.dir.path().join("memory.git");
+    std::fs::create_dir_all(&remote).unwrap();
+    git(&remote, &["init", "-q", "--bare", "-b", "main"]);
+    h.roj()
+        .args([
+            "setup",
+            "--profile",
+            "personal",
+            "--memory",
+            "sync",
+            "--remote",
+            &path_arg(&remote),
+        ])
+        .assert()
+        .success();
+    let mut cmd = h.command();
+    cmd.env("ROJ_PROFILE", "personal");
+    let r = run_on_terminal(plain(cmd), "text", &["sync"]);
+    assert!(
+        r.err
+            .contains("Fetching the sync repository  1 of 1 \u{2026}"),
+        "{:?}",
+        r.err
+    );
+    assert!(!r.err.contains("memory.git"), "{:?}", r.err);
+    assert_eq!(last_row(&r.err), "");
+}
+
+/// Source: the approved plan's preview, which draws the source bold and the rest dim.
+#[cfg(unix)]
+#[test]
+fn on_a_coloured_terminal_the_source_is_bold_and_the_rest_dim() {
+    let h = Home::new();
+    let pack = real_pack(&h);
+    let mut cmd = h.command();
+    cmd.env_remove("NO_COLOR").env("TERM", "xterm-256color");
+    let args = add_args(&pack);
+    let r = run_on_terminal(
+        cmd,
+        "text",
+        &args.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    assert!(
+        r.err.contains(
+            "\u{1b}[2mFetching \u{1b}[0m\u{1b}[1mpack\u{1b}[0m\u{1b}[2m  1 of 1 \u{2026}\u{1b}[0m"
+        ),
+        "{:?}",
+        r.err
+    );
 }

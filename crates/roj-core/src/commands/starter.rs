@@ -8,7 +8,7 @@ use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::registry::Ctx;
-use crate::starter::PACK;
+use crate::starter::{Group, PACK};
 use serde::Serialize;
 
 pub struct StarterArgs {
@@ -53,27 +53,29 @@ fn locked_commit(ctx: &Ctx, source: &str) -> Option<String> {
 pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<StarterResult> {
     let manifest = Manifest::load(&ctx.machine().manifest)?;
     let mut rows = Vec::new();
+    // What each group still needs, worked out once so the count shown is the count fetched.
+    let needs: Vec<(&Group, Vec<String>)> = PACK
+        .iter()
+        .map(|group| {
+            let existing = manifest.source(group.source);
+            let wanted = group
+                .skills
+                .iter()
+                .filter(|s| !existing.as_ref().is_some_and(|e| e.covers(s)))
+                .map(ToString::to_string)
+                .collect();
+            (group, wanted)
+        })
+        .collect();
     if !args.dry_run {
-        let fetched = PACK
-            .iter()
-            .filter(|g| {
-                let existing = manifest.source(g.source);
-                g.skills
-                    .iter()
-                    .any(|s| !existing.as_ref().is_some_and(|e| e.covers(s)))
-            })
-            .count();
-        ctx.progress.expect(fetched);
+        ctx.progress.expect(
+            needs
+                .iter()
+                .filter(|(_, wanted)| !wanted.is_empty())
+                .count(),
+        );
     }
-    for group in PACK {
-        let existing = manifest.source(group.source);
-        let have = |skill: &&str| existing.as_ref().is_some_and(|s| s.covers(skill));
-        let wanted: Vec<String> = group
-            .skills
-            .iter()
-            .filter(|s| !have(s))
-            .map(ToString::to_string)
-            .collect();
+    for (group, wanted) in needs {
         let already = group.skills.len() - wanted.len();
         let mut row = StarterRow {
             source: group.source.into(),

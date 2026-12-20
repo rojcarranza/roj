@@ -28,27 +28,25 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<OutdatedResult> {
     let mut current: Vec<String> = Vec::new();
     let mut failed: Vec<(String, Error)> = Vec::new();
     let mut tried = 0;
-    let mut expected = 0;
-    for scope in ctx.scopes() {
-        if args.scope.is_none_or(|k| k == scope.kind) {
-            expected += Manifest::load(&scope.manifest)?
-                .sources()
-                .iter()
-                .filter(|s| args.source.as_ref().is_none_or(|n| *n == s.name))
-                .count();
-        }
-    }
-    ctx.progress.expect(expected);
+    // The sources to check, chosen once, so the count shown is the count fetched.
+    let mut chosen = Vec::new();
     for scope in ctx.scopes() {
         if args.scope.is_some_and(|k| k != scope.kind) {
             continue;
         }
+        let sources: Vec<_> = Manifest::load(&scope.manifest)?
+            .sources()
+            .into_iter()
+            .filter(|s| args.source.as_ref().is_none_or(|n| *n == s.name))
+            .collect();
+        chosen.push((scope, sources));
+    }
+    ctx.progress
+        .expect(chosen.iter().map(|(_, sources)| sources.len()).sum());
+    for (scope, sources) in chosen {
         let lock = Lock::load(&scope.lock)?;
         let infos = skills_in(ctx, &scope)?;
-        for src in Manifest::load(&scope.manifest)?.sources() {
-            if args.source.as_ref().is_some_and(|n| *n != src.name) {
-                continue;
-            }
+        for src in sources {
             tried += 1;
             let entries: Vec<_> = lock
                 .entries
