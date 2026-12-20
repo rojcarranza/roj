@@ -1,0 +1,12 @@
+{
+  "name": "roj",
+  "owner": { "name": "Roj" },
+  "metadata": { "description": "Skills that let Claude call Roj, a command-line companion for AI coding agents." },
+  "plugins": [
+    {
+      "name": "call-roj",
+      "source": "./plugins/call-roj",
+      "description": "Lets Claude Duet pass your words to Roj, which runs in your own Claude Code session."
+    }
+  ]
+}

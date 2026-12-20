@@ -133,6 +133,13 @@ fn setup_writes_the_call_roj_skill_into_the_named_folder_and_says_what_is_left()
     assert!(written.ends_with(&format!("{MARKER}\n")));
     assert!(skill_files(&h).is_empty(), "no /roj skill for this host");
 
+    let plugin_copy = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../plugins/call-roj/skills/call-roj/SKILL.md"
+    ))
+    .unwrap();
+    assert_eq!(written, format!("{plugin_copy}{MARKER}\n"));
+
     let before = snapshot(h.dir.path().join("upload").as_path());
     let again = setup(&h, &args[1..]);
     assert_eq!(again["hosts"][0]["written"], "unchanged");
@@ -572,4 +579,32 @@ fn an_unreadable_instruction_file_stops_setup_before_any_write() {
         .unwrap();
     assert!(!out.status.success());
     assert!(!h.dir.path().join(".claude/skills/roj/SKILL.md").exists());
+}
+
+/// Source: the brief, "marketplace name roj and one plugin call-roj whose source is
+/// ./plugins/call-roj"; the names are fixed because the person's Claude step uses them.
+#[test]
+fn the_marketplace_names_roj_and_one_plugin_call_roj_that_the_plugin_folder_provides() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read_json = |rel: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(root.join(rel)).unwrap()).unwrap()
+    };
+    let market = read_json(".claude-plugin/marketplace.json");
+    assert_eq!(market["name"], "roj");
+    let plugins = market["plugins"].as_array().unwrap();
+    assert_eq!(plugins.len(), 1);
+    assert_eq!(plugins[0]["name"], "call-roj");
+    assert_eq!(plugins[0]["source"], "./plugins/call-roj");
+    assert_eq!(
+        read_json("plugins/call-roj/.claude-plugin/plugin.json")["name"],
+        "call-roj"
+    );
+    assert!(
+        !root.join("plugins/call-roj/skills/roj").exists(),
+        "the roj skill stays out"
+    );
+    assert!(
+        !root.join("skills/call-roj").exists(),
+        "one copy of call-roj"
+    );
 }

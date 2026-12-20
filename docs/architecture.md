@@ -522,7 +522,7 @@ Rows are from each vendor's documentation as read on 9 December 2026, and the Cl
 | VS Code Copilot, ask mode | same | `/roj` | Cannot run commands | none | Roj says to switch to agent mode |
 | JetBrains Copilot | `~/.agents/skills` | `/roj` | Terminal tool, asks to confirm | Subagents | Folders not documented for JetBrains; `~/.agents/skills` is the one GitHub names for every host, and agent skills there are a preview |
 | Codex, Gemini CLI, OpenCode, Junie | `~/.agents/skills` | `/roj` or `$roj` | Shell tool | Varies | Folders documented; untested |
-| Claude Duet | the user's Claude account: `roj setup` writes `call-roj/SKILL.md` to a folder to upload | "call Roj" | It does not: it messages a Claude Code session named `roj`, which does (chapter 11) | none | A call from Duet through this skill is untested |
+| Claude Duet | the user's Claude account: the `call-roj` plugin from Roj's marketplace, or `roj setup` writes `call-roj/SKILL.md` to a folder to upload | "call Roj" | It does not: it messages a Claude Code session named `roj`, which does (chapter 11) | none | A call from Duet through this skill is untested |
 
 #### The four points settled
 
@@ -602,7 +602,8 @@ The handoff job points at the thin skill that `infinitary-axi setup` already wri
 **Claude Duet to Roj.**
 Claude Duet runs in the cloud and has no terminal, so it cannot run `roj` or `infinitary-axi`.
 It can message a Claude Code session on the user's computer.
-The account skill `call-roj` tells it to message the user's own session named `roj`, on the computer where the first mate lives, with `/roj ask the first mate:` and the user's words unchanged.
+The account skill `call-roj` comes from the `roj` plugin marketplace in Roj's repository (the offline way is `roj setup --host claude-duet --dir`, which writes the same file).
+It tells Duet to message the user's own session named `roj`, on the computer where the first mate lives, with `/roj ask the first mate:` and the user's words unchanged.
 In that session the handoff above runs as from any chat, and the user's yes to Roj's plan comes back through Duet.
 Roj cannot tell the user's answer from Duet's own, so the skill forbids Duet to answer a plan, also in a routine or under a standing rule.
 No address is opened on the internet, and `roj mcp` stays local.
