@@ -9,6 +9,7 @@ use crate::output::Report;
 use crate::profile;
 use crate::registry::Ctx;
 use crate::sync;
+use crate::view::{Mark, View};
 use serde::Serialize;
 
 pub struct DoneArgs {
@@ -83,6 +84,14 @@ pub struct DoneResult {
 }
 
 impl Report for DoneResult {
+    fn view(&self, v: &mut View) {
+        v.answer(Mark::Ok, format!("Recorded the run as {}", self.outcome))
+            .context(format!("run {} · profile {}", self.run, self.profile));
+        if let Some(s) = &self.sync {
+            v.paragraph(s.clone());
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "done: {}  outcome: {}  profile: {}",

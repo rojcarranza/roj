@@ -17,6 +17,7 @@ use crate::registry::{Ctx, short, skills_in};
 use crate::skill::{self, Found};
 use crate::state::State;
 use crate::tool::{self, Brought};
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -365,6 +366,101 @@ pub struct Overlap {
 }
 
 impl Report for AddResult {
+    fn view(&self, v: &mut View) {
+        let at = short(&self.commit);
+        if self.registered == 0 && self.adopted.is_none() {
+            let nothing = if self.preferred.is_empty() {
+                format!(
+                    "{} is already registered at {at}; nothing changed",
+                    self.source
+                )
+            } else {
+                format!("{} is already registered at {at}", self.source)
+            };
+            v.answer(Mark::Nothing, nothing);
+        } else if let Some(a) = &self.adopted {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "Adopted {} from your folder as part of {}",
+                    a.skill, self.source
+                ),
+            );
+            v.context(format!(
+                "recorded as written from {} · {}",
+                short(&a.base),
+                a.state.name()
+            ));
+        } else {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "Registered {} {} from {} at {at}",
+                    self.registered,
+                    plural(self.registered, "skill", "skills"),
+                    self.source
+                ),
+            );
+            v.groups(vec![("Skills".into(), self.skills.clone())]);
+            v.context(skill::trust_words(&skill::trust_line(
+                &self.licence,
+                self.scripts,
+                self.tools.len(),
+                self.size_bytes,
+            )));
+        }
+        if !self.tools.is_empty() {
+            v.section("Tools stored, not run").table(
+                self.tools
+                    .iter()
+                    .map(|t| {
+                        let mut notes = vec![match &t.script {
+                            Some(s) => format!("script {s}"),
+                            None => t.kind.name().to_string(),
+                        }];
+                        if t.outside {
+                            notes.push("asks first".into());
+                        }
+                        Row::new(vec![
+                            Cell::name(t.name.clone()),
+                            Cell::dim(notes.join(", ")),
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        if !self.overlaps.is_empty() {
+            v.section("Skills that can do one job").table(
+                self.overlaps
+                    .iter()
+                    .map(|o| {
+                        Row::new(vec![
+                            Cell::name(format!("{}/{}", self.source, o.skill)),
+                            Cell::dim(format!("also in {}", o.also_in)),
+                            Cell::name_noted(
+                                o.job.clone(),
+                                o.preferred
+                                    .as_deref()
+                                    .map_or("no pick yet".to_string(), |p| format!("prefers {p}")),
+                            ),
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        if !self.preferred.is_empty() {
+            v.section("Preferred").pairs(
+                self.preferred
+                    .iter()
+                    .map(|p| (p.job.as_str(), p.skill.clone()))
+                    .collect(),
+            );
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![
             format!(

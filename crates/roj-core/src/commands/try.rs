@@ -10,6 +10,7 @@ use crate::output::Report;
 use crate::paths::{Dirs, display};
 use crate::registry::{Ctx, short};
 use crate::skill;
+use crate::view::{Mark, View, friendly_path};
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -90,6 +91,27 @@ pub struct TryResult {
 }
 
 impl Report for TryResult {
+    fn view(&self, v: &mut View) {
+        v.answer(
+            Mark::Ok,
+            format!(
+                "Fetched {} at {} to read; nothing was registered",
+                self.name,
+                short(&self.commit)
+            ),
+        )
+        .paragraph(self.description.clone())
+        .pairs(vec![
+            ("Folder", friendly_path(&self.path)),
+            ("Files", self.files.join(", ")),
+        ])
+        .context("The folder is deleted by the first command run a day later.")
+        .next(
+            format!("roj add {}", self.name),
+            Some("keeps it and registers it"),
+        );
+    }
+
     fn lines(&self) -> Vec<String> {
         vec![
             format!(

@@ -4,7 +4,9 @@ use super::tools::ToolChange;
 use super::{Outcome, Plan, Planned, resolve_hint};
 use crate::error::Kind;
 use crate::output::Report;
+use crate::skill;
 use crate::state::State;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -146,7 +148,194 @@ pub(super) fn from_plan(plan: &Plan, summary: &str) -> UpdateResult {
     }
 }
 
+fn tool_row(t: &ToolChange) -> Row {
+    let mut notes = vec![t.change.clone()];
+    if let Some(s) = &t.script {
+        notes.push(format!("script {s}"));
+    }
+    if t.allow_lost {
+        notes.push(format!(
+            "allow withdrawn; read it, then roj tool allow {} --version <the version roj show prints>",
+            t.tool
+        ));
+    }
+    Row::new(vec![
+        Cell::Mark(if t.allow_lost {
+            Mark::Attention
+        } else {
+            Mark::Plain
+        }),
+        Cell::name(t.tool.clone()),
+        Cell::dim(notes.join(", ")),
+    ])
+    .detail(t.diff.clone())
+}
+
+impl UpdateResult {
+    /// Something was written, so there is something to undo and to say.
+    fn changed(&self) -> bool {
+        !(self.updated.is_empty()
+            && self.merged.is_empty()
+            && self.added.is_empty()
+            && self.resolved.is_empty()
+            && self.tools_changed.is_empty())
+    }
+
+    fn answer(&self) -> (Mark, String) {
+        let skills = |n: usize| format!("{n} {}", plural(n, "skill", "skills"));
+        let mut parts: Vec<String> = Vec::new();
+        let wrote = self.updated.len() + self.added.len();
+        if wrote > 0 {
+            parts.push(format!("updated {}", skills(wrote)));
+        }
+        if !self.merged.is_empty() {
+            parts.push(format!(
+                "merged your edits into {}",
+                skills(self.merged.len())
+            ));
+        }
+        if !self.resolved.is_empty() {
+            parts.push(format!("settled {}", skills(self.resolved.len())));
+        }
+        if !self.conflicts.is_empty() {
+            parts.push(format!("{} clashed", skills(self.conflicts.len())));
+        }
+        if !self.tools_changed.is_empty() {
+            parts.push(format!(
+                "{} {} changed",
+                self.tools_changed.len(),
+                plural(self.tools_changed.len(), "tool", "tools")
+            ));
+        }
+        if parts.is_empty() {
+            let sources: std::collections::BTreeSet<&str> = self
+                .unchanged
+                .iter()
+                .filter_map(|n| n.split_once('/').map(|(s, _)| s))
+                .collect();
+            let text = match (self.unchanged.len(), sources.len()) {
+                (0, _) => "Nothing to update".to_string(),
+                (n, 1) => format!(
+                    "{}: no upstream change to its {}; nothing to update",
+                    sources.iter().next().copied().unwrap_or_default(),
+                    skills(n)
+                ),
+                (n, s) => format!(
+                    "No upstream change to {} from {s} sources; nothing to update",
+                    skills(n)
+                ),
+            };
+            return (Mark::Nothing, text);
+        }
+        let text = parts.join(" · ");
+        let mut chars = text.chars();
+        let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
+        let text = first.map_or(text.clone(), |f| f + chars.as_str());
+        let mark = if self.conflicts.is_empty() {
+            Mark::Ok
+        } else {
+            Mark::Attention
+        };
+        (mark, text)
+    }
+}
+
 impl Report for UpdateResult {
+    fn view(&self, v: &mut View) {
+        let (mark, text) = self.answer();
+        v.answer(mark, text);
+        let files_of = |name: &str| {
+            self.changed_upstream
+                .iter()
+                .find(|f| f.skill == name)
+                .map(|f| f.files.join(", "))
+                .unwrap_or_default()
+        };
+        let mut rows: Vec<Row> = Vec::new();
+        for (names, what) in [(&self.updated, "updated"), (&self.added, "added")] {
+            rows.extend(names.iter().map(|n| {
+                Row::new(vec![
+                    Cell::name(n.clone()),
+                    Cell::dim(what),
+                    Cell::prose(files_of(n)),
+                ])
+            }));
+        }
+        let with_files = |list: &[SkillFiles], what: &'static str| -> Vec<Row> {
+            list.iter()
+                .map(|s| {
+                    Row::new(vec![
+                        Cell::name(s.skill.clone()),
+                        Cell::dim(what),
+                        Cell::prose(s.files.join(", ")),
+                    ])
+                })
+                .collect()
+        };
+        rows.extend(with_files(&self.merged, "merged with your edits"));
+        rows.extend(with_files(&self.resolved, "settled"));
+        v.section("Changed").table(rows);
+        v.section("Clashes").table(
+            self.conflicts
+                .iter()
+                .map(|c| {
+                    Row::new(vec![Cell::Mark(Mark::Fail), Cell::name(c.skill.clone())]).detail(
+                        c.files
+                            .iter()
+                            .map(|f| format!("{}: {}", f.path, f.why))
+                            .collect(),
+                    )
+                })
+                .collect(),
+        );
+        v.section("Scripts changed; read them before they run")
+            .table(
+                self.scripts_changed
+                    .iter()
+                    .map(|s| Row::new(vec![Cell::name(s.skill.clone()), Cell::dim(s.file.clone())]))
+                    .collect(),
+            );
+        v.section("Tools")
+            .table(self.tools_changed.iter().map(tool_row).collect());
+        v.section("No longer in their source").table(
+            self.gone
+                .iter()
+                .map(|g| {
+                    Row::new(vec![
+                        Cell::name(g.clone()),
+                        Cell::dim(format!("roj remove {g}")),
+                    ])
+                })
+                .collect(),
+        );
+        v.section("Left alone").table(
+            self.skipped
+                .iter()
+                .map(|s| {
+                    Row::new(vec![
+                        Cell::name(s.skill.clone()),
+                        Cell::dim(s.state.name()),
+                        Cell::prose(s.way_out.clone()),
+                    ])
+                })
+                .collect(),
+        );
+        let mut notes: Vec<String> = Vec::new();
+        if self.changed() {
+            notes.extend(self.trust.as_deref().map(skill::trust_words));
+            notes.extend(self.undo.as_ref().map(|u| format!("Undo: {u}")));
+        }
+        if !notes.is_empty() {
+            v.context(notes.join(" · "));
+        }
+        if let Some(n) = self
+            .next()
+            .filter(|_| !self.conflicts.is_empty() || self.changed())
+        {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut head = format!(
             "updated: {}  merged: {}  unchanged: {}  conflicts: {}",

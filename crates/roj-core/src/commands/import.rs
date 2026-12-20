@@ -10,6 +10,7 @@ use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::paths::display;
 use crate::registry::Ctx;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -461,6 +462,85 @@ fn find_old(out: &mut ImportResult) {
 }
 
 impl Report for ImportResult {
+    fn view(&self, v: &mut View) {
+        let left_out = self.rows.iter().filter(|r| r.failed.is_some()).count();
+        let verb = if self.dry_run {
+            "Would import"
+        } else {
+            "Imported"
+        };
+        v.answer(
+            if left_out > 0 {
+                Mark::Attention
+            } else {
+                Mark::Ok
+            },
+            format!(
+                "{verb} {} {} from {} {}{}",
+                self.registered,
+                plural(self.registered, "skill", "skills"),
+                self.sources,
+                plural(self.sources, "source", "sources"),
+                if left_out > 0 {
+                    format!("; {left_out} left out")
+                } else {
+                    String::new()
+                }
+            ),
+        );
+        v.table(
+            self.rows
+                .iter()
+                .map(|r| {
+                    let name = Cell::name_noted(r.source.clone(), &r.scope);
+                    match &r.failed {
+                        Some(why) => Row::new(vec![name, Cell::dim(format!("left out: {why}"))]),
+                        None => Row::new(vec![
+                            name,
+                            Cell::dim(
+                                r.commit
+                                    .as_deref()
+                                    .map_or("default branch".to_string(), |c| {
+                                        c[..c.len().min(7)].to_string()
+                                    }),
+                            ),
+                            Cell::dim(if r.already > 0 {
+                                format!(
+                                    "{} new, {} already",
+                                    r.skills.len() - r.already.min(r.skills.len()),
+                                    r.already
+                                )
+                            } else {
+                                format!("{} new", r.skills.len())
+                            }),
+                        ]),
+                    }
+                })
+                .collect(),
+        );
+        for (title, list) in [
+            ("Fields Roj has no use for", &self.unmapped_fields),
+            ("Skills Roj cannot register", &self.unmapped_skills),
+            (
+                "Registered at another commit than the old lock",
+                &self.moved_commits,
+            ),
+            ("Old sources; register each with roj add", &self.old_sources),
+            ("No lock found; these follow their branch", &self.no_lock),
+            ("Old skill, left in place", &self.old_skill),
+            ("Old start rule, left in place", &self.start_rule),
+        ] {
+            v.section(title).table(
+                list.iter()
+                    .map(|l| Row::new(vec![Cell::name(l.clone())]))
+                    .collect(),
+            );
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let verb = if self.dry_run {
             "would import"

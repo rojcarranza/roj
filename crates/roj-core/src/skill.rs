@@ -90,6 +90,43 @@ pub(crate) fn trust_line(licence: &str, scripts: usize, tools: usize, size: u64)
     )
 }
 
+/// The same facts as `trust_line`, said for a person: `MIT · 2 scripts · 1 tool · 49 KiB`, with
+/// no scripts or tools left out. A line that is not a trust line comes back as it was.
+pub(crate) fn trust_words(line: &str) -> String {
+    let field = |key: &str| {
+        line.split("  ")
+            .find_map(|part| part.strip_prefix(key))
+            .map(str::trim)
+    };
+    let (Some(licence), Some(scripts), Some(tools), Some(size)) = (
+        field("licence: "),
+        field("scripts: ").and_then(|n| n.parse::<usize>().ok()),
+        field("tools: ").and_then(|n| n.parse::<usize>().ok()),
+        field("size: "),
+    ) else {
+        return line.to_string();
+    };
+    let mut parts = vec![if licence == "none" {
+        "no licence".to_string()
+    } else {
+        licence.to_string()
+    }];
+    if scripts > 0 {
+        parts.push(format!(
+            "{scripts} {}",
+            if scripts == 1 { "script" } else { "scripts" }
+        ));
+    }
+    if tools > 0 {
+        parts.push(format!(
+            "{tools} {}",
+            if tools == 1 { "tool" } else { "tools" }
+        ));
+    }
+    parts.push(size.to_string());
+    parts.join(" · ")
+}
+
 /// Lowercase hex of `bytes`.
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut out, b| {
@@ -396,5 +433,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(description(dir.path()), "Write the test first.");
+    }
+
+    /// Source: the plan's quiet rule, usual values (no scripts, no tools) left out; the
+    /// line it reads is `trust_line`'s own.
+    #[test]
+    fn trust_words_leave_out_no_scripts_and_no_tools() {
+        assert_eq!(
+            trust_words(&trust_line("MIT", 0, 0, 49 * 1024)),
+            "MIT · 49 KiB"
+        );
+        assert_eq!(
+            trust_words(&trust_line("Apache-2.0", 2, 1, 100)),
+            "Apache-2.0 · 2 scripts · 1 tool · 1 KiB"
+        );
+        assert_eq!(
+            trust_words(&trust_line("none", 0, 0, 1)),
+            "no licence · 1 KiB"
+        );
+        assert_eq!(trust_words("not a trust line"), "not a trust line");
     }
 }

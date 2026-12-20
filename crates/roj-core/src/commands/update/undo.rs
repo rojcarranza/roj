@@ -9,6 +9,7 @@ use crate::output::Report;
 use crate::paths::{Scope, ScopeKind, display};
 use crate::registry::{Ctx, pristine_in_use};
 use crate::skill;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -98,6 +99,34 @@ pub struct KeptCopy {
 }
 
 impl Report for UpdateUndoResult {
+    fn view(&self, v: &mut View) {
+        v.answer(
+            Mark::Ok,
+            format!(
+                "Put back {} {} as they were before the update",
+                self.restored.len(),
+                plural(self.restored.len(), "skill", "skills")
+            ),
+        );
+        if !self.tools_of.is_empty() {
+            v.pairs(vec![("Tools", self.tools_of.join(", "))]);
+        }
+        v.section("Edited after the update, set aside").table(
+            self.kept
+                .iter()
+                .map(|k| {
+                    Row::new(vec![
+                        Cell::name(k.skill.clone()),
+                        Cell::dim(crate::view::friendly_path(&k.path)),
+                    ])
+                })
+                .collect(),
+        );
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "restored: {}  skill: {}",

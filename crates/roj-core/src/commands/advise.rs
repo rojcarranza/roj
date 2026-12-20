@@ -9,6 +9,7 @@ use crate::output::Report;
 use crate::paths::display;
 use crate::profile;
 use crate::registry::Ctx;
+use crate::view::{Cell, Mark, Row, View, friendly_path, plural};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -119,6 +120,44 @@ pub fn advise(ctx: &Ctx, args: &AdviseArgs) -> Result<AdviseResult> {
 }
 
 impl Report for AdviseResult {
+    fn view(&self, v: &mut View) {
+        if self.silent {
+            v.answer(Mark::Nothing, "Your notes say nothing about this");
+        } else {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "{} {} of yours {} to this",
+                    self.mine.len(),
+                    plural(self.mine.len(), "note", "notes"),
+                    plural(self.mine.len(), "speaks", "speak")
+                ),
+            );
+        }
+        v.table(
+            self.mine
+                .iter()
+                .map(|h| {
+                    Row::new(vec![
+                        Cell::dim(format!("{} line {}", h.file, h.line)),
+                        Cell::prose(h.text.clone()),
+                    ])
+                })
+                .collect(),
+        );
+        v.context(format!("profile {} · need: {}", self.profile, self.need));
+        if let Some(k) = &self.kun {
+            let mut pairs = vec![("Kun's notes", friendly_path(&k.path))];
+            if let Some(d) = &k.copied {
+                pairs.push(("Copied", d.clone()));
+            }
+            v.pairs(pairs);
+        } else {
+            v.pairs(vec![("Kun's notes", "not registered".to_string())]);
+            v.next("roj add kun", Some("brings them in"));
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut out = vec![format!("profile: {}  need: {}", self.profile, self.need)];
         if self.silent {

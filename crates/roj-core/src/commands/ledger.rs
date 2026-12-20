@@ -18,6 +18,7 @@ use crate::profile;
 use crate::registry::Ctx;
 use crate::skill::ensure_clean_name;
 use crate::tool;
+use crate::view::{Cell, Mark, Row, View, friendly_path, plural};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -751,6 +752,9 @@ pub struct LedgerResult {
     /// Only `roj ledger show` carries the user's words and the design.
     pub words: Option<String>,
     pub design: Option<String>,
+    /// What the person asked for, for the text view's answer line; `words` is only for `show`.
+    #[serde(skip)]
+    need: String,
 }
 
 impl LedgerResult {
@@ -787,11 +791,115 @@ impl LedgerResult {
             changed,
             words: full.then(|| led.words.clone()),
             design: full.then(|| led.design.clone()).filter(|d| !d.is_empty()),
+            need: led.words.lines().next().unwrap_or_default().to_string(),
+        }
+    }
+}
+
+impl LedgerResult {
+    fn answer(&self) -> (Mark, String) {
+        let lead = if self.changed { "Plan saved" } else { "Plan" };
+        let about = if self.need.is_empty() {
+            self.kind.clone()
+        } else {
+            format!("{} \"{}\"", self.kind, self.need)
+        };
+        match self.state {
+            "planned" => (
+                Mark::Ok,
+                format!(
+                    "{lead}: {about} · revision {} · waits for a yes",
+                    self.revision
+                ),
+            ),
+            "approved" => (
+                Mark::Ok,
+                format!(
+                    "Plan approved: {about} · revision {} · ready to run",
+                    self.revision
+                ),
+            ),
+            "running" => (
+                Mark::Plain,
+                format!("Running: {about} · revision {}", self.revision),
+            ),
+            "checking" => (Mark::Plain, format!("Checking: {about}")),
+            "done" => (Mark::Ok, format!("Done: {about}")),
+            _ => (Mark::Nothing, format!("Stopped: {about}")),
         }
     }
 }
 
 impl Report for LedgerResult {
+    fn view(&self, v: &mut View) {
+        let (mark, text) = self.answer();
+        v.answer(mark, text);
+        if let Some(w) = &self.words {
+            v.paragraph(w.clone());
+        }
+        v.table(
+            self.steps
+                .iter()
+                .map(|s| {
+                    let mut notes: Vec<String> = Vec::new();
+                    if s.state != "planned" && s.state != "done" {
+                        notes.push(s.state.to_string());
+                    }
+                    if s.crew {
+                        notes.push("subagent".into());
+                    }
+                    if s.outside {
+                        notes.push(
+                            if s.approved {
+                                "acts outside, yes given"
+                            } else {
+                                "acts outside, asks first"
+                            }
+                            .into(),
+                        );
+                    }
+                    let mark = match s.state {
+                        "done" => Mark::Ok,
+                        "failed" => Mark::Fail,
+                        _ => Mark::Plain,
+                    };
+                    let mut row = Row::new(vec![
+                        Cell::Mark(mark),
+                        Cell::name(s.n.to_string()),
+                        Cell::name(s.job.clone()),
+                        Cell::dim(s.target.clone()),
+                        Cell::dim(notes.join(", ")),
+                    ]);
+                    if let Some(p) = &s.proof {
+                        row = row.detail(vec![format!("proof: {p}")]);
+                    }
+                    row
+                })
+                .collect(),
+        );
+        let mut pairs = vec![
+            ("Ledger", self.id.clone()),
+            ("File", friendly_path(&self.path)),
+        ];
+        if self.outside {
+            pairs.push(("Outside", "a step acts outside this machine".to_string()));
+        }
+        if let Some(d) = &self.design {
+            pairs.push((
+                "Design",
+                format!(
+                    "{} {} saved",
+                    d.lines().count(),
+                    plural(d.lines().count(), "line", "lines")
+                ),
+            ));
+        }
+        v.pairs(pairs);
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "ledger: {}  state: {}  revision: {}  path: {}",
@@ -859,6 +967,34 @@ pub struct LedgerListResult {
 }
 
 impl Report for LedgerListResult {
+    fn view(&self, v: &mut View) {
+        if self.ledgers.is_empty() {
+            v.answer(Mark::Nothing, "No ledgers in this project");
+            return;
+        }
+        v.answer(
+            Mark::Plain,
+            format!(
+                "{} {} in this project",
+                self.ledgers.len(),
+                plural(self.ledgers.len(), "ledger", "ledgers")
+            ),
+        );
+        v.table(
+            self.ledgers
+                .iter()
+                .map(|l| {
+                    Row::new(vec![
+                        Cell::name(l.id.clone()),
+                        Cell::dim(l.state),
+                        Cell::dim(l.kind.clone()),
+                        Cell::prose(l.words.clone()),
+                    ])
+                })
+                .collect(),
+        );
+    }
+
     fn lines(&self) -> Vec<String> {
         if self.ledgers.is_empty() {
             return vec!["no ledgers in this project".into()];

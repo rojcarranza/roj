@@ -11,6 +11,7 @@ use crate::output::Report;
 use crate::paths::display;
 use crate::registry::{Ctx, skills_in};
 use crate::skill::ensure_clean_name;
+use crate::view::{Mark, View, friendly_path, plural};
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -58,6 +59,27 @@ pub struct PreferResult {
 }
 
 impl Report for PreferResult {
+    fn view(&self, v: &mut View) {
+        v.answer(
+            Mark::Ok,
+            format!(
+                "Saved {} {}",
+                self.preferred.len(),
+                plural(self.preferred.len(), "preference", "preferences")
+            ),
+        )
+        .pairs(
+            self.preferred
+                .iter()
+                .map(|p| (p.job.as_str(), p.skill.clone()))
+                .collect(),
+        )
+        .context(format!("in {}", friendly_path(&self.file)));
+        if let Some(n) = self.next() {
+            v.next(n, Some("checks the choice"));
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "preferred[{}]:  file: {}",

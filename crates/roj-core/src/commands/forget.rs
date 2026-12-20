@@ -11,6 +11,7 @@ use crate::output::Report;
 use crate::profile::{self, StoreKind};
 use crate::registry::Ctx;
 use crate::sync;
+use crate::view::{Mark, View, plural};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -227,6 +228,46 @@ fn closed_ledgers(ctx: &Ctx) -> Vec<PathBuf> {
 }
 
 impl Report for ForgetResult {
+    fn view(&self, v: &mut View) {
+        let scope = self
+            .project
+            .as_ref()
+            .map_or(String::new(), |p| format!(" of project {p}"));
+        v.answer(
+            Mark::Ok,
+            format!(
+                "Forgot {} {}{scope} from profile {}",
+                self.lines,
+                plural(self.lines, "line", "lines"),
+                self.profile
+            ),
+        );
+        if self.ledgers > 0 {
+            v.pairs(vec![(
+                "Ledgers",
+                format!(
+                    "{} closed {} removed",
+                    self.ledgers,
+                    plural(self.ledgers, "ledger", "ledgers")
+                ),
+            )]);
+        }
+        let mut notes: Vec<String> = Vec::new();
+        if self.other_machines_at_next_sync {
+            notes.push(format!(
+                "Other machines remove their lines of the matching runs ({} seen here) at their next roj sync.",
+                self.runs
+            ));
+        }
+        if self.history_kept_in_git {
+            notes
+                .push("The private repository's Git history still holds the removed lines.".into());
+        }
+        for n in notes {
+            v.paragraph(n);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut head = format!("forgot: {} lines  profile: {}", self.lines, self.profile);
         if let Some(p) = &self.project {

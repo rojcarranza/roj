@@ -6,6 +6,7 @@ use crate::output::Report;
 use crate::profile::{self, StoreKind};
 use crate::registry::Ctx;
 use crate::sync as engine;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 
 pub struct SyncArgs {
@@ -101,6 +102,74 @@ pub fn sync(ctx: &Ctx, args: &SyncArgs) -> Result<SyncResult> {
 }
 
 impl Report for SyncResult {
+    fn view(&self, v: &mut View) {
+        let count = |status: &str| self.profiles.iter().filter(|p| p.status == status).count();
+        let (synced, skipped, dry) = (count("synced"), count("skipped"), count("dry-run"));
+        let profiles = |n: usize| plural(n, "profile", "profiles");
+        let (mark, text) = if skipped > 0 {
+            (
+                Mark::Attention,
+                format!("{skipped} {} could not reach the remote", profiles(skipped)),
+            )
+        } else if synced > 0 {
+            (Mark::Ok, format!("Synced {synced} {}", profiles(synced)))
+        } else if dry > 0 {
+            (
+                Mark::Nothing,
+                "Dry run; nothing was sent or pulled".to_string(),
+            )
+        } else {
+            (
+                Mark::Nothing,
+                "Nothing to sync; these profiles keep their memory here".to_string(),
+            )
+        };
+        v.answer(mark, text);
+        v.table(
+            self.profiles
+                .iter()
+                .map(|p| {
+                    let (mark, words) = match p.status.as_str() {
+                        "synced" => (
+                            Mark::Ok,
+                            format!(
+                                "pulled {} from {} {}, pushed {}",
+                                p.pulled,
+                                p.from_machines,
+                                plural(p.from_machines, "machine", "machines"),
+                                p.pushed
+                            ),
+                        ),
+                        "dry-run" => (
+                            Mark::Nothing,
+                            format!(
+                                "would push {}, from {} {}",
+                                p.pushed,
+                                p.from_machines,
+                                plural(p.from_machines, "machine", "machines")
+                            ),
+                        ),
+                        "skipped" => (
+                            Mark::Attention,
+                            p.note
+                                .clone()
+                                .unwrap_or_else(|| "remote not reached".into()),
+                        ),
+                        _ => (
+                            Mark::Nothing,
+                            p.note.clone().unwrap_or_else(|| "not synced".into()),
+                        ),
+                    };
+                    Row::new(vec![
+                        Cell::Mark(mark),
+                        Cell::name(p.profile.clone()),
+                        Cell::dim(words),
+                    ])
+                })
+                .collect(),
+        );
+    }
+
     fn lines(&self) -> Vec<String> {
         self.profiles
             .iter()

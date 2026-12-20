@@ -252,7 +252,7 @@ fn a_yes_for_an_older_revision_is_refused_and_records_nothing() {
         .output()
         .unwrap();
     assert!(
-        String::from_utf8_lossy(&text.stdout).contains("revision: 1"),
+        String::from_utf8_lossy(&text.stdout).contains("· revision 1 ·"),
         "show prints the revision a yes must name"
     );
     let revised = r#"{"steps":[

@@ -179,7 +179,8 @@ enum Block {
 }
 
 /// What a command says to a person, built block by block. A table, a list of pairs or a list
-/// of groups with no rows is dropped here; the other blocks always show.
+/// of groups with no rows is dropped here, with the heading just before it; the other blocks
+/// always show.
 #[derive(Debug, Clone, Default)]
 pub struct View {
     blocks: Vec<Block>,
@@ -234,10 +235,19 @@ impl View {
     }
 
     pub fn table(&mut self, rows: Vec<Row>) -> &mut View {
-        if !rows.is_empty() {
+        if rows.is_empty() {
+            self.drop_heading();
+        } else {
             self.blocks.push(Block::Table(rows, self.sharing));
         }
         self
+    }
+
+    /// A heading whose rows turned out to be none has nothing to head.
+    fn drop_heading(&mut self) {
+        if matches!(self.blocks.last(), Some(Block::Heading(..))) {
+            self.blocks.pop();
+        }
     }
 
     /// Labels in dim, values beside them, the labels aligned.
@@ -246,7 +256,9 @@ impl View {
             .into_iter()
             .map(|(l, v)| (l.to_string(), vec![Span::new(v, Style::PLAIN)]))
             .collect();
-        if !pairs.is_empty() {
+        if pairs.is_empty() {
+            self.drop_heading();
+        } else {
             self.blocks.push(Block::Pairs(pairs));
         }
         self
@@ -261,7 +273,9 @@ impl View {
     /// A label and a list of names beside it, wrapped under the label, such as the skills of
     /// each source.
     pub fn groups(&mut self, groups: Vec<(String, Vec<String>)>) -> &mut View {
-        if !groups.is_empty() {
+        if groups.is_empty() {
+            self.drop_heading();
+        } else {
             self.blocks.push(Block::Groups(groups));
         }
         self

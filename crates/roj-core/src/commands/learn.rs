@@ -13,6 +13,7 @@ use crate::profile::{self, StoreKind};
 use crate::registry::Ctx;
 use crate::skill::hex;
 use crate::tool;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -308,6 +309,52 @@ pub fn learn(ctx: &Ctx, args: &LearnArgs, ask: &mut dyn Ask) -> Result<LearnResu
 }
 
 impl Report for LearnResult {
+    fn view(&self, v: &mut View) {
+        if !self.written.is_empty() {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "Wrote {} {} to your notes",
+                    self.written.len(),
+                    plural(self.written.len(), "line", "lines")
+                ),
+            )
+            .pairs(vec![("Ids", self.written.join(", "))])
+            .context(format!("in {}", crate::view::friendly_path(&self.root)));
+        } else if self.proposals.is_empty() {
+            v.answer(
+                Mark::Nothing,
+                format!("Nothing to propose yet; a choice needs {} runs", self.min),
+            );
+        } else {
+            v.answer(
+                Mark::Attention,
+                format!(
+                    "{} {} waiting for your yes",
+                    self.proposals.len(),
+                    plural(self.proposals.len(), "note", "notes")
+                ),
+            );
+        }
+        v.section("Proposed").table(
+            self.proposals
+                .iter()
+                .map(|p| {
+                    Row::new(vec![
+                        Cell::name(p.id.clone()),
+                        Cell::dim(p.file.clone()),
+                        Cell::dim(format!("{} runs", p.runs.len())),
+                        Cell::prose(p.text.clone()),
+                    ])
+                })
+                .collect(),
+        );
+        v.context(format!("profile {}", self.profile));
+        if let Some(n) = self.next() {
+            v.next(n, Some("writes the first one"));
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut out = vec![format!(
             "profile: {}  proposals[{}] (a choice after {} runs):",

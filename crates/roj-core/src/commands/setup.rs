@@ -13,6 +13,7 @@ use crate::paths::display;
 use crate::profile::{self, StoreKind};
 use crate::propose;
 use crate::registry::Ctx;
+use crate::view::{Cell, Mark, Row, View, friendly_path, plural};
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -511,7 +512,122 @@ fn checks(ctx: &Ctx, args: &SetupArgs, apply: bool) -> Result<(Vec<(String, Stri
     Ok((proposed, true))
 }
 
+impl HostRow {
+    /// A mark and what was done, the file it reached, and under it the steps only the person
+    /// can do, numbered.
+    fn row(&self) -> Row {
+        let (mark, words) = match self.written {
+            "new" => (Mark::Ok, "written".to_string()),
+            "replaced" => (Mark::Ok, "updated".to_string()),
+            "unchanged" => (Mark::Nothing, "already up to date".to_string()),
+            _ => (
+                Mark::Nothing,
+                format!(
+                    "shared with {}",
+                    self.shared_with.unwrap_or("another agent")
+                ),
+            ),
+        };
+        let place = match (&self.skill, &self.mcp_config) {
+            (Some(s), _) => friendly_path(s),
+            (None, Some(c)) => format!("mcp entry in {}", friendly_path(c)),
+            (None, None) => String::new(),
+        };
+        let mut detail: Vec<String> = Vec::new();
+        if let Some(c) = &self.crew_file {
+            detail.push(format!("crew file: {}", friendly_path(c)));
+        }
+        detail.extend(
+            self.steps
+                .iter()
+                .enumerate()
+                .map(|(n, s)| format!("{}. {s}", n + 1)),
+        );
+        Row::new(vec![
+            Cell::Mark(mark),
+            Cell::name(self.host),
+            Cell::dim(words),
+            Cell::dim(place),
+        ])
+        .detail(detail)
+    }
+}
+
 impl Report for SetupResult {
+    fn view(&self, v: &mut View) {
+        if self.hosts.is_empty() {
+            v.answer(Mark::Attention, "No agent was found on this computer");
+            let ids: Vec<&str> = crate::host::HOSTS.iter().map(|h| h.id).collect();
+            v.paragraph(format!(
+                "Name the agents with --hosts, one of: {}",
+                ids.join(", ")
+            ));
+        } else {
+            let todo = self.hosts.iter().filter(|h| !h.steps.is_empty()).count();
+            v.answer(
+                if todo > 0 { Mark::Attention } else { Mark::Ok },
+                format!(
+                    "Roj is set up for {} {}{}",
+                    self.hosts.len(),
+                    plural(self.hosts.len(), "agent", "agents"),
+                    if todo > 0 {
+                        format!("; {todo} {} steps from you", plural(todo, "needs", "need"))
+                    } else {
+                        String::new()
+                    }
+                ),
+            );
+            v.table(self.hosts.iter().map(HostRow::row).collect());
+        }
+        if self.start_line == "on" || !self.start_line_files.is_empty() {
+            let mut pairs = vec![("Start line", self.start_line.to_string())];
+            if !self.start_line_files.is_empty() {
+                pairs.push((
+                    "Changed",
+                    self.start_line_files
+                        .iter()
+                        .map(|f| friendly_path(f))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ));
+            }
+            v.pairs(pairs);
+        }
+        if !self.start_line_skipped.is_empty() {
+            v.section("Start line left out").table(
+                self.start_line_skipped
+                    .iter()
+                    .map(|s| Row::new(vec![Cell::dim(s.clone())]))
+                    .collect(),
+            );
+        }
+        if !self.checks_proposed.is_empty() {
+            v.section(if self.checks_written {
+                "Checks written to roj.toml"
+            } else {
+                "Checks found; --yes writes them"
+            })
+            .table(
+                self.checks_proposed
+                    .iter()
+                    .map(|(n, c)| Row::new(vec![Cell::name(n.clone()), Cell::dim(c.clone())]))
+                    .collect(),
+            );
+        }
+        let mut facts = vec![
+            format!("profile {}", self.profile),
+            format!("memory {}", self.memory.name()),
+        ];
+        if let Some(r) = &self.remote {
+            facts.push(format!("remote {r}"));
+        }
+        facts.push(friendly_path(&self.file));
+        v.context(facts.join(" · "));
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut head = format!("profile: {}  memory: {}", self.profile, self.memory.name());
         if let Some(r) = &self.remote {

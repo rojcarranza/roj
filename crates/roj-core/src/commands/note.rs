@@ -10,6 +10,7 @@ use crate::output::Report;
 use crate::paths::display;
 use crate::profile::{self, StoreKind};
 use crate::registry::Ctx;
+use crate::view::{Mark, View, friendly_path};
 use serde::Serialize;
 
 const MAX_CHARS: usize = 500;
@@ -101,6 +102,26 @@ pub fn note(ctx: &Ctx, args: &NoteArgs, ask: &mut dyn Ask) -> Result<NoteResult>
 }
 
 impl Report for NoteResult {
+    fn view(&self, v: &mut View) {
+        if self.duplicate {
+            v.answer(Mark::Nothing, "That note is already there; nothing changed");
+        } else {
+            v.answer(Mark::Ok, "Saved one note");
+        }
+        v.pairs(vec![
+            ("Note", self.line.clone()),
+            ("File", friendly_path(&self.file)),
+        ]);
+        let mut facts = vec![format!("profile {}", self.profile)];
+        if !self.created.is_empty() {
+            facts.push(format!("created {}", self.created.join(", ")));
+        }
+        if !self.pointer.is_empty() {
+            facts.push(format!("pointer line added to {}", self.pointer.join(", ")));
+        }
+        v.context(facts.join(" · "));
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut out = vec![if self.duplicate {
             format!("already there: {}  profile: {}", self.file, self.profile)
