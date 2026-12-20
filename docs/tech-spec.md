@@ -1021,13 +1021,14 @@ next: roj setup
 In one run, in this order: `roj setup` (the profile and memory flags, then the `roj` skill and crew agent file for the hosts found, as it writes them: a file Roj did not write is never replaced, and an older file Roj wrote is refreshed); the starter pack; `roj doctor` without `--fix`.
 The trust question is one question.
 A first pass registers the collections that need no yes and keeps each trust summary the others put, answering no; on a terminal Roj shows those summaries together (`superpowers`, `anthropic` and `kun`) and asks `Trust these 3 collections and register them?` once, and a yes registers them in a second pass.
+The yes covers only the summaries shown: a collection that failed to fetch in the first pass and fetches in the second stays out.
 `--yes` asks nothing; with no terminal every answer is no, so the three are left out and named.
 A bad flag is refused before anything is written.
 Every other stop is reported in the summary and the run goes on: a collection that cannot be fetched or whose yes was not given, and a host file Roj did not write (`setup_problem`).
 Running it again changes nothing that is right.
 It leaves out, because they are the person's: the Claude Duet steps, a memory remote's sign-in, `roj tool allow`, and the start line unless `--start-line` is given.
 **Output.**
-The `setup`, `starter` and `doctor` results, each as its own command prints it, then `left for you`: the Claude Duet step, named once and pointing at docs/usage.md, and one line for each of a collection left out, a syncing profile's first `roj sync` and a problem doctor found.
+The `setup`, `starter` and `doctor` results, each as its own command prints it, then `left for you`: the Claude Duet step ("If you use Claude Duet", named once, with the GitHub link to the usage.md section, because a one-line install leaves no copy of the documents), and one line for each of a refused host file (run `roj init` again with the same flags, because setup refuses as a whole and saved no `--memory` or `--remote`), a collection left out, a syncing profile's first `roj sync`, a problem doctor found with a way out, and a doctor error with none.
 `next` is the command that finishes the first of those that is one.
 Exit `1` when a collection is left out, setup stopped on a refused file, or doctor found an error; else `0`.
 **Failures.** `usage` (a bad flag, before anything is written); every other failure is a row of the result, not an error, except `io` or `parse` from doctor.
@@ -1042,7 +1043,7 @@ starter:
 doctor:
   problems[0]:
 left for you[1]:
-  1. Claude Duet reads no folder, so add Roj's skill to it once by hand; the steps are in docs/usage.md
+  1. If you use Claude Duet, add Roj's skill to it once by hand; the steps are at https://github.com/rojcarranza/roj/blob/main/docs/usage.md#calling-roj-from-claude-duet
 ```
 
 ### `roj import`
@@ -1171,7 +1172,7 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/release
 
 The shell installer `dist` generates detects the system, downloads the matching release file, checks the checksum and adds `~/.local/bin` to the shell start-up files, so a new shell finds `roj`.
 It has no step to run afterwards, and Roj does not edit or wrap the generated file ([ADR-0040](adr/0040-one-line-install.md)), so the line itself runs the rest: its `export` puts `~/.local/bin` on the `PATH` of the shell it ran in, which no program can do for the shell that started it, and `roj init` sets the computer up.
-The parts are joined with `&&`, but the installer's own status is that of `sh` at the end of a pipe, and `sh` ends `0` when `curl` gave it nothing, so a failed download can still reach `roj init`, which then finds no `roj` and stops; `roj init` exits `1` when a collection could not be fetched.
+The parts are joined with `&&`, but the installer's own status is that of `sh` at the end of a pipe, and `sh` ends `0` when `curl` gave it nothing, so a failed download can still reach `roj init`, which then runs in a shell with no `roj`, or an older one; `roj init` exits `1` when a collection could not be fetched.
 `scripts/install-smoke.sh` takes this line from `docs/install.md`, points its download at the release files built locally and runs it in a scratch home, in Git Bash on the Windows runner too.
 Its GitHub address is redirected to an empty folder, so the run needs no network beyond the local files; the collections are then left out, and it checks that `roj` was found in the same shell, that `roj init` wrote the skill and crew file and ran doctor, and that the exit code was `1` for that reason alone.
 In Git Bash the installer sees the MINGW or MSYS shell and downloads the Windows file `roj.exe`; in WSL Ubuntu it downloads the Linux file.
