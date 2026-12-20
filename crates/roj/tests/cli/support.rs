@@ -70,7 +70,7 @@ impl Home {
 
 /// Git reads no system or personal settings, so a developer's hooks, default branch or line
 /// endings cannot change a fixture or a fetch. Git for Windows reads `/dev/null` as `NUL`.
-const NO_GIT_SETTINGS: [(&str, &str); 2] = [
+pub const NO_GIT_SETTINGS: [(&str, &str); 2] = [
     ("GIT_CONFIG_NOSYSTEM", "1"),
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
 ];

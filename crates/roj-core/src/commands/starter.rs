@@ -53,6 +53,18 @@ fn locked_commit(ctx: &Ctx, source: &str) -> Option<String> {
 pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<StarterResult> {
     let manifest = Manifest::load(&ctx.machine().manifest)?;
     let mut rows = Vec::new();
+    if !args.dry_run {
+        let fetched = PACK
+            .iter()
+            .filter(|g| {
+                let existing = manifest.source(g.source);
+                g.skills
+                    .iter()
+                    .any(|s| !existing.as_ref().is_some_and(|e| e.covers(s)))
+            })
+            .count();
+        ctx.progress.expect(fetched);
+    }
     for group in PACK {
         let existing = manifest.source(group.source);
         let have = |skill: &&str| existing.as_ref().is_some_and(|s| s.covers(skill));

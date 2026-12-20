@@ -52,6 +52,7 @@ pub fn update(
         }
     }
     let groups = groups(&all, args.target.as_deref(), args.scope)?;
+    ctx.progress.expect(groups.len());
     let mut planner = Planner::new(ctx, args.resolve)?;
     for group in &groups {
         planner.plan_group(&all, group)?;
@@ -429,7 +430,10 @@ impl<'a> Planner<'a> {
             .path()
             .join(format!("fetch-{}", self.fetches.len()))
             .join("repo");
-        let commit = fetch::fetch(&url, rev, &root, local)?;
+        let commit = self
+            .ctx
+            .progress
+            .fetching(repo, || fetch::fetch(&url, rev, &root, local))?;
         let found = skill::scan(&root, local)?;
         let mut seen = std::collections::HashSet::new();
         for f in &found {

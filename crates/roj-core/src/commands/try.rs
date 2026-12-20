@@ -40,7 +40,9 @@ pub fn try_skill(ctx: &Ctx, args: &TryArgs) -> Result<TryResult> {
     let (url, local) = fetch::address(&target.repo);
     let local = local || target.local;
     let rev = args.git_ref.as_deref().map_or(Rev::Default, Rev::Ref);
-    let commit = fetch::fetch(&url, rev, &repo_dir, local)?;
+    let commit = ctx
+        .progress
+        .fetching(&target.name, || fetch::fetch(&url, rev, &repo_dir, local))?;
     let found = skill::scan(&repo_dir, local)?;
     let Some(hit) = found.iter().find(|f| f.name == skill_name) else {
         let words: Vec<&str> = skill_name.split('-').filter(|w| w.len() > 2).collect();

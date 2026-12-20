@@ -102,14 +102,20 @@ pub(crate) enum Cmd {
     Version,
 }
 
-pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
+pub(crate) fn run(
+    cli: &Cli,
+    progress: Option<Box<dyn roj_core::Progress>>,
+) -> Result<Output, Error> {
     let scope = cli.scope();
     let command = match (&cli.command, cli.show_version) {
         (_, true) | (Some(Cmd::Version), _) => return Output::of(&version::result()),
         (Some(c), _) => c,
         (None, _) => return Err(Error::new(Kind::Usage, "no command given").next("roj --help")),
     };
-    let ctx = Ctx::new(cli.root.clone(), profile_override(cli))?;
+    let mut ctx = Ctx::new(cli.root.clone(), profile_override(cli))?;
+    if let Some(hook) = progress {
+        ctx = ctx.with_progress(hook);
+    }
     match command {
         Cmd::Add(a) => match &a.source {
             Some(source) => Output::of(&roj_core::add(

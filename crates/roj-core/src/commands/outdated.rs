@@ -28,6 +28,17 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<OutdatedResult> {
     let mut current: Vec<String> = Vec::new();
     let mut failed: Vec<(String, Error)> = Vec::new();
     let mut tried = 0;
+    let mut expected = 0;
+    for scope in ctx.scopes() {
+        if args.scope.is_none_or(|k| k == scope.kind) {
+            expected += Manifest::load(&scope.manifest)?
+                .sources()
+                .iter()
+                .filter(|s| args.source.as_ref().is_none_or(|n| *n == s.name))
+                .count();
+        }
+    }
+    ctx.progress.expect(expected);
     for scope in ctx.scopes() {
         if args.scope.is_some_and(|k| k != scope.kind) {
             continue;
@@ -49,7 +60,7 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<OutdatedResult> {
                 .filter(|i| i.source == src.name && i.state != State::Unmanaged && i.edited)
                 .count();
             let into = scratch.path().join(format!("fetch-{tried}"));
-            match compare(&src, &entries, &into, scope.kind, edited) {
+            match compare(ctx, &src, &entries, &into, scope.kind, edited) {
                 Compared::Failed(e) => failed.push((src.name.clone(), e)),
                 Compared::Current => current.push(src.name.clone()),
                 Compared::Behind(row) => rows.push(row),
@@ -248,6 +259,7 @@ enum Compared {
 
 /// Fetches one source's history and counts how far its locked commits are behind the tip.
 fn compare(
+    ctx: &Ctx,
     src: &Source,
     entries: &[&Entry],
     into: &Path,
@@ -256,7 +268,10 @@ fn compare(
 ) -> Compared {
     let (url, local) = fetch::address(&src.repo);
     let rev = src.git_ref.as_deref().map_or(Rev::Default, Rev::Ref);
-    let tip = match fetch::fetch_history(&url, rev, into, local) {
+    let fetched = ctx
+        .progress
+        .fetching(&src.name, || fetch::fetch_history(&url, rev, into, local));
+    let tip = match fetched {
         Ok(tip) => tip,
         Err(e) => return Compared::Failed(e),
     };

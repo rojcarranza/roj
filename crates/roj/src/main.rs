@@ -3,6 +3,7 @@
 mod cli;
 mod commands;
 mod look;
+mod progress;
 
 use clap::Parser;
 use cli::{Cli, FormatArg};
@@ -136,7 +137,15 @@ fn main() -> ExitCode {
             }
         };
     }
-    match commands::run(&cli) {
+    let hook: Option<Box<dyn roj_core::Progress>> = progress::wanted(
+        std::io::stderr().is_terminal(),
+        format == Format::Text,
+        cli.quiet,
+    )
+    .then(|| {
+        Box::new(progress::Line::new(std::io::stderr(), look.width)) as Box<dyn roj_core::Progress>
+    });
+    match commands::run(&cli, hook) {
         Ok(out) => {
             if !cli.quiet || out.exit_code() != 0 {
                 let text = render(&out, format, &look);
