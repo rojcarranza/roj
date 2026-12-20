@@ -26,6 +26,7 @@ The terminal's width comes from `terminal_size`, brought in by clap's `wrap_help
 One format with colour added to the agent lines: it would change the bytes agents parse.
 Names only in lists, or whole descriptions wrapped: the first hides what a skill does, the second makes `roj list` three screens long.
 A text-rendering crate: the view is a few blocks, and `anstyle` and `unicode-width` were already in the lock file through clap.
+Two crates are direct picks: `anstream`, for colour in a Windows console, and `jiff`, so a date counts calendar days in the reader's own time zone. The tech spec's table gives each one's reason and way out.
 
 ## Consequences
 

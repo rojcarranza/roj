@@ -569,8 +569,15 @@ fn friendly_date_at(text: &str, now: i64, zone: &jiff::tz::TimeZone) -> String {
     let Some(then) = crate::clock::parse(text) else {
         return text.to_string();
     };
-    let (now, then) = (local_secs(zone, now), local_secs(zone, then));
-    let days_ago = now.div_euclid(86_400) - then.div_euclid(86_400);
+    // A plain date, such as a copy's `2026-12-20`, already names a calendar day; shifting its
+    // midnight by the zone would move it to the day before west of UTC.
+    let then_day = if text.contains('T') {
+        local_secs(zone, then).div_euclid(86_400)
+    } else {
+        then.div_euclid(86_400)
+    };
+    // A date in the future by the reader's calendar reads as today.
+    let days_ago = (local_secs(zone, now).div_euclid(86_400) - then_day).max(0);
     match days_ago {
         0 => "today".into(),
         1 => "yesterday".into(),
@@ -579,7 +586,7 @@ fn friendly_date_at(text: &str, now: i64, zone: &jiff::tz::TimeZone) -> String {
             const MONTHS: [&str; 12] = [
                 "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
             ];
-            let (y, m, d) = crate::clock::civil_from_days(then.div_euclid(86_400));
+            let (y, m, d) = crate::clock::civil_from_days(then_day);
             let month = usize::try_from(m - 1)
                 .ok()
                 .and_then(|i| MONTHS.get(i))
@@ -751,14 +758,14 @@ mod tests {
     }
 
     /// Source: the captain's answer on the review of ROJ-153: days are counted in the reader's
-    /// own time zone. At 9 in the morning in California (UTC-8) a skill used at 5 that morning
-    /// is from today, though it is "yesterday" by the UTC calendar.
+    /// own time zone. A skill used at 9 in the morning in California (UTC-8) and read at 5 in
+    /// the afternoon is from today, though it is "yesterday" by the UTC calendar.
     #[test]
     fn days_are_counted_in_the_readers_time_zone() {
         let california = jiff::tz::TimeZone::fixed(jiff::tz::offset(-8));
-        let now = crate::clock::parse("2026-12-20T17:00:00Z").unwrap();
+        let now = crate::clock::parse("2026-12-21T01:00:00Z").unwrap();
         assert_eq!(
-            friendly_date_at("2026-12-20T13:00:00Z", now, &california),
+            friendly_date_at("2026-12-20T17:00:00Z", now, &california),
             "today"
         );
         // 10 p.m. in California on the 19th is already the 20th in UTC.
@@ -786,6 +793,25 @@ mod tests {
             plain(&lines),
             "error: no skill or tool named nothing/here\n\
              hint: registered:\n      addy/documentation-and-adrs,\n      addy/git-workflow-and-versioning,\n      kun/kun\n"
+        );
+    }
+
+    /// Source: the review of the dates fix: `roj show`'s "Copied" is a plain date, which names
+    /// its day in any zone and must not slide to the day before west of UTC.
+    #[test]
+    fn a_plain_date_keeps_its_day_west_of_utc() {
+        let california = jiff::tz::TimeZone::fixed(jiff::tz::offset(-8));
+        let now = crate::clock::parse("2026-12-20T19:00:00Z").unwrap();
+        assert_eq!(friendly_date_at("2026-12-20", now, &california), "today");
+        assert_eq!(
+            friendly_date_at("2026-12-10", now, &california),
+            "Dec 10, 2026"
+        );
+        // A copy dated tomorrow in UTC, read this evening in California, is not in the future.
+        let evening = crate::clock::parse("2026-12-20T22:00:00Z").unwrap();
+        assert_eq!(
+            friendly_date_at("2026-12-21", evening, &california),
+            "today"
         );
     }
 }
