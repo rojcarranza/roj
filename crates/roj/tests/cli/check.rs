@@ -232,6 +232,78 @@ fn with_a_ledger_the_steps_own_checks_run_and_a_subset_never_marks_it_done() {
     assert_eq!(shown["steps"][1]["state"], "done");
 }
 
+/// A running ledger whose step 1 lists `lint` and whose step 2, a skill's step, lists no checks;
+/// neither step has started.
+fn ledger_with_a_step_without_checks(h: &Home, dir: &std::path::Path) -> String {
+    let plan = r#"{"steps":[{"job":"verify","checks":["lint"]},{"job":"debug","skill":"a/b"}]}"#;
+    let id = ledger_new(h, dir, "bug", "n", plan)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for args in [vec!["approve", &id], vec!["state", &id, "--to", "running"]] {
+        ok_json(roj_in(h, dir, "work").arg("ledger").args(args));
+    }
+    id
+}
+
+/// Source: a bug, reproduced: `roj check --run <id> --step 2` on a step whose plan lists no
+/// checks ran every check in `[checks]` and marked step 2 done while step 1 was still planned,
+/// so a run resumed from the ledger would skip step 2. With no checks of its own to run, the
+/// call is refused before anything runs.
+#[test]
+fn a_step_that_lists_no_checks_is_refused_and_no_check_runs() {
+    let h = Home::new();
+    // Each check leaves a folder in the project root, where checks run, so a check that ran shows.
+    let dir = project_with_checks(
+        &h,
+        "app",
+        &[
+            ("lint", "git init -q lint-ran"),
+            ("test", "git init -q test-ran"),
+        ],
+    );
+    let id = ledger_with_a_step_without_checks(&h, &dir);
+    let before = std::fs::read_to_string(ledger_file(&h, &id)).unwrap();
+    let (code, err) = fails(roj_in(&h, &dir, "work").args(["check", "--run", &id, "--step", "2"]));
+    assert_eq!(code, 2, "{err}");
+    assert_eq!(err["error"]["kind"], "usage");
+    let next = err["error"]["next"].as_str().unwrap();
+    assert!(
+        next.starts_with(&format!("roj ledger step {id} 2 --state done")),
+        "the way out finishes the step the way a step without checks is finished: {next}"
+    );
+    assert!(!dir.join("lint-ran").exists(), "lint ran");
+    assert!(!dir.join("test-ran").exists(), "test ran");
+    assert_eq!(
+        std::fs::read_to_string(ledger_file(&h, &id)).unwrap(),
+        before,
+        "the ledger is left as it was"
+    );
+}
+
+/// Source: the same bug: a check named on a step whose plan lists none also marked the step
+/// done. The check is not the step's own, so its output is kept as the step's proof and the
+/// step keeps its state.
+#[test]
+fn a_check_named_on_a_step_that_lists_none_keeps_its_proof_and_never_marks_it_done() {
+    let h = Home::new();
+    let dir = project_with_checks(&h, "app", &[("lint", GOOD), ("test", GOOD)]);
+    let id = ledger_with_a_step_without_checks(&h, &dir);
+    let out =
+        ok_json(roj_in(&h, &dir, "work").args(["check", "lint", "--run", &id, "--step", "2"]));
+    assert_eq!(out["result"], "passed");
+    let shown = ok_json(roj_in(&h, &dir, "work").args(["ledger", "show", &id]));
+    assert_eq!(
+        shown["steps"][1]["state"], "planned",
+        "lint is step 1's check, not step 2's"
+    );
+    let proof = shown["steps"][1]["proof"].as_str().unwrap();
+    assert!(
+        proof.starts_with("$ git --version\npass: exit 0\n"),
+        "{proof}"
+    );
+}
+
 /// Source: the brief, "A check ... has a timeout": a check that times out leaves nothing
 /// running behind it, because what it started would keep writing into the next check's output.
 #[cfg(unix)]

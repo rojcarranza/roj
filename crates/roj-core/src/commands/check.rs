@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 const TAIL_LINES: usize = 40;
 
 pub struct CheckArgs {
-    /// Names from `[checks]`; none means all, in the order written.
+    /// Names from `[checks]`; none means all, in the order written, or with `run` the step's own checks.
     pub names: Vec<String>,
     pub run: Option<String>,
     pub step: Option<usize>,
@@ -47,10 +47,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     }
     // With a ledger, the step's own checks are the default, so a step is never marked done
     // on the proof of some other set of commands.
-    let step_checks: Vec<String> = match (&led, step) {
-        (Some(l), Some(n)) => l.steps[n - 1].checks.clone(),
-        _ => Vec::new(),
-    };
+    let step_checks = own_checks(led.as_ref().zip(step), &args.names)?;
     let wanted: &[String] = if args.names.is_empty() {
         &step_checks
     } else {
@@ -231,6 +228,13 @@ fn record_into(
             );
             stopped_run = Some(led.id.clone());
         }
+    } else if step_checks.is_empty() {
+        // Every check passing over an empty list would say nothing about the step: one that
+        // lists no checks is finished with `roj ledger step`.
+        led.push_event(
+            &format!("step {step} checked"),
+            Some("it lists no checks of its own, so it keeps its state"),
+        );
     } else if step_checks
         .iter()
         .all(|c| passed_names.contains(&c.as_str()))
@@ -306,11 +310,39 @@ fn step_for(led: &Ledger, given: Option<usize>) -> Result<usize> {
                 .map(|i| i + 1)
         })
         .ok_or_else(|| {
-            Error::new(
-                Kind::Usage,
-                "no step of this plan lists checks; name one with --step",
-            )
+            Error::new(Kind::Usage, "no step of this plan lists checks").next(format!(
+                "name the checks and the step to keep their proof on: roj check <name> --run {} --step <n>",
+                led.id
+            ))
         })
+}
+
+/// The checks a ledger step lists, none without a ledger.
+fn own_checks(at: Option<(&Ledger, usize)>, names: &[String]) -> Result<Vec<String>> {
+    let Some((led, n)) = at else {
+        return Ok(Vec::new());
+    };
+    let checks = led.steps[n - 1].checks.clone();
+    // Refused rather than run as nothing: an empty list means every check in `[checks]` to
+    // `choose`, and a `passed` with no check run would read as proof that the step is done.
+    if checks.is_empty() && names.is_empty() {
+        return Err(without_checks(led, n));
+    }
+    Ok(checks)
+}
+
+fn without_checks(led: &Ledger, n: usize) -> Error {
+    Error::new(
+        Kind::Usage,
+        format!(
+            "step {n} ({}) lists no checks, so roj check has none of its own to run",
+            led.steps[n - 1].job
+        ),
+    )
+    .next(format!(
+        "roj ledger step {id} {n} --state done once its work is done, or roj check <name> --run {id} --step {n} to keep a check's proof on it",
+        id = led.id
+    ))
 }
 
 struct Ran {

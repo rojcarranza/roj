@@ -4,7 +4,7 @@ use roj_core::CheckArgs;
 
 #[derive(clap::Args)]
 pub(crate) struct Args {
-    /// Names from [checks] to run; none runs them all in the order written
+    /// Names from [checks] to run; none runs them all in the order written, or with --run the step's own checks
     names: Vec<String>,
     /// The run's ledger, which keeps the output as proof and stops on a failure
     #[arg(long)]
