@@ -553,7 +553,8 @@ next: roj show superpowers/test-driven-development
 A skill or tool name. `--files` lists the files.
 **Output.**
 Source, commit, the day the commit was copied here (`copied`, when the lock records it), licence, scripts, tools its collection brings, `requires` (other registered skills its files name as `source/skill` or `source:skill`), state, the job it fills, the preference lines and playbooks that name it, and a flag when its text tells the agent to use the host's own skill tool.
-For a tool: kind, use line, the program or a script's interpreter and where it is found, the install hint, and for a script its stored text, whether the stored copy matches the lock, and whether this version is allowed. A script's version (the hash an allow names) is printed on a `version:` line, and the next step for a script not yet allowed is `roj tool allow <name> --version <version>`.
+For a tool: kind, use line, the program or a script's interpreter and where it is found, the install hint, and for a script its stored text, whether the stored copy matches the lock, and whether this version is allowed.
+A script's version (the hash an allow names) is printed on a `version:` line, and the next step for a script not yet allowed is `roj tool allow <name> --version <version>`.
 `roj add` and `roj update` record the copy day in `roj.lock`.
 The licence is the one recorded when the skill was stored; a copy stored before Roj recorded it says `unknown`.
 **Failures.** `not-found` (lists neighbours); `parse` (an unreadable skill header).
