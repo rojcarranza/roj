@@ -102,6 +102,8 @@ if [ -z "$(bash -lc true 2>&1)" ]; then
   echo "deleting only the folders left a clean shell; the uninstall docs would not be needed" >&2
   exit 1
 fi
+# The backticks are the literal fence lines of the docs, not a command substitution.
+# shellcheck disable=SC2016
 removal=$(sed -n '/^## Uninstall/,$p' docs/install.md | sed -n '/^```sh$/,/^```$/p' | sed '1d;$d')
 bash -c "$removal"
 left=$(bash -lc true 2>&1 || true)
