@@ -415,16 +415,23 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 
 `roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--yes]`
 
-**Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers an existing folder of skill files as edited against the nearest stored copy. `--yes` skips the confirmation of a trust summary with scripts.
+**Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
 **Output.**
-The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job.
+The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job; with `--adopt`, the adopted skill, its folder, the base and its state.
 Writes the manifest line, the lock lines, the stored and untouched copies.
-Prints `next:` with `roj list`.
+Prints `next:` with `roj list`, or `roj update <skill>` for an adopted copy that is behind.
 **Which folders are skills.**
 A folder holding a `SKILL.md`, at most four levels below the repository root; the folder is a leaf.
 A repository with `.claude-plugin/plugin.json` or `marketplace.json` registers only the skills under the folders that manifest names (its `skills/` folder when it names none), so work-in-progress folders stay out; this is the old tool's rule, and with it the four named collections come to 69 skills.
 A local repository's installed copies under `.claude/skills` and `.github/skills` are not sources.
-`--adopt` is not built yet.
+**Adopting a folder** (ADR-0038).
+`--adopt <path>` takes one skill's folder, which must hold a `SKILL.md`: a copy edited by hand, or a working copy `roj list` shows as `unmanaged`.
+The skill is the one the call names, as `<source>/<skill>` or a single `--skill`, else the one named like the folder, and it registers as `--skill` would.
+The folder's files become the working copy, and the folder is left as it was; the skill's own working copy in the store stays where it is.
+The nearest stored copy is the one with the fewest changed lines against the folder, among the store's untouched copies of that skill and upstream's copy at the commit registered; line endings alone are no change, and upstream's copy wins a tie.
+The working copy is recorded as written from it, so the skill is `current` or `edited` against the registered commit, or `behind` or `edited-behind` against an older one, and `roj update` merges from it.
+The trust summary counts the folder's files for that skill.
+A working copy already in the store is never written over: a plain `roj add` of that skill stops with `state` and names the `--adopt` that keeps it.
 **Overlaps.**
 A new skill overlaps when another registered source ships a skill of the same name; the shared name is its job unless a `[prefer]` line names one of the two under a job of its own.
 When the job has no preferred skill, `roj add` asks on a terminal which to prefer and writes the pick to `[prefer]`; with no terminal it writes nothing, reports `preferred: none` and prints `next: roj add --prefer <job>=<skill>`.
@@ -432,7 +439,7 @@ When the job has no preferred skill, `roj add` asks on a terminal which to prefe
 A `--prefer` line may name only a registered skill or one this call registers (`refused` otherwise, and nothing is written).
 A collection registered whole also brings its tools (see [tool entries](#tool-entries)).
 The forbidden-names check of the gate (PRD DST-6) also waits for the list the author keeps outside the repository.
-**Failures.** `usage` (no source, an unknown short name: lists the known ones); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository); `io` (store not writable).
+**Failures.** `usage` (no source, an unknown short name: lists the known ones; an `--adopt` path that is not a folder with a `SKILL.md`, or whose name is not one of several skills named); `not-found` (a skill the source does not have, adopted or named); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository; an adopted skill already registered); `state` (a working copy already in the store for a skill the call would write: names the `--adopt` that keeps it and `roj doctor --fix`); `io` (store not writable).
 A failure writes nothing.
 **Agent output.**
 ```text
@@ -443,6 +450,13 @@ tools[1]:
 overlaps[1]:
   superpowers/test-driven-development  also in addy/test-driven-development  job: tdd  preferred: none
 next: roj add --prefer tdd=superpowers/test-driven-development
+```
+With `--adopt`:
+```text
+registered: 1 skills  source: superpowers  repo: obra/superpowers  commit: 22f0b46
+licence: MIT  scripts: 0  tools: 0  size: 9 KiB
+adopted: superpowers/brainstorming  from: /home/you/.claude/skills/brainstorming  base: 22f0b46  state: edited
+next: roj list
 ```
 
 ### `roj try`

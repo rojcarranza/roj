@@ -1,6 +1,7 @@
 //! `roj add`: register a source, a collection or one skill (tech spec, `roj add`), with the
 //! tools a collection registered whole brings, and record which skill does a job.
 
+mod adopt;
 mod prefer;
 mod steps;
 
@@ -14,10 +15,12 @@ use crate::output::Report;
 use crate::paths::Scope;
 use crate::registry::{Ctx, short, skills_in};
 use crate::skill::{self, Found};
+use crate::state::State;
 use crate::tool::{self, Brought};
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+pub use adopt::Adopted;
 pub use prefer::{PreferArgs, PreferResult, Preferred, prefer};
 
 pub struct AddArgs {
@@ -31,6 +34,8 @@ pub struct AddArgs {
     /// `job=source/skill` lines to record in `[prefer]` with the registration.
     pub prefer: Vec<String>,
     pub yes: bool,
+    /// A folder of one skill's files to use as that skill's working copy.
+    pub adopt: Option<PathBuf>,
 }
 
 /// The registry is read and the source fetched and asked about without the registry lock, so
@@ -51,6 +56,15 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     if let Some(e) = &existing {
         steps::check_same_source(e, &target, args.git_ref.as_ref())?;
     }
+    let mut wanted: Vec<String> = args.skills.clone();
+    wanted.extend(target.skill.clone());
+    let adopt = match &args.adopt {
+        Some(path) => Some(adopt::parse(ctx, path, &mut wanted)?),
+        None => None,
+    };
+    if let Some(a) = &adopt {
+        adopt::check_not_registered(a, &target, existing.as_ref(), &lock)?;
+    }
 
     let git_ref = args
         .git_ref
@@ -61,16 +75,29 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     let (commit, local) = fetch_source(&lock, &target, git_ref.as_deref(), args, &repo_dir)?;
 
     let found = steps::scan_clean(&repo_dir, local, &target)?;
-    let mut wanted: Vec<String> = args.skills.clone();
-    wanted.extend(target.skill.clone());
     let explicit = !wanted.is_empty();
     steps::check_wanted(&found, &wanted, &target)?;
-    let fresh = steps::pick_fresh(&found, &wanted, existing.as_ref(), &lock, &target.name);
-    steps::check_no_stray_copies(ctx, &scope, &target, &fresh)?;
+    let adopting = adopt.as_ref().map(|a| a.skill.as_str());
+    let fresh = steps::pick_fresh(
+        &found,
+        &wanted,
+        existing.as_ref(),
+        &lock,
+        &target.name,
+        adopting,
+    );
+    steps::check_no_stray_copies(
+        ctx,
+        &scope,
+        &target,
+        git_ref.as_deref(),
+        &fresh,
+        adopt.as_ref(),
+    )?;
     let whole = !explicit && existing.as_ref().is_none_or(Source::whole);
     let brought = brought_tools(&repo_dir, whole, &lock, &target.name)?;
 
-    let trust = Trust::of(&repo_dir, &fresh, &brought)?;
+    let trust = Trust::of(&repo_dir, &copied_from(&fresh, adopt.as_ref()), &brought)?;
     if !(fresh.is_empty() && brought.is_empty()) {
         trust.confirm(&target.name, args.yes, ask)?;
     }
@@ -99,8 +126,9 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         repo_dir: &repo_dir,
         brought: &brought,
         preferred: &preferred,
+        adopt: adopt.as_ref(),
     };
-    write_registration(ctx, &planned)?;
+    let adopted = write_registration(ctx, &planned)?;
 
     Ok(AddResult {
         registered: fresh.len(),
@@ -114,6 +142,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         tools: AddedTool::all(&target.name, &brought),
         overlaps,
         preferred,
+        adopted,
     })
 }
 
@@ -130,12 +159,13 @@ struct Planned<'a> {
     repo_dir: &'a Path,
     brought: &'a [Brought],
     preferred: &'a [Preferred],
+    adopt: Option<&'a adopt::Adopt>,
 }
 
 /// Takes the lock, reads the registry again and writes the registration, or refuses when
 /// what the plan was made from has moved: another command registered, changed or removed
 /// the same source meanwhile.
-fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<()> {
+fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<Option<Adopted>> {
     let _registry = ctx.registry_lock()?;
     let mut manifest = Manifest::load(&p.scope.manifest)?;
     let mut lock = Lock::load(&p.scope.lock)?;
@@ -147,7 +177,8 @@ fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<()> {
             .find(|e| e.source() == name)
             .map(|e| &e.commit)
             == p.locked_commit.as_ref();
-    let now: Vec<&str> = steps::pick_fresh(p.all, p.wanted, p.existing, &lock, name)
+    let adopting = p.adopt.map(|a| a.skill.as_str());
+    let now: Vec<&str> = steps::pick_fresh(p.all, p.wanted, p.existing, &lock, name, adopting)
         .iter()
         .map(|f| f.name.as_str())
         .collect();
@@ -159,14 +190,28 @@ fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<()> {
         )
         .next(format!("roj add {}", p.target.repo)));
     }
-    steps::check_no_stray_copies(ctx, p.scope, p.target, p.found)?;
+    if let Some(a) = p.adopt {
+        adopt::check_not_registered(a, p.target, manifest.source(name).as_ref(), &lock)?;
+    }
+    steps::check_no_stray_copies(ctx, p.scope, p.target, p.pinned.git_ref, p.found, p.adopt)?;
     for pref in p.preferred {
         manifest.put_prefer(&pref.job, &pref.skill)?;
     }
+    let (adopted_found, copied): (Vec<&Found>, Vec<&Found>) = p
+        .found
+        .iter()
+        .partition(|f| adopting == Some(f.name.as_str()));
     let mut rollback = ctx.rollback();
+    let mut adopted = None;
     let saved = (|| {
-        let entries =
-            steps::install_copies(ctx, p.scope, p.target, p.found, &p.pinned, &mut rollback)?;
+        let mut entries =
+            steps::install_copies(ctx, p.scope, p.target, &copied, &p.pinned, &mut rollback)?;
+        if let (Some(a), Some(f)) = (p.adopt, adopted_found.first()) {
+            let (entry, result) =
+                adopt::install(ctx, p.scope, p.target, f, a, &p.pinned, &mut rollback)?;
+            entries.push(entry);
+            adopted = Some(result);
+        }
         steps::install_tools(ctx, p.scope, p.repo_dir, name, p.brought, &mut rollback)?;
         let source = Source {
             name: name.clone(),
@@ -183,7 +228,7 @@ fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<()> {
         return Err(e);
     }
     rollback.commit();
-    Ok(())
+    Ok(adopted)
 }
 
 /// Fetches the source at the commit its lock lines name, else at the pin, else at the ref it follows, else at
@@ -278,6 +323,9 @@ pub struct AddResult {
     pub overlaps: Vec<Overlap>,
     /// The `[prefer]` lines this call wrote, from `--prefer` or the person's pick.
     pub preferred: Vec<Preferred>,
+    /// The skill `--adopt` registered from the person's folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adopted: Option<Adopted>,
 }
 
 #[derive(Debug, Serialize)]
@@ -329,6 +377,15 @@ impl Report for AddResult {
                 self.size_bytes,
             ),
         ];
+        if let Some(a) = &self.adopted {
+            lines.push(format!(
+                "adopted: {}  from: {}  base: {}  state: {}",
+                a.skill,
+                a.from,
+                short(&a.base),
+                a.state.name()
+            ));
+        }
         if !self.tools.is_empty() {
             lines.push(format!("tools[{}]:", self.tools.len()));
             for t in &self.tools {
@@ -369,15 +426,34 @@ impl Report for AddResult {
     }
 
     fn next(&self) -> Option<String> {
-        Some(match self.overlaps.iter().find(|o| o.preferred.is_none()) {
-            Some(o) => format!("roj add --prefer {}={}/{}", o.job, self.source, o.skill),
-            None => "roj list".into(),
-        })
+        let behind = self
+            .adopted
+            .as_ref()
+            .filter(|a| matches!(a.state, State::Behind | State::EditedBehind));
+        Some(
+            match (self.overlaps.iter().find(|o| o.preferred.is_none()), behind) {
+                (Some(o), _) => format!("roj add --prefer {}={}/{}", o.job, self.source, o.skill),
+                (None, Some(a)) => format!("roj update {}", a.skill),
+                (None, None) => "roj list".into(),
+            },
+        )
     }
 }
 
 pub(crate) fn yes_no(b: bool) -> &'static str {
     if b { "yes" } else { "no" }
+}
+
+/// The folder each new skill's working copy is made from: the adopted skill's is the
+/// person's folder, so the trust summary counts what is actually installed.
+fn copied_from<'a>(fresh: &[&'a Found], adopt: Option<&'a adopt::Adopt>) -> Vec<&'a Path> {
+    fresh
+        .iter()
+        .map(|f| match adopt {
+            Some(a) if a.skill == f.name => a.from.as_path(),
+            _ => f.dir.as_path(),
+        })
+        .collect()
 }
 
 /// What the person is asked to trust before the skills are registered (PRD REG-8).
@@ -389,12 +465,13 @@ struct Trust {
 }
 
 impl Trust {
-    fn of(repo_dir: &Path, fresh: &[&Found], brought: &[Brought]) -> Result<Trust> {
+    /// `dirs`: the folder each new skill's working copy is made from.
+    fn of(repo_dir: &Path, dirs: &[&Path], brought: &[Brought]) -> Result<Trust> {
         let licence = skill::licence(repo_dir);
         let mut size = 0;
         let mut scripts = 0;
-        for f in fresh {
-            let (s, c) = skill::size_and_scripts(&f.dir)?;
+        for dir in dirs {
+            let (s, c) = skill::size_and_scripts(dir)?;
             size += s;
             scripts += c;
         }

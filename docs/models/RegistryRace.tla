@@ -134,7 +134,7 @@ AddStep(p, s) ==
      /\ UNCHANGED <<manifest, lock, work, urec, res, saved, holder, intent>>
   \/ /\ pc[p] = "check"           \* after the fetch; before the yes
      /\ IF ll[p][s] = None /\ work[s] # None
-          THEN /\ Finish(p, "fail")       \* "already has a working copy but no lock line"
+          THEN /\ Finish(p, "fail")       \* "already has a working copy, which this add would write over"
                /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved>>
           ELSE /\ Goto(p, IF Fixed THEN "acquire" ELSE "install")
                /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent>>

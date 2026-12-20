@@ -320,7 +320,7 @@ fn update_prints_every_field_of_its_result() {
             "scripts_changed": [{"skill": "pack/debug", "file": "run.sh"}],
             "gone": ["pack/gone"],
             "skipped": [{"skill": "solo/stray", "state": "unmanaged",
-                "way_out": "roj doctor --fix removes it after a backup (roj add --adopt is not built yet)"}],
+                "way_out": "roj add <source> --adopt <path> keeps it, or roj doctor --fix removes it after a backup"}],
             "tools_changed": [],
             "trust": "licence: MIT  scripts: 1  tools: 0  size: 1 KiB",
             "undo": "roj update --undo",

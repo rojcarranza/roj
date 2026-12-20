@@ -425,6 +425,40 @@ fn a_killed_add_is_rolled_back_by_the_next_command() {
     );
 }
 
+/// Source: tech spec `roj add --adopt` with ADR-0037: a kill while adopting a working copy where
+/// it is must roll back to the unmanaged copy and never delete the person's files.
+#[cfg(debug_assertions)]
+#[test]
+fn a_killed_adopt_in_place_leaves_the_persons_copy() {
+    let h = Home::new();
+    let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
+    let mine = skill_md("alpha-skill", "First, in my words.");
+    write(
+        &h.data(),
+        "store/work/machine/alpha/alpha-skill/SKILL.md",
+        &mine,
+    );
+    let work = h.work_copy("alpha", "alpha-skill");
+    killed_everywhere(
+        &h,
+        &[
+            "add",
+            &path_arg(&alpha_repo),
+            "--adopt",
+            &path_arg(&work),
+            "--yes",
+        ],
+    );
+    assert_eq!(
+        skill(&listed(&h), "alpha/alpha-skill").unwrap()["state"],
+        "edited"
+    );
+    assert_eq!(
+        std::fs::read_to_string(work.join("SKILL.md")).unwrap(),
+        mine
+    );
+}
+
 /// Source: design-check finding R2 (CrashRemove): a kill part-way left a skill missing from the store
 /// but still in the lock.
 #[cfg(debug_assertions)]

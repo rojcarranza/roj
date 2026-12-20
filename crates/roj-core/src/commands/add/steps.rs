@@ -1,12 +1,13 @@
 //! The steps of `roj add` that check, copy and save; the caller's `Rollback` undoes them all
 //! on a failure.
 
+use super::adopt::Adopt;
 use crate::atomic_file::{self, Rollback};
 use crate::error::{Error, Kind, Result};
 use crate::index::Target;
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
-use crate::paths::Scope;
+use crate::paths::{Scope, ScopeKind};
 use crate::registry::Ctx;
 use crate::skill::{self, Found};
 use crate::store::Meta;
@@ -100,13 +101,15 @@ pub(super) fn check_wanted(found: &[Found], wanted: &[String], target: &Target) 
 }
 
 /// The skills this call registers: the ones asked for, else the ones the source already
-/// lists, else all; minus those already in the lock.
+/// lists, else all; minus those already in the lock, except the adopted skill, whose lock
+/// line no manifest line asks for (`adopt::check_not_registered`).
 pub(super) fn pick_fresh<'a>(
     found: &'a [Found],
     wanted: &[String],
     existing: Option<&Source>,
     lock: &Lock,
     source: &str,
+    adopting: Option<&str>,
 ) -> Vec<&'a Found> {
     let selected: Vec<&Found> = match (existing, !wanted.is_empty()) {
         (_, true) => found.iter().filter(|f| wanted.contains(&f.name)).collect(),
@@ -118,27 +121,47 @@ pub(super) fn pick_fresh<'a>(
     };
     selected
         .into_iter()
-        .filter(|f| lock.find(&format!("{source}/{}", f.name)).is_none())
+        .filter(|f| {
+            adopting == Some(f.name.as_str())
+                || lock.find(&format!("{source}/{}", f.name)).is_none()
+        })
         .collect()
 }
 
-/// A working copy with no lock line is an unmanaged skill and may hold edits.
+/// A working copy this call did not make may hold edits, so it is never written over: it is
+/// adopted where it is, or the call stops and names how to adopt or remove it. The adopt it
+/// names keeps the call's scope and ref, so it registers the copy where the copy is.
 pub(super) fn check_no_stray_copies(
     ctx: &Ctx,
     scope: &Scope,
     target: &Target,
+    git_ref: Option<&str>,
     fresh: &[&Found],
+    adopt: Option<&Adopt>,
 ) -> Result<()> {
     for f in fresh {
-        if ctx.store().work(&scope.id, &target.name, &f.name).exists() {
+        let work = ctx.store().work(&scope.id, &target.name, &f.name);
+        let adopted_here = adopt.is_some_and(|a| a.skill == f.name && a.is_in_place(&work));
+        if work.exists() && !adopted_here {
             return Err(Error::new(
                 Kind::State,
                 format!(
-                    "{}/{} already has a working copy but no lock line",
+                    "{}/{} already has a working copy, which this add would write over",
                     target.name, f.name
                 ),
             )
-            .next("roj doctor --fix removes it after a backup, then add it again"));
+            .next(format!(
+                "roj add {}{}{} --skill {} --adopt {} keeps it, or roj doctor --fix removes it after a backup",
+                target.repo,
+                if scope.kind == ScopeKind::Project {
+                    " --project"
+                } else {
+                    ""
+                },
+                git_ref.map(|r| format!(" --ref {r}")).unwrap_or_default(),
+                f.name,
+                crate::paths::display(&work)
+            )));
         }
     }
     Ok(())

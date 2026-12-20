@@ -99,6 +99,39 @@ impl Store {
         self.write_meta(scope, source, name, meta)
     }
 
+    /// Copies a fetched skill into its untouched copy only, for a working copy that comes
+    /// from a folder of the person's own (`roj add --adopt`).
+    pub(crate) fn install_pristine(
+        &self,
+        source: &str,
+        name: &str,
+        commit: &str,
+        from: &Path,
+    ) -> Result<()> {
+        replace_dir(from, &self.pristine(source, name, commit))
+    }
+
+    /// The commits of every untouched copy of one skill the store holds, whichever scope
+    /// installed it.
+    pub(crate) fn pristine_commits(&self, source: &str, skill: &str) -> Vec<String> {
+        let prefix = format!("{skill}@");
+        let Ok(entries) = atomic_file::read_dir(self.root.join("pristine").join(source)) else {
+            return Vec::new();
+        };
+        let mut out: Vec<String> = entries
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                name.strip_prefix(&prefix)
+                    .filter(|c| crate::fetch::is_full_commit(c))
+                    .map(str::to_string)
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
     /// Names of the working copies in a scope as `source/skill`.
     pub(crate) fn working_copies(&self, scope: &str) -> Vec<String> {
         let base = self.root.join("work").join(scope);

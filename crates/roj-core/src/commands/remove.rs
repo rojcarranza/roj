@@ -379,7 +379,7 @@ fn check_removable(ctx: &Ctx, chosen: &Chosen<'_>, force: bool) -> Result<()> {
                 Kind::State,
                 format!("{} has a working copy but no manifest line", info.name),
             )
-            .next("roj doctor --fix removes it after a backup"));
+            .next(State::Unmanaged.way_out()));
         }
     }
     if force {

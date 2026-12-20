@@ -39,7 +39,8 @@ mod usage;
 pub use allow::Allowed;
 pub use ask::Ask;
 pub use commands::add::{
-    AddArgs, AddResult, AddedTool, Overlap, PreferArgs, PreferResult, Preferred, add, prefer,
+    AddArgs, AddResult, AddedTool, Adopted, Overlap, PreferArgs, PreferResult, Preferred, add,
+    prefer,
 };
 pub use commands::advise::{AdviseArgs, AdviseResult, Hit, KunNotes, advise};
 pub use commands::check::{CheckArgs, CheckResult, CheckRow, check};
