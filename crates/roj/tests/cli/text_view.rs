@@ -392,3 +392,23 @@ fn route_prints_numbered_steps_and_leaves_out_the_internal_flags() {
         "Next: roj load pack/systematic-debugging"
     );
 }
+
+/// Source: the review of the list view: the Tools table has its own columns, so a mark sits
+/// beside its tool's name and not padded out to the widest skill name above it.
+#[test]
+fn list_tools_keeps_the_mark_beside_the_tool_name() {
+    let h = Home::new();
+    let pack = real_pack(&h);
+    register(&h, &pack);
+    let added = text(&h, &["tool", "add", "git", "--use", "keep history"]);
+    assert_eq!(added.code, 0, "{}", added.err);
+    let r = text(&h, &["list", "--tools"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let tools = r.out.split("Tools\n").nth(1).expect("a Tools section");
+    assert_eq!(
+        tools.lines().next(),
+        Some("  ✓  git  keep history"),
+        "{}",
+        r.out
+    );
+}

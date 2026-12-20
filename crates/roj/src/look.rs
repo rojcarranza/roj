@@ -205,6 +205,8 @@ mod tests {
         assert_eq!(width(&none, Some(120)), 120);
         assert_eq!(width(&none, None), 80);
         assert_eq!(width(&with(&[("ROJ_WIDTH", "wide")]), None), 80);
+        // A row cannot hold a name and a word of prose in less than 20 columns.
+        assert_eq!(width(&with(&[("ROJ_WIDTH", "5")]), None), 20);
     }
 
     #[test]

@@ -227,6 +227,12 @@ impl View {
         self
     }
 
+    /// From here on, each table sizes its own columns again.
+    pub fn own_columns(&mut self) -> &mut View {
+        self.sharing = false;
+        self
+    }
+
     pub fn table(&mut self, rows: Vec<Row>) -> &mut View {
         if !rows.is_empty() {
             self.blocks.push(Block::Table(rows, self.sharing));

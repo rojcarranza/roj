@@ -177,7 +177,9 @@ impl Report for ListResult {
             );
         }
         if let Some(tools) = &self.tools {
-            v.section("Tools")
+            // Its columns are a mark, a name and notes, not the skills' name and description.
+            v.own_columns()
+                .section("Tools")
                 .table(tools.iter().map(ToolRow::row).collect());
         }
         if self
