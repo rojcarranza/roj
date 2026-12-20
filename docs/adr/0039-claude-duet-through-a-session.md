@@ -13,6 +13,7 @@ Duet can message a Claude Code session, including one on the user's computer.
 
 Duet messages the user's own Claude Code session named `roj` on the computer where the first mate lives, and `/roj` there runs the handoff of ADR-0019.
 `roj setup --host claude-duet` writes the account skill `call-roj` into a folder the user names; the user uploads it.
+That file is the one copy in Roj's Claude plugin marketplace (see Update below), which is the usual way to add it.
 `roj mcp` stays local and keeps refusing tools that act outside the machine.
 The user's yes to Roj's plan is given in Duet and passed back; Roj still always waits before a handoff.
 
@@ -30,6 +31,15 @@ Roj hears the user's yes only through Duet and cannot tell it from Duet's own wo
 The journal names the host `claude-duet` only when `roj handoff record` is given it; `/roj` gives the host it runs in.
 ADR-0032's host entries gain a third kind, and ADR-0003's one listed skill holds for hosts that read folders on the computer.
 No call from Duet through this skill has been made; the user's first one is its proof.
+
+## Update, 20 December 2026: the skill comes from a marketplace
+
+Roj's public repository is a Claude plugin marketplace named `roj` with one plugin, `call-roj` (source `plugins/call-roj`), which holds the one copy of the skill that `roj setup` embeds.
+The user adds the marketplace in Claude once and later versions arrive by themselves; `roj setup --host claude-duet --dir` stays as the offline way.
+The `roj` skill never enters the plugin.
+Skills and plugins on the account also sync into signed-in Claude Code sessions, so `call-roj` tells a session that can run commands to use `/roj` and stop.
+The session is a Code session named `roj` in Claude Desktop, with Settings, Code, Remote Control set to Continue and start new sessions, instead of `claude --remote-control roj` after every restart.
+The plugin sets no version, so each commit to the repository is a new version.
 
 ## Traces to
 

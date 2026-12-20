@@ -314,7 +314,7 @@ Roj:   Sent. Your first mate replied: "Starting three tasks, one per service."
 The handoff is not offered inside a crew task, on a computer with no `infinitary-axi`, or where Infinitary's local door is not open, such as a work computer or a first mate's computer with the app closed: the command works only through that door.
 
 **Handoff, from Claude Duet.**
-It needs the `call-roj` skill on the user's Claude account and a session opened with `claude --remote-control roj` on the computer where the first mate lives.
+It needs the `call-roj` skill on the user's Claude account (the `roj` marketplace, added once) and a Code session named `roj` in Claude Desktop on the computer where the first mate lives.
 
 ```text
 You:   Call Roj: add a dark mode to the docs site and open a pull request.

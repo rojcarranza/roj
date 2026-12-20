@@ -50,7 +50,7 @@ Where no terminal can ask, such as an agent's shell, it registers the other eigh
 Then type `/roj` in your agent and say what you want done.
 Coming from the old tool?
 Run `roj import --from-old`.
-Claude Duet can call Roj too, through a Claude Code session on your computer: see [Calling Roj from Claude Duet](docs/usage.md#calling-roj-from-claude-duet).
+Claude Duet can call Roj too, through a Claude Code session on your computer: add the `rojcarranza/roj` plugin marketplace in Claude once (it holds `call-roj`), then see [Calling Roj from Claude Duet](docs/usage.md#calling-roj-from-claude-duet).
 
 ## Usage
 
