@@ -906,6 +906,7 @@ dependencies = [
 name = "roj"
 version = "1.0.0"
 dependencies = [
+ "anstream",
  "anstyle",
  "assert_cmd",
  "clap",

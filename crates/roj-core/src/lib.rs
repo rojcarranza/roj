@@ -103,4 +103,4 @@ pub use profile::StoreKind;
 pub use registry::Ctx;
 pub use state::State;
 pub use tool::ToolKind;
-pub use view::{Cell, Color, Line, Mark, Row, Span, Style, View, error_lines};
+pub use view::{Cell, Color, Line, Mark, Row, Span, Style, View, error_lines, plain};

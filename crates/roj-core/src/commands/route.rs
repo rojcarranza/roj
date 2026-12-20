@@ -17,7 +17,7 @@ use crate::rank::{self, rank, words_of_name};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::state::State;
 use crate::tool;
-use crate::view::{Cell, Mark, Row, Style, View};
+use crate::view::{Cell, Mark, Row, View};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -511,7 +511,7 @@ impl Report for RouteResult {
                         }
                         Row::new(vec![
                             Cell::name(t.name.clone()),
-                            Cell::styled(notes.join(", "), Style::DIM),
+                            Cell::dim(notes.join(", ")),
                             Cell::prose(t.use_line.clone()),
                         ])
                     })
@@ -531,7 +531,10 @@ impl Report for RouteResult {
         context.push(format!("profile {}", self.profile));
         context.extend(ask.map(str::to_string));
         v.context(context.join(" · "));
-        v.next(self.next_step.clone(), None);
+        // "Answer without a skill" is advice to the agent; a person has nothing to run.
+        if !self.none_fits {
+            v.next(self.next_step.clone(), None);
+        }
     }
 
     fn lines(&self) -> Vec<String> {
@@ -585,5 +588,46 @@ impl Report for RouteResult {
 
     fn next(&self) -> Option<String> {
         Some(self.next_step.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the review of the route view: a person is never told to run "answer without a
+    //! skill"; the agent's next step stays. Layer: unit, because both come from one result.
+    use super::*;
+    use crate::view::plain;
+
+    fn nothing_fits() -> RouteResult {
+        RouteResult {
+            need: "paint the shed".into(),
+            kind: "work".into(),
+            project: String::new(),
+            host: String::new(),
+            profile: "default".into(),
+            playbook: None,
+            candidates: Vec::new(),
+            tools: Vec::new(),
+            none_fits: true,
+            ask: "never".into(),
+            next_step: "answer without a skill, and say that none fits".into(),
+        }
+    }
+
+    #[test]
+    fn nothing_that_fits_leaves_the_person_no_next_line_but_the_agent_its_step() {
+        let result = nothing_fits();
+        let mut v = View::new();
+        result.view(&mut v);
+        let text = plain(&v.lines(80));
+        assert!(
+            text.starts_with("· Nothing registered fits \"paint the shed\""),
+            "{text}"
+        );
+        assert!(!text.contains("Next:"), "{text}");
+        assert_eq!(
+            result.next().as_deref(),
+            Some("answer without a skill, and say that none fits")
+        );
     }
 }

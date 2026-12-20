@@ -150,18 +150,16 @@ impl Report for SearchResult {
                 notes.join(", ")
             })
             .collect();
-        let any_notes = notes.iter().any(|n| !n.is_empty());
         v.table(
             self.matches
                 .iter()
                 .zip(&notes)
                 .map(|(m, note)| {
-                    let mut cells = vec![Cell::name(m.name.clone())];
-                    if any_notes {
-                        cells.push(Cell::dim(note.clone()));
-                    }
-                    cells.push(Cell::prose(m.about.clone()));
-                    Row::new(cells)
+                    Row::new(vec![
+                        Cell::name(m.name.clone()),
+                        Cell::dim(note.clone()),
+                        Cell::prose(m.about.clone()),
+                    ])
                 })
                 .collect(),
         );

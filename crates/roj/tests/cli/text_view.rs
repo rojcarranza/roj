@@ -297,18 +297,11 @@ fn a_text_error_is_on_standard_error_with_a_hint_and_without_the_kind() {
     );
 }
 
-/// Source: the plan's rule that agent and JSON errors stay as they are.
+/// Source: the plan's rule that JSON errors stay as they are; the agent error is owned by
+/// `agent_lines`.
 #[test]
-fn the_same_error_in_agent_and_json_keeps_its_kind_and_message() {
+fn a_json_error_keeps_its_kind_message_and_next() {
     let h = Home::new();
-    let agent = ran(h
-        .roj()
-        .env("ROJ_FORMAT", "agent")
-        .args(["show", "nothing/here"]));
-    assert_eq!(
-        agent.err,
-        "error: not-found\nmessage: no skill or tool named nothing/here\nnext: roj search here --known\n"
-    );
     let json = ran(h.roj().args(["show", "nothing/here"]));
     assert_eq!(
         json.out,

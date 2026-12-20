@@ -7,7 +7,7 @@ mod look;
 use clap::Parser;
 use cli::{Cli, FormatArg};
 use roj_core::{Error, Format, Kind, Output, error_lines, render_error};
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
 fn env(name: &str) -> Option<String> {
@@ -37,6 +37,23 @@ fn format_for(agent: bool, flag: Option<&str>) -> Format {
     look::pick_format(agent, flag, std::io::stdout().is_terminal(), &env)
 }
 
+/// Writes `text` to a stream. Painted text goes through `anstream`, which turns on escape
+/// codes in a Windows console that has them off and draws them the old way where it cannot;
+/// plain text goes out as it is. A closed pipe is not an error worth a message.
+fn emit<S>(stream: S, text: &str, color: bool)
+where
+    S: anstream::stream::RawStream + anstream::stream::AsLockedWrite,
+{
+    let choice = if color {
+        anstream::ColorChoice::Always
+    } else {
+        anstream::ColorChoice::Never
+    };
+    let mut out = anstream::AutoStream::new(stream, choice);
+    let _ = out.write_all(text.as_bytes());
+    let _ = out.flush();
+}
+
 /// Prints an error where its format sends it: JSON on standard output, which is where a
 /// script reads it; the rest on standard error.
 #[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own errors
@@ -44,12 +61,13 @@ fn print_error(err: &Error, format: Format, look: &Look) {
     match format {
         Format::Json => print!("{}", render_error(err, format)),
         Format::Agent => eprint!("{}", render_error(err, format)),
-        Format::Text => eprint!(
-            "{}",
-            look::paint(
+        Format::Text => emit(
+            std::io::stderr(),
+            &look::paint(
                 &error_lines(&err.message, err.next.as_deref(), look.width),
-                look.color_err
-            )
+                look.color_err,
+            ),
+            look.color_err,
         ),
     }
 }
@@ -79,7 +97,9 @@ fn usage_error(e: &clap::Error) -> ExitCode {
     let err = Error::new(Kind::Usage, first).next("roj --help");
     match format {
         // A person keeps clap's own message, with its colour when the terminal has it.
-        Format::Text if look.color_err => eprint!("{}", e.render().ansi()),
+        Format::Text if look.color_err => {
+            emit(std::io::stderr(), &e.render().ansi().to_string(), true);
+        }
         Format::Text => eprint!("{message}"),
         _ => print_error(&err, format, &look),
     }
@@ -118,7 +138,12 @@ fn main() -> ExitCode {
     match commands::run(&cli) {
         Ok(out) => {
             if !cli.quiet || out.exit_code() != 0 {
-                print!("{}", render(&out, format, &look));
+                let text = render(&out, format, &look);
+                if format == Format::Text {
+                    emit(std::io::stdout(), &text, look.color_out);
+                } else {
+                    print!("{text}");
+                }
             }
             ExitCode::from(out.exit_code())
         }

@@ -3,7 +3,7 @@
 //! lines; every decision about the terminal is made here.
 
 use anstyle::{AnsiColor, Effects, Style as Ansi};
-use roj_core::{Color, Format, Line, Style};
+use roj_core::{Color, DEFAULT_WIDTH, Format, Line, Style, plain};
 use std::fmt::Write as _;
 
 /// A way to read the environment, so the rules below are tested without touching it.
@@ -19,8 +19,6 @@ const AGENT_MARKERS: [&str; 6] = [
     "CODEX_SANDBOX",
 ];
 
-/// The width when no terminal and no `ROJ_WIDTH` says otherwise.
-const UNKNOWN_WIDTH: usize = 80;
 /// Narrower than this and a row cannot hold a name and a word of prose.
 const NARROWEST: usize = 20;
 
@@ -70,7 +68,7 @@ pub(crate) fn width(env: Env, terminal: Option<usize>) -> usize {
     env("ROJ_WIDTH")
         .and_then(|w| w.trim().parse::<usize>().ok())
         .or(terminal)
-        .unwrap_or(UNKNOWN_WIDTH)
+        .unwrap_or(DEFAULT_WIDTH)
         .max(NARROWEST)
 }
 
@@ -98,6 +96,9 @@ fn ansi(style: Style) -> Ansi {
 /// The lines as text, each ending in a newline, with escape codes when `color` is on.
 /// Spaces at the end of a line are dropped so a padded last column leaves no trailing blanks.
 pub(crate) fn paint(lines: &[Line], color: bool) -> String {
+    if !color {
+        return plain(lines);
+    }
     let mut out = String::new();
     for line in lines {
         let mut spans: Vec<(String, Style)> =
@@ -111,11 +112,11 @@ pub(crate) fn paint(lines: &[Line], color: bool) -> String {
             }
         }
         for (text, style) in spans {
-            if color && style != Style::PLAIN {
+            if style == Style::PLAIN {
+                out.push_str(&text);
+            } else {
                 let s = ansi(style);
                 let _ = write!(out, "{s}{text}{s:#}");
-            } else {
-                out.push_str(&text);
             }
         }
         out.push('\n');

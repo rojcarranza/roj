@@ -132,6 +132,7 @@ impl Report for ListResult {
         for r in &self.skills {
             groups.entry(r.source.as_str()).or_default().push(r);
         }
+        v.share_columns();
         for (source, rows) in groups {
             let commit = rows[0].commit.as_deref().map(short);
             let same = rows

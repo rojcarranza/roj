@@ -53,20 +53,11 @@ fn a_pipe_with_no_format_gets_the_old_lines() {
     );
 }
 
-/// Source: the plan's format rule, "a known agent marker gives agent": with a marker set and
-/// `--format text` not asked for, the lines are the old ones; `--format text` still wins.
+/// Source: the plan's format rule: `--format text` wins over a known agent marker. The marker
+/// rule itself is owned by `look::tests`, which the unit test there covers for every marker.
 #[test]
-fn an_agent_marker_keeps_the_old_lines_and_a_flag_still_wins() {
+fn format_text_still_wins_over_an_agent_marker() {
     let h = Home::new();
-    let o = h
-        .roj()
-        .env_remove("ROJ_FORMAT")
-        .env("CLAUDECODE", "1")
-        .args(["tool", "list"])
-        .output()
-        .unwrap();
-    let out = String::from_utf8(o.stdout).unwrap();
-    assert!(out.starts_with("tools[0]:\n"), "{out}");
     let o = h
         .roj()
         .env("CLAUDECODE", "1")

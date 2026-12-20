@@ -11,6 +11,7 @@ repository = "https://github.com/rojcarranza/roj"
 
 [workspace.dependencies]
 clap = { version = "4", features = ["derive", "env", "wrap_help"] }
+anstream = "1"
 anstyle = "1"
 terminal_size = "0.4"
 unicode-width = "0.2"

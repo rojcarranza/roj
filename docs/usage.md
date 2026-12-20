@@ -1,6 +1,7 @@
 # Usage
 
 Every command takes `--format json` for stable keys or `--agent` for compact lines, and prints paths with forward slashes on Windows.
+Every command is listed here; its inputs, output and failure cases are in [tech-spec.md](tech-spec.md#roj-add).
 
 ## What you see in a terminal
 
@@ -13,7 +14,6 @@ Colour shows only in a terminal: green `✓`, yellow `!` and red `✗` marks, bo
 Set `NO_COLOR`, pass `--no-color`, or use `TERM=dumb` to turn it off; `CLICOLOR_FORCE=1` turns it on for a pipe.
 The view fits the terminal's width; `ROJ_WIDTH=100` sets another.
 A font that lacks `✓` shows a box in its place.
-Every command is listed here; its inputs, output and failure cases are in [tech-spec.md](tech-spec.md#roj-add).
 
 ## Commands
 

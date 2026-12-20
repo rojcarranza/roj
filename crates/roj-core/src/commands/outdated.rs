@@ -153,9 +153,12 @@ impl Report for OutdatedResult {
                 format!("Could not check {} of {total} sources", self.failed.len()),
             );
         }
+        // Furthest behind first, an unknown count last, so the source that needs you most leads.
+        let mut by_need: Vec<&OutdatedRow> = self.outdated.iter().collect();
+        by_need.sort_by_key(|r| std::cmp::Reverse(r.behind));
         v.table(
-            self.outdated
-                .iter()
+            by_need
+                .into_iter()
                 .map(|r| {
                     let behind = match r.behind {
                         Some(n) => format!(
@@ -285,4 +288,46 @@ fn compare(
         changed: changed.into_iter().collect(),
         edited,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the review of the outdated view: the source furthest behind comes first.
+    //! Layer: unit, because the order is a pure function of the rows.
+    use super::*;
+    use crate::view::plain;
+
+    fn row(source: &str, behind: Option<u64>) -> OutdatedRow {
+        OutdatedRow {
+            source: source.into(),
+            scope: ScopeKind::Machine,
+            upstream: String::new(),
+            upstream_short: String::new(),
+            behind,
+            changed: Vec::new(),
+            edited: 0,
+        }
+    }
+
+    #[test]
+    fn the_source_furthest_behind_leads_and_an_unknown_count_comes_last() {
+        let result = OutdatedResult {
+            outdated: vec![
+                row("one", Some(1)),
+                row("unknown", None),
+                row("many", Some(40)),
+            ],
+            current: Vec::new(),
+            failed: Vec::new(),
+        };
+        let mut v = View::new();
+        result.view(&mut v);
+        let text = plain(&v.lines(100));
+        let order: Vec<&str> = text
+            .lines()
+            .filter_map(|l| l.trim_start().split("  ").next())
+            .filter(|n| ["one", "unknown", "many"].contains(n))
+            .collect();
+        assert_eq!(order, ["many", "one", "unknown"], "{text}");
+    }
 }

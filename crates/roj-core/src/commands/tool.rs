@@ -179,6 +179,11 @@ impl ToolRow {
         }
     }
 
+    /// The tool is missing, or a script that is not allowed to run, or changed since it was.
+    fn needs_you(&self) -> bool {
+        !self.found || matches!(self.allowed, Some(Allowed::NotAllowed | Allowed::Changed))
+    }
+
     /// The row a person reads: a mark, the name, what needs saying, then what it is for.
     pub(crate) fn row(&self) -> Row {
         let mut notes: Vec<&str> = Vec::new();
@@ -196,9 +201,7 @@ impl ToolRow {
         if self.outside {
             notes.push("asks first");
         }
-        let mark = if !self.found
-            || matches!(self.allowed, Some(Allowed::NotAllowed | Allowed::Changed))
-        {
+        let mark = if self.needs_you() {
             Mark::Attention
         } else {
             Mark::Ok
@@ -232,13 +235,7 @@ impl ToolRow {
 
 impl Report for ToolListResult {
     fn view(&self, v: &mut View) {
-        let attention = self
-            .tools
-            .iter()
-            .filter(|t| {
-                !t.found || matches!(t.allowed, Some(Allowed::NotAllowed | Allowed::Changed))
-            })
-            .count();
+        let attention = self.tools.iter().filter(|t| t.needs_you()).count();
         if self.tools.is_empty() {
             v.answer(Mark::Nothing, "No tools are registered");
         } else {

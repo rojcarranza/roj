@@ -396,7 +396,7 @@ A command with no designed view yet shows its agent lines as they are, so comman
 - Errors go to standard error as `error: <message>` in red, then `hint: <next>` wrapped under the label. The kind name stays in the exit code and in the agent and JSON errors, which do not change. A usage error keeps clap's own message.
 - `roj --help` groups the commands under Skills, Runs, Tools, History and notes, and Setting up.
 
-**Colour.** Colour is on only when the text view goes to a terminal. `NO_COLOR` (not empty), `--no-color` and `TERM=dumb` turn it off and win over `CLICOLOR_FORCE=1`, which turns it on away from a terminal. Marks stay without colour. Bold marks answers and headings, dim marks secondary facts and cyan marks a command to run.
+**Colour.** Colour is on only when the text view goes to a terminal. `NO_COLOR` (not empty), `--no-color` and `TERM=dumb` turn it off and win over `CLICOLOR_FORCE=1`, which turns it on away from a terminal. With colour off, the marks still show. Bold marks answers and headings, dim marks secondary facts and cyan marks a command to run.
 
 **Exit codes.** `0` success; `1` failed (I/O, network, Git); `2` usage; `3` refused by a rule (not registered, not allowed, no yes, a dependency); `4` conflict (a merge conflict or a recorded conflict); `5` not found. `roj run` exits with the tool's own code once the tool has started; Roj's own refusals use `3`, and a refusal is told apart from a tool's own exit `3` by its error object (`kind`, `message`, `next`) on standard output with `--format json`, or the error and `next:` lines on standard error otherwise.
 

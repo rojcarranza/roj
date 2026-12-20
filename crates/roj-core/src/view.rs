@@ -4,8 +4,9 @@
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-/// Two spaces between columns, and before a table's or a list's rows.
+/// Two spaces between columns, and after a pair's or a group's label.
 const GAP: &str = "  ";
+/// Two spaces before the rows of a table, a list of pairs or a list of groups.
 const INDENT: &str = "  ";
 /// A prose column never gets less than this, so a long name beside it cannot squeeze it away.
 const MIN_PROSE: usize = 12;
@@ -119,10 +120,6 @@ impl Cell {
         Cell::Spans(vec![Span::new(text, Style::DIM)])
     }
 
-    pub fn styled(text: impl Into<String>, style: Style) -> Cell {
-        Cell::Spans(vec![Span::new(text, style)])
-    }
-
     pub fn prose(text: impl Into<String>) -> Cell {
         Cell::Prose(text.into())
     }
@@ -172,8 +169,7 @@ enum Block {
     Answer(Mark, String),
     Title(String),
     Heading(String, Option<String>),
-    Prose(String),
-    Table(Vec<Row>),
+    Table(Vec<Row>, bool),
     Pairs(Vec<(String, Vec<Span>)>),
     Context(String),
     Next(String, Option<String>),
@@ -182,11 +178,12 @@ enum Block {
     Groups(Vec<(String, Vec<String>)>),
 }
 
-/// What a command says to a person, built block by block. A block with nothing to say is
-/// left out by the command, not here.
+/// What a command says to a person, built block by block. A table, a list of pairs or a list
+/// of groups with no rows is dropped here; the other blocks always show.
 #[derive(Debug, Clone, Default)]
 pub struct View {
     blocks: Vec<Block>,
+    sharing: bool,
 }
 
 impl View {
@@ -206,12 +203,13 @@ impl View {
         self
     }
 
-    /// A bold heading, with a dim note beside it.
+    /// A bold heading.
     pub fn section(&mut self, title: impl Into<String>) -> &mut View {
         self.blocks.push(Block::Heading(title.into(), None));
         self
     }
 
+    /// A bold heading with a dim note beside it.
     pub fn section_noted(
         &mut self,
         title: impl Into<String>,
@@ -222,15 +220,16 @@ impl View {
         self
     }
 
-    /// A sentence or more of prose, cut to the width.
-    pub fn prose(&mut self, text: impl Into<String>) -> &mut View {
-        self.blocks.push(Block::Prose(text.into()));
+    /// From here on, tables line their columns up with each other, so the rows of tables under
+    /// separate headings read as one list.
+    pub fn share_columns(&mut self) -> &mut View {
+        self.sharing = true;
         self
     }
 
     pub fn table(&mut self, rows: Vec<Row>) -> &mut View {
         if !rows.is_empty() {
-            self.blocks.push(Block::Table(rows));
+            self.blocks.push(Block::Table(rows, self.sharing));
         }
         self
     }
@@ -287,8 +286,19 @@ impl View {
     pub fn lines(&self, width: usize) -> Vec<Line> {
         let mut out: Vec<Line> = Vec::new();
         let mut previous: Option<&Block> = None;
+        let mut shared: Vec<usize> = Vec::new();
         for block in &self.blocks {
-            let produced = layout(block, width);
+            if let Block::Table(rows, true) = block {
+                for (i, w) in column_widths(rows).into_iter().enumerate() {
+                    if i == shared.len() {
+                        shared.push(0);
+                    }
+                    shared[i] = shared[i].max(w);
+                }
+            }
+        }
+        for block in &self.blocks {
+            let produced = layout(block, width, &shared);
             if produced.is_empty() {
                 continue;
             }
@@ -311,7 +321,7 @@ fn blank_between(prev: &Block, next: &Block) -> bool {
         (prev, next),
         (Block::Raw(_), Block::Raw(_))
             | (Block::Heading(..), _)
-            | (Block::Title(_), Block::Prose(_) | Block::Wrapped(_))
+            | (Block::Title(_), Block::Wrapped(_))
             | (Block::Answer(..), Block::Context(_))
             | (Block::Answer(..) | Block::Context(_), Block::Next(..))
     )
@@ -321,7 +331,7 @@ fn plain_line(text: &str, style: Style) -> Line {
     vec![Span::new(text, style)]
 }
 
-fn layout(block: &Block, width: usize) -> Vec<Line> {
+fn layout(block: &Block, width: usize, shared: &[usize]) -> Vec<Line> {
     match block {
         Block::Answer(mark, text) => {
             let mut line = Line::new();
@@ -341,11 +351,9 @@ fn layout(block: &Block, width: usize) -> Vec<Line> {
             }
             vec![line]
         }
-        Block::Prose(text) => vec![plain_line(
-            &cut(text, width.saturating_sub(1)),
-            Style::PLAIN,
-        )],
-        Block::Table(rows) => table_lines(rows, width),
+        Block::Table(rows, sharing) => {
+            table_lines(rows, width, if *sharing { shared } else { &[] })
+        }
         Block::Pairs(pairs) => {
             let label_width = pairs.iter().map(|(l, _)| l.width()).max().unwrap_or(0);
             pairs
@@ -373,7 +381,7 @@ fn layout(block: &Block, width: usize) -> Vec<Line> {
             vec![line]
         }
         Block::Raw(lines) => lines.iter().map(|l| plain_line(l, Style::PLAIN)).collect(),
-        Block::Wrapped(text) => wrap(text, width.saturating_sub(1), "")
+        Block::Wrapped(text) => wrap(text, width.saturating_sub(1))
             .iter()
             .map(|l| plain_line(l, Style::PLAIN))
             .collect(),
@@ -384,7 +392,7 @@ fn layout(block: &Block, width: usize) -> Vec<Line> {
             let mut out = Vec::new();
             for (label, names) in groups {
                 let text = names.join(", ");
-                for (n, part) in wrap(&text, room, "").iter().enumerate() {
+                for (n, part) in wrap(&text, room).iter().enumerate() {
                     let shown = if n == 0 { label.as_str() } else { "" };
                     out.push(vec![
                         Span::new(INDENT, Style::PLAIN),
@@ -409,10 +417,10 @@ fn spans_width(spans: &[Span]) -> usize {
     spans.iter().map(|s| s.text.width()).sum()
 }
 
-fn table_lines(rows: &[Row], width: usize) -> Vec<Line> {
+/// A column is as wide as its widest cell that is not prose; prose in the last column of a
+/// row takes what is left of the line.
+fn column_widths(rows: &[Row]) -> Vec<usize> {
     let columns = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
-    // A column is as wide as its widest cell that is not prose; prose in the last column of a
-    // row takes what is left of the line.
     let mut widths = vec![0usize; columns];
     for row in rows {
         for (i, cell) in row.cells.iter().enumerate() {
@@ -421,6 +429,15 @@ fn table_lines(rows: &[Row], width: usize) -> Vec<Line> {
                 widths[i] = widths[i].max(spans_width(&cell.spans()));
             }
         }
+    }
+    widths
+}
+
+/// `shared` holds the column widths of the tables that line up with each other, or is empty.
+fn table_lines(rows: &[Row], width: usize, shared: &[usize]) -> Vec<Line> {
+    let mut widths = column_widths(rows);
+    for (w, s) in widths.iter_mut().zip(shared) {
+        *w = (*w).max(*s);
     }
     let mut out = Vec::new();
     for row in rows {
@@ -436,7 +453,8 @@ fn table_lines(rows: &[Row], width: usize) -> Vec<Line> {
             let cell_width = spans_width(&spans);
             line.extend(spans);
             used += cell_width;
-            if !last {
+            // A column with nothing in it for every row takes no gap either.
+            if !last && widths[i] > 0 {
                 let fill = widths[i].saturating_sub(cell_width);
                 let gap = format!("{}{GAP}", " ".repeat(fill));
                 used += gap.width();
@@ -488,7 +506,7 @@ pub(crate) fn state_words(state: crate::state::State) -> &'static str {
 
 /// `text` broken on spaces into lines of at most `room` columns; a word longer than that
 /// stays whole on a line of its own.
-fn wrap(text: &str, room: usize, lead: &str) -> Vec<String> {
+fn wrap(text: &str, room: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
     for word in text.split_whitespace() {
@@ -503,7 +521,7 @@ fn wrap(text: &str, room: usize, lead: &str) -> Vec<String> {
     if !current.is_empty() {
         lines.push(current);
     }
-    lines.into_iter().map(|l| format!("{lead}{l}")).collect()
+    lines
 }
 
 /// A path as a person reads it: the home folder is `~` on macOS and Linux; Windows keeps the
@@ -557,39 +575,26 @@ fn friendly_date_at(text: &str, now: i64) -> String {
 /// An error as a person reads it: what went wrong in red, then the way out. The hint wraps at
 /// `width` on word breaks and is never cut; a long word stays whole.
 pub fn error_lines(message: &str, hint: Option<&str>, width: usize) -> Vec<Line> {
+    const LABEL: &str = "hint: ";
     let mut lines = vec![plain_line(&format!("error: {message}"), Style::RED)];
     if let Some(hint) = hint {
-        const LABEL: &str = "hint: ";
-        let room = width.saturating_sub(LABEL.width()).max(MIN_PROSE);
-        let mut current = String::new();
-        let mut first = true;
-        let mut emit = |text: &str, first: &mut bool| {
-            let lead = if *first { LABEL } else { "      " };
+        let room = width
+            .saturating_sub(1)
+            .saturating_sub(LABEL.width())
+            .max(MIN_PROSE);
+        for (n, part) in wrap(hint, room).iter().enumerate() {
+            let lead = if n == 0 { LABEL } else { "      " };
             lines.push(vec![
                 Span::new(lead, Style::DIM),
-                Span::new(text, Style::PLAIN),
+                Span::new(part.clone(), Style::PLAIN),
             ]);
-            *first = false;
-        };
-        for word in hint.split_whitespace() {
-            if !current.is_empty() && current.width() + 1 + word.width() > room {
-                emit(&current, &mut first);
-                current.clear();
-            }
-            if !current.is_empty() {
-                current.push(' ');
-            }
-            current.push_str(word);
-        }
-        if !current.is_empty() {
-            emit(&current, &mut first);
         }
     }
     lines
 }
 
 /// The lines without any style, one string per line, as a file or a test reads them.
-pub(crate) fn plain(lines: &[Line]) -> String {
+pub fn plain(lines: &[Line]) -> String {
     let mut out = String::new();
     for line in lines {
         for span in line {
@@ -653,6 +658,47 @@ mod tests {
         ]);
         let text = plain(&v.lines(80));
         assert_eq!(text, "  ✓  format    0\n  ✗  lint-all  101\n");
+    }
+
+    /// Source: the review of the list view: skills under separate source headings read as one
+    /// list, so the second column starts in the same place under each.
+    #[test]
+    fn tables_that_share_columns_line_up_under_their_own_headings() {
+        let table = |name: &str| vec![Row::new(vec![Cell::name(name), Cell::dim("note")])];
+        let mut v = View::new();
+        v.share_columns()
+            .section("a")
+            .table(table("x"))
+            .section("b")
+            .table(table("longer-name"));
+        assert_eq!(
+            plain(&v.lines(80)),
+            "a\n  x            note\n\nb\n  longer-name  note\n"
+        );
+        let mut v = View::new();
+        v.section("a")
+            .table(table("x"))
+            .section("b")
+            .table(table("longer-name"));
+        assert_eq!(
+            plain(&v.lines(80)),
+            "a\n  x  note\n\nb\n  longer-name  note\n"
+        );
+    }
+
+    /// Source: the review of the search view: a column empty in every row leaves no gap.
+    #[test]
+    fn a_column_empty_in_every_row_takes_no_space() {
+        let mut v = View::new();
+        v.table(vec![
+            Row::new(vec![Cell::name("a"), Cell::dim(""), Cell::prose("about a")]),
+            Row::new(vec![
+                Cell::name("bb"),
+                Cell::dim(""),
+                Cell::prose("about b"),
+            ]),
+        ]);
+        assert_eq!(plain(&v.lines(80)), "  a   about a\n  bb  about b\n");
     }
 
     #[test]
