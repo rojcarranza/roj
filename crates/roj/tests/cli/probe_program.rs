@@ -16,7 +16,18 @@ fn main() {
     if code.is_some() {
         args.remove(0);
     }
+    // A test changes the script while the program waits: it says it started, then blocks until
+    // the test writes a line to its standard input, which `roj run` passes through.
+    if std::env::var_os("PROBE_PAUSE").is_some() {
+        println!("started");
+        std::io::stdout().flush().unwrap();
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+    }
     let mut out = std::io::stdout().lock();
+    if std::env::var_os("PROBE_READ_FIRST").is_some() {
+        let text = std::fs::read_to_string(&args[0]).unwrap();
+        writeln!(out, "content:{}", text.trim_end()).unwrap();
+    }
     for a in &args {
         writeln!(out, "arg:{}", a.to_string_lossy()).unwrap();
     }

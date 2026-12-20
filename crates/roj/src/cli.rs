@@ -1,4 +1,5 @@
-//! The program's own flags, which every command accepts.
+//! The program's own flags, which every command accepts except `--version`, which only
+//! `roj --version` takes.
 
 use crate::commands::Cmd;
 use clap::{Parser, ValueEnum};
@@ -11,7 +12,8 @@ use std::path::PathBuf;
 #[command(name = "roj", about = "Find, load and keep track of the skills your AI coding agents use", version = env!("CARGO_PKG_VERSION"), disable_version_flag = true)]
 pub(crate) struct Cli {
     /// Print the version and the commit this program was built from
-    #[arg(short = 'V', long = "version", global = true)]
+    // Not global: `roj tool allow --version <hash>` names a script version with the same word.
+    #[arg(short = 'V', long = "version")]
     pub(crate) show_version: bool,
     /// Output format; the default is text on a terminal and agent otherwise
     #[arg(long, global = true, value_enum, env = "ROJ_FORMAT")]

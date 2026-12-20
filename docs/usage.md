@@ -89,7 +89,7 @@ When a new skill can do a job another registered skill already does, `roj add` n
 
 A tool is a program on your path or a script a collection brings in `tools/<name>.toml`.
 Roj never installs a program, and adding or updating a collection runs none of its scripts.
-A script is stored at the collection's commit; `roj tool allow` allows that one version, and a changed script loses its allow until you read it and allow it again.
+A script is stored at the collection's commit; `roj tool allow <name> --version <version>` allows that one version, the one `roj show` printed, and refuses if the stored script is another version by now; a changed script loses its allow until you read it and allow it again. `roj run` copies the script to a private folder, checks the copy against the lock and the allow list, and starts the copy, so an update during the start cannot change what runs.
 `roj run [--run <id>] <tool> [arguments]` (Roj's flags go before the tool; everything after it is the tool's) refuses a name that is not registered, a script not allowed at this version, and a tool that acts outside the machine when the run's plan has no yes, and names the next step each time.
 Otherwise it starts the tool with your arguments as given and no shell, passes its output and exit code through unchanged, saves a capped copy of the output in the run ledger and counts the tool once in the journal.
 A program an agent starts itself still works but is not recorded; the host's own permission prompt stays the real stop.
