@@ -163,7 +163,7 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
             ToolCmd::Add(a) => Output::of(&roj_core::tool_add(&ctx, &a.to_core(scope))?),
             ToolCmd::List => Output::of(&roj_core::tool_list(&ctx, &tool::list(scope))?),
             ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(&ctx, &n.to_remove(scope))?),
-            ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(&ctx, &n.to_allow())?),
+            ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(&ctx, &n.to_core())?),
         },
         // The tool's own output is the result, so `main` runs it through `run_tool`.
         Cmd::Run(_) => Err(Error::new(Kind::Internal, "roj run is started by main")),

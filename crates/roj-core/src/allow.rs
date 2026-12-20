@@ -92,6 +92,26 @@ impl AllowList {
             .find(|e| e.name == name && e.hash == hash)
     }
 
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    /// The entries of the named scripts, as they are now.
+    pub(crate) fn entries_of(&self, names: &[String]) -> Vec<AllowEntry> {
+        self.entries
+            .iter()
+            .filter(|e| names.contains(&e.name))
+            .cloned()
+            .collect()
+    }
+
+    /// Puts the named scripts' entries back as `kept` holds them: any entry they have now
+    /// goes, so an allow given since is withdrawn.
+    pub(crate) fn restore(&mut self, names: &[String], kept: &[AllowEntry]) {
+        self.entries.retain(|e| !names.contains(&e.name));
+        self.entries.extend(kept.iter().cloned());
+    }
+
     /// Allows one version, replacing any earlier allow of the same script.
     pub(crate) fn put(&mut self, entry: AllowEntry) {
         self.entries.retain(|e| e.name != entry.name);

@@ -171,8 +171,8 @@ registered 2 skills, 3 tools
 scripts: 2, not allowed yet
 $ roj run pr-checks 412
 refused: script pr-checks is new at 9f2c1ab
-next: roj show pr-checks, then roj tool allow pr-checks
-$ roj tool allow pr-checks
+next: roj show pr-checks, then roj tool allow pr-checks --version <the version roj show prints>
+$ roj tool allow pr-checks --version sha256:4c2e...
 allowed pr-checks at 9f2c1ab
 ```
 
@@ -223,7 +223,7 @@ next: roj update superpowers
 3. A conflict writes nothing for that skill and names the file; the others still update, the run exits `4`, and `roj update --strict` makes any conflict stop the whole update.
    `roj update <source>/<skill> --resolve mine` or `--resolve theirs` merges that skill again, keeping one side's lines where both changed the same lines.
 4. A changed script needs a yes before the update writes it; the update lists each skill with the files upstream changed, shows a changed tool script's lines, and a script that was allowed loses its allow, so `roj run` refuses it until `roj tool allow`.
-5. `roj update --undo` restores the lock, the store and the allow state as they were.
+5. `roj update --undo` restores the lock, the store and the allow state as they were: the update's undo record keeps the allows of the tools it changed, so an allow given to the new script meanwhile goes and the old one comes back.
 
 ## 8. Remove
 

@@ -211,7 +211,12 @@ impl Report for ToolListResult {
         self.tools
             .iter()
             .find(|t| t.allowed.is_some_and(|a| a != Allowed::Allowed))
-            .map(|t| format!("roj show {}, then roj tool allow {}", t.name, t.name))
+            .map(|t| {
+                format!(
+                    "roj show {0}, then roj tool allow {0} --version <the version it printed>",
+                    t.name
+                )
+            })
     }
 }
 
@@ -280,11 +285,17 @@ impl Report for ToolRemoveResult {
 
 pub struct ToolAllowArgs {
     pub name: String,
+    /// The version `roj show` printed when the person read the script. When given, the allow
+    /// is refused if the stored script is another version by now.
+    pub version: Option<String>,
 }
 
 /// Allows the stored version of a collection's script. The allow names that version by its
 /// hash, so any later change, upstream or by hand, needs a new allow.
 pub fn tool_allow(ctx: &Ctx, args: &ToolAllowArgs) -> Result<ToolAllowResult> {
+    // Held so an update cannot move the stored script between the check and the allow, and
+    // so an update's undo and an allow do not save the allow list over each other.
+    let _registry = ctx.registry_lock()?;
     let tools = tool::all_tools(ctx)?;
     let t = tool::find_tool(&tools, &args.name)?;
     let (ToolKind::Script, Some(source), Some(commit), Some(hash)) =
@@ -309,6 +320,21 @@ pub fn tool_allow(ctx: &Ctx, args: &ToolAllowArgs) -> Result<ToolAllowResult> {
         )
         .next(format!(
             "roj remove {source}, then roj add {source} to store it again"
+        )));
+    }
+    if let Some(read) = &args.version
+        && read != hash
+    {
+        return Err(Error::new(
+            Kind::Refused,
+            format!(
+                "{} is not the version you read: the stored script changed since",
+                t.name
+            ),
+        )
+        .next(format!(
+            "roj show {}, read it, then allow it with its new --version",
+            t.name
         )));
     }
     let script = t.script.as_ref().map(|p| display(p)).unwrap_or_default();

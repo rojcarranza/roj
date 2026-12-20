@@ -3,7 +3,8 @@
 //! code pass through unchanged; Roj keeps a capped copy in the run's ledger and one tools
 //! entry per tool in the run's journal line.
 
-use crate::allow::Allowed;
+use crate::allow::{AllowList, Allowed};
+use crate::atomic_file::{self, Scratch};
 use crate::clock;
 use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
@@ -17,7 +18,7 @@ use crate::tool::{self, ToolInfo, ToolKind};
 use serde::Serialize;
 use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
@@ -106,12 +107,11 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
     }
 
     let mut command = Command::new(&program);
+    // Held until the tool ends: the private copy is deleted with it.
+    let copy;
     if t.kind == ToolKind::Script {
-        let script =
-            t.script.as_ref().map(|p| display(p)).ok_or_else(|| {
-                Error::new(Kind::State, format!("{} has no stored script", t.name))
-            })?;
-        command.arg(script);
+        copy = private_copy(ctx, t)?;
+        command.arg(display(&copy.script));
         command.args(t.run.iter().skip(2));
     }
     command.args(&args.args);
@@ -138,6 +138,143 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
     })
 }
 
+/// A script copied into a folder only this run uses, where the script started is the script
+/// checked.
+struct PrivateCopy {
+    script: std::path::PathBuf,
+    // Declared before the folder so the lock is released first; a folder that holds an open
+    // file cannot be removed on Windows.
+    _lock: std::fs::File,
+    _scratch: Scratch,
+}
+
+/// Names a run's private folders in `data/tmp`; each holds `RUN_LOCK`.
+const COPY_FOLDER: &str = "tool-run";
+const RUN_LOCK: &str = "run.lock";
+
+/// Removes the private folders of runs that were killed: the folder is removed on a normal
+/// end, but a signal or a kill ends the program with no chance to clean up. The operating
+/// system frees a run's lock whenever it ends, so a lock this command can take belongs to a
+/// run that is gone, and one it cannot take belongs to a run still going.
+fn sweep_dead_copies(data: &std::path::Path) {
+    let tmp = data.join("tmp");
+    let Ok(entries) = std::fs::read_dir(&tmp) else {
+        return;
+    };
+    for entry in entries.filter_map(std::result::Result::ok) {
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(COPY_FOLDER) {
+            continue;
+        }
+        let Ok(file) = std::fs::OpenOptions::new()
+            .write(true)
+            .open(entry.path().join(RUN_LOCK))
+        else {
+            continue;
+        };
+        // An empty lock file is a run that has created it but not yet locked it and marked it.
+        let dead = file.try_lock().is_ok() && file.metadata().is_ok_and(|m| m.len() > 0);
+        drop(file);
+        if dead {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+    // Fails, and stays, while any other command still has a folder there.
+    let _ = std::fs::remove_dir(&tmp);
+}
+
+/// Copies the stored entry and script into a private folder, hashes that copy and starts
+/// nothing unless the copy is the version the lock names and the allow list allows. Starting
+/// the stored path after hashing it would let an update or an edit in between run a version
+/// nobody allowed, because the interpreter opens the path after the check, not the bytes
+/// that were checked.
+fn private_copy(ctx: &Ctx, t: &ToolInfo) -> Result<PrivateCopy> {
+    let missing = || Error::new(Kind::State, format!("{} has no stored script", t.name));
+    let (Some(dir), Some(path), Some(script), Some(locked)) =
+        (&t.dir, &t.path, t.script_rel(), &t.hash)
+    else {
+        return Err(missing());
+    };
+    sweep_dead_copies(&ctx.dirs.data);
+    let scratch = Scratch::new(&ctx.dirs.data, COPY_FOLDER)?;
+    let lock_path = scratch.path().join(RUN_LOCK);
+    let lock = std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&lock_path)
+        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    lock.lock()
+        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    // Marks the lock as taken by a run, so a sweep that finds the file before the lock is
+    // held does not mistake the run for a dead one.
+    (&lock)
+        .write_all(b"1")
+        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        atomic_file::set_permissions(scratch.path(), std::fs::Permissions::from_mode(0o700))?;
+    }
+    pause_before_copy();
+    for part in [path.as_str(), script] {
+        let target = scratch.path().join(part);
+        if let Some(parent) = target.parent() {
+            atomic_file::create_dir_all(parent)?;
+        }
+        atomic_file::write(&target, atomic_file::read(dir.join(part))?)?;
+    }
+    let hash = tool::hash(scratch.path(), path, Some(script))?;
+    if &hash != locked {
+        return Err(Error::new(
+            Kind::State,
+            format!(
+                "the stored copy of {} changed while it was starting and differs from the version the lock names",
+                t.name
+            ),
+        )
+        .next("run it again"));
+    }
+    let allow = AllowList::load(&ctx.dirs)?;
+    let state = allow.check(&t.name, &hash);
+    if state != Allowed::Allowed {
+        return Err(not_allowed(t, state));
+    }
+    Ok(PrivateCopy {
+        script: scratch.path().join(script),
+        _lock: lock,
+        _scratch: scratch,
+    })
+}
+
+/// Holds a run just before it copies the script, after its early checks, so a test can
+/// update the collection in that gap: it says so on standard error and waits for a line on
+/// standard input. Not in release builds.
+#[cfg(debug_assertions)]
+fn pause_before_copy() {
+    use std::io::Write as _;
+    if std::env::var_os("ROJ_TEST_PAUSE_BEFORE_COPY").is_some() {
+        let _ = writeln!(std::io::stderr(), "roj-test: paused before the copy");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn pause_before_copy() {}
+
+/// The refusal of a script that is new or changed since its allow.
+fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {
+    let at = t.commit.as_deref().map(short).unwrap_or_default();
+    let what = if state == Allowed::Changed {
+        format!("script {} changed since the version you allowed", t.name)
+    } else {
+        format!("script {} is new at {at} and was never allowed", t.name)
+    };
+    Error::new(Kind::Refused, what).next(format!(
+        "roj show {0}, read the script, then roj tool allow {0} --version <the version roj show prints>",
+        t.name
+    ))
+}
+
 /// The program to start, once the tool can run at all: found on the path, stored as the lock
 /// names it and, for a script, allowed at this exact version. A tool whose stored entry is
 /// missing or changed reads as not outside, so it must stop here, before the yes check.
@@ -155,22 +292,11 @@ fn ready(t: &ToolInfo) -> Result<std::path::PathBuf> {
             t.source.as_deref().unwrap_or(&t.name)
         )));
     }
-    if t.kind == ToolKind::Script {
-        match t.allowed {
-            Some(Allowed::Allowed) => {}
-            other => {
-                let at = t.commit.as_deref().map(short).unwrap_or_default();
-                let what = if other == Some(Allowed::Changed) {
-                    format!("script {} changed since the version you allowed", t.name)
-                } else {
-                    format!("script {} is new at {at} and was never allowed", t.name)
-                };
-                return Err(Error::new(Kind::Refused, what).next(format!(
-                    "roj show {0}, read the script, then roj tool allow {0}",
-                    t.name
-                )));
-            }
-        }
+    if t.kind == ToolKind::Script
+        && let Some(state) = t.allowed
+        && state != Allowed::Allowed
+    {
+        return Err(not_allowed(t, state));
     }
     t.found.clone().ok_or_else(|| {
         let next = t.install.as_ref().map_or_else(

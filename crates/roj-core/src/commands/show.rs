@@ -260,9 +260,13 @@ impl Report for ShowResult {
                         .clone()
                         .unwrap_or_else(|| format!("install {}", t.program)),
                 ),
-                (ToolKind::Script, Some(a), _) if a != Allowed::Allowed => {
-                    Some(format!("roj tool allow {}", t.name))
-                }
+                (ToolKind::Script, Some(a), _) if a != Allowed::Allowed => Some(format!(
+                    "roj tool allow {}{}",
+                    t.name,
+                    t.version
+                        .as_ref()
+                        .map_or(String::new(), |v| format!(" --version {v}"))
+                )),
                 _ => None,
             },
         }
@@ -349,6 +353,9 @@ impl ToolDetail {
                 self.run.join(" "),
                 yes_no(self.stored)
             ));
+            if let Some(v) = &self.version {
+                lines.push(format!("version: {v}"));
+            }
             lines.push(format!(
                 "allowed: {}{}",
                 self.allowed.map_or("-", Allowed::name),
