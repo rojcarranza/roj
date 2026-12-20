@@ -98,6 +98,9 @@ Delete the old skill folder and the start rule yourself once `roj doctor` is cle
 
 Delete the program (`~/.local/bin/roj`) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).
 
+`roj init` also wrote files that point at the program you are deleting: the `roj` skill and the `roj-crew` agent file in the agent folders it found (`~/.claude/skills/roj`, `~/.claude/agents/roj-crew.md`, `~/.agents/skills/roj`), the `roj` entry in Claude Desktop's `claude_desktop_config.json` and, if you used `--start-line`, the sentence between the `roj:start-line` markers in your instruction files.
+Delete each by hand; `roj setup --remove-start-line` takes out the sentence.
+
 Also remove the line the installer added to your start-up files, or every new shell prints "No such file or directory" for `env.sh`.
 The line ends in `/roj/env.sh"`, whatever folder it names.
 It sits in `~/.profile`, `~/.bashrc`, `~/.bash_profile`, `~/.bash_login`, `~/.zshrc` and `~/.zshenv`, whichever of them exist; zsh reads the last two from `$ZDOTDIR` when you set it.

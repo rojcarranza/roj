@@ -10,6 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::support::*;
+use std::fmt::Write as _;
 use std::process::Output;
 
 const MARKER: &str = "<!-- written by roj setup -->";
@@ -20,6 +21,28 @@ fn init(h: &Home, args: &[&str]) -> Output {
     std::fs::create_dir_all(&gh).unwrap();
     std::fs::create_dir_all(h.dir.path().join(".claude")).unwrap();
     h.roj_github(&gh).arg("init").args(args).output().unwrap()
+}
+
+/// The starter pack already registered, so no collection is fetched and the exit code shows
+/// only what setup and doctor found. Fixture: the six sources of the pack, whole.
+fn pack_registered(h: &Home) {
+    let sources = [
+        ("superpowers", "obra/superpowers"),
+        ("matt", "mattpocock/skills"),
+        ("addy", "addyosmani/agent-skills"),
+        ("ponytail", "DietrichGebert/ponytail"),
+        ("anthropic", "anthropics/skills"),
+        ("kun", "kunchenguid/kun"),
+    ];
+    let mut toml = String::from("version = 1\n");
+    for (name, repo) in sources {
+        writeln!(
+            toml,
+            "\n[[source]]\nname = \"{name}\"\nrepo = \"{repo}\"\nskills = [\"*\"]"
+        )
+        .unwrap();
+    }
+    write(&h.config(), "roj.toml", &toml);
 }
 
 fn read(h: &Home, rel: &str) -> String {
@@ -119,6 +142,38 @@ fn a_skill_file_roj_did_not_write_is_kept_and_the_rest_of_init_still_runs() {
     );
     assert_eq!(v["starter"]["rows"].as_array().unwrap().len(), 6);
     assert!(v["doctor"]["git"].is_string());
+}
+
+/// Source: the brief, "the exit code is then 1" only for a collection; a run with the pack in
+/// place and nothing wrong ends 0, and a refused host file alone makes it 1.
+#[test]
+fn with_the_pack_in_place_init_ends_0_and_a_refused_host_file_alone_makes_it_1() {
+    let h = Home::new();
+    pack_registered(&h);
+    let out = init(&h, &["--yes"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let v = json(&out.stdout);
+    assert_eq!(v["starter"]["registered"], 0);
+    assert_eq!(v["setup_problem"], serde_json::Value::Null);
+
+    let h = Home::new();
+    pack_registered(&h);
+    write(
+        h.dir.path(),
+        ".claude/skills/roj/SKILL.md",
+        "my own roj skill\n",
+    );
+    let out = init(&h, &["--yes"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let v = json(&out.stdout);
+    assert!(v["setup_problem"].is_string(), "{v}");
+    let steps = v["left_for_you"].as_array().unwrap();
+    assert!(
+        steps
+            .iter()
+            .any(|s| s.as_str().unwrap().contains("run roj init again")),
+        "{steps:?}"
+    );
 }
 
 /// Source: the brief lists no Duet flag for init; Duet reads no folder, so it is left to the

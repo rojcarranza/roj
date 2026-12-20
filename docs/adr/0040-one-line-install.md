@@ -38,4 +38,4 @@ The documented line is run by `scripts/install-smoke.sh` against the local relea
 
 ## Traces to
 
-PRD BLT-1, HST-2; ADR-0024, ADR-0031, ADR-0033, ADR-0039.
+PRD DST-2, BLT-1; ADR-0024, ADR-0031, ADR-0033, ADR-0039.

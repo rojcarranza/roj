@@ -6,10 +6,14 @@ use super::setup::{SetupArgs, SetupResult, setup};
 use super::starter::{StarterArgs, StarterResult, starter};
 use crate::ask::Ask;
 use crate::commands::doctor::{DoctorArgs, DoctorResult, doctor};
-use crate::error::{Error, Kind, Result};
+use crate::error::{Kind, Result};
 use crate::output::Report;
 use crate::registry::Ctx;
 use serde::Serialize;
+
+/// Where the Claude Duet steps are; a one-line install leaves no copy of the documents on disk.
+const DUET_STEPS: &str =
+    "https://github.com/rojcarranza/roj/blob/main/docs/usage.md#calling-roj-from-claude-duet";
 
 pub struct InitArgs {
     /// Trust every collection without asking.
@@ -39,19 +43,39 @@ pub struct InitResult {
 }
 
 /// Keeps the trust questions a starter run puts, answering no, so they can be shown together.
-#[derive(Default)]
-struct Gather {
+/// Any other question goes to the person, as `roj starter` would put it.
+struct Gather<'a> {
     asked: Vec<(String, String)>,
+    person: &'a mut dyn Ask,
 }
 
-impl Ask for Gather {
+impl Ask for Gather<'_> {
     fn confirm(&mut self, summary: &str, question: &str) -> bool {
-        self.asked.push((question.to_string(), summary.to_string()));
+        self.asked.push((summary.to_string(), question.to_string()));
         false
     }
 
-    fn choose(&mut self, _question: &str, _options: &[String]) -> Option<usize> {
-        None
+    fn choose(&mut self, question: &str, options: &[String]) -> Option<usize> {
+        self.person.choose(question, options)
+    }
+}
+
+/// Says yes only to a question and summary the person has read and agreed to; a collection
+/// that fetched only now, whose summary was never shown, stays out.
+struct Approved<'a> {
+    shown: &'a [(String, String)],
+    person: &'a mut dyn Ask,
+}
+
+impl Ask for Approved<'_> {
+    fn confirm(&mut self, summary: &str, question: &str) -> bool {
+        self.shown
+            .iter()
+            .any(|(s, q)| s == summary && q == question)
+    }
+
+    fn choose(&mut self, question: &str, options: &[String]) -> Option<usize> {
+        self.person.choose(question, options)
     }
 }
 
@@ -97,10 +121,15 @@ fn init_with(
     let starter_result = run_starter(run, args.yes, ask)?;
     let doctor_result = doctor(ctx, &DoctorArgs { fix: false })?;
 
-    let mut left = vec![
-        "Claude Duet reads no folder, so add Roj's skill to it once by hand; the steps are in docs/usage.md".to_string(),
-    ];
+    let mut left = vec![format!(
+        "If you use Claude Duet, add Roj's skill to it once by hand; the steps are at {DUET_STEPS}"
+    )];
     let mut next_command = None;
+    if let Some(why) = &setup_problem {
+        left.push(format!(
+            "no host file was written ({why}); fix that, then run roj init again with the same flags"
+        ));
+    }
     if starter_result.rows.iter().any(|r| r.failed.is_some()) {
         left.push(
             "some collections were left out; read why above, then run roj starter --yes".into(),
@@ -116,6 +145,8 @@ fn init_with(
     if let Some(next) = Report::next(&doctor_result) {
         left.push(format!("doctor found a problem; its way out is {next}"));
         next_command.get_or_insert(next);
+    } else if !doctor_result.errors.is_empty() {
+        left.push("doctor found an error it cannot fix for you; read it above, fix it, then run roj init again".into());
     }
     Ok(InitResult {
         setup: setup_result,
@@ -140,7 +171,10 @@ fn run_starter(run: &mut RunStarter<'_>, yes: bool, ask: &mut dyn Ask) -> Result
             ask,
         );
     }
-    let mut gather = Gather::default();
+    let mut gather = Gather {
+        asked: Vec::new(),
+        person: &mut *ask,
+    };
     let first = run(
         &StarterArgs {
             dry_run: false,
@@ -148,28 +182,30 @@ fn run_starter(run: &mut RunStarter<'_>, yes: bool, ask: &mut dyn Ask) -> Result
         },
         &mut gather,
     )?;
-    if gather.asked.is_empty() {
+    let asked = gather.asked;
+    if asked.is_empty() {
         return Ok(first);
     }
-    let summary = gather
-        .asked
+    let summary = asked
         .iter()
-        .map(|(question, summary)| format!("{question}  {summary}"))
+        .map(|(summary, question)| format!("{question}  {summary}"))
         .collect::<Vec<_>>()
         .join("\n");
-    let question = format!(
-        "Trust these {} collections and register them?",
-        gather.asked.len()
-    );
+    let question = format!("Trust these {} collections and register them?", asked.len());
     if !ask.confirm(&summary, &question) {
         return Ok(first);
     }
+    // The yes covers the summaries just shown and nothing else: a collection that could not be
+    // fetched in the first pass and fetches now puts a summary the person has not read.
     let second = run(
         &StarterArgs {
             dry_run: false,
-            yes: true,
+            yes: false,
         },
-        ask,
+        &mut Approved {
+            shown: &asked,
+            person: ask,
+        },
     )?;
     // A collection the first pass registered keeps its row; one it refused takes the second's.
     let rows: Vec<_> = first
@@ -244,6 +280,8 @@ mod tests {
     /// question unless `yes`; the others register. Counts its runs.
     struct Pack {
         runs: usize,
+        /// Sources that cannot be fetched on the first run only.
+        down_at_first: &'static [&'static str],
     }
 
     impl Pack {
@@ -252,11 +290,24 @@ mod tests {
             let rows: Vec<StarterRow> = ALL
                 .iter()
                 .map(|source| {
+                    if self.runs == 1 && self.down_at_first.contains(source) {
+                        return StarterRow {
+                            source: (*source).into(),
+                            commit: "c".repeat(40),
+                            held_elsewhere: false,
+                            skills: vec![],
+                            already: 0,
+                            failed: Some(format!("{source} could not be fetched")),
+                        };
+                    }
+                    if *source == "matt" {
+                        ask.choose("Which should Roj prefer?", &[]);
+                    }
                     let needs = NEEDS_YES.contains(source);
                     let trusted = !needs
                         || args.yes
                         || ask.confirm(
-                            "licence none, 0 scripts",
+                            &format!("{source}: licence none, 0 scripts"),
                             &format!("Register {source} anyway?"),
                         );
                     StarterRow {
@@ -285,6 +336,7 @@ mod tests {
     struct Person {
         answer: bool,
         asked: Vec<(String, String)>,
+        chosen: Vec<String>,
     }
 
     impl Ask for Person {
@@ -292,7 +344,8 @@ mod tests {
             self.asked.push((summary.to_string(), question.to_string()));
             self.answer
         }
-        fn choose(&mut self, _question: &str, _options: &[String]) -> Option<usize> {
+        fn choose(&mut self, question: &str, _options: &[String]) -> Option<usize> {
+            self.chosen.push(question.to_string());
             None
         }
     }
@@ -301,12 +354,16 @@ mod tests {
         Person {
             answer,
             asked: Vec::new(),
+            chosen: Vec::new(),
         }
     }
 
     #[test]
     fn three_collections_that_need_a_yes_are_asked_as_one_question() {
-        let mut pack = Pack { runs: 0 };
+        let mut pack = Pack {
+            runs: 0,
+            down_at_first: &[],
+        };
         let mut me = person(true);
         let out = run_starter(&mut |a, ask| Ok(pack.run(a, ask)), false, &mut me).unwrap();
         assert_eq!(me.asked.len(), 1, "{:?}", me.asked);
@@ -328,7 +385,10 @@ mod tests {
 
     #[test]
     fn a_no_to_the_one_question_leaves_the_three_out_and_keeps_the_rest() {
-        let mut pack = Pack { runs: 0 };
+        let mut pack = Pack {
+            runs: 0,
+            down_at_first: &[],
+        };
         let mut me = person(false);
         let out = run_starter(&mut |a, ask| Ok(pack.run(a, ask)), false, &mut me).unwrap();
         assert_eq!(me.asked.len(), 1);
@@ -346,11 +406,46 @@ mod tests {
 
     #[test]
     fn yes_asks_nothing() {
-        let mut pack = Pack { runs: 0 };
+        let mut pack = Pack {
+            runs: 0,
+            down_at_first: &[],
+        };
         let mut me = person(false);
         let out = run_starter(&mut |a, ask| Ok(pack.run(a, ask)), true, &mut me).unwrap();
         assert_eq!(me.asked.len(), 0);
         assert_eq!(pack.runs, 1);
         assert_eq!(out.registered, 6);
+    }
+
+    /// Source: the consent the review of this change found missing: a collection that failed to
+    /// fetch in the first pass and fetches in the second was registered under a yes that never
+    /// showed its summary.
+    #[test]
+    fn a_collection_whose_summary_was_not_shown_is_not_trusted_by_the_one_yes() {
+        let mut pack = Pack {
+            runs: 0,
+            down_at_first: &["kun"],
+        };
+        let mut me = person(true);
+        let out = run_starter(&mut |a, ask| Ok(pack.run(a, ask)), false, &mut me).unwrap();
+        assert_eq!(me.asked.len(), 1);
+        assert!(!me.asked[0].0.contains("kun"), "{:?}", me.asked);
+        let kun = out.rows.iter().find(|r| r.source == "kun").unwrap();
+        assert!(kun.skills.is_empty(), "kun registered unseen: {kun:?}");
+        assert!(kun.failed.is_some());
+        assert_eq!(out.registered, 5);
+    }
+
+    /// Source: the review's finding that init never asked which skill to prefer, as
+    /// `roj starter` does: a question that is not the trust question reaches the person.
+    #[test]
+    fn a_question_other_than_trust_reaches_the_person() {
+        let mut pack = Pack {
+            runs: 0,
+            down_at_first: &[],
+        };
+        let mut me = person(true);
+        run_starter(&mut |a, ask| Ok(pack.run(a, ask)), false, &mut me).unwrap();
+        assert_eq!(me.chosen, ["Which should Roj prefer?"; 2]);
     }
 }

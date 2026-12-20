@@ -1171,7 +1171,7 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/release
 
 The shell installer `dist` generates detects the system, downloads the matching release file, checks the checksum and adds `~/.local/bin` to the shell start-up files, so a new shell finds `roj`.
 It has no step to run afterwards, and Roj does not edit or wrap the generated file ([ADR-0040](adr/0040-one-line-install.md)), so the line itself runs the rest: its `export` puts `~/.local/bin` on the `PATH` of the shell it ran in, which no program can do for the shell that started it, and `roj init` sets the computer up.
-The line stops at the first part that fails, so a failed download never reaches `roj init`; `roj init` exits `1` when a collection could not be fetched.
+The parts are joined with `&&`, but the installer's own status is that of `sh` at the end of a pipe, and `sh` ends `0` when `curl` gave it nothing, so a failed download can still reach `roj init`, which then finds no `roj` and stops; `roj init` exits `1` when a collection could not be fetched.
 `scripts/install-smoke.sh` takes this line from `docs/install.md`, points its download at the release files built locally and runs it in a scratch home, in Git Bash on the Windows runner too.
 Its GitHub address is redirected to an empty folder, so the run needs no network beyond the local files; the collections are then left out, and it checks that `roj` was found in the same shell, that `roj init` wrote the skill and crew file and ran doctor, and that the exit code was `1` for that reason alone.
 In Git Bash the installer sees the MINGW or MSYS shell and downloads the Windows file `roj.exe`; in WSL Ubuntu it downloads the Linux file.
