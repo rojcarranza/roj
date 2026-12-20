@@ -548,16 +548,28 @@ pub(crate) fn friendly_path(path: &str) -> String {
     }
 }
 
-/// A date as a person reads it: `today` or `3 days ago` within a week, else `Dec 20, 2026`.
-/// Text that is not a date comes back as it was.
+/// A date as a person reads it, by calendar days in the reader's own time zone: `today` or
+/// `3 days ago` within a week, else `Dec 20, 2026`. Text that is not a date comes back as it was.
 pub(crate) fn friendly_date(text: &str) -> String {
-    friendly_date_at(text, crate::clock::now_secs())
+    friendly_date_at(
+        text,
+        crate::clock::now_secs(),
+        &jiff::tz::TimeZone::system(),
+    )
 }
 
-fn friendly_date_at(text: &str, now: i64) -> String {
+/// `secs` since the epoch, moved by the zone's offset at that moment, so that dividing by a day
+/// counts the zone's calendar days.
+fn local_secs(zone: &jiff::tz::TimeZone, secs: i64) -> i64 {
+    jiff::Timestamp::from_second(secs)
+        .map_or(secs, |at| secs + i64::from(zone.to_offset(at).seconds()))
+}
+
+fn friendly_date_at(text: &str, now: i64, zone: &jiff::tz::TimeZone) -> String {
     let Some(then) = crate::clock::parse(text) else {
         return text.to_string();
     };
+    let (now, then) = (local_secs(zone, now), local_secs(zone, then));
     let days_ago = now.div_euclid(86_400) - then.div_euclid(86_400);
     match days_ago {
         0 => "today".into(),
@@ -731,10 +743,34 @@ mod tests {
     fn dates_within_a_week_read_as_days_ago_and_older_ones_in_full() {
         // 2026-12-20 12:00 UTC.
         let now = crate::clock::parse("2026-12-20T12:00:00Z").unwrap();
-        assert_eq!(friendly_date_at("2026-12-20T07:32:59Z", now), "today");
-        assert_eq!(friendly_date_at("2026-12-17", now), "3 days ago");
-        assert_eq!(friendly_date_at("2026-12-10", now), "Dec 10, 2026");
-        assert_eq!(friendly_date_at("never", now), "never");
+        let utc = jiff::tz::TimeZone::UTC;
+        assert_eq!(friendly_date_at("2026-12-20T07:32:59Z", now, &utc), "today");
+        assert_eq!(friendly_date_at("2026-12-17", now, &utc), "3 days ago");
+        assert_eq!(friendly_date_at("2026-12-10", now, &utc), "Dec 10, 2026");
+        assert_eq!(friendly_date_at("never", now, &utc), "never");
+    }
+
+    /// Source: the captain's answer on the review of ROJ-153: days are counted in the reader's
+    /// own time zone. At 9 in the morning in California (UTC-8) a skill used at 5 that morning
+    /// is from today, though it is "yesterday" by the UTC calendar.
+    #[test]
+    fn days_are_counted_in_the_readers_time_zone() {
+        let california = jiff::tz::TimeZone::fixed(jiff::tz::offset(-8));
+        let now = crate::clock::parse("2026-12-20T17:00:00Z").unwrap();
+        assert_eq!(
+            friendly_date_at("2026-12-20T13:00:00Z", now, &california),
+            "today"
+        );
+        // 10 p.m. in California on the 19th is already the 20th in UTC.
+        let late = crate::clock::parse("2026-12-20T22:00:00Z").unwrap();
+        assert_eq!(
+            friendly_date_at("2026-12-20T06:00:00Z", late, &california),
+            "yesterday"
+        );
+        assert_eq!(
+            friendly_date_at("2026-12-10T06:00:00Z", now, &california),
+            "Dec 9, 2026"
+        );
     }
 
     #[test]
