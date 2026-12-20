@@ -808,7 +808,7 @@ mod tests {
             "Dec 10, 2026"
         );
         // A copy dated tomorrow in UTC, read this evening in California, is not in the future.
-        let evening = crate::clock::parse("2026-12-20T22:00:00Z").unwrap();
+        let evening = crate::clock::parse("2026-12-21T02:00:00Z").unwrap();
         assert_eq!(
             friendly_date_at("2026-12-21", evening, &california),
             "today"
