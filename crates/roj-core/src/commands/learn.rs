@@ -344,8 +344,8 @@ impl Report for LearnResult {
                         Cell::name(p.id.clone()),
                         Cell::dim(p.file.clone()),
                         Cell::dim(format!("{} runs", p.runs.len())),
-                        Cell::prose(p.text.clone()),
                     ])
+                    .whole(p.text.clone())
                 })
                 .collect(),
         );

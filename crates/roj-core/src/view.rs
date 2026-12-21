@@ -147,6 +147,8 @@ impl Cell {
 pub struct Row {
     pub cells: Vec<Cell>,
     pub detail: Vec<String>,
+    /// Text a person asked to read whole: wrapped under the row in the normal colour, never cut.
+    pub whole: Option<String>,
 }
 
 impl Row {
@@ -154,7 +156,14 @@ impl Row {
         Row {
             cells,
             detail: Vec::new(),
+            whole: None,
         }
+    }
+
+    #[must_use]
+    pub fn whole(mut self, text: impl Into<String>) -> Row {
+        self.whole = Some(text.into());
+        self
     }
 
     #[must_use]
@@ -488,6 +497,16 @@ fn table_lines(rows: &[Row], width: usize, shared: &[usize]) -> Vec<Line> {
                 Span::new(d.clone(), Style::DIM),
             ]);
         }
+        if let Some(text) = &row.whole {
+            let indent = format!("{INDENT}{INDENT}{INDENT}");
+            let room = width.saturating_sub(1 + indent.width());
+            for part in wrap(text, room) {
+                out.push(vec![
+                    Span::new(indent.clone(), Style::PLAIN),
+                    Span::new(part, Style::PLAIN),
+                ]);
+            }
+        }
     }
     out
 }
@@ -711,6 +730,23 @@ mod tests {
         assert_eq!(
             friendly_text(&text),
             format!("named in ~/roj.toml, not /mnt{home}/roj.toml")
+        );
+    }
+
+    /// Source: the captain's choice that learn and advise print each note whole, wrapped
+    /// under its row, so a person reads what they are asked to accept.
+    #[test]
+    fn a_whole_row_wraps_its_text_under_the_row_and_cuts_nothing() {
+        let mut v = View::new();
+        v.table(vec![
+            Row::new(vec![Cell::name("a1b2"), Cell::dim("3 runs")]).whole(
+                "For debugging, I choose superpowers/systematic-debugging over brainstorming",
+            ),
+        ]);
+        let text = plain(&v.lines(40));
+        assert_eq!(
+            text,
+            "  a1b2  3 runs\n      For debugging, I choose\n      superpowers/systematic-debugging\n      over brainstorming\n"
         );
     }
 

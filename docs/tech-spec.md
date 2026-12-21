@@ -388,6 +388,7 @@ Every command has a view; a command that is added later and has none shows its a
 - Prose, such as a skill's description, is cut to one line with `…`, ending one column short of the width so a terminal never wraps it.
   Names, paths, commands and ids are never cut.
   `roj show` prints a description whole.
+  Text a person is asked to accept or has written, such as a proposed note in `roj learn` or a note `roj advise` found, is the exception: it is printed whole, wrapped under its row.
 - Rows leave out the usual values (machine scope, current state, no scripts, empty lists) and internal flags; every field stays in `--agent` and `--format json`.
   A path under the home folder shows as `~` on macOS and Linux; Windows keeps the full path with forward slashes.
   A date within a week reads `today` or `3 days ago`, an older one `Dec 20, 2026`; days are counted in the reader's own time zone.

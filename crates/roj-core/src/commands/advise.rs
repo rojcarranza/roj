@@ -138,10 +138,8 @@ impl Report for AdviseResult {
             self.mine
                 .iter()
                 .map(|h| {
-                    Row::new(vec![
-                        Cell::dim(format!("{} line {}", h.file, h.line)),
-                        Cell::prose(h.text.clone()),
-                    ])
+                    Row::new(vec![Cell::dim(format!("{} line {}", h.file, h.line))])
+                        .whole(h.text.clone())
                 })
                 .collect(),
         );
