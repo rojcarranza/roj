@@ -159,10 +159,21 @@ fn starter_says_which_sources_were_left_out() {
         first,
         "! No starter skill was registered; 6 sources were left out"
     );
+    let lines: Vec<&str> = r.out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with("superpowers  left out"))
+        .unwrap_or_else(|| panic!("{}", r.out));
     assert!(
+        lines[at + 1].starts_with("      "),
+        "the reason sits indented under its row: {}",
         r.out
-            .lines()
-            .any(|l| l.trim_start().starts_with("superpowers  left out")),
+    );
+    assert!(
+        lines[at + 1]
+            .trim_start()
+            .starts_with("superpowers has no skill")
+            || lines[at + 1].trim_start().starts_with("fatal:"),
         "{}",
         r.out
     );

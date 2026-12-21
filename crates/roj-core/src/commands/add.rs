@@ -704,4 +704,39 @@ mod tests {
         assert!(trust.confirm("kun", false, &mut ask).is_err());
         assert_eq!(ask.questions, ["Register kun anyway?"]);
     }
+
+    /// Source: the review's finding that "nothing changed" must be true: a source registered
+    /// before whose tools are stored by this call answers with what it stored.
+    #[test]
+    fn a_registered_source_that_stores_a_tool_says_so_and_not_nothing_changed() {
+        let result = super::AddResult {
+            registered: 0,
+            source: "pack".into(),
+            repo: "/src/pack".into(),
+            commit: "522986dabe61efd8bee711a6ffe30df679cf6195".into(),
+            licence: "none".into(),
+            scripts: 1,
+            size_bytes: 1024,
+            skills: Vec::new(),
+            tools: vec![super::AddedTool {
+                name: "pack/pr-checks".into(),
+                kind: crate::tool::ToolKind::Script,
+                script: Some("tools/pr-checks.sh".into()),
+                outside: false,
+            }],
+            overlaps: Vec::new(),
+            preferred: Vec::new(),
+            adopted: None,
+        };
+        let out = crate::output::Output::of(&result).unwrap();
+        let text = crate::view::plain(&out.text_lines(80));
+        assert_eq!(
+            text.lines().next().unwrap(),
+            "\u{2713} pack is already registered at 522986d; stored 1 tool"
+        );
+        assert!(
+            text.contains("Tools stored, not run\n  pack/pr-checks  script tools/pr-checks.sh\n"),
+            "{text}"
+        );
+    }
 }

@@ -1154,7 +1154,7 @@ next: roj setup
 
 Next: roj setup   writes /roj into the agents on this computer
 ```
-A source that could not be fetched shows as `left out:` with the reason, the answer turns to `!`, and the exit code is 1.
+A source that could not be fetched shows as `left out`, with the reason on a dim line under it (`roj import` does the same), the answer turns to `!`, and the exit code is 1.
 
 ### `roj version`
 
