@@ -133,10 +133,9 @@ pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<Start
 impl StarterRow {
     fn row(&self) -> Row {
         if let Some(why) = &self.failed {
-            return Row::new(vec![
-                Cell::name(self.source.clone()),
-                Cell::dim(format!("left out: {why}")),
-            ]);
+            // The reason sits under the row: in a column it would widen it for the other rows.
+            return Row::new(vec![Cell::name(self.source.clone()), Cell::dim("left out")])
+                .detail(vec![why.clone()]);
         }
         let mut counts = format!("{} new", self.skills.len());
         if self.already > 0 {

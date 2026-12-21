@@ -162,7 +162,7 @@ fn starter_says_which_sources_were_left_out() {
     assert!(
         r.out
             .lines()
-            .any(|l| l.trim_start().starts_with("superpowers  left out: ")),
+            .any(|l| l.trim_start().starts_with("superpowers  left out")),
         "{}",
         r.out
     );

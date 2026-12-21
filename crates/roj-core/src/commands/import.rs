@@ -535,7 +535,9 @@ impl Report for ImportResult {
                         Cell::name_noted(r.source.clone(), &r.scope)
                     };
                     match &r.failed {
-                        Some(why) => Row::new(vec![name, Cell::dim(format!("left out: {why}"))]),
+                        Some(why) => {
+                            Row::new(vec![name, Cell::dim("left out")]).detail(vec![why.clone()])
+                        }
                         None => Row::new(vec![
                             name,
                             Cell::dim(
@@ -724,7 +726,9 @@ mod tests {
             "! Imported 2 skills from 1 source; 1 source was left out"
         );
         assert!(
-            view_text(2, Some("no network")).contains("\n  matt         left out: no network\n"),
+            view_text(2, Some("no network")).contains(
+                "\n  superpowers  522986d   2 new\n  matt         left out\n      no network\n"
+            ),
             "{}",
             view_text(2, Some("no network"))
         );
