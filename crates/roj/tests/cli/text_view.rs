@@ -321,7 +321,9 @@ fn a_usage_error_in_text_keeps_clap_s_own_message() {
         "{}",
         r.err
     );
-    assert!(r.err.contains("Usage: roj list"), "{}", r.err);
+    // clap names the program after the file it was started from, so Windows reads roj.exe.
+    let usage = format!("Usage: roj{} list", std::env::consts::EXE_SUFFIX);
+    assert!(r.err.contains(&usage), "{}", r.err);
 }
 
 /// Source: the plan's help rule: five headings, every command under one of them.
