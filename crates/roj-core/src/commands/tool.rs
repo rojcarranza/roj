@@ -97,6 +97,37 @@ pub struct ToolAddResult {
 }
 
 impl Report for ToolAddResult {
+    fn view(&self, v: &mut View) {
+        if self.already {
+            v.answer(
+                Mark::Nothing,
+                format!("{} is already registered; nothing changed", self.name),
+            );
+        } else {
+            v.answer(Mark::Ok, format!("Registered tool {}", self.name));
+        }
+        if self.found.is_none()
+            && let Some(i) = &self.install
+        {
+            v.pairs(vec![("Install", format!("{i}  (Roj does not run it)"))]);
+        }
+        let mut facts: Vec<String> = Vec::new();
+        if self.scope == ScopeKind::Project {
+            facts.push("project scope".into());
+        }
+        facts.push(match &self.found {
+            Some(p) => format!("found at {}", crate::view::friendly_path(p)),
+            None => "not found on the path".into(),
+        });
+        if self.outside {
+            facts.push("asks first".into());
+        }
+        v.context(facts.join(" · "));
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "{}: {}  scope: {}  found: {}  outside: {}",
@@ -338,6 +369,15 @@ pub struct ToolRemoveResult {
 }
 
 impl Report for ToolRemoveResult {
+    fn view(&self, v: &mut View) {
+        v.answer(Mark::Ok, format!("Removed tool {}", self.removed))
+            .context(if self.scope == ScopeKind::Project {
+                "project scope · the program itself is untouched"
+            } else {
+                "the program itself is untouched"
+            });
+    }
+
     fn lines(&self) -> Vec<String> {
         vec![format!(
             "removed tool: {}  scope: {}  the program itself is untouched",
@@ -447,6 +487,34 @@ pub struct ToolAllowResult {
 }
 
 impl Report for ToolAllowResult {
+    fn view(&self, v: &mut View) {
+        if self.already {
+            v.answer(
+                Mark::Nothing,
+                format!(
+                    "{} is already allowed at this version; nothing changed",
+                    self.tool
+                ),
+            );
+        } else {
+            v.answer(Mark::Ok, format!("Allowed {} to run", self.tool));
+        }
+        v.pairs(vec![
+            ("Runs", self.run.join(" ")),
+            ("Script", crate::view::friendly_path(&self.script)),
+        ])
+        .section("What was allowed")
+        .raw(self.script_lines.iter().map(|l| format!("  {l}")).collect())
+        .context(format!(
+            "commit {} · version {}",
+            short(&self.commit),
+            self.version.get(..19).unwrap_or(&self.version)
+        ));
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![
             format!(

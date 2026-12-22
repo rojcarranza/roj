@@ -13,9 +13,11 @@ use crate::profile::{self, StoreKind};
 use crate::registry::Ctx;
 use crate::skill::hex;
 use crate::tool;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 
 /// A choice is a habit after this many runs.
 pub const DEFAULT_MIN_RUNS: u32 = 3;
@@ -308,6 +310,59 @@ pub fn learn(ctx: &Ctx, args: &LearnArgs, ask: &mut dyn Ask) -> Result<LearnResu
 }
 
 impl Report for LearnResult {
+    fn view(&self, v: &mut View) {
+        if !self.written.is_empty() {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "Wrote {} {} to your notes",
+                    self.written.len(),
+                    plural(self.written.len(), "line", "lines")
+                ),
+            )
+            .pairs(vec![("Ids", self.written.join(", "))]);
+        } else if self.proposals.is_empty() {
+            v.answer(
+                Mark::Nothing,
+                format!("Nothing to propose yet; a choice needs {} runs", self.min),
+            );
+        } else {
+            v.answer(
+                Mark::Attention,
+                format!(
+                    "{} {} waiting for your yes",
+                    self.proposals.len(),
+                    plural(self.proposals.len(), "note", "notes")
+                ),
+            );
+        }
+        v.section("Proposed").table(
+            self.proposals
+                .iter()
+                .map(|p| {
+                    Row::new(vec![
+                        Cell::name(p.id.clone()),
+                        Cell::dim(p.file.clone()),
+                        Cell::dim(format!("{} runs", p.runs.len())),
+                    ])
+                    .whole(p.text.clone())
+                })
+                .collect(),
+        );
+        let mut facts = format!("profile {}", self.profile);
+        if !self.written.is_empty() {
+            let _ = write!(
+                facts,
+                " · written in {}",
+                crate::view::friendly_path(&self.root)
+            );
+        }
+        v.context(facts);
+        if let Some(n) = self.next() {
+            v.next(n, Some("writes the first one"));
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut out = vec![format!(
             "profile: {}  proposals[{}] (a choice after {} runs):",

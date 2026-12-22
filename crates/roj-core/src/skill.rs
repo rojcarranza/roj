@@ -90,6 +90,30 @@ pub(crate) fn trust_line(licence: &str, scripts: usize, tools: usize, size: u64)
     )
 }
 
+/// The same facts as `trust_line`, said for a person: `MIT · 2 scripts · 1 tool · 49 KiB`, with
+/// no scripts or tools left out.
+pub(crate) fn trust_words(licence: &str, scripts: usize, tools: usize, size: u64) -> String {
+    let mut parts = vec![if licence == "none" {
+        "no licence".to_string()
+    } else {
+        licence.to_string()
+    }];
+    if scripts > 0 {
+        parts.push(format!(
+            "{scripts} {}",
+            if scripts == 1 { "script" } else { "scripts" }
+        ));
+    }
+    if tools > 0 {
+        parts.push(format!(
+            "{tools} {}",
+            if tools == 1 { "tool" } else { "tools" }
+        ));
+    }
+    parts.push(format!("{} KiB", size.div_ceil(1024)));
+    parts.join(" · ")
+}
+
 /// Lowercase hex of `bytes`.
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut out, b| {
@@ -396,5 +420,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(description(dir.path()), "Write the test first.");
+    }
+
+    /// Source: the plan's quiet rule: the usual values (no scripts, no tools) are left out.
+    #[test]
+    fn trust_words_leave_out_no_scripts_and_no_tools() {
+        assert_eq!(trust_words("MIT", 0, 0, 49 * 1024), "MIT · 49 KiB");
+        assert_eq!(
+            trust_words("Apache-2.0", 2, 1, 100),
+            "Apache-2.0 · 2 scripts · 1 tool · 1 KiB"
+        );
+        assert_eq!(trust_words("none", 0, 0, 1), "no licence · 1 KiB");
     }
 }
