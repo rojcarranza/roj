@@ -92,8 +92,8 @@ pub struct SkillDetail {
     /// The day this commit was copied to this machine, when the lock records it.
     pub copied: Option<String>,
     pub state: State,
-    /// The repository's licence at the commit; `unknown` for a copy stored before Roj
-    /// recorded it.
+    /// The skill's licence at the commit, as recorded when it was stored; `unknown` for a
+    /// copy stored before Roj recorded it.
     pub licence: String,
     /// Script files in the skill, by path inside it.
     pub scripts: Vec<String>,

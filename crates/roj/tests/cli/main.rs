@@ -13,6 +13,7 @@ mod init;
 mod journal;
 mod ledger;
 mod ledger_races;
+mod licence;
 mod mcp;
 mod merge_oracle;
 mod migrate;

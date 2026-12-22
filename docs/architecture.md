@@ -154,6 +154,7 @@ Two scopes: **machine** (every project, in the machine's config) and **project**
 Inside a project, the project's pin wins.
 
 A **trust summary** is printed on add and on update: licence, scripts, tools asked for, size.
+A skill's licence is the one in the licence file nearest its folder, so a skill that ships its own licence file is shown under it rather than under the repository root's.
 Nothing third-party is copied into Roj's repository; skills come from their source at a pinned commit and keep their licence.
 
 ### Updating
