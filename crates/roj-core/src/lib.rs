@@ -59,11 +59,12 @@ pub use commands::history::{
 pub use commands::import::{ImportArgs, ImportResult, ImportRow, import};
 pub use commands::init::{InitArgs, InitResult, init};
 pub use commands::learn::{DEFAULT_MIN_RUNS, LearnArgs, LearnResult, Proposal, learn};
+pub use commands::ledger::result::{LedgerListResult, LedgerResult, LedgerRow, StepRow};
 pub use commands::ledger::{
-    LedgerApproveArgs, LedgerDesignArgs, LedgerIdArgs, LedgerListArgs, LedgerListResult,
-    LedgerNewArgs, LedgerPageResult, LedgerResult, LedgerReviseArgs, LedgerRow, LedgerStateArgs,
-    LedgerStepArgs, StepRow, ledger_approve, ledger_design, ledger_list, ledger_new, ledger_page,
-    ledger_revise, ledger_show, ledger_state, ledger_step,
+    LedgerApproveArgs, LedgerDesignArgs, LedgerIdArgs, LedgerListArgs, LedgerNewArgs,
+    LedgerPageResult, LedgerReviseArgs, LedgerStateArgs, LedgerStepArgs, ledger_approve,
+    ledger_design, ledger_list, ledger_new, ledger_page, ledger_revise, ledger_show, ledger_state,
+    ledger_step,
 };
 pub use commands::list::{ListArgs, ListResult, SkillRow, list};
 pub use commands::load::{LoadArgs, LoadResult, LoadedSkill, load};

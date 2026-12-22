@@ -110,7 +110,7 @@ Each command has a file of the same name in both crates.
 | Flags every command accepts | `crates/roj/src/cli.rs` |
 | The command list and the dispatch to the core | `crates/roj/src/commands.rs` |
 | One command's flags and their conversion into the core's arguments | `crates/roj/src/commands/<name>.rs` |
-| One command's rule: its arguments type, its function, its typed result and the `Report` impl that gives its text lines; `update` keeps its result in `commands/update/result.rs` | `crates/roj-core/src/commands/<name>.rs` |
+| One command's rule: its arguments type, its function, its typed result and the `Report` impl that gives its text lines; `update` and `ledger` keep theirs in `commands/<name>/result.rs` | `crates/roj-core/src/commands/<name>.rs` |
 | Rules shared by commands: manifest, lock, store, skill, state, registry, paths, fetch, merge, atomic file writes | `crates/roj-core/src/<name>.rs` |
 | What the library offers the program | `crates/roj-core/src/lib.rs`, the only place with `pub use`; every module is crate-private, and `Ctx` hands the program nothing but `Ctx::new` |
 | End-to-end tests of the real program | `crates/roj/tests/cli/`, one test binary: `main.rs` lists the files, `support.rs` holds the shared fixtures |
