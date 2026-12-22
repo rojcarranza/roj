@@ -928,6 +928,7 @@ dependencies = [
  "assert_cmd",
  "clap",
  "roj-core",
+ "rustix",
  "serde_json",
  "tempfile",
  "terminal_size",

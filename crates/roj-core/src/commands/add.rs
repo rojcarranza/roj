@@ -72,7 +72,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         .or_else(|| existing.as_ref().and_then(|e| e.git_ref.clone()));
     let stage = steps::stage_dir(ctx)?;
     let repo_dir = stage.0.join("repo");
-    let (commit, local) = fetch_source(&lock, &target, git_ref.as_deref(), args, &repo_dir)?;
+    let (commit, local) = fetch_source(ctx, &lock, &target, git_ref.as_deref(), args, &repo_dir)?;
 
     let found = steps::scan_clean(&repo_dir, local, &target)?;
     let explicit = !wanted.is_empty();
@@ -234,6 +234,7 @@ fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<Option<Adopted>> {
 /// Fetches the source at the commit its lock lines name, else at the pin, else at the ref it follows, else at
 /// the repository's default branch. Returns the commit and whether the source is a folder.
 fn fetch_source(
+    ctx: &Ctx,
     lock: &Lock,
     target: &index::Target,
     git_ref: Option<&str>,
@@ -249,7 +250,10 @@ fn fetch_source(
     };
     let (url, local) = fetch::address(&target.repo);
     let local = local || target.local;
-    Ok((fetch::fetch(&url, rev, into, local)?, local))
+    let commit = ctx
+        .progress
+        .fetching(&target.name, || fetch::fetch(&url, rev, into, local))?;
+    Ok((commit, local))
 }
 
 /// Tools come with a collection registered whole, once: a source that already has tool lines

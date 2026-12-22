@@ -3,6 +3,7 @@
 mod cli;
 mod commands;
 mod look;
+mod progress;
 
 use clap::Parser;
 use cli::{Cli, FormatArg};
@@ -136,7 +137,23 @@ fn main() -> ExitCode {
             }
         };
     }
-    match commands::run(&cli) {
+    let hook: Option<Box<dyn roj_core::Progress>> = progress::wanted(
+        std::io::stderr().is_terminal(),
+        format == Format::Text,
+        cli.quiet,
+    )
+    .then(|| {
+        // Escape codes pass through only when colour is on; otherwise the line has none.
+        let choice = if look.color_err {
+            anstream::ColorChoice::Always
+        } else {
+            anstream::ColorChoice::Never
+        };
+        let stream = anstream::AutoStream::new(std::io::stderr(), choice);
+        Box::new(progress::Line::new(stream, look.width, look.color_err))
+            as Box<dyn roj_core::Progress>
+    });
+    match commands::run(&cli, hook) {
         Ok(out) => {
             if !cli.quiet || out.exit_code() != 0 {
                 let text = render(&out, format, &look);

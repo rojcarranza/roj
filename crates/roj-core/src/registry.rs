@@ -17,6 +17,8 @@ pub struct Ctx {
     pub(crate) root_override: Option<PathBuf>,
     /// `--profile` or `ROJ_PROFILE`: the profile this command runs as, whatever the files say.
     pub(crate) profile_override: Option<String>,
+    /// Where fetches are named while they run; silent unless the program sets a hook.
+    pub(crate) progress: crate::progress::FetchProgress,
 }
 
 impl Ctx {
@@ -30,7 +32,15 @@ impl Ctx {
             cwd: std::env::current_dir().map_err(|e| Error::io("the current folder", &e))?,
             root_override,
             profile_override: profile_override.filter(|p| !p.is_empty()),
+            progress: crate::progress::FetchProgress::default(),
         })
+    }
+
+    /// Sends the names of this command's fetches to `hook`, for the program to show.
+    #[must_use]
+    pub fn with_progress(mut self, hook: Box<dyn crate::progress::Progress>) -> Ctx {
+        self.progress = crate::progress::FetchProgress::with_hook(hook);
+        self
     }
 
     /// Held while a command writes, after it has read the registry again and checked that what it planned from is unchanged.

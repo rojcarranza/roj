@@ -15,6 +15,9 @@ Set `NO_COLOR`, pass `--no-color`, or use `TERM=dumb` to turn it off; `CLICOLOR_
 The view fits the terminal's width; `ROJ_WIDTH=100` sets another.
 A font that lacks `✓` shows a box in its place.
 
+While Roj fetches from the network (`add`, `try`, `starter`, `import`, `outdated`, `update`, `sync`, and `done` when it syncs), one line on standard error, `Fetching <source>  2 of 6 …`, updates in place and goes away before the result prints.
+It shows only when standard error is a terminal and the format is text: a pipe, a file, `--agent`, `--format json` and `--quiet` get nothing.
+
 ## Commands
 
 ```sh

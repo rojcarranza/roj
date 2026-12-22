@@ -5,6 +5,7 @@ mod adopt;
 mod agent_lines;
 mod check;
 mod conflicts;
+mod fetch_progress;
 mod history;
 mod hosts;
 mod infinitary;
