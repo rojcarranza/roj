@@ -20,5 +20,8 @@ assert_cmd.workspace = true
 tempfile.workspace = true
 serde_json.workspace = true
 
+[target.'cfg(unix)'.dev-dependencies]
+rustix.workspace = true
+
 [lints]
 workspace = true

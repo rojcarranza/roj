@@ -42,9 +42,21 @@ pub fn sync(ctx: &Ctx, args: &SyncArgs) -> Result<SyncResult> {
         }
         all
     };
-    let mut profiles = Vec::new();
+    let mut memories = Vec::new();
     for name in names {
         let memory = profile::memory(ctx, &name)?;
+        memories.push((name, memory));
+    }
+    if !args.dry_run {
+        ctx.progress.expect(
+            memories
+                .iter()
+                .filter(|(_, m)| m.kind == StoreKind::Sync)
+                .count(),
+        );
+    }
+    let mut profiles = Vec::new();
+    for (name, memory) in memories {
         let row = match memory.kind {
             StoreKind::Sync => {
                 let o = engine::run(ctx, &memory, args.dry_run)?;

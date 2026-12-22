@@ -28,16 +28,25 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<OutdatedResult> {
     let mut current: Vec<String> = Vec::new();
     let mut failed: Vec<(String, Error)> = Vec::new();
     let mut tried = 0;
+    // The sources to check, chosen once, so the count shown is the count fetched.
+    let mut chosen = Vec::new();
     for scope in ctx.scopes() {
         if args.scope.is_some_and(|k| k != scope.kind) {
             continue;
         }
+        let sources: Vec<_> = Manifest::load(&scope.manifest)?
+            .sources()
+            .into_iter()
+            .filter(|s| args.source.as_ref().is_none_or(|n| *n == s.name))
+            .collect();
+        chosen.push((scope, sources));
+    }
+    ctx.progress
+        .expect(chosen.iter().map(|(_, sources)| sources.len()).sum());
+    for (scope, sources) in chosen {
         let lock = Lock::load(&scope.lock)?;
         let infos = skills_in(ctx, &scope)?;
-        for src in Manifest::load(&scope.manifest)?.sources() {
-            if args.source.as_ref().is_some_and(|n| *n != src.name) {
-                continue;
-            }
+        for src in sources {
             tried += 1;
             let entries: Vec<_> = lock
                 .entries
@@ -49,7 +58,7 @@ pub fn outdated(ctx: &Ctx, args: &OutdatedArgs) -> Result<OutdatedResult> {
                 .filter(|i| i.source == src.name && i.state != State::Unmanaged && i.edited)
                 .count();
             let into = scratch.path().join(format!("fetch-{tried}"));
-            match compare(&src, &entries, &into, scope.kind, edited) {
+            match compare(ctx, &src, &entries, &into, scope.kind, edited) {
                 Compared::Failed(e) => failed.push((src.name.clone(), e)),
                 Compared::Current => current.push(src.name.clone()),
                 Compared::Behind(row) => rows.push(row),
@@ -248,6 +257,7 @@ enum Compared {
 
 /// Fetches one source's history and counts how far its locked commits are behind the tip.
 fn compare(
+    ctx: &Ctx,
     src: &Source,
     entries: &[&Entry],
     into: &Path,
@@ -256,7 +266,10 @@ fn compare(
 ) -> Compared {
     let (url, local) = fetch::address(&src.repo);
     let rev = src.git_ref.as_deref().map_or(Rev::Default, Rev::Ref);
-    let tip = match fetch::fetch_history(&url, rev, into, local) {
+    let fetched = ctx
+        .progress
+        .fetching(&src.name, || fetch::fetch_history(&url, rev, into, local));
+    let tip = match fetched {
         Ok(tip) => tip,
         Err(e) => return Compared::Failed(e),
     };
