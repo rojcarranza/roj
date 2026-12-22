@@ -651,7 +651,7 @@ next: roj update superpowers
 **Inputs.**
 Optional source or skill (default all). `--undo`: restore the state saved before the last update. `--strict`: any conflict stops the whole update. `--resolve`: for one `<source>/<skill>`, merge again and keep your lines (`mine`) or upstream's (`theirs`) where both changed the same lines; the other changes of both sides still arrive. `--yes`: accept the trust summary of changed scripts.
 **Output.**
-The trust summary of what changed (licence, scripts, tools, size); each skill's licence is read again at the new commit, as `roj add` reads it, and recorded with the copy, and differing licences are named each once with their source (`licence: superpowers MIT, anthropic Apache-2.0`).
+The trust summary of what changed (licence, scripts, tools, size); each skill's licence is read again at the new commit, as `roj add` reads it, and recorded with the copy, and differing licences are named each once, led by their source when the update covers more than one source (`licence: superpowers MIT, anthropic Apache-2.0`; one source: `licence: Apache-2.0, MIT`).
 Unedited skills take upstream; edited skills merge three ways with the untouched copy of the version they were written from as base; the lock and the untouched copy move forward; changed scripts are named.
 Each skill it wrote is listed with the files upstream changed (`changed_upstream`), whatever the copy's edits.
 The tools of a collection registered whole are compared too: each added, changed or gone tool is listed with the changed lines of its entry and script, a new or changed script needs the same yes, none runs, and a changed script that was allowed is named as having lost its allow (the allow names the old hash).

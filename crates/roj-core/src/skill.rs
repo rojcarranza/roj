@@ -478,6 +478,40 @@ mod tests {
         assert_eq!(trust_words("none", 0, 0, 1), "no licence · 1 KiB");
     }
 
+    /// Intent: the tech spec's trust summary for `roj add` and `roj update`: one licence when
+    /// all match, each licence once when they differ, led by its source only when more than
+    /// one source is named; a repeat further down the list is not named twice.
+    #[test]
+    fn the_trust_summary_names_each_licence_once() {
+        let cases: [(&[(&str, &str)], &str); 5] = [
+            (&[("superpowers", "MIT"), ("matt", "MIT")], "MIT"),
+            (
+                &[
+                    ("awesome-copilot", "Apache-2.0"),
+                    ("awesome-copilot", "MIT"),
+                    ("awesome-copilot", "Apache-2.0"),
+                ],
+                "Apache-2.0, MIT",
+            ),
+            (
+                &[("superpowers", "MIT"), ("anthropic", "Apache-2.0")],
+                "superpowers MIT, anthropic Apache-2.0",
+            ),
+            (
+                &[
+                    ("superpowers", "MIT"),
+                    ("anthropic", "Apache-2.0"),
+                    ("superpowers", "MIT"),
+                ],
+                "superpowers MIT, anthropic Apache-2.0",
+            ),
+            (&[], "none"),
+        ];
+        for (items, want) in cases {
+            assert_eq!(licence_label(items), want, "{items:?}");
+        }
+    }
+
     /// Intent: PRD piece 15, "a skill's own licence file in the trust summary": a skill's
     /// licence is the one in the licence file nearest its folder, up to the repository root,
     /// and none only when no folder on that way holds one. A bounded check: every placement
