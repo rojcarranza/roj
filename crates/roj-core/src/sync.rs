@@ -484,7 +484,10 @@ pub(crate) fn run(ctx: &Ctx, mem: &Memory, dry_run: bool) -> Result<Outcome> {
         });
     }
     clone.init()?;
-    match clone.round(&journal, false) {
+    let round = ctx
+        .progress
+        .fetching("the sync repository", || clone.round(&journal, false));
+    match round {
         Ok(()) => {}
         Err(e) if e.kind == Kind::Network => {
             return Ok(Outcome {
