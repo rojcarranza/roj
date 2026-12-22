@@ -96,7 +96,7 @@ Runs with a plan add `roj ledger` calls and `roj check`.
 
 Each command returns one typed result in a library, and the program only prints it.
 The command line, the MCP mode and the skill's agent output all give the same answer because they print the same value.
-See ADR-0005.
+See ADR-0005. A person at a terminal gets a separate text view built from the same value; see ADR-0041.
 
 ### Code map
 

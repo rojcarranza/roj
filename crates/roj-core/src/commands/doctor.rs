@@ -16,6 +16,7 @@ use crate::skill;
 use crate::state::State;
 use crate::store::Meta;
 use crate::tool::{self, ToolKind};
+use crate::view::{Cell, Mark, Row, View, friendly_date, friendly_path, plural};
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -229,6 +230,86 @@ fn memory_rows(ctx: &Ctx, warnings: &mut Vec<String>) -> Result<Vec<MemoryRow>> 
 }
 
 impl Report for DoctorResult {
+    fn view(&self, v: &mut View) {
+        let problems = self.errors.len() + self.warnings.len();
+        if !self.errors.is_empty() {
+            v.answer(
+                Mark::Fail,
+                format!(
+                    "{problems} {} found",
+                    plural(problems, "problem", "problems")
+                ),
+            );
+        } else if problems > 0 {
+            v.answer(
+                Mark::Attention,
+                format!(
+                    "{problems} {} found",
+                    plural(problems, "warning", "warnings")
+                ),
+            );
+        } else if !self.fixed.is_empty() {
+            v.answer(Mark::Ok, format!("Fixed {}", self.fixed.len()));
+        } else {
+            v.answer(Mark::Ok, "No problems found");
+        }
+        let rows = |items: &[String], mark: Mark| -> Vec<Row> {
+            items
+                .iter()
+                .map(|t| Row::new(vec![Cell::Mark(mark), Cell::name(t.clone())]))
+                .collect()
+        };
+        let mut found = rows(&self.errors, Mark::Fail);
+        found.extend(rows(&self.warnings, Mark::Attention));
+        if !found.is_empty() {
+            v.section("Problems").table(found);
+        }
+        if !self.fixed.is_empty() {
+            v.section("Fixed").table(rows(&self.fixed, Mark::Ok));
+        }
+        let system = match &self.git {
+            Some(g) => format!(
+                "{} · {}",
+                self.system,
+                g.strip_prefix("git version ")
+                    .map_or_else(|| g.clone(), |n| format!("git {n}"))
+            ),
+            None => format!("{} · git missing", self.system),
+        };
+        let mut pairs = vec![
+            ("System", system),
+            (
+                "Hosts",
+                if self.hosts.is_empty() {
+                    "none found".to_string()
+                } else {
+                    self.hosts
+                        .iter()
+                        .map(|h| friendly_path(h))
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                },
+            ),
+            ("Config", friendly_path(&self.config)),
+            ("Data", friendly_path(&self.data)),
+        ];
+        for (n, m) in self.memory.iter().enumerate() {
+            let text = match (m.store, &m.last_synced) {
+                (StoreKind::Sync, Some(t)) => {
+                    format!("{}: synced, last {}", m.profile, friendly_date(t))
+                }
+                (StoreKind::Sync, None) => format!("{}: synced, never yet", m.profile),
+                (StoreKind::Local, _) => format!("{}: kept on this computer only", m.profile),
+                (StoreKind::Project, _) => format!("{}: kept in the project", m.profile),
+            };
+            pairs.push((if n == 0 { "Memory" } else { "" }, text));
+        }
+        v.pairs(pairs);
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "system: {}  hosts[{}]: {}",

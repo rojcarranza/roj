@@ -3,6 +3,18 @@
 Every command takes `--format json` for stable keys or `--agent` for compact lines, and prints paths with forward slashes on Windows.
 Every command is listed here; its inputs, output and failure cases are in [tech-spec.md](tech-spec.md#roj-add).
 
+## What you see in a terminal
+
+In a terminal Roj prints a view made for reading: a one-line answer, aligned rows, descriptions cut to the width, and one `Next:` line.
+`roj list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list` and `version` have it; the other commands still print their plain lines until they get one.
+Scripts and agents get compact lines instead: when standard output is a pipe or a file, or when `AGENT`, `AI_AGENT`, `CLAUDECODE`, `CURSOR_AGENT`, `GEMINI_CLI` or `CODEX_SANDBOX` is set.
+`--format text|json|agent` or `ROJ_FORMAT` overrides both, and `--agent` is the short form; an agent whose shell is a real terminal should pass `--agent`.
+
+Colour shows only in a terminal: green `✓`, yellow `!` and red `✗` marks, bold answers, dim side facts and cyan commands.
+Set `NO_COLOR`, pass `--no-color`, or use `TERM=dumb` to turn it off; `CLICOLOR_FORCE=1` turns it on for a pipe.
+The view fits the terminal's width; `ROJ_WIDTH=100` sets another.
+A font that lacks `✓` shows a box in its place.
+
 ## Commands
 
 ```sh

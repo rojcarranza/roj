@@ -9,6 +9,7 @@ use crate::profile;
 use crate::registry::{Ctx, skills_in};
 use crate::tool;
 use crate::usage::{self, Use};
+use crate::view::{Cell, Mark, Row, View, friendly_date, plural};
 use serde::Serialize;
 
 /// The window the spec names: a skill unused for this many days is unused.
@@ -109,6 +110,104 @@ fn row(name: &str, kind: &str, u: Option<&Use>) -> UseRow {
 }
 
 impl Report for StatsResult {
+    fn view(&self, v: &mut View) {
+        if let (Some(unused), Some(days)) = (&self.unused, self.days) {
+            if unused.is_empty() {
+                v.answer(
+                    Mark::Ok,
+                    format!("Everything was used in the last {days} days"),
+                );
+            } else {
+                let tokens: usize = unused.iter().map(|u| u.tokens).sum();
+                v.answer(
+                    Mark::Attention,
+                    format!(
+                        "{} not used in {days} days · about {tokens} tokens of context",
+                        unused.len()
+                    ),
+                );
+            }
+            v.table(
+                unused
+                    .iter()
+                    .map(|u| {
+                        Row::new(vec![
+                            Cell::name(u.name.clone()),
+                            Cell::dim(format!("{} tokens", u.tokens)),
+                        ])
+                    })
+                    .collect(),
+            );
+            if let Some(n) = self.next() {
+                v.next(n, None);
+            }
+            return;
+        }
+        let skills = self.used.iter().filter(|u| u.kind == "skill").count();
+        let used_skills = self
+            .used
+            .iter()
+            .filter(|u| u.kind == "skill" && u.runs > 0)
+            .count();
+        v.answer(
+            if used_skills == 0 {
+                Mark::Nothing
+            } else {
+                Mark::Plain
+            },
+            format!(
+                "Profile {} · {used_skills} of {skills} {} used",
+                self.profile,
+                plural(skills, "skill", "skills")
+            ),
+        );
+        v.table(
+            self.used
+                .iter()
+                .filter(|u| u.runs > 0)
+                .map(|u| {
+                    let last = u
+                        .last_used
+                        .as_deref()
+                        .map(friendly_date)
+                        .unwrap_or_default();
+                    Row::new(vec![
+                        Cell::name(u.name.clone()),
+                        Cell::name(format!(
+                            "{} {}",
+                            u.runs,
+                            plural(u.runs as usize, "run", "runs")
+                        )),
+                        Cell::dim(format!("last used {last}")),
+                    ])
+                })
+                .collect(),
+        );
+        let mut never: std::collections::BTreeMap<String, Vec<String>> =
+            std::collections::BTreeMap::new();
+        for u in self.used.iter().filter(|u| u.runs == 0) {
+            match (u.kind.as_str(), u.name.split_once('/')) {
+                ("skill", Some((source, skill))) => never
+                    .entry(source.to_string())
+                    .or_default()
+                    .push(skill.to_string()),
+                ("skill", None) => never
+                    .entry("other".into())
+                    .or_default()
+                    .push(u.name.clone()),
+                _ => never
+                    .entry("tools".into())
+                    .or_default()
+                    .push(u.name.clone()),
+            }
+        }
+        let count: usize = never.values().map(Vec::len).sum();
+        if count > 0 {
+            v.section(format!("Never used ({count})"));
+            v.groups(never.into_iter().collect());
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         if let (Some(unused), Some(days)) = (&self.unused, self.days) {
             let mut lines = vec![format!(

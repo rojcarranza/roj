@@ -9,6 +9,7 @@ use crate::output::Report;
 use crate::registry::{Ctx, skills_in};
 use crate::state::State;
 use crate::tool;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -118,6 +119,55 @@ pub struct Match {
 }
 
 impl Report for SearchResult {
+    fn view(&self, v: &mut View) {
+        if self.matches.is_empty() {
+            v.answer(Mark::Nothing, format!("No matches for \"{}\"", self.text));
+        } else {
+            v.answer(
+                Mark::Plain,
+                format!(
+                    "{} {} for \"{}\"",
+                    self.matches.len(),
+                    plural(self.matches.len(), "match", "matches"),
+                    self.text
+                ),
+            );
+        }
+        let notes: Vec<String> = self
+            .matches
+            .iter()
+            .map(|m| {
+                let mut notes: Vec<&str> = Vec::new();
+                if m.kind != "skill" {
+                    notes.push(&m.kind);
+                }
+                if !m.registered {
+                    notes.push("not registered");
+                }
+                if let Some(s) = m.state.filter(|s| *s != State::Current) {
+                    notes.push(s.name());
+                }
+                notes.join(", ")
+            })
+            .collect();
+        v.table(
+            self.matches
+                .iter()
+                .zip(&notes)
+                .map(|(m, note)| {
+                    Row::new(vec![
+                        Cell::name(m.name.clone()),
+                        Cell::dim(note.clone()),
+                        Cell::prose(m.about.clone()),
+                    ])
+                })
+                .collect(),
+        );
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!("matches[{}]:", self.matches.len())];
         for m in &self.matches {

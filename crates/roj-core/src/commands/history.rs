@@ -6,6 +6,7 @@ use crate::journal::{self, Journal, Read};
 use crate::output::Report;
 use crate::profile::{self, StoreKind};
 use crate::registry::Ctx;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -168,6 +169,87 @@ fn counts(items: &[Count]) -> String {
 }
 
 impl Report for HistoryResult {
+    fn view(&self, v: &mut View) {
+        let runs: u32 = self.profiles.iter().map(|p| p.runs).sum();
+        let one = self.profiles.len() == 1;
+        if one {
+            let p = &self.profiles[0];
+            let projects = p.projects.len();
+            v.answer(
+                if runs == 0 {
+                    Mark::Nothing
+                } else {
+                    Mark::Plain
+                },
+                format!(
+                    "Profile {} · {} {} in {projects} {}",
+                    p.profile,
+                    p.runs,
+                    plural(p.runs as usize, "run", "runs"),
+                    plural(projects, "project", "projects")
+                ),
+            );
+        } else {
+            v.answer(
+                if runs == 0 {
+                    Mark::Nothing
+                } else {
+                    Mark::Plain
+                },
+                format!(
+                    "{} profiles · {runs} {}",
+                    self.profiles.len(),
+                    plural(runs as usize, "run", "runs")
+                ),
+            );
+        }
+        for p in &self.profiles {
+            if !one {
+                v.section_noted(
+                    format!("Profile {}", p.profile),
+                    format!(
+                        "{} · {} {}",
+                        p.store.name(),
+                        p.runs,
+                        plural(p.runs as usize, "run", "runs")
+                    ),
+                );
+            }
+            for proj in &p.projects {
+                v.section_noted(
+                    proj.project.clone(),
+                    format!(
+                        "{} {} · {}",
+                        proj.runs,
+                        plural(proj.runs as usize, "run", "runs"),
+                        counts(&proj.hosts)
+                    ),
+                );
+                let mut rows: Vec<Row> = proj
+                    .skills
+                    .iter()
+                    .map(|s| {
+                        Row::new(vec![
+                            Cell::name(s.name.clone()),
+                            Cell::dim(format!("{}x", s.count)),
+                        ])
+                    })
+                    .collect();
+                rows.extend(proj.tools.iter().map(|t| {
+                    Row::new(vec![
+                        Cell::name(t.name.clone()),
+                        Cell::dim(format!("{}x", t.count)),
+                        Cell::dim("tool"),
+                    ])
+                }));
+                v.table(rows);
+            }
+        }
+        for u in &self.unreadable {
+            v.context(format!("Skipped {u}: not a journal line"));
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for p in &self.profiles {
