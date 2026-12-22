@@ -7,6 +7,8 @@ use crate::error::{Error, Kind, Result};
 use crate::paths::display;
 use std::path::{Path, PathBuf};
 
+// Setup writes these files to a host as they are, so `.gitattributes` keeps each one LF on a
+// Windows checkout, and the line-ending test in `crates/roj/tests/cli/hosts.rs` names each one.
 /// The skill, with a line saying where Roj's own program is.
 const SKILL: &str = include_str!("../../../skills/roj/SKILL.md");
 const CREW: &str = include_str!("../../../agents/roj-crew.md");
