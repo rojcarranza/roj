@@ -6,3 +6,6 @@ fixtures/** -text
 skills/** text eol=lf
 agents/** text eol=lf
 plugins/** text eol=lf
+
+# The push hook is a shell script, which fails on a CRLF checkout.
+.githooks/* text eol=lf
