@@ -12,6 +12,7 @@ use crate::profile;
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
 use crate::state::State;
+use crate::view::{Cell, Mark, Row, View, friendly_path, plural};
 use serde::Serialize;
 
 pub struct LoadArgs {
@@ -213,6 +214,47 @@ pub struct LoadedSkill {
 }
 
 impl Report for LoadResult {
+    fn view(&self, v: &mut View) {
+        match self.loaded.as_slice() {
+            [one] => v.answer(Mark::Ok, format!("Loaded {}", one.name)),
+            many => v.answer(
+                Mark::Ok,
+                format!(
+                    "Loaded {} {}",
+                    many.len(),
+                    plural(many.len(), "skill", "skills")
+                ),
+            ),
+        };
+        let warnings: Vec<Row> = self
+            .loaded
+            .iter()
+            .filter(|s| !matches!(s.state, State::Current | State::Edited))
+            .map(|s| {
+                Row::new(vec![
+                    Cell::Mark(Mark::Attention),
+                    Cell::name(format!("{} is {}", s.name, s.state.name())),
+                    Cell::dim(format!("way out: {}", s.state.way_out())),
+                ])
+            })
+            .collect();
+        v.table(warnings);
+        let many = self.loaded.len() > 1;
+        for s in &self.loaded {
+            if many {
+                v.section(s.name.clone());
+            }
+            v.pairs(vec![
+                ("Path", friendly_path(&s.path)),
+                ("Files", s.files.join(", ")),
+            ]);
+        }
+        v.context(format!("run {} · journal {}", self.run, self.journal));
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for s in &self.loaded {

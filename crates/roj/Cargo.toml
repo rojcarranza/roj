@@ -10,6 +10,9 @@ repository.workspace = true
 [dependencies]
 roj-core = { path = "../roj-core", version = "1.0.0" }
 clap.workspace = true
+anstream.workspace = true
+anstyle.workspace = true
+terminal_size.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

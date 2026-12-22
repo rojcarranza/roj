@@ -2,24 +2,74 @@
 
 mod cli;
 mod commands;
+mod look;
 
 use clap::Parser;
 use cli::{Cli, FormatArg};
-use roj_core::{Error, Format, Kind, render_error};
-use std::io::IsTerminal;
+use roj_core::{Error, Format, Kind, Output, error_lines, render_error};
+use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
-/// The one rule for the output format: --agent, then --format, then the terminal.
-fn pick_format(agent: bool, flag: Option<&str>) -> Format {
-    if agent {
-        return Format::Agent;
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+/// How a person reads this run's output, decided once from the environment.
+struct Look {
+    width: usize,
+    /// Colour on standard output.
+    color_out: bool,
+    /// Colour on standard error, where text errors go.
+    color_err: bool,
+}
+
+impl Look {
+    fn read(no_color_flag: bool) -> Look {
+        Look {
+            width: look::width(&env, look::terminal_width()),
+            color_out: look::use_color(std::io::stdout().is_terminal(), no_color_flag, &env),
+            color_err: look::use_color(std::io::stderr().is_terminal(), no_color_flag, &env),
+        }
     }
-    match flag {
-        Some("json") => Format::Json,
-        Some("agent") => Format::Agent,
-        Some("text") => Format::Text,
-        _ if std::io::stdout().is_terminal() => Format::Text,
-        _ => Format::Agent,
+}
+
+fn format_for(agent: bool, flag: Option<&str>) -> Format {
+    look::pick_format(agent, flag, std::io::stdout().is_terminal(), &env)
+}
+
+/// Writes `text` to a stream. Painted text goes through `anstream`, which turns on escape
+/// codes in a Windows console that has them off and draws them the old way where it cannot.
+/// With colour off the stream strips every escape sequence and control character from the text,
+/// including any in a skill's description; with colour on they pass through as written. A closed pipe is not an error worth a message.
+fn emit<S>(stream: S, text: &str, color: bool)
+where
+    S: anstream::stream::RawStream + anstream::stream::AsLockedWrite,
+{
+    let choice = if color {
+        anstream::ColorChoice::Always
+    } else {
+        anstream::ColorChoice::Never
+    };
+    let mut out = anstream::AutoStream::new(stream, choice);
+    let _ = out.write_all(text.as_bytes());
+    let _ = out.flush();
+}
+
+/// Prints an error where its format sends it: JSON on standard output, which is where a
+/// script reads it; the rest on standard error.
+#[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own errors
+fn print_error(err: &Error, format: Format, look: &Look) {
+    match format {
+        Format::Json => print!("{}", render_error(err, format)),
+        Format::Agent => eprint!("{}", render_error(err, format)),
+        Format::Text => emit(
+            std::io::stderr(),
+            &look::paint(
+                &error_lines(&err.message, err.next.as_deref(), look.width),
+                look.color_err,
+            ),
+            look.color_err,
+        ),
     }
 }
 
@@ -36,7 +86,8 @@ fn usage_error(e: &clap::Error) -> ExitCode {
         })
     });
     let flag = from_args.or_else(|| std::env::var("ROJ_FORMAT").ok());
-    let format = pick_format(args.iter().any(|a| a == "--agent"), flag.as_deref());
+    let format = format_for(args.iter().any(|a| a == "--agent"), flag.as_deref());
+    let look = Look::read(args.iter().any(|a| a == "--no-color"));
     let message = e.to_string();
     let first = message
         .lines()
@@ -46,9 +97,12 @@ fn usage_error(e: &clap::Error) -> ExitCode {
         .to_string();
     let err = Error::new(Kind::Usage, first).next("roj --help");
     match format {
-        Format::Json => print!("{}", render_error(&err, format)),
-        Format::Agent => eprint!("{}", render_error(&err, format)),
+        // A person keeps clap's own message, with its colour when the terminal has it.
+        Format::Text if look.color_err => {
+            emit(std::io::stderr(), &e.render().ansi().to_string(), true);
+        }
         Format::Text => eprint!("{message}"),
+        _ => print_error(&err, format, &look),
     }
     ExitCode::from(err.kind.exit_code())
 }
@@ -70,17 +124,14 @@ fn main() -> ExitCode {
         FormatArg::Agent => "agent",
         FormatArg::Text => "text",
     });
-    let format = pick_format(cli.agent, flag);
+    let format = format_for(cli.agent, flag);
+    let look = Look::read(cli.no_color);
     if let Some(result) = commands::raw_stdout(&cli) {
         return match result {
             // A tool's own exit code, including a Windows code above 255, passes through as is.
             Ok(code) => std::process::exit(code),
             Err(err) => {
-                if format == Format::Json {
-                    print!("{}", render_error(&err, format));
-                } else {
-                    eprint!("{}", render_error(&err, format));
-                }
+                print_error(&err, format, &look);
                 ExitCode::from(err.kind.exit_code())
             }
         };
@@ -88,18 +139,25 @@ fn main() -> ExitCode {
     match commands::run(&cli) {
         Ok(out) => {
             if !cli.quiet || out.exit_code() != 0 {
-                print!("{}", out.render(format));
+                let text = render(&out, format, &look);
+                if format == Format::Text {
+                    emit(std::io::stdout(), &text, look.color_out);
+                } else {
+                    print!("{text}");
+                }
             }
             ExitCode::from(out.exit_code())
         }
         Err(err) => {
-            // JSON is read from standard output, errors included (spec chapter 6).
-            if format == Format::Json {
-                print!("{}", render_error(&err, format));
-            } else {
-                eprint!("{}", render_error(&err, format));
-            }
+            print_error(&err, format, &look);
             ExitCode::from(err.kind.exit_code())
         }
+    }
+}
+
+fn render(out: &Output, format: Format, look: &Look) -> String {
+    match format {
+        Format::Text => look::paint(&out.text_lines(look.width), look.color_out),
+        _ => out.render(format),
     }
 }

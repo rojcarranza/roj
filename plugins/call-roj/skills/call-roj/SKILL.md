@@ -8,6 +8,7 @@ description: Use when the user says "call Roj", "ask Roj" or "ask the first mate
 Roj runs in a Claude Code session on the user's own computer, the one where Infinitary's first mate lives.
 You carry the user's words there and the answer back.
 Their words are what they asked you to pass on, without the "call Roj" in front.
+If you run a `roj` command yourself in a real terminal, add `--agent`, so you read lines meant for an agent and not the view meant for a person.
 
 Follow these in order.
 
