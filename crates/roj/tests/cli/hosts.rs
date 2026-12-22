@@ -608,3 +608,26 @@ fn the_marketplace_names_roj_and_one_plugin_call_roj_that_the_plugin_folder_prov
         "one copy of call-roj"
     );
 }
+
+/// Source: `.gitattributes`, "Roj embeds these files in the program and writes them to a host
+/// as they are, so they stay LF on a Windows checkout too". Git reads those rules the same way on
+/// every system, so a file left outside them fails here on Linux and macOS too, not only once a
+/// Windows checkout turns it into CRLF.
+#[test]
+fn every_file_setup_writes_as_it_is_stays_lf_on_every_checkout() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .unwrap();
+    for rel in [
+        "skills/roj/SKILL.md",
+        "agents/roj-crew.md",
+        "plugins/call-roj/skills/call-roj/SKILL.md",
+    ] {
+        assert!(root.join(rel).is_file(), "{rel} moved: name its new place");
+        assert_eq!(
+            git(root, &["check-attr", "eol", "--", rel]),
+            format!("{rel}: eol: lf")
+        );
+    }
+}
