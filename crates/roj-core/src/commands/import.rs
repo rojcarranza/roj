@@ -270,6 +270,9 @@ fn import_one(
             Err(why) => out.unmapped_skills.push(format!("{name}: {why}")),
         }
     }
+    if !args.dry_run {
+        ctx.progress.expect(groups.len());
+    }
     for (key, skills) in groups {
         let row = register_group(ctx, place, args, ask, &key, &skills)?;
         if row.failed.is_none()

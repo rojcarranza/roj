@@ -20,8 +20,9 @@ impl Home {
         }
     }
 
-    pub fn roj(&self) -> Command {
-        let mut cmd = Command::cargo_bin("roj").unwrap();
+    /// The program with the scratch home's environment, before any test adds to it.
+    pub fn command(&self) -> std::process::Command {
+        let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("roj"));
         cmd.env("ROJ_HOME", self.dir.path().join("roj-home"))
             .env("HOME", self.dir.path())
             .env("USERPROFILE", self.dir.path())
@@ -35,10 +36,14 @@ impl Home {
         cmd
     }
 
+    pub fn roj(&self) -> Command {
+        Command::from_std(self.command())
+    }
+
     /// `roj` with every `https://github.com/` address fetched from the folder `base` instead,
     /// so `owner/repo` is read from `<base>/owner/repo.git`.
-    pub fn roj_github(&self, base: &Path) -> Command {
-        let mut cmd = self.roj();
+    pub fn github_command(&self, base: &Path) -> std::process::Command {
+        let mut cmd = self.command();
         let base = path_arg(base);
         // A file URL needs three slashes before a Windows drive letter.
         let url = if base.starts_with('/') {
@@ -50,6 +55,10 @@ impl Home {
             .env("GIT_CONFIG_KEY_0", format!("url.{url}.insteadOf"))
             .env("GIT_CONFIG_VALUE_0", "https://github.com/");
         cmd
+    }
+
+    pub fn roj_github(&self, base: &Path) -> Command {
+        Command::from_std(self.github_command(base))
     }
 
     pub fn data(&self) -> PathBuf {

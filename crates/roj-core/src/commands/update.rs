@@ -52,6 +52,7 @@ pub fn update(
         }
     }
     let groups = groups(&all, args.target.as_deref(), args.scope)?;
+    ctx.progress.expect(groups.len());
     let mut planner = Planner::new(ctx, args.resolve)?;
     for group in &groups {
         planner.plan_group(&all, group)?;
@@ -264,7 +265,7 @@ impl<'a> Planner<'a> {
             }
         }
         let rev = src.git_ref.as_deref().map_or(Rev::Default, Rev::Ref);
-        let up = self.fetch_source(&src.repo, rev)?;
+        let up = self.fetch_source(&src.name, &src.repo, rev)?;
         if group.only.is_none() && src.skills.iter().any(|s| s == "*") {
             let unmanaged: Vec<&String> = self.plan.skipped.iter().map(|(n, _)| n).collect();
             names.extend(
@@ -412,7 +413,7 @@ impl<'a> Planner<'a> {
         Ok(())
     }
 
-    fn fetch_source(&mut self, repo: &str, rev: Rev) -> Result<Fetched> {
+    fn fetch_source(&mut self, source: &str, repo: &str, rev: Rev) -> Result<Fetched> {
         let (url, local) = fetch::address(repo);
         let key = (
             url.clone(),
@@ -429,7 +430,10 @@ impl<'a> Planner<'a> {
             .path()
             .join(format!("fetch-{}", self.fetches.len()))
             .join("repo");
-        let commit = fetch::fetch(&url, rev, &root, local)?;
+        let commit = self
+            .ctx
+            .progress
+            .fetching(source, || fetch::fetch(&url, rev, &root, local))?;
         let found = skill::scan(&root, local)?;
         let mut seen = std::collections::HashSet::new();
         for f in &found {
@@ -488,7 +492,7 @@ impl<'a> Planner<'a> {
         } else {
             &entry.repo
         };
-        let up = self.fetch_source(repo, Rev::Commit(commit))?;
+        let up = self.fetch_source(&src.name, repo, Rev::Commit(commit))?;
         let dir = up.root.join(&entry.path);
         if !dir.is_dir() {
             return Err(missing());
