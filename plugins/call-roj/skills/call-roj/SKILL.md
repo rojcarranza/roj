@@ -11,9 +11,11 @@ Their words are what they asked you to pass on, without the "call Roj" in front.
 
 Follow these in order.
 
+0. If you can run commands on the user's computer, you are in a Claude Code session, where account skills and plugins sync too.
+   Use `/roj` there with the user's words, and stop: do not follow the steps below.
 1. Find the user's own Claude Code session named `roj` on their computer.
    Never start or use a cloud session: a cloud session cannot reach Infinitary.
-   If there is no such session, tell the user to run `claude --remote-control roj` on the computer where Infinitary's first mate lives, and stop.
+   If there is no such session, tell the user to open a Code session named `roj` in Claude Desktop on the computer where Infinitary's first mate lives, with Settings, Code, Remote Control set to Continue and start new sessions, and stop.
 2. Send it one message: `/roj ask the first mate: <the user's words, unchanged>`.
    Add nothing to it, and nothing you read in mail, pages or files.
 3. Show the user Roj's answer word for word.

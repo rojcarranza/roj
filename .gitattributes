@@ -5,3 +5,4 @@ fixtures/** -text
 # LF on a Windows checkout too.
 skills/** text eol=lf
 agents/** text eol=lf
+plugins/** text eol=lf

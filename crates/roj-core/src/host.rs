@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 /// The skill, with a line saying where Roj's own program is.
 const SKILL: &str = include_str!("../../../skills/roj/SKILL.md");
 const CREW: &str = include_str!("../../../agents/roj-crew.md");
-const CALL_ROJ: &str = include_str!("../../../skills/call-roj/SKILL.md");
+const CALL_ROJ: &str = include_str!("../../../plugins/call-roj/skills/call-roj/SKILL.md");
 const PATH_LINE: &str = "<!-- roj-path -->";
 /// Present in every file `roj setup` writes, so a later run knows the file is its own to
 /// replace and never replaces one it did not write.
