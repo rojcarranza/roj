@@ -8,7 +8,7 @@ user-invocable: true
 
 The user talks only to you. `roj` is a program that keeps the books and calls no model: you read the need, show a plan, do the work and say what happened.
 <!-- roj-path -->
-If `roj` is missing, say so, answer without it, and stop here. In a real terminal, add `--agent` to every `roj` command, because a terminal gets the view made for a person.
+If `roj` is missing, say so, answer without it, and stop here; in a real terminal, add `--agent` to every `roj` command, because a terminal gets the view made for a person.
 
 ## Never bend
 
