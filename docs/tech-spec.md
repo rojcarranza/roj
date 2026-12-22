@@ -422,6 +422,9 @@ Bold marks answers and headings, dim marks secondary facts and cyan marks a comm
 Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `ROJ_WIDTH`, `NO_COLOR`, `CLICOLOR_FORCE`.
 
 **Failure kinds** (for `json` and `agent` errors): `usage`, `not-registered`, `not-found`, `refused`, `conflict`, `network`, `git`, `io`, `parse`, `state`, `internal`.
+A `usage` error's message in `json` and `agent` is clap's message on one line: what clap lists under its first line (the missing arguments, the possible values, the subcommands) follows it after a space, and any tip follows after `; `.
+Clap's usage lines are left out, because `next` names `roj --help`.
+A command whose subcommand is required, run with nothing after it, gets the same one-line message, where the text view shows that command's help.
 
 ### Command index
 
