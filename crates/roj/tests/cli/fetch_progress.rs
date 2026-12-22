@@ -31,6 +31,7 @@ fn run_piped(h: &Home, format: &str, args: &[&str]) -> Ran {
 }
 
 /// The same command with colour off, so the line reads as plain text.
+#[cfg(unix)]
 fn plain(mut cmd: std::process::Command) -> std::process::Command {
     cmd.env("NO_COLOR", "1");
     cmd
@@ -76,6 +77,7 @@ fn run_on_terminal(mut cmd: std::process::Command, format: &str, args: &[&str]) 
     }
 }
 
+#[cfg(unix)]
 fn two_sources(h: &Home) -> (std::path::PathBuf, std::path::PathBuf) {
     let a = collection(h.dir.path(), "alpha", &[("one", "The first skill")]);
     let b = collection(h.dir.path(), "beta", &[("two", "The second skill")]);
@@ -95,6 +97,7 @@ fn add_args(pack: &Path) -> [String; 4] {
 
 /// The drawing steps of a terminal's standard error: what stays on screen when the carriage
 /// returns are replayed, as the last row.
+#[cfg(unix)]
 fn last_row(err: &str) -> String {
     let mut row: Vec<char> = Vec::new();
     let mut at = 0;
