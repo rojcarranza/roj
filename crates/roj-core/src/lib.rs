@@ -55,6 +55,7 @@ pub use commands::history::{
     Count, HistoryArgs, HistoryResult, ProfileHistory, ProjectHistory, history,
 };
 pub use commands::import::{ImportArgs, ImportResult, ImportRow, import};
+pub use commands::init::{InitArgs, InitResult, init};
 pub use commands::learn::{DEFAULT_MIN_RUNS, LearnArgs, LearnResult, Proposal, learn};
 pub use commands::ledger::{
     LedgerApproveArgs, LedgerDesignArgs, LedgerIdArgs, LedgerListArgs, LedgerListResult,

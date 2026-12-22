@@ -9,6 +9,7 @@ pub(crate) mod forget;
 pub(crate) mod handoff;
 pub(crate) mod history;
 pub(crate) mod import;
+pub(crate) mod init;
 pub(crate) mod learn;
 pub(crate) mod ledger;
 pub(crate) mod list;

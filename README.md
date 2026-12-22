@@ -29,23 +29,22 @@ Roj keeps one registry of them and one short list per request.
 Needs `curl` and Git, on macOS, Linux, Git Bash on Windows or WSL Ubuntu.
 
 ```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh && export PATH="$HOME/.local/bin:$PATH" && roj init
 ```
 
-If `roj` is not found right after, run `export PATH="$HOME/.local/bin:$PATH"` or open a new terminal (in Git Bash, a new Git Bash window); in Git Bash, ignore the `source` line the installer prints.
+That one line installs Roj, puts it on the `PATH` of the shell you pasted it in, and runs `roj init`, which sets the computer up: it registers the nineteen starter skills, writes the `/roj` skill and crew file for the agents found here, runs `roj doctor` and prints what is left for you.
+`roj init` shows the trust summaries of `superpowers`, `anthropic` and `kun`, which carry scripts or have no licence, and asks one question for the three.
+Add `--yes` to the end of the line to answer yes ahead of time.
+Where no terminal can ask, such as an agent's shell, every answer is no unless `--yes` is there.
+In Git Bash, ignore the `source` line the installer prints.
 
 Other ways, WSL versus Git Bash, and the unsigned Windows file: [docs/install.md](docs/install.md).
 
 ## Quick start
 
-```sh
-roj starter        # register the nineteen starter skills; say y to its three questions
-roj setup          # write the /roj skill to the agent folders found here
-roj doctor         # expect: nothing wrong
-```
-
-`roj starter` asks for your yes before it registers `superpowers`, `anthropic` and `kun`, because they carry scripts or have no licence.
-Where no terminal can ask, such as an agent's shell, it registers the other eight, exits 1 and names `roj starter --yes`, which registers the rest.
+`roj init` is safe to run again, and after an update it refreshes Roj's own skill files.
+It never replaces a file Roj did not write.
+The three steps it runs are also commands of their own: `roj starter`, `roj setup` and `roj doctor`.
 
 Then type `/roj` in your agent and say what you want done.
 Coming from the old tool?

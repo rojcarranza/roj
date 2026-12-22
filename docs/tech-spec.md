@@ -409,6 +409,7 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `NO_COLOR`.
 | [`roj learn`](#roj-learn) | 11 | Propose notes from the journal |
 | [`roj note`](#roj-note) | 11 | Write a line in the user's words |
 | [`roj advise`](#roj-advise) | 11 | The user's own notes for a question, then Kun's |
+| [`roj init`](#roj-init) | 18 | Set a computer up in one run: starter pack, host files, doctor |
 | [`roj starter`](#roj-starter) | 10 | Register the starter pack |
 | [`roj import`](#roj-import) | 10 | Import the old tool's manifest and lock |
 | [`roj version`](#roj-version) | 3 | Print version and commit |
@@ -1010,6 +1011,42 @@ starter pack: registered 19 skills
 next: roj setup
 ```
 
+### `roj init`
+
+`roj init [--yes] [--profile <name>] [--memory local|sync|project] [--remote <repository>] [--hosts <list>] [--start-line]`
+
+**Inputs.**
+`--profile`, `--memory`, `--remote`, `--hosts` and `--start-line` mean what they do for [`roj setup`](#roj-setup), and `--yes` what it does for [`roj starter`](#roj-starter): accept every collection's trust summary without asking.
+`claude-duet` among `--hosts` is a `usage` error naming `roj setup --hosts claude-duet --dir <folder>`, because that host reads no folder on the computer.
+**Built.**
+In one run, in this order: `roj setup` (the profile and memory flags, then the `roj` skill and crew agent file for the hosts found, as it writes them: a file Roj did not write is never replaced, and an older file Roj wrote is refreshed); the starter pack; `roj doctor` without `--fix`.
+The trust question is one question.
+A first pass registers the collections that need no yes and keeps each trust summary the others put, answering no; on a terminal Roj shows those summaries together (`superpowers`, `anthropic` and `kun`) and asks `Trust these 3 collections and register them?` once, and a yes registers them in a second pass.
+The yes covers only the summaries shown: a collection that failed to fetch in the first pass and fetches in the second stays out.
+`--yes` asks nothing; with no terminal every answer is no, so the three are left out and named.
+A bad flag is refused before anything is written.
+Every other stop is reported in the summary and the run goes on: a collection that cannot be fetched or whose yes was not given, and a host file Roj did not write (`setup_problem`).
+Running it again changes nothing that is right.
+It leaves out, because they are the person's: the Claude Duet steps, a memory remote's sign-in, `roj tool allow`, and the start line unless `--start-line` is given.
+**Output.**
+The `setup`, `starter` and `doctor` results, each as its own command prints it, then `left for you`: the Claude Duet step ("If you use Claude Duet", named once, with the GitHub link to the usage.md section, because a one-line install leaves no copy of the documents), and one line for each of a refused host file (run `roj init` again with the same flags, because setup refuses as a whole and saved no `--memory` or `--remote`), a collection left out, a syncing profile's first `roj sync`, a problem doctor found with a way out, and a doctor error with none.
+`next` is the command that finishes the first of those that is one.
+Exit `1` when a collection is left out, setup stopped on a refused file, or doctor found an error; else `0`.
+**Failures.** `usage` (a bad flag, before anything is written); every other failure is a row of the result, not an error, except `io` or `parse` from doctor.
+**Agent output.**
+```text
+setup:
+  profile: default  memory: local
+  hosts[1]:
+    claude-code  skill: ~/.claude/skills/roj/SKILL.md  new  crew file: ~/.claude/agents/roj-crew.md
+starter:
+  starter pack: registered 19 skills
+doctor:
+  problems[0]:
+left for you[1]:
+  1. If you use Claude Duet, add Roj's skill to it once by hand; the steps are at https://github.com/rojcarranza/roj/blob/main/docs/usage.md#calling-roj-from-claude-duet
+```
+
 ### `roj import`
 
 `roj import --from-old [<path>] [--dry-run] [--yes]`
@@ -1128,15 +1165,24 @@ Piece 3 ends with a first release.
 
 ### One install command
 
-One shell command works on macOS, Linux, in Git Bash and in WSL Ubuntu.
-It detects the system, downloads the matching release file, checks the checksum and adds `~/.local/bin` to the shell start-up files, so a new shell finds `roj`; the shell it ran in needs `export PATH="$HOME/.local/bin:$PATH"` first.
+One pasted line works on macOS, Linux, in Git Bash and in WSL Ubuntu:
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh && export PATH="$HOME/.local/bin:$PATH" && roj init
+```
+
+The shell installer `dist` generates detects the system, downloads the matching release file, checks the checksum and adds `~/.local/bin` to the shell start-up files, so a new shell finds `roj`.
+It has no step to run afterwards, and Roj does not edit or wrap the generated file ([ADR-0040](adr/0040-one-line-install.md)), so the line itself runs the rest: its `export` puts `~/.local/bin` on the `PATH` of the shell it ran in, which no program can do for the shell that started it, and `roj init` sets the computer up.
+The parts are joined with `&&`, but the installer's own status is that of `sh` at the end of a pipe, and `sh` ends `0` when `curl` gave it nothing, so a failed download can still reach `roj init`, which then runs in a shell with no `roj`, or an older one; `roj init` exits `1` when a collection could not be fetched.
+`scripts/install-smoke.sh` takes this line from `docs/install.md`, points its download at the release files built locally and runs it in a scratch home, in Git Bash on the Windows runner too.
+Its GitHub address is redirected to an empty folder, so the run needs no network beyond the local files; the collections are then left out, and it checks that `roj` was found in the same shell, that `roj init` wrote the skill and crew file and ran doctor, and that the exit code was `1` for that reason alone.
 In Git Bash the installer sees the MINGW or MSYS shell and downloads the Windows file `roj.exe`; in WSL Ubuntu it downloads the Linux file.
 It needs `curl` and `tar`; the Windows file is a `tar.gz` because Git Bash ships `tar` but not always `unzip`.
 There is no PowerShell installer; `dist` can add one with one setting if other Windows users ask. `cargo install roj` builds from source for anyone with Rust; on Windows outside WSL that needs Microsoft's C++ build tools, so it is not promoted as an install route.
 
 Install Roj where the editor runs.
 Roj in WSL serves only projects opened in WSL; Roj in Git Bash serves Windows projects.
-If the agent's terminal is another shell, `roj setup` writes Roj's full path into the skill.
+If the agent's terminal is another shell, `roj setup` (which `roj init` runs) writes Roj's full path into the skill.
 Commands the skill sends are one plain command per call with no shell syntax.
 
 ### If a managed computer refuses the Windows file
