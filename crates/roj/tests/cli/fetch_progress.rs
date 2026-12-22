@@ -137,7 +137,7 @@ fn add_on_a_terminal_draws_one_fetching_line_and_clears_it_before_the_result() {
         "the line is cleared when the fetch ends"
     );
     assert!(!r.out.contains("Fetching"), "stdout was {:?}", r.out);
-    assert!(r.out.contains("registered"), "stdout was {:?}", r.out);
+    assert!(r.out.contains("Registered 6 skills"), "stdout was {:?}", r.out);
 }
 
 #[cfg(unix)]

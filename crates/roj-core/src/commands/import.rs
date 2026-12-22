@@ -9,7 +9,8 @@ use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::paths::display;
-use crate::registry::Ctx;
+use crate::registry::{Ctx, short};
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -460,7 +461,127 @@ fn find_old(out: &mut ImportResult) {
     }
 }
 
+impl ImportResult {
+    /// The one answer line: nothing to do, nothing imported, or the count with what was left out.
+    fn answer(&self, v: &mut View) {
+        let left_out = self.rows.iter().filter(|r| r.failed.is_some()).count();
+        let verb = if self.dry_run {
+            "Would import"
+        } else {
+            "Imported"
+        };
+        let sources = self.rows.len() - left_out;
+        let left = format!(
+            "{left_out} {} left out",
+            plural(left_out, "source was", "sources were")
+        );
+        if self.registered == 0 && left_out == 0 {
+            v.answer(
+                Mark::Nothing,
+                format!(
+                    "Every skill is already registered; {}",
+                    if self.dry_run {
+                        "nothing would change"
+                    } else {
+                        "nothing changed"
+                    }
+                ),
+            );
+        } else if self.registered == 0 {
+            v.answer(
+                Mark::Attention,
+                format!(
+                    "No skill {}; {left}",
+                    if self.dry_run {
+                        "would be imported"
+                    } else {
+                        "was imported"
+                    }
+                ),
+            );
+        } else {
+            v.answer(
+                if left_out > 0 {
+                    Mark::Attention
+                } else {
+                    Mark::Ok
+                },
+                format!(
+                    "{verb} {} {} from {sources} {}{}",
+                    self.registered,
+                    plural(self.registered, "skill", "skills"),
+                    plural(sources, "source", "sources"),
+                    if left_out > 0 {
+                        format!("; {left}")
+                    } else {
+                        String::new()
+                    }
+                ),
+            );
+        }
+    }
+}
+
 impl Report for ImportResult {
+    fn view(&self, v: &mut View) {
+        self.answer(v);
+        v.table(
+            self.rows
+                .iter()
+                .map(|r| {
+                    let name = if r.scope == "machine" {
+                        Cell::name(r.source.clone())
+                    } else {
+                        Cell::name_noted(r.source.clone(), &r.scope)
+                    };
+                    match &r.failed {
+                        Some(why) => {
+                            Row::new(vec![name, Cell::dim("left out")]).detail(vec![why.clone()])
+                        }
+                        None => Row::new(vec![
+                            name,
+                            Cell::dim(
+                                r.commit
+                                    .as_deref()
+                                    .map_or("default branch".to_string(), |c| short(c).to_string()),
+                            ),
+                            Cell::dim(if r.already > 0 {
+                                format!(
+                                    "{} new, {} already",
+                                    r.skills.len() - r.already.min(r.skills.len()),
+                                    r.already
+                                )
+                            } else {
+                                format!("{} new", r.skills.len())
+                            }),
+                        ]),
+                    }
+                })
+                .collect(),
+        );
+        for (title, list) in [
+            ("Fields Roj has no use for", &self.unmapped_fields),
+            ("Skills Roj cannot register", &self.unmapped_skills),
+            (
+                "Registered at another commit than the old lock",
+                &self.moved_commits,
+            ),
+            ("Old sources; register each with roj add", &self.old_sources),
+            ("No lock found; these follow their branch", &self.no_lock),
+            ("Old skill, left in place", &self.old_skill),
+            ("Old start rule, left in place", &self.start_rule),
+        ] {
+            v.section(title).table(
+                list.iter()
+                    .map(|l| Row::new(vec![Cell::name(l.clone())]))
+                    .collect(),
+            );
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let verb = if self.dry_run {
             "would import"
@@ -536,5 +657,80 @@ fn found(list: &[String]) -> String {
         "none".into()
     } else {
         format!("found {}", list.join(", "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the review's finding that a re-run import said "Imported 0 skills" with a check
+    //! mark; the tech spec gives `·` for nothing to do. Layer: unit, the view is a pure function
+    //! of the result.
+    use super::*;
+    use crate::output::Output;
+
+    fn view_text(registered: usize, failed: Option<&str>) -> String {
+        let row = |source: &str, failed: Option<&str>| ImportRow {
+            scope: "machine".into(),
+            source: source.into(),
+            repo: format!("owner/{source}"),
+            commit: Some("522986dabe61efd8bee711a6ffe30df679cf6195".into()),
+            skills: vec!["a".into(), "b".into()],
+            already: if registered == 0 { 2 } else { 0 },
+            failed: failed.map(str::to_string),
+        };
+        let mut rows = vec![row("superpowers", None)];
+        if failed.is_some() {
+            rows.push(row("matt", failed));
+        }
+        let result = ImportResult {
+            dry_run: false,
+            registered,
+            sources: rows.len(),
+            rows,
+            unmapped_fields: Vec::new(),
+            unmapped_skills: Vec::new(),
+            moved_commits: Vec::new(),
+            old_sources: Vec::new(),
+            no_lock: Vec::new(),
+            old_skill: Vec::new(),
+            start_rule: Vec::new(),
+        };
+        let out = Output::of(&result).unwrap();
+        crate::view::plain(&out.text_lines(80))
+    }
+
+    fn first_line(registered: usize, failed: Option<&str>) -> String {
+        view_text(registered, failed)
+            .lines()
+            .next()
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn a_rerun_that_registered_nothing_is_a_dot_not_a_check() {
+        assert_eq!(
+            first_line(0, None),
+            "· Every skill is already registered; nothing changed"
+        );
+    }
+
+    #[test]
+    fn a_left_out_source_is_named_and_not_counted_as_imported() {
+        assert_eq!(
+            first_line(0, Some("no network")),
+            "! No skill was imported; 1 source was left out"
+        );
+        assert_eq!(
+            first_line(2, Some("no network")),
+            "! Imported 2 skills from 1 source; 1 source was left out"
+        );
+        assert!(
+            view_text(2, Some("no network")).contains(
+                "\n  superpowers  522986d   2 new\n  matt         left out\n      no network\n"
+            ),
+            "{}",
+            view_text(2, Some("no network"))
+        );
     }
 }

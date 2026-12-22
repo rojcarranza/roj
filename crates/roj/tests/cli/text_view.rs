@@ -11,14 +11,14 @@
 use super::support::*;
 use assert_cmd::Command;
 
-struct Ran {
-    code: i32,
-    out: String,
-    err: String,
+pub(super) struct Ran {
+    pub code: i32,
+    pub out: String,
+    pub err: String,
 }
 
 /// `roj` printing the text view, 80 columns wide and with no colour unless a test asks.
-fn text(h: &Home, args: &[&str]) -> Ran {
+pub(super) fn text(h: &Home, args: &[&str]) -> Ran {
     let mut cmd = h.roj();
     ran(cmd
         .env("ROJ_FORMAT", "text")
@@ -27,7 +27,7 @@ fn text(h: &Home, args: &[&str]) -> Ran {
         .args(args))
 }
 
-fn ran(cmd: &mut Command) -> Ran {
+pub(super) fn ran(cmd: &mut Command) -> Ran {
     let o = cmd.output().unwrap();
     Ran {
         code: o.status.code().unwrap(),

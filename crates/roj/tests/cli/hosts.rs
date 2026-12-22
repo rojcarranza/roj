@@ -119,7 +119,8 @@ fn setup_writes_the_call_roj_skill_into_the_named_folder_and_says_what_is_left()
     let text = String::from_utf8(out.stdout).unwrap();
     let steps: Vec<&str> = text
         .lines()
-        .filter(|l| l.starts_with("    1. ") || l.starts_with("    2. "))
+        .map(str::trim_start)
+        .filter(|l| l.starts_with("1. ") || l.starts_with("2. "))
         .collect();
     assert_eq!(steps.len(), 2, "{text}");
     assert!(

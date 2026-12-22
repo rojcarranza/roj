@@ -402,5 +402,7 @@ fn a_forget_that_finds_nothing_here_still_says_other_machines_apply_it_later() {
         .output()
         .unwrap();
     let text = String::from_utf8(text.stdout).unwrap();
-    assert!(text.contains("at its next roj sync"), "{text}");
+    // The view wraps prose to the terminal's width, so the sentence may break across lines.
+    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(one_line.contains("at their next roj sync"), "{text}");
 }
