@@ -32,7 +32,8 @@ crates/roj/                the program: reads arguments, prints a result
 crates/roj-core/           the library: every rule, every typed result
 crates/roj-voice/          later, a second program that shares roj-core
 skills/roj/SKILL.md        the orchestrator skill, under 150 lines
-skills/call-roj/SKILL.md   the account skill that lets Claude Duet call Roj
+.claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
+plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj (the one copy `roj setup` embeds)
 agents/roj-crew.md         the crew agent file
 playbooks/*.toml           the five built-in playbooks, embedded in the binary
 crates/roj/tests/cli/      end-to-end tests that run the real program, one test binary
@@ -844,7 +845,7 @@ The profile name for this machine; a host list to limit to; `--start-line` write
 `--hosts` limits the hosts (`claude-code`, `copilot-vscode`, `copilot-jetbrains`, `shared-agents`, `claude-desktop-chat`, `claude-duet`); by default it writes where a host is found. `--host` is the same flag.
 Hosts that read the same skill file share one write.
 A host with no terminal (`claude-desktop-chat`) gets no skill: Roj merges a `roj` entry that runs `roj mcp` into its `claude_desktop_config.json`, keeping every other key and entry in the person's order, writing through a symlink and keeping the file's permissions, and refuses a file that is not a JSON object or a `roj` entry that runs something else.
-`claude-duet` reads no folder on the computer, so it is never found and only a named run writes it: `--dir` names a folder, Roj writes `call-roj/SKILL.md` into it, and the output says what is left (zip the `call-roj` folder, add the zip in Claude under Customize, Skills). `claude-duet` without `--dir`, or `--dir` without it, is a `usage` error.
+`claude-duet` reads no folder on the computer, so it is never found and only a named run writes it: `--dir` names a folder, Roj writes `call-roj/SKILL.md` into it, and the output says what is left (zip the `call-roj` folder, add the zip in Claude under Customize, Skills). This is the offline way; the usual way is the `roj` plugin marketplace in the repository, which serves the same file. `claude-duet` without `--dir`, or `--dir` without it, is a `usage` error.
 Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write.
 The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`; the shared-agents hosts: the project's `AGENTS.md`; none for the chat tab) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
