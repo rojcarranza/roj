@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the release files and the one shell installer the way a release does,
-# then runs that installer in this shell against the local files and checks that
-# the installed program runs. The gate runs it in Git Bash on the Windows runner.
+# Builds the release files and the one shell installer the way a release does, then runs
+# the install line that docs/install.md documents against the local files, and checks that
+# the program runs in the same shell and that `roj init` set the scratch home up. The gate
+# runs it in Git Bash on the Windows runner.
 set -euo pipefail
 
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
@@ -14,8 +15,10 @@ dir="$(pwd)/target/distrib"
 if command -v cygpath >/dev/null 2>&1; then
   dir=$(cygpath -m "$dir")
   url="file:///$dir"
+  url_prefix="file:///"
 else
   url="file://$dir"
+  url_prefix="file://"
 fi
 
 home=$(mktemp -d)
@@ -32,7 +35,46 @@ else
   LOCALAPPDATA="$home/AppData/Local"
 fi
 export APPDATA LOCALAPPDATA
-ROJ_DOWNLOAD_URL="$url" sh target/distrib/roj-installer.sh
+
+# The documented line, with its address pointed at the local files. The https-only flags are
+# dropped because they refuse a file address; the rest of the line runs as written, in one
+# shell, so the line's own export is what puts roj on the PATH for `roj init`.
+documented=$(sed -n '/roj-installer\.sh | sh/p' docs/install.md | head -n 1)
+prefix="curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh"
+if [ "${documented#"$prefix"}" = "$documented" ] || [ "${documented%roj init}" = "$documented" ]; then
+  echo "docs/install.md has no install line that starts with the download and ends with roj init" >&2
+  exit 1
+fi
+line="curl -LsSf $url/roj-installer.sh${documented#"$prefix"}"
+
+# The pack's commits exist only on GitHub, so its address is sent to an empty folder: every
+# collection is then unreachable, which makes the exit code 1 and needs no network. A
+# machine with Claude Code is stood in for by its folder.
+mkdir -p "$home/.claude" "$home/empty-github"
+empty="$home/empty-github"
+if command -v cygpath >/dev/null 2>&1; then empty=$(cygpath -m "$empty"); fi
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$url_prefix$empty/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/"
+export ROJ_DOWNLOAD_URL="$url" ROJ_FORMAT=agent
+status=0
+bash -c "$line" >"$home/init.out" 2>"$home/init.err" || status=$?
+cat "$home/init.out" "$home/init.err"
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 ROJ_DOWNLOAD_URL ROJ_FORMAT
+if [ "$status" -ne 1 ]; then
+  echo "the install line ended with exit code $status; 1 was expected, for the unreachable collections only" >&2
+  exit 1
+fi
+left=$(grep -c 'left out: ' "$home/init.out" || true)
+if [ "$left" -ne 6 ] || ! grep -q '^  problems\[0\]:' "$home/init.out"; then
+  echo "roj init did not leave out exactly the six unreachable collections and run doctor clean" >&2
+  exit 1
+fi
+for f in .claude/skills/roj/SKILL.md .claude/agents/roj-crew.md; do
+  if ! grep -q 'written by roj setup' "$home/$f"; then
+    echo "roj init did not write $f" >&2
+    exit 1
+  fi
+done
+echo "the install line installs roj and roj init sets the home up"
 
 # A person's next step is a fresh login shell, which finds roj only through the
 # start-up files the installer wrote; check that before this script sets PATH itself.

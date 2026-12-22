@@ -675,7 +675,8 @@ The build is separate pieces, because each ends in something that can be checked
 | 14 | Fixes from the design models: `roj run` executes only the allowed tool version, a handoff is recorded even after the app quits, and `roj check` never marks a step with no checks done | Piece 10 |
 | 15 | Small fixes: a skill's own licence file in the trust summary, missing argument names in usage errors, and complete uninstall steps | Piece 10 |
 | 16 | `roj add --adopt`: register an existing folder of skill files, recorded as edited against the nearest stored copy | Piece 10 |
-| 17 | The 1.1 release | Pieces 13 to 16 |
+| 17 | The 1.1 release | Pieces 13 to 16 and 18 |
+| 18 | One-line install: `roj init` sets a computer up in one run (starter pack, host skill files, doctor) and the documented install is one pasted line that ends with it | Piece 15 |
 
 ## 8. Open items
 

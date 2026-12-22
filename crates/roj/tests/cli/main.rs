@@ -7,6 +7,7 @@ mod conflicts;
 mod history;
 mod hosts;
 mod infinitary;
+mod init;
 mod journal;
 mod ledger;
 mod ledger_races;

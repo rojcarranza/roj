@@ -9,6 +9,7 @@ mod forget;
 mod handoff;
 mod history;
 mod import;
+mod init;
 mod learn;
 mod ledger;
 mod list;
@@ -87,6 +88,8 @@ pub(crate) enum Cmd {
     Handoff(handoff::Args),
     /// Register the starter pack: nineteen skills, one per job, each at a pinned commit
     Starter(starter::Args),
+    /// Set this computer up in one go: the starter pack, the host skill files and doctor
+    Init(init::Args),
     /// Add one line, in your own words, to your notes
     Note(note::Args),
     /// Propose note lines from what this profile chose, kept and dropped
@@ -174,6 +177,11 @@ pub(crate) fn run(cli: &Cli) -> Result<Output, Error> {
             HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(&ctx, &r.to_core())?),
         },
         Cmd::Starter(s) => Output::of(&roj_core::starter(&ctx, &s.to_core(), &mut Terminal)?),
+        Cmd::Init(i) => Output::of(&roj_core::init(
+            &ctx,
+            &i.to_core(cli.profile.as_deref()),
+            &mut Terminal,
+        )?),
         Cmd::Import(i) => Output::of(&roj_core::import(&ctx, &i.to_core(), &mut Terminal)?),
         Cmd::Note(n) => Output::of(&roj_core::note(&ctx, &n.to_core(), &mut Terminal)?),
         Cmd::Learn(l) => Output::of(&roj_core::learn(&ctx, &l.to_core(), &mut Terminal)?),
