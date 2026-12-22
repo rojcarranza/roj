@@ -22,7 +22,7 @@
       "rust-toolchain.toml",
       "build.rs"
     ],
-    "run": "cargo nextest run --workspace --locked # {files}",
+    "run": "cargo nextest run --workspace --locked --lib {tests}",
     "run_all": "cargo nextest run --workspace --locked",
     "budget_seconds": 600
   },
@@ -36,6 +36,5 @@
   ],
   "hooks": [
     ".githooks/pre-push"
-  ],
-  "gate_command": "`no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`"
+  ]
 }

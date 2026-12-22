@@ -13,10 +13,10 @@ It is written in Rust and calls no model itself.
 - Quick check: `scripts/quick-check.sh`.
 - TLA+ models of the design (needs Java; about two minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
 - Release files and the install smoke test: `scripts/install-smoke.sh` (needs `dist` 0.34).
-<!-- baseline:start v2 - kept current by baseline -->
+<!-- baseline:start v3 - kept current by baseline -->
 ## Working rules
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.
-- Run the quick check, then push once through the gate: `no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`.
+- Run `baseline gate`, then `git push origin <branch>`.
 - Secrets live in Infisical. Never commit one or put one on a command line.
 - No code file over 1,000 lines.
 - Keep the README and documents current in the same pull request.
