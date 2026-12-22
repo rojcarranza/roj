@@ -371,7 +371,8 @@ Every command returns one typed result that is printed in the chosen format, so 
 - `agent`: compact `key: value` lines, arrays as `name[n]:` with one indented line per item, at most five candidates in a list, always a final `next:` line when an action follows, and no decoration.
   On success a command prints only the result; on failure it prints `error: <kind>`, `message:` and `next:`.
 
-**Which format a run gets.** The first rule that applies decides:
+**Which format a run gets.**
+The first rule that applies decides:
 
 1. `--agent`, then `--format`, then `ROJ_FORMAT`.
 2. Standard output is not a terminal: `agent`.
@@ -380,7 +381,8 @@ Every command returns one typed result that is printed in the chosen format, so 
 
 An agent whose shell is a real terminal and sets no marker, such as Copilot in VS Code, gets `text`; the `/roj` and `call-roj` skills tell the agent to pass `--agent`.
 
-**The text view.** The core builds it as styled lines (`View` in `roj-core`: an answer, a title, a section, a table, labelled pairs, prose, a context line and a Next line); the program decides the width and the colour and draws them.
+**The text view.**
+The core builds it as styled lines (`View` in `roj-core`: an answer, a title, a section, a table, labelled pairs, prose, a context line and a Next line); the program decides the width and the colour and draws them.
 Every command has a view; a command that is added later and has none shows its agent lines as they are until it gets one.
 
 - The first line is a bold answer, led by a mark when the result passed, failed or needs attention: `✓` green, `!` yellow, `✗` red, `·` dim for nothing to do.
@@ -396,17 +398,23 @@ Every command has a view; a command that is added later and has none shows its a
   A change that cannot be undone has no undo line; the undo line of `update` and `remove` shows only when something changed.
 - One `Next:` line ends the view, with the command in cyan.
 - The width is `ROJ_WIDTH` when set (for tests), else the terminal's, else 80, and never under 20.
-- Errors go to standard error as `error: <message>` in red, then `hint: <next>` wrapped under the label. The kind name stays in the exit code and in the agent and JSON errors, which do not change. A usage error keeps clap's own message.
+- Errors go to standard error as `error: <message>` in red, then `hint: <next>` wrapped under the label.
+  The kind name stays in the exit code and in the agent and JSON errors, which do not change.
+  A usage error keeps clap's own message.
 - `roj --help` groups the commands under Skills, Runs, Tools, History and notes, and Setting up.
 
-**Progress.** A command that fetches from the network says so while it waits: `add`, `try`, `outdated`, `update`, `sync`, `starter` and `import` (and `done` when it syncs).
+**Progress.**
+A command that fetches from the network says so while it waits: `add`, `try`, `outdated`, `update`, `sync`, `starter` and `import` (and `done` when it syncs).
 `Ctx` carries a `Progress` hook, a trait object with `fetching(source, n, of)` and `done()`; the core calls it around each fetch and prints nothing itself, and with no hook set it is silent.
 `roj` sets the hook only when standard error is a terminal, the format is text and `--quiet` is not given, so agent and JSON output, a pipe and a file never see it.
 The hook draws one line on standard error, `Fetching <source>  n of m …`, with the source in bold and the rest dim when standard error has colour, in place with a carriage return and cut one column short of the width, and clears the row when the fetch ends, before any question or result prints.
 `m` is the number of fetches the command expects, counted from the same list the command then walks (`starter`: the sources with skills left to register, at most six; `outdated` and `update`: the sources it checks; `import`: the repositories it registers; `sync`: the profiles that sync); a command that fetches more than it expected shows the larger count, and one that said nothing shows `1 of 1`.
 `roj sync` names its fetch `the sync repository`, never the remote's address, which can carry a sign-in.
 
-**Colour.** Colour is on only when the text view goes to a terminal. `NO_COLOR` (not empty), `--no-color` and `TERM=dumb` turn it off and win over `CLICOLOR_FORCE=1`, which turns it on away from a terminal. With colour off, the marks still show. Bold marks answers and headings, dim marks secondary facts and cyan marks a command to run.
+**Colour.**
+Colour is on only when the text view goes to a terminal. `NO_COLOR` (not empty), `--no-color` and `TERM=dumb` turn it off and win over `CLICOLOR_FORCE=1`, which turns it on away from a terminal.
+With colour off, the marks still show.
+Bold marks answers and headings, dim marks secondary facts and cyan marks a command to run.
 
 **Exit codes.** `0` success; `1` failed (I/O, network, Git); `2` usage; `3` refused by a rule (not registered, not allowed, no yes, a dependency); `4` conflict (a merge conflict or a recorded conflict); `5` not found. `roj run` exits with the tool's own code once the tool has started; Roj's own refusals use `3`, and a refusal is told apart from a tool's own exit `3` by its error object (`kind`, `message`, `next`) on standard output with `--format json`, or the error and `next:` lines on standard error otherwise.
 
@@ -497,7 +505,8 @@ licence: MIT  scripts: 0  tools: 0  size: 9 KiB
 adopted: superpowers/brainstorming  from: /home/you/.claude/skills/brainstorming  base: 22f0b46  state: edited
 next: roj list
 ```
-**Text view.** A source registered before is one line, not a count of zero and a size of zero:
+**Text view.**
+A source registered before is one line, not a count of zero and a size of zero:
 ```text
 · superpowers is already registered at 22f0b46; nothing changed
 Next: roj list
@@ -698,7 +707,8 @@ tools[0]:
 none_fits: false
 next: roj load superpowers/systematic-debugging
 ```
-**Text view.** With nothing new upstream the answer is one line and there is no undo line; the undo shows only when something changed.
+**Text view.**
+With nothing new upstream the answer is one line and there is no undo line; the undo shows only when something changed.
 ```text
 · addy: no upstream change to its 3 skills; nothing to update
 ```
@@ -919,7 +929,8 @@ The profile name for this machine; a host list to limit to; `--start-line` write
 `--hosts` limits the hosts (`claude-code`, `copilot-vscode`, `copilot-jetbrains`, `shared-agents`, `claude-desktop-chat`, `claude-duet`); by default it writes where a host is found. `--host` is the same flag.
 Hosts that read the same skill file share one write.
 A host with no terminal (`claude-desktop-chat`) gets no skill: Roj merges a `roj` entry that runs `roj mcp` into its `claude_desktop_config.json`, keeping every other key and entry in the person's order, writing through a symlink and keeping the file's permissions, and refuses a file that is not a JSON object or a `roj` entry that runs something else.
-`claude-duet` reads no folder on the computer, so it is never found and only a named run writes it: `--dir` names a folder, Roj writes `call-roj/SKILL.md` into it, and the output says what is left (zip the `call-roj` folder, add the zip in Claude under Customize, Skills). This is the offline way; the usual way is the `roj` plugin marketplace in the repository, which serves the same file. `claude-duet` without `--dir`, or `--dir` without it, is a `usage` error.
+`claude-duet` reads no folder on the computer, so it is never found and only a named run writes it: `--dir` names a folder, Roj writes `call-roj/SKILL.md` into it, and the output says what is left (zip the `call-roj` folder, add the zip in Claude under Customize, Skills).
+This is the offline way; the usual way is the `roj` plugin marketplace in the repository, which serves the same file. `claude-duet` without `--dir`, or `--dir` without it, is a `usage` error.
 Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write.
 The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`; the shared-agents hosts: the project's `AGENTS.md`; none for the chat tab) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
