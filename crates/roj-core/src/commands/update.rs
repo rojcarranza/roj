@@ -65,7 +65,7 @@ pub fn update(
             args.strict && !plan.planned.is_empty(),
         ));
     }
-    let summary = trust_summary(plan);
+    let (summary, words) = trust_summary(plan);
     let mut scripts: Vec<String> = plan
         .planned
         .iter()
@@ -101,7 +101,7 @@ pub fn update(
         still_current(&scopes, plan)?;
         apply(ctx, &scopes, plan)?;
     }
-    Ok(result::from_plan(plan, &summary))
+    Ok(result::from_plan(plan, &summary, words))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -554,7 +554,8 @@ fn clashes_of(plans: &[merge::FilePlan]) -> Vec<(String, Clash)> {
         .collect()
 }
 
-fn trust_summary(plan: &Plan) -> String {
+/// The trust line, and the same facts said for a person.
+fn trust_summary(plan: &Plan) -> (String, String) {
     let mut licences: Vec<&(String, String)> = plan.licences.iter().collect();
     licences.dedup();
     let one = licences.first().map_or("none", |(_, l)| l.as_str());
@@ -576,7 +577,10 @@ fn trust_summary(plan: &Plan) -> String {
     let scripts: usize = plan.planned.iter().map(|p| p.scripts.len()).sum::<usize>()
         + changed_tools.iter().filter(|c| c.needs_yes()).count();
     let size: u64 = plan.planned.iter().map(|p| p.size).sum();
-    skill::trust_line(&licence, scripts, changed_tools.len(), size)
+    (
+        skill::trust_line(&licence, scripts, changed_tools.len(), size),
+        skill::trust_words(&licence, scripts, changed_tools.len(), size),
+    )
 }
 
 fn conflict_error(conflicts: &[Conflicted], stopped: bool) -> Error {

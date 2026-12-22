@@ -14,6 +14,7 @@ use crate::paths::display;
 use crate::profile;
 use crate::registry::Ctx;
 use crate::sync;
+use crate::view::{Mark, View, friendly_path};
 use serde::Serialize;
 
 pub fn handoff_check() -> HandoffCheckResult {
@@ -59,6 +60,29 @@ pub struct HandoffCheckResult {
 }
 
 impl Report for HandoffCheckResult {
+    fn view(&self, v: &mut View) {
+        if let Some(r) = &self.reason {
+            v.answer(Mark::Nothing, "A handoff is not offered here")
+                .paragraph(r.clone());
+        } else {
+            v.answer(Mark::Ok, "A handoff can be offered after the user's yes");
+            let mut pairs = vec![(
+                "Program",
+                friendly_path(self.program.as_deref().unwrap_or("")),
+            )];
+            if let Some(s) = &self.skill {
+                pairs.push(("Skill", friendly_path(s)));
+            }
+            v.pairs(pairs);
+            if self.skill.is_none() {
+                v.context("Its skill is not written yet.");
+            }
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         if let Some(r) = &self.reason {
             return vec![format!("handoff: not offered  because: {r}")];
@@ -248,6 +272,14 @@ pub struct HandoffBeginResult {
 }
 
 impl Report for HandoffBeginResult {
+    fn view(&self, v: &mut View) {
+        v.answer(Mark::Ok, "Handoff started; the words are not sent yet")
+            .context(format!("run {} · profile {}", self.run, self.profile));
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         vec![format!(
             "handoff: {}  outcome: started  profile: {}",
@@ -272,6 +304,17 @@ pub struct HandoffRecordResult {
 }
 
 impl Report for HandoffRecordResult {
+    fn view(&self, v: &mut View) {
+        v.answer(
+            Mark::Ok,
+            format!("Recorded the handoff as {}", self.outcome),
+        )
+        .context(format!("run {} · profile {}", self.run, self.profile));
+        if let Some(s) = &self.sync {
+            v.paragraph(s.clone());
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "handoff: {}  outcome: {}  profile: {}",

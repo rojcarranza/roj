@@ -10,6 +10,7 @@ use crate::output::Report;
 use crate::paths::display;
 use crate::registry::Ctx;
 use crate::tool;
+use crate::view::{Mark, View, friendly_path};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -118,6 +119,21 @@ pub struct LedgerPageResult {
 }
 
 impl Report for LedgerPageResult {
+    fn view(&self, v: &mut View) {
+        v.answer(Mark::Ok, "Review page written").pairs(vec![
+            ("Page", friendly_path(&self.path)),
+            ("Ledger", self.id.clone()),
+        ]);
+        if self.review_tool.is_none() {
+            v.context("No review tool is registered: keep the plan in the chat.");
+        } else if self.review_outside {
+            v.context("The review tool acts outside this machine: ask before opening it.");
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!("page: {}  ledger: {}", self.path, self.id)];
         if self.review_tool.is_none() {

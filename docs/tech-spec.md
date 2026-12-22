@@ -381,16 +381,19 @@ Every command returns one typed result that is printed in the chosen format, so 
 An agent whose shell is a real terminal and sets no marker, such as Copilot in VS Code, gets `text`; the `/roj` and `call-roj` skills tell the agent to pass `--agent`.
 
 **The text view.** The core builds it as styled lines (`View` in `roj-core`: an answer, a title, a section, a table, labelled pairs, prose, a context line and a Next line); the program decides the width and the colour and draws them.
-A command with no designed view yet shows its agent lines as they are, so commands move to the view one at a time; the commands with a view are `list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list` and `version`.
+Every command has a view; a command that is added later and has none shows its agent lines as they are until it gets one.
 
 - The first line is a bold answer, led by a mark when the result passed, failed or needs attention: `✓` green, `!` yellow, `✗` red, `·` dim for nothing to do.
   Sections have bold headings, with a blank line between blocks; columns align on display width.
 - Prose, such as a skill's description, is cut to one line with `…`, ending one column short of the width so a terminal never wraps it.
   Names, paths, commands and ids are never cut.
   `roj show` prints a description whole.
+  Text a person is asked to accept or has written, such as a proposed note in `roj learn` or a note `roj advise` found, is the exception: it is printed whole, wrapped under its row.
 - Rows leave out the usual values (machine scope, current state, no scripts, empty lists) and internal flags; every field stays in `--agent` and `--format json`.
   A path under the home folder shows as `~` on macOS and Linux; Windows keeps the full path with forward slashes.
   A date within a week reads `today` or `3 days ago`, an older one `Dec 20, 2026`; days are counted in the reader's own time zone.
+- A heading whose table, pairs or groups have no rows is not shown.
+  A change that cannot be undone has no undo line; the undo line of `update` and `remove` shows only when something changed.
 - One `Next:` line ends the view, with the command in cyan.
 - The width is `ROJ_WIDTH` when set (for tests), else the terminal's, else 80, and never under 20.
 - Errors go to standard error as `error: <message>` in red, then `hint: <next>` wrapped under the label. The kind name stays in the exit code and in the agent and JSON errors, which do not change. A usage error keeps clap's own message.
@@ -494,6 +497,12 @@ licence: MIT  scripts: 0  tools: 0  size: 9 KiB
 adopted: superpowers/brainstorming  from: /home/you/.claude/skills/brainstorming  base: 22f0b46  state: edited
 next: roj list
 ```
+**Text view.** A source registered before is one line, not a count of zero and a size of zero:
+```text
+· superpowers is already registered at 22f0b46; nothing changed
+Next: roj list
+```
+A new source names its skills, then a dim line with the licence, the scripts and the size, leaving out zero scripts and zero tools.
 
 ### `roj try`
 
@@ -558,6 +567,11 @@ skills[3]:
   superpowers/test-driven-development  machine  22f0b46  current  Write the test first.
 tools[1]:
   lavish-axi  program  machine  found  outside: no  review a plan or a design on a page
+```
+**Text view.**
+```text
+✓ Removed 1 skill: addy/code-review-and-quality
+Undo: roj remove --undo
 ```
 
 ### `roj search`
@@ -684,6 +698,20 @@ tools[0]:
 none_fits: false
 next: roj load superpowers/systematic-debugging
 ```
+**Text view.** With nothing new upstream the answer is one line and there is no undo line; the undo shows only when something changed.
+```text
+· addy: no upstream change to its 3 skills; nothing to update
+```
+```text
+✓ Updated 2 skills · merged your edits into 1 skill
+
+Changed
+  addy/spec-driven-development  updated  SKILL.md
+  superpowers/brainstorming     merged with your edits  SKILL.md
+
+MIT · 1 script · 212 KiB · Undo: roj update --undo
+Next: roj list
+```
 
 ### `roj load`
 
@@ -793,6 +821,18 @@ checks[3]:
   lint    pass  0
   test    fail  101  last: thread 'auth' panicked at ...
 result: failed  next: fix the failing test, then roj check test
+```
+**Text view.** `new` reads as a numbered plan with its state in the answer line, and the yes it waits for is the Next line:
+```text
+✓ Plan saved: feature "add a login page" · revision 1 · waits for a yes
+
+  1  brainstorm  superpowers/brainstorming
+  2  plan        superpowers/writing-plans
+
+  Ledger  01JF4Z
+  File    ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
+
+Next: roj ledger approve 01JF4Z --rev 1
 ```
 
 ### `roj history`
@@ -1105,6 +1145,16 @@ sources[1]:
 old-skill: found /home/me/.claude/skills/cali  start-rule: found /home/me/.claude/CLAUDE.md
 next: roj setup
 ```
+**Text view.**
+```text
+✓ Registered 19 starter skills from 6 sources
+
+  superpowers  522986d  9 new
+  matt         61703f8  4 new
+
+Next: roj setup   writes /roj into the agents on this computer
+```
+A source that could not be fetched shows as `left out`, with the reason on a dim line under it (`roj import` does the same), the answer turns to `!`, and the exit code is 1.
 
 ### `roj version`
 

@@ -32,6 +32,7 @@ Two crates are direct picks: `anstream`, for colour in a Windows console, and `j
 
 Each command now has two printers, kept apart on purpose: the agent lines stay stable and the view may improve.
 A person who relies on the old text lines passes `--agent`.
+Every command has a view; the default that shows `lines()` stays only so a command added later does not have to ship one with its first version.
 An agent that runs in a real terminal without a marker sees the view until its skill tells it to pass `--agent`.
 
 ## Traces to

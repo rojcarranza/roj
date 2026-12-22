@@ -17,6 +17,7 @@ use crate::registry::{Ctx, short, skills_in};
 use crate::skill::{self, Found};
 use crate::state::State;
 use crate::tool::{self, Brought};
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -364,7 +365,138 @@ pub struct Overlap {
     pub preferred: Option<String>,
 }
 
+impl AddResult {
+    /// The answer line for a source that was registered before this call.
+    fn already_registered(&self, v: &mut View, at: &str) {
+        // A source registered before can still gain tools or `[prefer]` lines in this call.
+        let mut done: Vec<String> = Vec::new();
+        if !self.tools.is_empty() {
+            done.push(format!(
+                "stored {} {}",
+                self.tools.len(),
+                plural(self.tools.len(), "tool", "tools")
+            ));
+        }
+        if !self.preferred.is_empty() {
+            done.push(format!(
+                "saved {} {}",
+                self.preferred.len(),
+                plural(self.preferred.len(), "preference", "preferences")
+            ));
+        }
+        if done.is_empty() {
+            v.answer(
+                Mark::Nothing,
+                format!(
+                    "{} is already registered at {at}; nothing changed",
+                    self.source
+                ),
+            );
+        } else {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "{} is already registered at {at}; {}",
+                    self.source,
+                    done.join(" and ")
+                ),
+            );
+        }
+    }
+}
+
 impl Report for AddResult {
+    fn view(&self, v: &mut View) {
+        let at = short(&self.commit);
+        let mut facts: Option<String> = None;
+        if self.registered == 0 && self.adopted.is_none() {
+            self.already_registered(v, at);
+        } else if let Some(a) = &self.adopted {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "Adopted {} from your folder as part of {}",
+                    a.skill, self.source
+                ),
+            );
+            facts = Some(format!(
+                "recorded as written from {} · {}",
+                short(&a.base),
+                a.state.name()
+            ));
+        } else {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "Registered {} {} from {} at {at}",
+                    self.registered,
+                    plural(self.registered, "skill", "skills"),
+                    self.source
+                ),
+            );
+            v.groups(vec![("Skills".into(), self.skills.clone())]);
+            facts = Some(skill::trust_words(
+                &self.licence,
+                self.scripts,
+                self.tools.len(),
+                self.size_bytes,
+            ));
+        }
+        if !self.tools.is_empty() {
+            v.section("Tools stored, not run").table(
+                self.tools
+                    .iter()
+                    .map(|t| {
+                        let mut notes = vec![match &t.script {
+                            Some(s) => format!("script {s}"),
+                            None => t.kind.name().to_string(),
+                        }];
+                        if t.outside {
+                            notes.push("asks first".into());
+                        }
+                        Row::new(vec![
+                            Cell::name(t.name.clone()),
+                            Cell::dim(notes.join(", ")),
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        if !self.overlaps.is_empty() {
+            v.section("Skills that can do one job").table(
+                self.overlaps
+                    .iter()
+                    .map(|o| {
+                        Row::new(vec![
+                            Cell::name(format!("{}/{}", self.source, o.skill)),
+                            Cell::dim(format!("also in {}", o.also_in)),
+                            Cell::name_noted(
+                                o.job.clone(),
+                                o.preferred
+                                    .as_deref()
+                                    .map_or("no pick yet".to_string(), |p| format!("prefers {p}")),
+                            ),
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        if !self.preferred.is_empty() {
+            v.section("Preferred").pairs(
+                self.preferred
+                    .iter()
+                    .map(|p| (p.job.as_str(), p.skill.clone()))
+                    .collect(),
+            );
+        }
+        if let Some(f) = facts {
+            v.context(f);
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![
             format!(
@@ -571,5 +703,40 @@ mod tests {
         };
         assert!(trust.confirm("kun", false, &mut ask).is_err());
         assert_eq!(ask.questions, ["Register kun anyway?"]);
+    }
+
+    /// Source: the review's finding that "nothing changed" must be true: a source registered
+    /// before whose tools are stored by this call answers with what it stored.
+    #[test]
+    fn a_registered_source_that_stores_a_tool_says_so_and_not_nothing_changed() {
+        let result = super::AddResult {
+            registered: 0,
+            source: "pack".into(),
+            repo: "/src/pack".into(),
+            commit: "522986dabe61efd8bee711a6ffe30df679cf6195".into(),
+            licence: "none".into(),
+            scripts: 1,
+            size_bytes: 1024,
+            skills: Vec::new(),
+            tools: vec![super::AddedTool {
+                name: "pack/pr-checks".into(),
+                kind: crate::tool::ToolKind::Script,
+                script: Some("tools/pr-checks.sh".into()),
+                outside: false,
+            }],
+            overlaps: Vec::new(),
+            preferred: Vec::new(),
+            adopted: None,
+        };
+        let out = crate::output::Output::of(&result).unwrap();
+        let text = crate::view::plain(&out.text_lines(80));
+        assert_eq!(
+            text.lines().next().unwrap(),
+            "\u{2713} pack is already registered at 522986d; stored 1 tool"
+        );
+        assert!(
+            text.contains("Tools stored, not run\n  pack/pr-checks  script tools/pr-checks.sh\n"),
+            "{text}"
+        );
     }
 }

@@ -30,5 +30,6 @@ mod stores;
 mod support;
 mod sync_forget;
 mod text_view;
+mod text_view_rest;
 mod tools;
 mod update;

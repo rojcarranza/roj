@@ -7,9 +7,11 @@ use crate::error::Result;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
-use crate::registry::Ctx;
+use crate::registry::{Ctx, short};
 use crate::starter::{Group, PACK};
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
+use std::fmt::Write as _;
 
 pub struct StarterArgs {
     /// Say what would be registered and fetch nothing.
@@ -128,7 +130,86 @@ pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<Start
     })
 }
 
+impl StarterRow {
+    fn row(&self) -> Row {
+        if let Some(why) = &self.failed {
+            // The reason sits under the row: in a column it would widen it for the other rows.
+            return Row::new(vec![Cell::name(self.source.clone()), Cell::dim("left out")])
+                .detail(vec![why.clone()]);
+        }
+        let mut counts = format!("{} new", self.skills.len());
+        if self.already > 0 {
+            let _ = write!(counts, ", {} already", self.already);
+        }
+        if self.held_elsewhere {
+            counts.push_str(", not the pack's commit");
+        }
+        Row::new(vec![
+            Cell::name(self.source.clone()),
+            Cell::dim(short(&self.commit).to_string()),
+            Cell::dim(counts),
+        ])
+    }
+}
+
 impl Report for StarterResult {
+    fn view(&self, v: &mut View) {
+        let left_out = self.rows.iter().filter(|r| r.failed.is_some()).count();
+        let sources = self.rows.len() - left_out;
+        let new: usize = self.rows.iter().map(|r| r.skills.len()).sum();
+        let verb = if self.dry_run {
+            "Would register"
+        } else {
+            "Registered"
+        };
+        let skills = |n: usize| plural(n, "skill", "skills");
+        let (mark, text) = if left_out > 0 && new == 0 {
+            (
+                Mark::Attention,
+                format!(
+                    "No starter skill was registered; {left_out} {} left out",
+                    plural(left_out, "source was", "sources were")
+                ),
+            )
+        } else if left_out > 0 {
+            (
+                Mark::Attention,
+                format!(
+                    "{verb} {new} starter {} from {sources} {}; {left_out} {} left out",
+                    skills(new),
+                    plural(sources, "source", "sources"),
+                    plural(left_out, "source was", "sources were")
+                ),
+            )
+        } else if new == 0 {
+            (
+                Mark::Nothing,
+                "Every starter skill is already registered; nothing changed".to_string(),
+            )
+        } else {
+            (
+                Mark::Ok,
+                format!(
+                    "{verb} {new} starter {} from {sources} {}",
+                    skills(new),
+                    plural(sources, "source", "sources")
+                ),
+            )
+        };
+        v.answer(mark, text);
+        v.table(self.rows.iter().map(StarterRow::row).collect());
+        if let Some(n) = self.next() {
+            let why = if left_out > 0 {
+                Some("tries the sources again")
+            } else if self.dry_run {
+                Some("registers them")
+            } else {
+                Some("writes /roj into the agents on this computer")
+            };
+            v.next(n, why);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let verb = if self.dry_run {
             "would register"

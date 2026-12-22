@@ -147,6 +147,8 @@ impl Cell {
 pub struct Row {
     pub cells: Vec<Cell>,
     pub detail: Vec<String>,
+    /// Text a person asked to read whole: wrapped under the row in the normal colour, never cut.
+    pub whole: Option<String>,
 }
 
 impl Row {
@@ -154,7 +156,14 @@ impl Row {
         Row {
             cells,
             detail: Vec::new(),
+            whole: None,
         }
+    }
+
+    #[must_use]
+    pub fn whole(mut self, text: impl Into<String>) -> Row {
+        self.whole = Some(text.into());
+        self
     }
 
     #[must_use]
@@ -179,7 +188,8 @@ enum Block {
 }
 
 /// What a command says to a person, built block by block. A table, a list of pairs or a list
-/// of groups with no rows is dropped here; the other blocks always show.
+/// of groups with no rows is dropped here, with the heading just before it; the other blocks
+/// always show.
 #[derive(Debug, Clone, Default)]
 pub struct View {
     blocks: Vec<Block>,
@@ -234,10 +244,19 @@ impl View {
     }
 
     pub fn table(&mut self, rows: Vec<Row>) -> &mut View {
-        if !rows.is_empty() {
+        if rows.is_empty() {
+            self.drop_heading();
+        } else {
             self.blocks.push(Block::Table(rows, self.sharing));
         }
         self
+    }
+
+    /// A heading whose rows turned out to be none has nothing to head.
+    fn drop_heading(&mut self) {
+        if matches!(self.blocks.last(), Some(Block::Heading(..))) {
+            self.blocks.pop();
+        }
     }
 
     /// Labels in dim, values beside them, the labels aligned.
@@ -246,7 +265,9 @@ impl View {
             .into_iter()
             .map(|(l, v)| (l.to_string(), vec![Span::new(v, Style::PLAIN)]))
             .collect();
-        if !pairs.is_empty() {
+        if pairs.is_empty() {
+            self.drop_heading();
+        } else {
             self.blocks.push(Block::Pairs(pairs));
         }
         self
@@ -261,7 +282,9 @@ impl View {
     /// A label and a list of names beside it, wrapped under the label, such as the skills of
     /// each source.
     pub fn groups(&mut self, groups: Vec<(String, Vec<String>)>) -> &mut View {
-        if !groups.is_empty() {
+        if groups.is_empty() {
+            self.drop_heading();
+        } else {
             self.blocks.push(Block::Groups(groups));
         }
         self
@@ -474,6 +497,16 @@ fn table_lines(rows: &[Row], width: usize, shared: &[usize]) -> Vec<Line> {
                 Span::new(d.clone(), Style::DIM),
             ]);
         }
+        if let Some(text) = &row.whole {
+            let indent = format!("{INDENT}{INDENT}{INDENT}");
+            let room = width.saturating_sub(1 + indent.width());
+            for part in wrap(text, room) {
+                out.push(vec![
+                    Span::new(indent.clone(), Style::PLAIN),
+                    Span::new(part, Style::PLAIN),
+                ]);
+            }
+        }
     }
     out
 }
@@ -546,6 +579,36 @@ pub(crate) fn friendly_path(path: &str) -> String {
         Some(rest) if rest.starts_with('/') => format!("~{rest}"),
         _ => path.to_string(),
     }
+}
+
+/// `text` with the home folder written `~` wherever a path in it starts there.
+pub(crate) fn friendly_text(text: &str) -> String {
+    if cfg!(windows) {
+        return text.to_string();
+    }
+    let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) else {
+        return text.to_string();
+    };
+    let home = crate::paths::display(std::path::Path::new(&home));
+    let home = home.trim_end_matches('/');
+    if home.is_empty() {
+        return text.to_string();
+    }
+    let prefix = format!("{home}/");
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(&prefix) {
+        out.push_str(&rest[..i]);
+        // A home path inside a longer one (`/mnt/<home>/x`) is not the home folder.
+        let inside = out
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || "/._-~".contains(c));
+        out.push_str(if inside { &prefix } else { "~/" });
+        rest = &rest[i + prefix.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A date as a person reads it, by calendar days in the reader's own time zone: `today` or
@@ -653,6 +716,38 @@ mod tests {
         // 2 indent + "kun" + 2 gap = 7; the line stops at 39 columns, ellipsis included.
         assert_eq!(line.width(), 39);
         assert_eq!(line, "  kun  Summon Kun to solve your proble…");
+    }
+
+    #[test]
+    fn friendly_text_shortens_the_home_folder_only_where_a_path_starts() {
+        // Intent: the review's finding that a home path inside a longer one lost its prefix.
+        let home = std::env::var("HOME").unwrap_or_default();
+        if cfg!(windows) || home.trim_end_matches('/').is_empty() {
+            return;
+        }
+        let home = home.trim_end_matches('/');
+        let text = format!("named in {home}/roj.toml, not /mnt{home}/roj.toml");
+        assert_eq!(
+            friendly_text(&text),
+            format!("named in ~/roj.toml, not /mnt{home}/roj.toml")
+        );
+    }
+
+    /// Source: the captain's choice that learn and advise print each note whole, wrapped
+    /// under its row, so a person reads what they are asked to accept.
+    #[test]
+    fn a_whole_row_wraps_its_text_under_the_row_and_cuts_nothing() {
+        let mut v = View::new();
+        v.table(vec![
+            Row::new(vec![Cell::name("a1b2"), Cell::dim("3 runs")]).whole(
+                "For debugging, I choose superpowers/systematic-debugging over brainstorming",
+            ),
+        ]);
+        let text = plain(&v.lines(40));
+        assert_eq!(
+            text,
+            "  a1b2  3 runs\n      For debugging, I choose\n      superpowers/systematic-debugging\n      over brainstorming\n"
+        );
     }
 
     #[test]

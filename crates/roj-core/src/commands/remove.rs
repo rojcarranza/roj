@@ -16,6 +16,7 @@ use crate::profile;
 use crate::registry::{Ctx, SkillInfo, find, pristine_in_use, skills_in};
 use crate::state::State;
 use crate::usage;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -63,6 +64,26 @@ pub struct RemoveResult {
 }
 
 impl Report for RemoveResult {
+    fn view(&self, v: &mut View) {
+        v.answer(
+            Mark::Ok,
+            format!(
+                "Removed {} {}: {}",
+                self.removed.len(),
+                plural(self.removed.len(), "skill", "skills"),
+                self.removed.join(", ")
+            ),
+        );
+        if !self.tools.is_empty() {
+            v.pairs(vec![("Tools", self.tools.join(", "))]);
+        }
+        let mut notes = vec![format!("Undo: {}", self.undo)];
+        if self.edited {
+            notes.push("your edited copy is kept for it".into());
+        }
+        v.context(notes.join(" · "));
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "removed: {}  skill: {}  edited: {}",
@@ -201,6 +222,42 @@ pub fn remove_unused(
 }
 
 impl Report for RemoveUnusedResult {
+    fn view(&self, v: &mut View) {
+        if self.removed.is_empty() {
+            v.answer(
+                Mark::Nothing,
+                format!("No skill is unused for {} days; nothing removed", self.days),
+            );
+        } else {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "Removed {} {} unused for {} days: {}",
+                    self.removed.len(),
+                    plural(self.removed.len(), "skill", "skills"),
+                    self.days,
+                    self.removed.join(", ")
+                ),
+            );
+        }
+        v.section("Kept").table(
+            self.kept
+                .iter()
+                .map(|k| {
+                    Row::new(vec![Cell::name(k.name.clone())])
+                        .detail(vec![crate::view::friendly_text(&k.why)])
+                })
+                .collect(),
+        );
+        if !self.removed.is_empty() {
+            let mut notes = vec![format!("Undo: {}", self.undo)];
+            if self.edited {
+                notes.push("your edited copy is kept for it".into());
+            }
+            v.context(notes.join(" · "));
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "removed: {}  skill: {}  unused for: {} days  profile: {}",
@@ -231,6 +288,24 @@ pub struct RemoveUndoResult {
 }
 
 impl Report for RemoveUndoResult {
+    fn view(&self, v: &mut View) {
+        v.answer(
+            Mark::Ok,
+            format!(
+                "Put back {} {}: {}",
+                self.restored.len(),
+                plural(self.restored.len(), "skill", "skills"),
+                self.restored.join(", ")
+            ),
+        );
+        if self.edited {
+            v.context("The copy carries the edits you made before the removal.");
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         vec![format!(
             "restored: {}  skill: {}  edited: {}",
