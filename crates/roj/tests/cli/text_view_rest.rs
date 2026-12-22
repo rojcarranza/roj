@@ -24,6 +24,16 @@ fn pack(h: &Home) -> std::path::PathBuf {
     )
 }
 
+/// `rel` under the scratch home as the text view prints it: the home folder is `~` on macOS
+/// and Linux, and Windows keeps the full path with forward slashes (tech spec, chapter 6).
+fn shown(h: &Home, rel: &str) -> String {
+    if cfg!(windows) {
+        format!("{}/{rel}", path_arg(h.dir.path()))
+    } else {
+        format!("~/{rel}")
+    }
+}
+
 /// Source: the after-mockup "roj add matt (already registered)": one line that says nothing
 /// changed, not "registered: 0 skills ... size: 0 KiB".
 #[test]
@@ -230,6 +240,7 @@ fn ledger_new_reads_as_a_numbered_plan_that_waits_for_a_yes() {
         .to_string_lossy()
         .trim_end_matches(".md")
         .to_string();
+    let file = shown(&h, &format!("roj-home/data/ledgers/app/{id}.md"));
     assert_eq!(
         r.out,
         format!(
@@ -240,7 +251,7 @@ fn ledger_new_reads_as_a_numbered_plan_that_waits_for_a_yes() {
   2  debug   a/debug
 
   Ledger  {id}
-  File    ~/roj-home/data/ledgers/app/{id}.md
+  File    {file}
 
 Next: roj ledger approve {id} --rev 1
 "
@@ -312,9 +323,10 @@ fn note_says_what_was_saved_and_a_repeat_changes_nothing() {
         first.out
     );
     assert!(
-        first
-            .out
-            .contains("\n  File  ~/roj-home/data/profiles/default/OPINIONS.md\n"),
+        first.out.contains(&format!(
+            "\n  File  {}\n",
+            shown(&h, "roj-home/data/profiles/default/OPINIONS.md")
+        )),
         "{}",
         first.out
     );
@@ -355,14 +367,19 @@ fn setup_lists_each_agent_and_the_steps_left_for_the_person() {
     ok(&r);
     assert_eq!(
         r.out,
-        "\
+        format!(
+            "\
 ✓ Roj is set up for 1 agent
 
-  ✓  claude-code  written  ~/.claude/skills/roj/SKILL.md
-      crew file: ~/.claude/agents/roj-crew.md
+  ✓  claude-code  written  {}
+      crew file: {}
 
-profile default · memory local · ~/roj-home/config/roj.toml
-"
+profile default · memory local · {}
+",
+            shown(&h, ".claude/skills/roj/SKILL.md"),
+            shown(&h, ".claude/agents/roj-crew.md"),
+            shown(&h, "roj-home/config/roj.toml"),
+        )
     );
 }
 
@@ -441,7 +458,7 @@ Next: roj list
 
 /// Source: the tech spec's "`·` dim for nothing to do" and "names, paths and commands are never
 /// cut": a forget that found nothing is a `·` answer, and a kept skill's reason names its file
-/// whole, with the home folder as `~`.
+/// whole, with the home folder written as the view writes it.
 #[test]
 fn forget_with_nothing_to_remove_is_a_dot_and_a_kept_reason_is_uncut() {
     let h = Home::new();
@@ -475,7 +492,7 @@ fn forget_with_nothing_to_remove_is_a_dot_and_a_kept_reason_is_uncut() {
     assert!(
         r.out
             .lines()
-            .any(|l| l.contains("~/roj-home/config/roj.toml") && !l.contains('…')),
+            .any(|l| l.contains(&shown(&h, "roj-home/config/roj.toml")) && !l.contains('…')),
         "{}",
         r.out
     );

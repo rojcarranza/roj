@@ -31,6 +31,7 @@ fn run_piped(h: &Home, format: &str, args: &[&str]) -> Ran {
 }
 
 /// The same command with colour off, so the line reads as plain text.
+#[cfg(unix)]
 fn plain(mut cmd: std::process::Command) -> std::process::Command {
     cmd.env("NO_COLOR", "1");
     cmd
@@ -39,11 +40,13 @@ fn plain(mut cmd: std::process::Command) -> std::process::Command {
 /// Runs `roj` with standard error on a pseudo-terminal and standard output on a pipe.
 #[cfg(unix)]
 fn run_on_terminal(mut cmd: std::process::Command, format: &str, args: &[&str]) -> Ran {
-    use std::io::Read;
+    use std::io::{Read, Write};
     use std::os::unix::ffi::OsStrExt;
     use std::process::Stdio;
 
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    // Written to the terminal once roj has exited, so every byte before it is roj's.
+    const END: &[u8] = b"<end of roj's standard error>";
     let master_fd = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).expect("no pseudo-terminal");
     grantpt(&master_fd).unwrap();
     unlockpt(&master_fd).unwrap();
@@ -53,29 +56,38 @@ fn run_on_terminal(mut cmd: std::process::Command, format: &str, args: &[&str]) 
         .write(true)
         .open(std::ffi::OsStr::from_bytes(name.to_bytes()))
         .unwrap();
+    // macOS drops what is still unread on a terminal when the last descriptor of its far end
+    // closes, where Linux keeps it, so this copy stays open until the reader has everything.
+    let mut far_end = slave.try_clone().unwrap();
     let mut master = std::fs::File::from(master_fd);
+    // Reading while roj runs means a long run cannot fill the terminal and block roj.
+    let reader = std::thread::spawn(move || {
+        let mut got = Vec::new();
+        let mut buf = [0u8; 4096];
+        while !got.ends_with(END) {
+            let n = master.read(&mut buf).expect("reading the terminal");
+            assert!(n > 0, "the terminal closed before the end mark");
+            got.extend_from_slice(&buf[..n]);
+        }
+        got.truncate(got.len() - END.len());
+        got
+    });
     cmd.env("ROJ_FORMAT", format)
         .env("ROJ_WIDTH", "80")
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::from(slave));
     let o = cmd.output().unwrap();
-    drop(cmd); // closes our copy of the terminal's far end, so the reads below end
-    let mut err = Vec::new();
-    let mut buf = [0u8; 4096];
-    // Reading a terminal whose far end closed returns what is left and then an error.
-    while let Ok(n) = master.read(&mut buf) {
-        if n == 0 {
-            break;
-        }
-        err.extend_from_slice(&buf[..n]);
-    }
+    far_end.write_all(END).unwrap();
+    let err = reader.join().unwrap();
+    drop(far_end);
     Ran {
         out: String::from_utf8(o.stdout).unwrap(),
         err: String::from_utf8(err).unwrap(),
     }
 }
 
+#[cfg(unix)]
 fn two_sources(h: &Home) -> (std::path::PathBuf, std::path::PathBuf) {
     let a = collection(h.dir.path(), "alpha", &[("one", "The first skill")]);
     let b = collection(h.dir.path(), "beta", &[("two", "The second skill")]);
@@ -95,6 +107,7 @@ fn add_args(pack: &Path) -> [String; 4] {
 
 /// The drawing steps of a terminal's standard error: what stays on screen when the carriage
 /// returns are replayed, as the last row.
+#[cfg(unix)]
 fn last_row(err: &str) -> String {
     let mut row: Vec<char> = Vec::new();
     let mut at = 0;
@@ -137,7 +150,11 @@ fn add_on_a_terminal_draws_one_fetching_line_and_clears_it_before_the_result() {
         "the line is cleared when the fetch ends"
     );
     assert!(!r.out.contains("Fetching"), "stdout was {:?}", r.out);
-    assert!(r.out.contains("Registered 6 skills"), "stdout was {:?}", r.out);
+    assert!(
+        r.out.contains("Registered 6 skills"),
+        "stdout was {:?}",
+        r.out
+    );
 }
 
 #[cfg(unix)]
