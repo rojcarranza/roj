@@ -8,7 +8,9 @@ use crate::paths::ScopeKind;
 use crate::registry::{Ctx, short, skills_in};
 use crate::state::State;
 use crate::tool;
+use crate::view::{Cell, Mark, Row, View, plural, state_words};
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 pub struct ListArgs {
@@ -92,6 +94,107 @@ pub struct HeldElsewhere {
 }
 
 impl Report for ListResult {
+    fn view(&self, v: &mut View) {
+        if self.skills.is_empty() {
+            v.answer(Mark::Nothing, "No skills are registered");
+        } else {
+            let sources: BTreeSet<&str> = self.skills.iter().map(|r| r.source.as_str()).collect();
+            let mut answer = format!(
+                "{} {} from {} {}",
+                self.skills.len(),
+                plural(self.skills.len(), "skill", "skills"),
+                sources.len(),
+                plural(sources.len(), "source", "sources"),
+            );
+            let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+            for r in &self.skills {
+                if r.state != State::Current {
+                    *counts.entry(state_words(r.state)).or_default() += 1;
+                }
+            }
+            for (words, n) in &counts {
+                let _ = write!(answer, " · {n} {words}");
+            }
+            let needs_you = self
+                .skills
+                .iter()
+                .any(|r| !matches!(r.state, State::Current | State::Edited));
+            v.answer(
+                if needs_you {
+                    Mark::Attention
+                } else {
+                    Mark::Plain
+                },
+                answer,
+            );
+        }
+        let mut groups: BTreeMap<&str, Vec<&SkillRow>> = BTreeMap::new();
+        for r in &self.skills {
+            groups.entry(r.source.as_str()).or_default().push(r);
+        }
+        v.share_columns();
+        for (source, rows) in groups {
+            let commit = rows[0].commit.as_deref().map(short);
+            let same = rows
+                .iter()
+                .all(|r| r.commit.as_deref().map(short) == commit);
+            match commit.filter(|_| same) {
+                Some(c) => v.section_noted(source, c),
+                None => v.section(source),
+            };
+            v.table(
+                rows.iter()
+                    .map(|r| {
+                        let own = r
+                            .name
+                            .strip_prefix(&format!("{source}/"))
+                            .unwrap_or(&r.name);
+                        let mut notes: Vec<String> = Vec::new();
+                        if r.scope == ScopeKind::Project {
+                            notes.push("project".into());
+                        }
+                        if r.state != State::Current {
+                            notes.push(r.state.name().to_string());
+                        }
+                        if !same {
+                            notes.push(r.commit.as_deref().map_or("-", short).to_string());
+                        }
+                        if let Some(h) = &r.held_elsewhere {
+                            notes.push(format!(
+                                "{} holds {}",
+                                h.scope.name(),
+                                h.commit.as_deref().map_or("-", short)
+                            ));
+                        }
+                        let name = if notes.is_empty() {
+                            Cell::name(own)
+                        } else {
+                            Cell::name_noted(own, notes.join(", "))
+                        };
+                        Row::new(vec![name, Cell::prose(r.description.clone())])
+                    })
+                    .collect(),
+            );
+        }
+        if let Some(tools) = &self.tools {
+            // Its columns are a mark, a name and notes, not the skills' name and description.
+            v.own_columns()
+                .section("Tools")
+                .table(tools.iter().map(ToolRow::row).collect());
+        }
+        if self
+            .skills
+            .iter()
+            .any(|r| r.description.chars().count() > 40)
+        {
+            v.context("Descriptions are cut to fit; roj show <skill> prints the whole text.");
+        }
+        match self.next() {
+            Some(n) => v.next(n, None),
+            None => v,
+        };
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!("skills[{}]:", self.skills.len())];
         for r in &self.skills {

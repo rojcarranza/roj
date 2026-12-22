@@ -12,6 +12,7 @@ use crate::output::Report;
 use crate::paths::ScopeKind;
 use crate::registry::{Ctx, short, skills_in};
 use crate::state::State;
+use crate::view::{Cell, Mark, Row, View, plural};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -118,6 +119,95 @@ pub struct FailedSource {
 }
 
 impl Report for OutdatedResult {
+    fn view(&self, v: &mut View) {
+        let total = self.outdated.len() + self.current.len() + self.failed.len();
+        let changed: usize = self.outdated.iter().map(|r| r.changed.len()).sum();
+        let files = if changed == 0 {
+            "no skill files changed".to_string()
+        } else {
+            format!(
+                "{changed} skill {} changed",
+                plural(changed, "file", "files")
+            )
+        };
+        if !self.outdated.is_empty() {
+            v.answer(
+                Mark::Attention,
+                format!(
+                    "{} of {total} {} behind upstream · {files}",
+                    self.outdated.len(),
+                    plural(self.outdated.len(), "source is", "sources are"),
+                ),
+            );
+        } else if self.failed.is_empty() {
+            v.answer(
+                Mark::Ok,
+                format!(
+                    "All {total} {} up to date",
+                    plural(total, "source is", "sources are")
+                ),
+            );
+        } else {
+            v.answer(
+                Mark::Attention,
+                format!("Could not check {} of {total} sources", self.failed.len()),
+            );
+        }
+        // Furthest behind first, an unknown count last, so the source that needs you most leads.
+        let mut by_need: Vec<&OutdatedRow> = self.outdated.iter().collect();
+        by_need.sort_by_key(|r| std::cmp::Reverse(r.behind));
+        v.table(
+            by_need
+                .into_iter()
+                .map(|r| {
+                    let behind = match r.behind {
+                        Some(n) => format!(
+                            "{n} {} behind",
+                            plural(usize::try_from(n).unwrap_or(2), "commit", "commits")
+                        ),
+                        None => "behind by an unknown number of commits".to_string(),
+                    };
+                    let mut notes: Vec<String> = Vec::new();
+                    if !r.changed.is_empty() {
+                        notes.push(format!(
+                            "{} {} changed",
+                            r.changed.len(),
+                            plural(r.changed.len(), "file", "files")
+                        ));
+                    }
+                    if r.edited > 0 {
+                        notes.push(format!("{} edited by you", r.edited));
+                    }
+                    Row::new(vec![
+                        Cell::name(r.source.clone()),
+                        Cell::name(behind),
+                        Cell::dim(notes.join(" · ")),
+                    ])
+                })
+                .collect(),
+        );
+        if !self.failed.is_empty() {
+            v.section("Could not check").table(
+                self.failed
+                    .iter()
+                    .map(|f| {
+                        Row::new(vec![
+                            Cell::Mark(Mark::Fail),
+                            Cell::name(f.source.clone()),
+                            Cell::prose(f.message.clone()),
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        if !self.current.is_empty() && !self.outdated.is_empty() {
+            v.paragraph(format!("Up to date: {}", self.current.join(", ")));
+        }
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
     fn lines(&self) -> Vec<String> {
         let behind_text = |b: Option<u64>| b.map_or("unknown".to_string(), |n| n.to_string());
         let mut lines = vec![format!("outdated[{}]:", self.outdated.len())];
@@ -198,4 +288,46 @@ fn compare(
         changed: changed.into_iter().collect(),
         edited,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: the review of the outdated view: the source furthest behind comes first.
+    //! Layer: unit, because the order is a pure function of the rows.
+    use super::*;
+    use crate::view::plain;
+
+    fn row(source: &str, behind: Option<u64>) -> OutdatedRow {
+        OutdatedRow {
+            source: source.into(),
+            scope: ScopeKind::Machine,
+            upstream: String::new(),
+            upstream_short: String::new(),
+            behind,
+            changed: Vec::new(),
+            edited: 0,
+        }
+    }
+
+    #[test]
+    fn the_source_furthest_behind_leads_and_an_unknown_count_comes_last() {
+        let result = OutdatedResult {
+            outdated: vec![
+                row("one", Some(1)),
+                row("unknown", None),
+                row("many", Some(40)),
+            ],
+            current: Vec::new(),
+            failed: Vec::new(),
+        };
+        let mut v = View::new();
+        result.view(&mut v);
+        let text = plain(&v.lines(100));
+        let order: Vec<&str> = text
+            .lines()
+            .filter_map(|l| l.trim_start().split("  ").next())
+            .filter(|n| ["one", "unknown", "many"].contains(n))
+            .collect();
+        assert_eq!(order, ["many", "one", "unknown"], "{text}");
+    }
 }
