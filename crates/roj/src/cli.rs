@@ -105,6 +105,7 @@ History and notes
   forget    Delete journal lines
 
 Setting up
+  init      Set this computer up in one go
   setup     Write /roj into your agents
   starter   Register the 19 starter skills
   doctor    Problems and their fixes
