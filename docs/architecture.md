@@ -625,8 +625,8 @@ See ADR-0019.
 
 ## 12. Voice
 
-Status: designed now, built after the first release (decision 4).
-The first release contains the parts voice needs and nothing that blocks it.
+Status: built as a separate Mac program, `roj-voice`, in its own workspace (decision 4, ADR-0020, ADR-0042).
+`roj` itself has no voice and starts no model.
 
 ### What exists today
 
@@ -656,7 +656,7 @@ This works from the first release in any host that has dictation.
 ![Diagram: the parts of the separate Roj voice program.](diagrams/voice-parts.svg)
 
 Parts 1, 2 and 4 exist as open tools for macOS, Windows and Linux.
-Part 3 is the open question: what does the thinking and who pays.
+Part 3 was the open question, what does the thinking and who pays; the table below holds the answer and the listener section the pick.
 
 | What does the thinking | What you pay | Finding |
 |---|---|---|
@@ -664,23 +664,36 @@ Part 3 is the open question: what does the thinking and who pays.
 | The user's own agent, started by the listener | Draws on the plan's limits | The vendor's rules for scripted use changed three times in 2026 |
 | An API key | A second, metered bill; one live voice model is priced at about $3 an hour of talk | No Anthropic speech API; a second vendor or local models would handle audio |
 
-### If voice is built
+### The listener
 
-It is a **second program** in the same Cargo workspace, `roj-voice`, sharing `roj-core` and never linked into `roj`, so `roj` stays small and free of speech models.
-Proposed parts, as read on 10 December 2026: `cpal` 0.18 for audio and `sherpa-onnx` 2.0 for wake phrase, voice detection, transcription and on-device voices.
-The most adopted dictation app, Handy, is written in Rust but has no wake word and does not speak.
-The speech library wraps C++ code and needs model files, which is why it stays out of `roj`.
-Nothing was run.
-The first release adds nothing to `roj` for voice except the spoken name in the skill description and a dependency gate that keeps speech libraries out.
-See ADR-0020.
+`roj-voice` is its own Cargo workspace in `voice/`.
+It links no `roj` crate and has its own lock file, `deny.toml` and macOS gate job; the root gate and release files do not change.
+It is Mac only: at work voice stays dictation into Copilot Chat.
+Its native code comes from `sherpa-onnx-sys`, which downloads the speech library's archive while building; `docs/voice.md` says how to build and install it.
+
+| Stage | What it does |
+|---|---|
+| Listen | `cpal` reads the microphone at 16 kHz mono; the zh-en 3M int8 keyword spotter listens for the wake phrase (default "First Mate", threshold 0.3, boost 1.0); a chime plays on a wake |
+| Request | The Silero detector ends the request after 0.8 s of silence or 30 s; Parakeet TDT 0.6B v2 int8 turns it into text on the Mac; no audio is kept |
+| Think | One long-lived `claude -p` in stream-json mode, the user's own Claude Code and sign-in, never `--bare`, with `ROJ_HOST=voice` and a prompt asking for short spoken answers; Manual permission mode |
+| Ask | A permission prompt is read aloud. `roj route`, `roj load` and `roj done` are pre-allowed so a spoken /roj journals (`roj done` also pushes the journal to the user's own sync repository when the profile syncs); for a tool that only touches the user's files (an edit of Claude, SSH, Git, login or shell settings excepted) the answer is listened for, and anything but a clear yes, silence included, is no; for any other tool a spoken yes is never taken, only a typed one |
+| Speak | The first sentence goes to the macOS `say` voice as soon as it arrives; the wake word stops the speech |
+| Terminal | Typed lines join the same conversation and the replies print |
+
+The wake log holds a time and the threshold that was met, nothing else.
+The listener starts at login through a LaunchAgent, has its own microphone permission (its `Info.plist` is embedded in the program), and `roj-voice stop` ends it.
 
 ### The wake word
 
-A wake word needs: at least six sounds ("Alexa" has six, "OK Google" has eight); "Hey" in front of a short name; varied sounds with a hard consonant; not a word from everyday talk and only one way to pronounce it; no personal names.
-"Captain" has six sounds and three hard consonants, but it is an everyday word, so more false wakes are expected, and Infinitary calls its user the captain, so the word would mean both.
-"Hey Roj" has five sounds and "Okay Roj" has six.
-The voice plan tests "Captain", "Hey Captain" and "Okay Roj" on one machine before one is fixed, and the wake word belongs to the listener only.
-The skill's description keeps the name Roj, because crew prompts say "captain" in almost every line and would start the skill by mistake.
+The wake word was fixed by test, not assumed.
+A wake word needs enough sounds, a hard consonant and a word that rarely comes up in talk; nothing here is a name of a person.
+"First Mate" has seven sounds.
+Result on the zh-en spotter at threshold 0.3 (259 synthetic voices, 130 sentences that mention a first mate, 21.25 hours of LibriSpeech): wakes for 87% of voices in a quiet room and 56% with a second talker; 5 false wakes in 21.25 hours; wakes on 61% of the mention sentences.
+"Hey First Mate" wakes for 78%, on none of the mentions, and had no false wake.
+"Captain" woke 94 times in the same speech and "Okay Roj" proved little because the recordings never say Roj.
+The phrase is a setting; docs/voice.md says how to change it.
+Because Infinitary, the app that runs the author's coding agents, calls its desktop assistant the first mate, talking about it aloud near the Mac can wake the listener; "Hey First Mate" avoids that.
+The wake word belongs to the listener only; the skill's description keeps the name Roj and lists the mishearings Raj and Rodge, so dictated requests still reach `/roj`.
 
 ### Kun's notes on voice
 
@@ -691,7 +704,7 @@ These notes do not cover wake words, naming or voice at work.
 ### Voice and the terminal
 
 `roj` in a terminal manages and reports; it does not chat.
-Starting an agent from a terminal, or by voice, both start a model, so both belong to the voice plan and not to `roj`.
+`roj-voice` run in a terminal starts the same conversation as the voice does and takes typed lines into it; the model is the user's own Claude Code, started by `roj-voice`, never by `roj`.
 
 ## 13. The built-in set
 
@@ -830,7 +843,7 @@ Each limit is a decision.
 
 1. **Roj calls no model.**
    The host's agent does all thinking.
-   Building a voice companion is the one future change that would start a model, and it is a separate program.
+   The voice companion starts a model, so it is a separate program, `roj-voice`, in its own workspace.
 2. **Roj is not an MCP client.** `roj mcp` serves four tools (`route`, `load`, `done`, `run`) and, because no MCP tool can record a yes, `run` there refuses any tool that acts outside the machine; Roj connects to no other MCP server.
 3. **Roj installs and updates no program.**
    It registers tools and prints an install hint.
@@ -858,8 +871,8 @@ Each limit is a decision.
     Signing is considered only if the Windows side is needed and refused.
 15. **No PowerShell installer** and no `cargo install` route tested as a way to install.
     A Homebrew tap and a `winget` entry are later public listings and ask first.
-16. **No voice in the first release.**
-    The skill answers to its spoken name when a host has dictation; a listener is a later program.
+16. **No voice in `roj`.**
+    The skill answers to its spoken name when a host has dictation; the listener is a separate Mac-only program, `roj-voice`.
 17. **Hosts are a first set.**
     Hosts marked untested are not promised until piece 9 tests them.
 18. **No skill authoring tooling beyond the starter pack's `skill-creator`.**

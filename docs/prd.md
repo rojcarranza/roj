@@ -22,7 +22,7 @@ This document says what Roj must do.
 Goals: one front door; skills registered, searched, updated and removed safely; a plan before work; per-profile memory of what was used; tools beside skills; every host reaching the same behaviour; a first release that installs the same way on macOS, Linux and Windows.
 
 Non-goals are listed in full in [architecture.md, chapter 15](architecture.md#15-scope-limits).
-The short list: Roj calls no model, is not an MCP client, installs no tool, is not a sandbox, adds no hooks, stores no password, and has no voice in the first release.
+The short list: Roj calls no model, is not an MCP client, installs no tool, is not a sandbox, adds no hooks, stores no password, and has no voice of its own; the separate `roj-voice` listener does that.
 
 ## 3. How to read a requirement
 
@@ -427,15 +427,18 @@ Acceptance: the voice chapter exists (piece 2); the skill description carries it
 Sources: N5, N7, D4.
 
 ### VOI-2 A listener stays out of `roj`
-A voice program, if built, is a second program in the same workspace that shares the library. `roj` links no speech model.
-Acceptance: the first release's binary has no speech dependency (checked by the dependency gate).
-Piece 3.
+The voice listener, `roj-voice`, is a separate program in its own Cargo workspace under `voice/`.
+It links no `roj` crate and `roj` links no speech model.
+Acceptance: the root dependency gate still bans the speech libraries and passes; `voice/` has its own gate job (format, lints, tests, `cargo deny`) on a Mac.
+Built in the voice listener piece.
 Sources: N5, N14, D4.
 
 ### VOI-3 The wake word is tested, not assumed
-The voice plan tests "Captain", "Hey Captain" and "Okay Roj" on one machine before one is fixed.
-The wake word belongs to the listener only; the skill's description keeps the name Roj.
-Acceptance: the voice plan names the test and its result.
+The wake word was chosen by test: "First Mate" at threshold 0.3 and boost 1.0 on the zh-en 3M int8 keyword spotter, with "Hey First Mate" as the safer phrase.
+The phrase is a setting.
+The wake word belongs to the listener only; the skill's description keeps the name Roj and lists the mishearings Raj and Rodge.
+Plan test result (259 synthetic voices, 130 sentences that mention a first mate, 21.25 hours of LibriSpeech): "First Mate" wakes for 87% of voices in a quiet room and 56% with a second talker, wakes on 61% of the mention sentences, and woke by mistake 5 times in 21.25 hours of speech; "Hey First Mate" wakes for 78% of voices, on none of the mentions, and never by mistake.
+Acceptance: the listener's replay of the same clips and recordings lands within 3 points of those numbers (recorded in the Results section of [docs/voice.md](voice.md)).
 Sources: N14.
 
 ### 4.11 Distribution and engineering
