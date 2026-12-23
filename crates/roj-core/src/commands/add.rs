@@ -98,7 +98,8 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     let whole = !explicit && existing.as_ref().is_none_or(Source::whole);
     let brought = brought_tools(&repo_dir, whole, &lock, &target.name)?;
 
-    let trust = Trust::of(&repo_dir, &copied_from(&fresh, adopt.as_ref()), &brought)?;
+    let copied = copied_from(&fresh, adopt.as_ref());
+    let trust = Trust::of(&repo_dir, &fresh, &copied, &brought)?;
     if !(fresh.is_empty() && brought.is_empty()) {
         trust.confirm(&target.name, args.yes, ask)?;
     }
@@ -122,7 +123,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         pinned: steps::Pinned {
             commit: &commit,
             git_ref: git_ref.as_deref(),
-            licence: &trust.licence,
+            repo: &repo_dir,
         },
         repo_dir: &repo_dir,
         brought: &brought,
@@ -594,31 +595,54 @@ fn copied_from<'a>(fresh: &[&'a Found], adopt: Option<&'a adopt::Adopt>) -> Vec<
 
 /// What the person is asked to trust before the skills are registered (PRD REG-8).
 struct Trust {
+    /// The licences of the new skills and tools; with none new, the repository root's.
     licence: String,
+    /// Some new skill or tool has no licence file between its folder and the root.
+    unlicensed: bool,
     scripts: usize,
     tools: usize,
     size: u64,
 }
 
 impl Trust {
-    /// `dirs`: the folder each new skill's working copy is made from.
-    fn of(repo_dir: &Path, dirs: &[&Path], brought: &[Brought]) -> Result<Trust> {
-        let licence = skill::licence(repo_dir);
+    /// `fresh`: the new skills in the fetched repository, whose folders hold their licences.
+    /// `copied`: the folder each new skill's working copy is made from, counted for scripts
+    /// and size.
+    fn of(
+        repo_dir: &Path,
+        fresh: &[&Found],
+        copied: &[&Path],
+        brought: &[Brought],
+    ) -> Result<Trust> {
+        let mut licences: Vec<String> = fresh
+            .iter()
+            .map(|f| skill::licence(repo_dir, &f.dir))
+            .collect();
         let mut size = 0;
         let mut scripts = 0;
-        for dir in dirs {
+        for dir in copied {
             let (s, c) = skill::size_and_scripts(dir)?;
             size += s;
             scripts += c;
         }
         for b in brought {
+            let entry = repo_dir.join(&b.rel);
+            licences.push(skill::licence(repo_dir, entry.parent().unwrap_or(repo_dir)));
             for part in std::iter::once(b.rel.as_str()).chain(b.def.script()) {
                 size += crate::atomic_file::metadata(repo_dir.join(part))?.len();
             }
             scripts += usize::from(b.def.script().is_some());
         }
+        // One source, so the label never needs to name it.
+        let pairs: Vec<(&str, &str)> = licences.iter().map(|l| ("", l.as_str())).collect();
+        let licence = if pairs.is_empty() {
+            skill::licence(repo_dir, repo_dir)
+        } else {
+            skill::licence_label(&pairs)
+        };
         Ok(Trust {
             licence,
+            unlicensed: licences.iter().any(|l| l == "none"),
             scripts,
             tools: brought.len(),
             size,
@@ -629,9 +653,10 @@ impl Trust {
         skill::trust_line(&self.licence, self.scripts, self.tools, self.size)
     }
 
-    /// Scripts, or no licence, need the person's yes: `--yes`, or a yes on the terminal.
+    /// Scripts, or anything new with no licence, need the person's yes: `--yes`, or a yes on
+    /// the terminal.
     fn confirm(&self, source: &str, yes: bool, ask: &mut dyn Ask) -> Result<()> {
-        if (self.scripts == 0 && self.licence != "none")
+        if (self.scripts == 0 && !self.unlicensed)
             || yes
             || ask.confirm(&self.summary(), &format!("Register {source} anyway?"))
         {
@@ -694,6 +719,7 @@ mod tests {
     fn the_trust_question_names_the_collection_it_is_about() {
         let trust = Trust {
             licence: "none".into(),
+            unlicensed: true,
             scripts: 0,
             tools: 0,
             size: 2048,
@@ -738,5 +764,56 @@ mod tests {
             text.contains("Tools stored, not run\n  pack/pr-checks  script tools/pr-checks.sh\n"),
             "{text}"
         );
+    }
+
+    /// Intent: the tech spec's `roj add` refusal, "licence is `none` and the source is not
+    /// `--yes`", per skill since PRD piece 15: an add of skills with no scripts asks for a yes
+    /// exactly when one of them has no licence file between its folder and the root. A bounded
+    /// check: two skills, every placement of no file, an MIT file or an Apache file in each
+    /// skill's folder and at the root.
+    #[test]
+    fn a_yes_is_asked_exactly_when_a_new_skill_has_no_licence() {
+        const MIT: &str = "MIT License\n\nCopyright (c) 2026 Test\n";
+        const APACHE: &str = "\n                                 Apache License\n                           Version 2.0, January 2004\n";
+        let kinds = [None, Some(MIT), Some(APACHE)];
+        for root in kinds {
+            for first in kinds {
+                for second in kinds {
+                    let dir = tempfile::tempdir().unwrap();
+                    let repo = dir.path().to_path_buf();
+                    if let Some(text) = root {
+                        crate::atomic_file::write(repo.join("LICENSE"), text).unwrap();
+                    }
+                    let mut found = Vec::new();
+                    for (name, own) in [("grill-me", first), ("handoff", second)] {
+                        let rel = format!("skills/{name}");
+                        let skill = repo.join(&rel);
+                        crate::atomic_file::create_dir_all(&skill).unwrap();
+                        crate::atomic_file::write(skill.join("SKILL.md"), "---\nname: x\n---\n")
+                            .unwrap();
+                        if let Some(text) = own {
+                            crate::atomic_file::write(skill.join("LICENSE.txt"), text).unwrap();
+                        }
+                        found.push(crate::skill::Found {
+                            name: name.into(),
+                            rel,
+                            dir: skill,
+                        });
+                    }
+                    let fresh: Vec<&crate::skill::Found> = found.iter().collect();
+                    let dirs: Vec<&std::path::Path> =
+                        found.iter().map(|f| f.dir.as_path()).collect();
+                    let trust = Trust::of(&repo, &fresh, &dirs, &[]).unwrap();
+                    let mut ask = Refuses {
+                        questions: Vec::new(),
+                    };
+                    let refused = trust.confirm("pack", false, &mut ask).is_err();
+                    let want = first.or(root).is_none() || second.or(root).is_none();
+                    let case = format!("root {root:?}, first {first:?}, second {second:?}");
+                    assert_eq!(ask.questions.len(), usize::from(want), "{case}");
+                    assert_eq!(refused, want, "{case}");
+                }
+            }
+        }
     }
 }

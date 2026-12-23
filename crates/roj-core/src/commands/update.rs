@@ -134,7 +134,7 @@ struct Planned {
     scripts: Vec<String>,
     /// Files upstream changed since the version the copy was written from.
     upstream_files: Vec<String>,
-    /// The licence of the repository at the new commit.
+    /// The skill's licence at the new commit, from the licence file nearest its folder.
     licence: String,
     /// Files where `--resolve` picked a side.
     resolved: Vec<String>,
@@ -164,7 +164,6 @@ struct Plan {
     /// Lock lines whose skill the source no longer has.
     gone: Vec<String>,
     skipped: Vec<(String, State)>,
-    licences: Vec<(String, String)>,
     tools: Vec<tools::ToolPlan>,
 }
 
@@ -174,7 +173,6 @@ struct Fetched {
     commit: String,
     root: PathBuf,
     found: Vec<Found>,
-    licence: String,
 }
 
 type Fetches = HashMap<(String, String), Fetched>;
@@ -278,11 +276,9 @@ impl<'a> Planner<'a> {
         names.sort();
         names.dedup();
         let lock = Lock::load(&scope.lock)?;
-        let before = self.plan.planned.len();
         for name in &names {
             self.plan_skill(group.scope, scope, src, &lock, &up, name)?;
         }
-        let tools_before = self.plan.tools.len();
         if group.only.is_none() && src.whole() {
             let staged = self
                 .scratch
@@ -290,11 +286,6 @@ impl<'a> Planner<'a> {
                 .join(format!("tools-{}", self.plan.tools.len()));
             let planned = tools::plan(self.ctx, group.scope, scope, src, &lock, &up, staged)?;
             self.plan.tools.extend(planned);
-        }
-        if self.plan.planned.len() > before || self.plan.tools.len() > tools_before {
-            self.plan
-                .licences
-                .push((src.name.clone(), up.licence.clone()));
         }
         Ok(())
     }
@@ -405,7 +396,7 @@ impl<'a> Planner<'a> {
             files,
             scripts,
             upstream_files,
-            licence: up.licence.clone(),
+            licence: skill::licence(&up.root, &found.dir),
             resolved,
             old_commits,
             size: theirs.values().map(|f| f.data.len() as u64).sum(),
@@ -450,7 +441,6 @@ impl<'a> Planner<'a> {
         }
         let result = Fetched {
             commit,
-            licence: skill::licence(&root),
             root,
             found,
         };
@@ -556,18 +546,17 @@ fn clashes_of(plans: &[merge::FilePlan]) -> Vec<(String, Clash)> {
 
 /// The trust line, and the same facts said for a person.
 fn trust_summary(plan: &Plan) -> (String, String) {
-    let mut licences: Vec<&(String, String)> = plan.licences.iter().collect();
-    licences.dedup();
-    let one = licences.first().map_or("none", |(_, l)| l.as_str());
-    let licence = if licences.iter().all(|(_, l)| l == one) {
-        one.to_string()
-    } else {
-        licences
-            .iter()
-            .map(|(s, l)| format!("{s} {l}"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
+    let licences: Vec<(&str, &str)> = plan
+        .planned
+        .iter()
+        .map(|p| (p.source.as_str(), p.licence.as_str()))
+        .chain(
+            plan.tools
+                .iter()
+                .map(|t| (t.source.as_str(), t.licence.as_str())),
+        )
+        .collect();
+    let licence = skill::licence_label(&licences);
     let changed_tools: Vec<&tools::ToolChange> = plan
         .tools
         .iter()

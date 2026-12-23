@@ -167,12 +167,13 @@ pub(super) fn check_no_stray_copies(
     Ok(())
 }
 
-/// Where a source was fetched and the licence found there.
+/// Where a source was fetched: the commit, the ref it follows and the checkout each
+/// skill's licence is read from.
 #[derive(Clone, Copy)]
 pub(super) struct Pinned<'a> {
     pub(super) commit: &'a str,
     pub(super) git_ref: Option<&'a str>,
-    pub(super) licence: &'a str,
+    pub(super) repo: &'a Path,
 }
 
 /// Copies each fresh skill into the store, writing each path made into the intent first so a
@@ -188,7 +189,7 @@ pub(super) fn install_copies(
     let Pinned {
         commit,
         git_ref,
-        licence,
+        repo,
     } = *pinned;
     let store = ctx.store();
     let mut new_entries = Vec::new();
@@ -204,7 +205,7 @@ pub(super) fn install_copies(
         let meta = Meta {
             commit: commit.to_string(),
             hash: hash.clone(),
-            licence: Some(licence.to_string()),
+            licence: Some(skill::licence(repo, &f.dir)),
         };
         store.install(&scope.id, &target.name, &f.name, &f.dir, &meta)?;
         new_entries.push(Entry {

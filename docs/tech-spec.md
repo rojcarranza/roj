@@ -465,6 +465,9 @@ Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `ROJ_WIDTH`, `NO_COLOR`, `
 **Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
 **Output.**
 The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job; with `--adopt`, the adopted skill, its folder, the base and its state.
+A skill's licence comes from the licence file nearest its folder: its own folder first, then each folder above it up to the repository root, and `none` when no folder on the way holds one; a collection's tools read theirs from `tools/` the same way.
+So a skill that ships its own licence file is reported and recorded under it, even when the root names another licence or none (`anthropic`'s `skill-creator` is Apache-2.0).
+When the new skills and tools differ, the summary names each licence once (`licence: Apache-2.0, MIT`).
 Writes the manifest line, the lock lines, the stored and untouched copies.
 Prints `next:` with `roj list`, or `roj update <skill>` for an adopted copy that is behind.
 **Which folders are skills.**
@@ -486,7 +489,7 @@ When the job has no preferred skill, `roj add` asks on a terminal which to prefe
 A `--prefer` line may name only a registered skill or one this call registers (`refused` otherwise, and nothing is written).
 A collection registered whole also brings its tools (see [tool entries](#tool-entries)).
 The forbidden-names check of the gate (PRD DST-6) also waits for the list the author keeps outside the repository.
-**Failures.** `usage` (no source, an unknown short name: lists the known ones; an `--adopt` path that is not a folder with a `SKILL.md`, or whose name is not one of several skills named); `not-found` (a skill the source does not have, adopted or named); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; licence is `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository; an adopted skill already registered); `state` (a working copy already in the store for a skill the call would write: names the `--adopt` that keeps it and `roj doctor --fix`); `io` (store not writable).
+**Failures.** `usage` (no source, an unknown short name: lists the known ones; an `--adopt` path that is not a folder with a `SKILL.md`, or whose name is not one of several skills named); `not-found` (a skill the source does not have, adopted or named); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; a new skill or tool has licence `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository; an adopted skill already registered); `state` (a working copy already in the store for a skill the call would write: names the `--adopt` that keeps it and `roj doctor --fix`); `io` (store not writable).
 A failure writes nothing.
 **Agent output.**
 ```text
@@ -614,7 +617,7 @@ Source, commit, the day the commit was copied here (`copied`, when the lock reco
 For a tool: kind, use line, the program or a script's interpreter and where it is found, the install hint, and for a script its stored text, whether the stored copy matches the lock, and whether this version is allowed.
 A script's version (the hash an allow names) is printed on a `version:` line, and the next step for a script not yet allowed is `roj tool allow <name> --version <version>`.
 `roj add` and `roj update` record the copy day in `roj.lock`.
-The licence is the one recorded when the skill was stored; a copy stored before Roj recorded it says `unknown`.
+The licence is the one recorded when the skill was stored, read as `roj add` reads it; a copy stored before Roj recorded it says `unknown`.
 **Failures.** `not-found` (lists neighbours); `parse` (an unreadable skill header).
 **Agent output.**
 ```text
@@ -648,7 +651,7 @@ next: roj update superpowers
 **Inputs.**
 Optional source or skill (default all). `--undo`: restore the state saved before the last update. `--strict`: any conflict stops the whole update. `--resolve`: for one `<source>/<skill>`, merge again and keep your lines (`mine`) or upstream's (`theirs`) where both changed the same lines; the other changes of both sides still arrive. `--yes`: accept the trust summary of changed scripts.
 **Output.**
-The trust summary of what changed (licence, scripts, tools, size).
+The trust summary of what changed (licence, scripts, tools, size); each skill's licence is read again at the new commit, as `roj add` reads it, and recorded with the copy, and differing licences are named each once, led by their source when the update covers more than one source (`licence: superpowers MIT, anthropic Apache-2.0`; one source: `licence: Apache-2.0, MIT`).
 Unedited skills take upstream; edited skills merge three ways with the untouched copy of the version they were written from as base; the lock and the untouched copy move forward; changed scripts are named.
 Each skill it wrote is listed with the files upstream changed (`changed_upstream`), whatever the copy's edits.
 The tools of a collection registered whole are compared too: each added, changed or gone tool is listed with the changed lines of its entry and script, a new or changed script needs the same yes, none runs, and a changed script that was allowed is named as having lost its allow (the allow names the old hash).

@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 pub(crate) struct Meta {
     pub commit: String,
     pub hash: String,
-    /// The licence of the repository at `commit`, for `roj show`; none for a copy written
-    /// before Roj recorded it.
+    /// The skill's licence at `commit`, from the licence file nearest its folder, for
+    /// `roj show`; none for a copy written before Roj recorded it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub licence: Option<String>,
 }
