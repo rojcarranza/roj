@@ -34,3 +34,4 @@ mod text_view;
 mod text_view_rest;
 mod tools;
 mod update;
+mod usage_errors;

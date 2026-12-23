@@ -5,9 +5,11 @@ mod commands;
 mod look;
 mod progress;
 
-use clap::Parser;
+use clap::error::ErrorKind;
+use clap::{CommandFactory, Parser};
 use cli::{Cli, FormatArg};
 use roj_core::{Error, Format, Kind, Output, error_lines, render_error};
+use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
@@ -89,23 +91,74 @@ fn usage_error(e: &clap::Error) -> ExitCode {
     let flag = from_args.or_else(|| std::env::var("ROJ_FORMAT").ok());
     let format = format_for(args.iter().any(|a| a == "--agent"), flag.as_deref());
     let look = Look::read(args.iter().any(|a| a == "--no-color"));
-    let message = e.to_string();
-    let first = message
-        .lines()
-        .next()
-        .unwrap_or("bad arguments")
-        .trim_start_matches("error: ")
-        .to_string();
-    let err = Error::new(Kind::Usage, first).next("roj --help");
+    let err =
+        Error::new(Kind::Usage, usage_message(e, std::env::args_os().collect())).next("roj --help");
     match format {
         // A person keeps clap's own message, with its colour when the terminal has it.
         Format::Text if look.color_err => {
             emit(std::io::stderr(), &e.render().ansi().to_string(), true);
         }
-        Format::Text => eprint!("{message}"),
+        Format::Text => eprint!("{e}"),
         _ => print_error(&err, format, &look),
     }
     ExitCode::from(err.kind.exit_code())
+}
+
+/// The message of an argument error in agent and JSON output, from the error clap gave for
+/// `args`, the whole command line.
+fn usage_message(e: &clap::Error, args: Vec<OsString>) -> String {
+    // A command whose subcommand is required shows its help in place of an error when nothing
+    // follows it. Text keeps that help; here, parsing again with that switch off gets the error
+    // itself, which names the subcommands.
+    if e.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+        && let Err(missing) = without_help_for_missing(Cli::command()).try_get_matches_from(args)
+    {
+        return one_line(&missing);
+    }
+    one_line(e)
+}
+
+/// `cmd` and every command under it with clap's help-in-place-of-an-error switch off.
+fn without_help_for_missing(cmd: clap::Command) -> clap::Command {
+    let names: Vec<String> = cmd
+        .get_subcommands()
+        .map(|s| s.get_name().to_string())
+        .collect();
+    names
+        .iter()
+        .fold(cmd.arg_required_else_help(false), |cmd, name| {
+            cmd.mut_subcommand(name, without_help_for_missing)
+        })
+}
+
+/// Clap's message on one line, as an agent's `message:` line must be.
+/// Clap writes blocks apart by a blank line: the error, with its detail on indented lines
+/// under it (the missing arguments, the possible values, the subcommands); then any tips; then
+/// the usage and the pointer to `--help`, which are left out because `next` names `roj --help`.
+fn one_line(e: &clap::Error) -> String {
+    let rendered = e.to_string();
+    let mut blocks = rendered
+        .split("\n\n")
+        .filter(|b| !b.starts_with("Usage:") && !b.starts_with("For more information"));
+    let mut lines = blocks.next().unwrap_or_default().lines();
+    let first = lines.next().unwrap_or_default();
+    let mut message = first.strip_prefix("error: ").unwrap_or(first).to_string();
+    let detail: Vec<&str> = lines.map(str::trim).filter(|l| !l.is_empty()).collect();
+    if !detail.is_empty() {
+        message = format!("{message} {}", detail.join(", "));
+    }
+    for tip in blocks
+        .flat_map(str::lines)
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+    {
+        message = format!("{message}; {tip}");
+    }
+    if message.is_empty() {
+        "bad arguments".to_string()
+    } else {
+        message
+    }
 }
 
 #[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own results
@@ -176,5 +229,99 @@ fn render(out: &Output, format: Format, look: &Look) -> String {
     match format {
         Format::Text => look::paint(&out.text_lines(look.width), look.color_out),
         _ => out.render(format),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: an argument error's agent and JSON message keeps what clap writes after its
+    //! first line (issue #77: a command run without a required argument says which argument is
+    //! missing, not a message that ends in a colon). Layer: unit, because the message is a
+    //! function of the command line, and the real command tree gives every case.
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+    use clap::error::{ContextKind, ContextValue};
+
+    fn argv(args: &[&str]) -> Vec<OsString> {
+        std::iter::once("roj")
+            .chain(args.iter().copied())
+            .map(OsString::from)
+            .collect()
+    }
+
+    /// The message main prints for `roj <args>`, or None when the arguments parse.
+    fn message_for(args: &[&str]) -> Option<String> {
+        let e = Cli::command().try_get_matches_from(argv(args)).err()?;
+        Some(usage_message(&e, argv(args)))
+    }
+
+    /// Every command path below `cmd`, such as `["tool", "add"]`, leaving out clap's `help`.
+    fn paths(cmd: &clap::Command, prefix: &[String], out: &mut Vec<Vec<String>>) {
+        for sub in cmd.get_subcommands().filter(|s| s.get_name() != "help") {
+            let mut path = prefix.to_vec();
+            path.push(sub.get_name().to_string());
+            paths(sub, &path, out);
+            out.push(path);
+        }
+    }
+
+    /// Source: issue #77, for every command roj has, and the agent format's rule that a failure
+    /// is three lines (tech spec chapter 6), so the message never spills onto a second line.
+    #[test]
+    fn every_command_run_without_its_arguments_names_what_is_missing_on_one_line() {
+        let mut all = Vec::new();
+        paths(&Cli::command(), &[], &mut all);
+        let mut missing = Vec::new();
+        for path in &all {
+            let args: Vec<&str> = path.iter().map(String::as_str).collect();
+            if let Some(unknown) = message_for(&[&args[..], &["--frobnicate"]].concat()) {
+                assert!(!unknown.contains('\n'), "{path:?}: {unknown}");
+            }
+            let Err(e) = Cli::command().try_get_matches_from(argv(&args)) else {
+                continue;
+            };
+            let message = usage_message(&e, argv(&args));
+            assert!(!message.contains('\n'), "{path:?}: {message}");
+            assert!(!message.ends_with(':'), "{path:?}: {message}");
+            if e.kind() == ErrorKind::MissingRequiredArgument {
+                let Some(ContextValue::Strings(names)) = e.get(ContextKind::InvalidArg) else {
+                    panic!("{path:?}: clap named no missing argument");
+                };
+                assert!(!names.is_empty(), "{path:?}");
+                assert_eq!(
+                    message,
+                    format!(
+                        "the following required arguments were not provided: {}",
+                        names.join(", ")
+                    ),
+                    "{path:?}"
+                );
+            } else {
+                let lead = format!(
+                    "'roj {}' requires a subcommand but one was not provided [subcommands: ",
+                    path.join(" ")
+                );
+                assert!(message.starts_with(&lead), "{path:?}: {message}");
+            }
+            missing.push(path.join(" "));
+        }
+        // The commands the issue names are reached, so the walk cannot pass by finding none.
+        for named in ["load", "search", "show", "try", "tool", "tool add"] {
+            assert!(missing.iter().any(|m| m == named), "{named}: {missing:?}");
+        }
+    }
+
+    /// Source: issue #77's open question: clap's other errors whose detail sits after the
+    /// first line lose it the same way.
+    #[test]
+    fn a_list_of_values_or_a_tip_after_clap_s_first_line_stays_in_the_message() {
+        assert_eq!(
+            message_for(&["list", "--format", "bogus"]).unwrap(),
+            "invalid value 'bogus' for '--format <FORMAT>' [possible values: text, json, agent]"
+        );
+        assert_eq!(
+            message_for(&["lis"]).unwrap(),
+            "unrecognized subcommand 'lis'; tip: a similar subcommand exists: 'list'"
+        );
     }
 }
