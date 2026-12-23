@@ -104,9 +104,12 @@ jobs:
       - run: cargo nextest run --workspace --locked
       - name: Every test file names its intent
         run: scripts/check-intent.sh
+      # Runs even when a test step failed, as the separate install job did before.
       - name: Install dist
+        if: ${{ !cancelled() }}
         run: |
           curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Build the release files and run the one shell installer
+        if: ${{ !cancelled() }}
         run: scripts/install-smoke.sh
