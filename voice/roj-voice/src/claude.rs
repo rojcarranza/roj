@@ -81,8 +81,8 @@ pub const ALLOWED_ROJ_COMMANDS: &str = "Bash(roj route:*),Bash(roj load:*),Bash(
 
 /// Places whose edit later lets something act beyond the user's files: Claude Code's own settings
 /// (which can pre-allow shell commands), SSH keys, Git hooks and Git's user settings (a pager or
-/// alias runs a command), login items, and shell start and logout files. Compared lowercase: the
-/// default macOS volume ignores case.
+/// alias runs a command), login items, and shell start and logout files. Compared folded as the
+/// default macOS volume does: it ignores case, and opens `.ssh` for `.ſsh` or `.ßh`.
 const SENSITIVE_DIRS: [&str; 6] = [
     ".claude",
     ".ssh",
@@ -109,7 +109,11 @@ const SENSITIVE_FILES: [&str; 12] = [
 fn is_sensitive_path(path: &str) -> bool {
     let parts: Vec<String> = Path::new(path)
         .components()
-        .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+        // Lowercasing keeps these three, which Unicode case folding (and so macOS) reads as ASCII.
+        .map(|c| {
+            let lower = c.as_os_str().to_string_lossy().to_lowercase();
+            lower.replace('ſ', "s").replace('ß', "ss").replace('ﬁ', "fi")
+        })
         .collect();
     parts.iter().any(|c| {
         c == ".." || SENSITIVE_DIRS.contains(&c.as_str()) || SENSITIVE_FILES.contains(&c.as_str())
@@ -390,7 +394,7 @@ mod tests {
         assert_eq!(parse_line(failed), Some(Event::Done { is_error: true }));
     }
 
-    // Intent: a spoken yes never approves an edit of a settings place, at any depth and in any letter case, or a tool that is not a file tool (docs/voice.md, Use step 4).
+    // Intent: a spoken yes never approves an edit of a settings place, at any depth, in any letter case or with a letter the Mac folds to it (ſ, ß, ﬁ), or a tool that is not a file tool (docs/voice.md, Use step 4).
     #[test]
     fn no_settings_place_or_outside_tool_is_approved_by_voice_in_any_spelling() {
         const PLACES: [&str; 19] = [
@@ -436,7 +440,13 @@ mod tests {
         };
         for place in PLACES {
             for root in roots {
-                for spelled in [place.to_string(), place.to_uppercase(), alternate(place)] {
+                let folded = [
+                    place.replace('s', "ſ"),
+                    place.replace("ss", "ß"),
+                    place.replace("fi", "ﬁ"),
+                ];
+                let cased = [place.to_string(), place.to_uppercase(), alternate(place)];
+                for spelled in cased.into_iter().chain(folded) {
                     let input = format!(r#"{{"file_path":"{root}{spelled}"}}"#);
                     for tool in ["Edit", "Write"] {
                         assert!(!spoken_yes_allowed(tool, &input), "{tool} {root}{spelled}");
