@@ -30,7 +30,7 @@ deny.toml                  licences, advisories, bans
 dist-workspace.toml        release settings
 crates/roj/                the program: reads arguments, prints a result
 crates/roj-core/           the library: every rule, every typed result
-crates/roj-voice/          later, a second program that shares roj-core
+voice/roj-voice/           a separate workspace for the voice listener; links no roj crate
 skills/roj/SKILL.md        the orchestrator skill, under 150 lines
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
 plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj (the one copy `roj setup` embeds)
@@ -1201,7 +1201,7 @@ crates/roj-core every rule; one typed result per command; no printing
 
 The program is thin so the command line and MCP mode give the same answers.
 The async runtime runs only inside `roj mcp`.
-A voice program, if built, shares `roj-core` and is never linked into `roj`.
+The voice listener, `roj-voice`, is its own Cargo workspace in `voice/`; it links no `roj` crate, and `roj` links no speech library (ADR-0020, ADR-0042).
 
 | Roj needs | Pick | Why | If it lets us down | Record |
 |---|---|---|---|---|

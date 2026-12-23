@@ -1,0 +1,139 @@
+[advisories]
+version = 2
+unmaintained = "all"
+
+[licenses]
+version = 2
+# roj-voice's own code is MIT or Apache-2.0. Any other licence is allowed only for the
+# named crate below. Most come in through sherpa-onnx-sys, whose build step downloads
+# and unpacks the native speech library (ureq, rustls, zip); each note names the path.
+allow = ["MIT", "Apache-2.0"]
+
+[[licenses.exceptions]]
+crate = "icu_collections"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "icu_locale_core"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "icu_normalizer"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "icu_normalizer_data"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "icu_properties"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "icu_properties_data"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "icu_provider"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "litemap"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "potential_utf"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "tinystr"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "unicode-ident"
+allow = ["Unicode-3.0"]  # identifier tables, via proc-macro2 for the serde and clap derives
+
+[[licenses.exceptions]]
+crate = "writeable"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "yoke"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "yoke-derive"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zerofrom"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zerofrom-derive"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zerotrie"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zerovec"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zerovec-derive"
+allow = ["Unicode-3.0"]  # text tables, via url and idna for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "libbz2-rs-sys"
+allow = ["bzip2-1.0.6"]  # bzip2 support in zip, which unpacks the native archive in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "ring"
+allow = ["ISC"]  # TLS (rustls) for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "rustls-webpki"
+allow = ["ISC"]  # TLS (rustls) for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "untrusted"
+allow = ["ISC"]  # TLS (rustls) for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "webpki-roots"
+allow = ["CDLA-Permissive-2.0"]  # TLS root list for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "subtle"
+allow = ["BSD-3-Clause"]  # constant-time comparison inside rustls, for ureq in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zstd"
+allow = ["BSD-3-Clause"]  # zstd support in zip, which unpacks the native archive in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zstd-safe"
+allow = ["BSD-3-Clause"]  # zstd support in zip, which unpacks the native archive in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zstd-sys"
+allow = ["BSD-3-Clause", "BSD-2-Clause"]  # zstd support in zip, which unpacks the native archive in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "zlib-rs"
+allow = ["Zlib"]  # deflate in flate2, used by ureq and zip in sherpa-onnx-sys's build step
+
+[[licenses.exceptions]]
+crate = "ppmd-rust"
+allow = ["CC0-1.0"]  # PPMd support in zip, which unpacks the native archive in sherpa-onnx-sys's build step (offered as CC0-1.0 or MIT-0)
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
