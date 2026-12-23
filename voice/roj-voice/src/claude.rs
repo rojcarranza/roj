@@ -112,7 +112,10 @@ fn is_sensitive_path(path: &str) -> bool {
         // Lowercasing keeps these three, which Unicode case folding (and so macOS) reads as ASCII.
         .map(|c| {
             let lower = c.as_os_str().to_string_lossy().to_lowercase();
-            lower.replace('ſ', "s").replace('ß', "ss").replace('ﬁ', "fi")
+            lower
+                .replace('ſ', "s")
+                .replace('ß', "ss")
+                .replace('ﬁ', "fi")
         })
         .collect();
     parts.iter().any(|c| {
