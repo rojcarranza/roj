@@ -23,6 +23,8 @@ pub(super) struct ToolPlan {
     /// The new stored folder, in the scratch folder.
     pub staged: PathBuf,
     pub changes: Vec<ToolChange>,
+    /// The tools' licence at the new commit, from the licence file nearest `tools/`.
+    pub licence: String,
 }
 
 /// What an update did to one tool.
@@ -113,6 +115,7 @@ pub(super) fn plan(
         after,
         staged,
         changes,
+        licence: crate::skill::licence(root, &root.join("tools")),
     }))
 }
 

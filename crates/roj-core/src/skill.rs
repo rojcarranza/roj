@@ -206,33 +206,78 @@ pub(crate) fn description(dir: &Path) -> String {
     }
 }
 
-/// A short licence name from the repository's `LICENSE` file, `none` when absent.
-pub(crate) fn licence(repo_root: &Path) -> String {
-    let Ok(entries) = atomic_file::read_dir(repo_root) else {
-        return "none".into();
-    };
+/// A short licence name for the files in `dir`, a folder of the repository at `repo_root`:
+/// from the licence file nearest it, in `dir` or the first folder above it that holds one,
+/// up to the root; `none` when no folder on the way does. A file nearer the skill wins over
+/// the root's, because a collection may license one skill apart from the rest, and the
+/// skill's folder is what Roj copies (anthropics/skills has no root licence at all).
+pub(crate) fn licence(repo_root: &Path, dir: &Path) -> String {
+    let mut at = Some(dir);
+    while let Some(folder) = at.filter(|f| f.starts_with(repo_root)) {
+        if let Some(name) = licence_in(folder) {
+            return name;
+        }
+        at = folder.parent();
+    }
+    "none".into()
+}
+
+/// The short name of the licence file directly in `folder`, if it has one.
+fn licence_in(folder: &Path) -> Option<String> {
+    let entries = atomic_file::read_dir(folder).ok()?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_lowercase();
         if name.starts_with("license") || name.starts_with("licence") || name == "copying" {
             let text = atomic_file::read_to_string(entry.path()).unwrap_or_default();
             let head: String = text.chars().take(600).collect();
-            return if head.contains("MIT License") || head.contains("Permission is hereby granted") {
-                "MIT"
-            } else if head.contains("Apache License") {
-                "Apache-2.0"
-            } else if head.contains("GNU GENERAL PUBLIC") {
-                "GPL"
-            } else if head.contains("BSD") || head.contains("Redistribution and use") {
-                "BSD"
-            } else if head.contains("Mozilla Public") {
-                "MPL-2.0"
-            } else {
-                "other"
-            }
-            .into();
+            return Some(
+                if head.contains("MIT License") || head.contains("Permission is hereby granted") {
+                    "MIT"
+                } else if head.contains("Apache License") {
+                    "Apache-2.0"
+                } else if head.contains("GNU GENERAL PUBLIC") {
+                    "GPL"
+                } else if head.contains("BSD") || head.contains("Redistribution and use") {
+                    "BSD"
+                } else if head.contains("Mozilla Public") {
+                    "MPL-2.0"
+                } else {
+                    "other"
+                }
+                .into(),
+            );
         }
     }
-    "none".into()
+    None
+}
+
+/// The licence part of a trust summary, from one `(source, licence)` pair per skill or tool:
+/// the licence when they all share one, else each licence once in the order met, led by its
+/// source when the pairs name more than one source; `none` for no pairs.
+pub(crate) fn licence_label(items: &[(&str, &str)]) -> String {
+    let mut seen: Vec<(&str, &str)> = Vec::new();
+    for item in items {
+        if !seen.contains(item) {
+            seen.push(*item);
+        }
+    }
+    let Some(&(source, first)) = seen.first() else {
+        return "none".into();
+    };
+    if seen.iter().all(|&(_, l)| l == first) {
+        return first.into();
+    }
+    let one_source = seen.iter().all(|&(s, _)| s == source);
+    seen.iter()
+        .map(|&(s, l)| {
+            if one_source {
+                l.to_string()
+            } else {
+                format!("{s} {l}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 pub(crate) fn ensure_clean_name(name: &str) -> Result<()> {
@@ -431,5 +476,85 @@ mod tests {
             "Apache-2.0 · 2 scripts · 1 tool · 1 KiB"
         );
         assert_eq!(trust_words("none", 0, 0, 1), "no licence · 1 KiB");
+    }
+
+    /// Intent: the tech spec's trust summary for `roj add` and `roj update`: one licence when
+    /// all match, each licence once when they differ, led by its source only when more than
+    /// one source is named; a repeat further down the list is not named twice.
+    #[test]
+    fn the_trust_summary_names_each_licence_once() {
+        let cases: [(&[(&str, &str)], &str); 5] = [
+            (&[("superpowers", "MIT"), ("matt", "MIT")], "MIT"),
+            (
+                &[
+                    ("awesome-copilot", "Apache-2.0"),
+                    ("awesome-copilot", "MIT"),
+                    ("awesome-copilot", "Apache-2.0"),
+                ],
+                "Apache-2.0, MIT",
+            ),
+            (
+                &[("superpowers", "MIT"), ("anthropic", "Apache-2.0")],
+                "superpowers MIT, anthropic Apache-2.0",
+            ),
+            (
+                &[
+                    ("superpowers", "MIT"),
+                    ("anthropic", "Apache-2.0"),
+                    ("superpowers", "MIT"),
+                ],
+                "superpowers MIT, anthropic Apache-2.0",
+            ),
+            (&[], "none"),
+        ];
+        for (items, want) in cases {
+            assert_eq!(licence_label(items), want, "{items:?}");
+        }
+    }
+
+    /// Intent: PRD piece 15, "a skill's own licence file in the trust summary": a skill's
+    /// licence is the one in the licence file nearest its folder, up to the repository root,
+    /// and none only when no folder on that way holds one. A bounded check: every placement
+    /// of no file, an MIT file or an Apache file in the skill's folder, the folder between it
+    /// and the root, the root, and the folder holding the repository (which never counts).
+    #[test]
+    fn the_nearest_licence_file_names_a_skills_licence() {
+        const MIT: &str = "MIT License\n\nCopyright (c) 2026 Test\n";
+        const APACHE: &str = "\n                                 Apache License\n                           Version 2.0, January 2004\n";
+        let kinds = [None, Some(("MIT", MIT)), Some(("Apache-2.0", APACHE))];
+        for outside in kinds {
+            for root in kinds {
+                for between in kinds {
+                    for own in kinds {
+                        let dir = tempfile::tempdir().unwrap();
+                        let repo = dir.path().join("repo");
+                        let skill = repo.join("skills").join("skill-creator");
+                        atomic_file::create_dir_all(&skill).unwrap();
+                        atomic_file::write(skill.join("SKILL.md"), "---\nname: x\n---\n").unwrap();
+                        let levels = [
+                            (dir.path().to_path_buf(), outside, "COPYING"),
+                            (repo.clone(), root, "LICENSE"),
+                            (repo.join("skills"), between, "LICENSE.md"),
+                            (skill.clone(), own, "LICENSE.txt"),
+                        ];
+                        for (folder, kind, file) in &levels {
+                            if let Some((_, text)) = kind {
+                                atomic_file::write(folder.join(file), text).unwrap();
+                            }
+                        }
+                        let want = [own, between, root]
+                            .into_iter()
+                            .flatten()
+                            .next()
+                            .map_or("none", |(name, _)| name);
+                        assert_eq!(
+                            licence(&repo, &skill),
+                            want,
+                            "outside {outside:?}, root {root:?}, between {between:?}, own {own:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

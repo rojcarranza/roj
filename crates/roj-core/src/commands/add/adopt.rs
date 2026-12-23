@@ -146,7 +146,7 @@ pub(super) fn install(
     let meta = Meta {
         commit: base.commit.clone(),
         hash: base.hash.clone(),
-        licence: Some(pinned.licence.to_string()),
+        licence: Some(skill::licence(pinned.repo, &found.dir)),
     };
     store.write_meta(&scope.id, &target.name, &adopt.skill, &meta)?;
     let edited = skill::hash_dir(&work)? != base.hash;
