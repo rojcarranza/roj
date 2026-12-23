@@ -1201,7 +1201,7 @@ crates/roj-core every rule; one typed result per command; no printing
 
 The program is thin so the command line and MCP mode give the same answers.
 The async runtime runs only inside `roj mcp`.
-The voice listener, `roj-voice`, is its own Cargo workspace in `voice/`; it links no `roj` crate, and `roj` links no speech library (ADR-0020, ADR-0038).
+The voice listener, `roj-voice`, is its own Cargo workspace in `voice/`; it links no `roj` crate, and `roj` links no speech library (ADR-0020, ADR-0042).
 
 | Roj needs | Pick | Why | If it lets us down | Record |
 |---|---|---|---|---|

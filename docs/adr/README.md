@@ -49,8 +49,8 @@ All take effect when they merge.
 | [ADR-0039](0039-claude-duet-through-a-session.md) | Claude Duet reaches Roj through a Claude Code session, not a public address |
 | [ADR-0040](0040-one-line-install.md) | One pasted line installs Roj, puts it on the path and runs `roj init` |
 | [ADR-0041](0041-text-view-beside-agent-lines.md) | A designed text view for people, beside unchanged agent lines and JSON |
-| [ADR-0038](0038-voice-listener-libraries.md) | The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code |
+| [ADR-0042](0042-voice-listener-libraries.md) | The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code |
 
-The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0038 (voice listener).
+The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0042 (voice listener).
 
-The research behind them was read on 10 December 2026 from each crate's registry page and repository; no measurement was run and nothing was built. ADR-0020 (revised) and ADR-0038 were written when the voice listener was built and measured.
+The research behind them was read on 10 December 2026 from each crate's registry page and repository; no measurement was run and nothing was built. ADR-0020 (revised) and ADR-0042 were written when the voice listener was built and measured.

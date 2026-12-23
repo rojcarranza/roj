@@ -4,7 +4,7 @@
 Say the wake phrase, speak a request, and your own Claude Code answers aloud.
 It is a separate program in its own Cargo workspace (`voice/`); `roj` itself has no voice and starts no model.
 At work, voice stays dictation into Copilot Chat.
-The design is in [architecture chapter 12](architecture.md#12-voice), with the reasons in [ADR-0020](adr/0020-voice-designed-now-built-later.md) and [ADR-0038](adr/0038-voice-listener-libraries.md).
+The design is in [architecture chapter 12](architecture.md#12-voice), with the reasons in [ADR-0020](adr/0020-voice-designed-now-built-later.md) and [ADR-0042](adr/0042-voice-listener-libraries.md).
 
 ## What you need
 

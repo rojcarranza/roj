@@ -625,7 +625,7 @@ See ADR-0019.
 
 ## 12. Voice
 
-Status: built as a separate Mac program, `roj-voice`, in its own workspace (decision 4, ADR-0020, ADR-0038).
+Status: built as a separate Mac program, `roj-voice`, in its own workspace (decision 4, ADR-0020, ADR-0042).
 `roj` itself has no voice and starts no model.
 
 ### What exists today

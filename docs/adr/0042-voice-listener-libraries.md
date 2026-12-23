@@ -1,4 +1,4 @@
-# ADR-0038: The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code
+# ADR-0042: The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code
 
 Status: written 19 December 2026.
 
