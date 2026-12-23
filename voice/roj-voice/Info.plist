@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>dev.roj.voice</string>
+  <key>CFBundleName</key><string>roj-voice</string>
+  <key>CFBundleVersion</key><string>0.1.0</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>roj-voice listens for its wake word and for your spoken request. It keeps no audio.</string>
+</dict>
+</plist>

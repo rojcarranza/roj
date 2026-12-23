@@ -1,6 +1,6 @@
 ---
 name: roj
-description: Orchestrator for skills and tools. Use on /roj, or when a task could use a skill or tool. Routes the need, shows a plan, waits for the yes, loads skills, runs checks and records the result.
+description: Orchestrator for skills and tools. Use on /roj, when someone says the name Roj aloud (dictation often writes it Raj or Rodge), or when a task could use a skill or tool. Routes the need, shows a plan, waits for the yes, loads skills, runs checks and records the result.
 user-invocable: true
 ---
 
