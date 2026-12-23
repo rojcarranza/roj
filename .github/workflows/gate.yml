@@ -104,7 +104,7 @@ jobs:
       - run: cargo nextest run --workspace --locked
       - name: Every test file names its intent
         run: scripts/check-intent.sh
-      # Runs even when a test step failed, as the separate install job did before.
+      # These two steps run even when a test step failed, so every run reports the install result.
       - name: Install dist
         if: ${{ !cancelled() }}
         run: |
