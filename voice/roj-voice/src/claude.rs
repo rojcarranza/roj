@@ -389,4 +389,92 @@ mod tests {
         let failed = r#"{"type":"result","subtype":"error_during_execution","is_error":true}"#;
         assert_eq!(parse_line(failed), Some(Event::Done { is_error: true }));
     }
+
+    // Intent: a spoken yes never approves an edit of a settings place, at any depth and in any letter case, or a tool that is not a file tool (docs/voice.md, Use step 4).
+    #[test]
+    fn no_settings_place_or_outside_tool_is_approved_by_voice_in_any_spelling() {
+        const PLACES: [&str; 19] = [
+            ".claude/settings.json",
+            ".claude.json",
+            ".ssh/config",
+            ".git/hooks/pre-push",
+            ".gitconfig",
+            ".config/git/config",
+            "Library/LaunchAgents/a.plist",
+            "Library/LaunchDaemons/a.plist",
+            ".config/fish/config.fish",
+            ".zshrc",
+            ".zshenv",
+            ".zprofile",
+            ".zlogin",
+            ".zlogout",
+            ".bashrc",
+            ".bash_profile",
+            ".bash_login",
+            ".bash_logout",
+            ".profile",
+        ];
+        let roots = [
+            "",
+            "/Users/x/",
+            "/Users/x/a/b/",
+            "~/",
+            "./",
+            "/Users/x/notes/",
+        ];
+        let alternate = |s: &str| -> String {
+            s.chars()
+                .enumerate()
+                .map(|(i, c)| {
+                    if i % 2 == 0 {
+                        c.to_ascii_uppercase()
+                    } else {
+                        c
+                    }
+                })
+                .collect()
+        };
+        for place in PLACES {
+            for root in roots {
+                for spelled in [place.to_string(), place.to_uppercase(), alternate(place)] {
+                    let input = format!(r#"{{"file_path":"{root}{spelled}"}}"#);
+                    for tool in ["Edit", "Write"] {
+                        assert!(!spoken_yes_allowed(tool, &input), "{tool} {root}{spelled}");
+                    }
+                }
+            }
+        }
+        let ordinary = r#"{"file_path":"/Users/x/a.md"}"#;
+        for tool in [
+            "Bash",
+            "BashOutput",
+            "KillShell",
+            "WebFetch",
+            "WebSearch",
+            "Task",
+            "Agent",
+            "Skill",
+            "NotebookEdit",
+            "MultiEdit",
+            "mcp__files__write",
+            "read",
+            "EDIT",
+            "Edit ",
+            "",
+        ] {
+            assert!(!spoken_yes_allowed(tool, ordinary), "{tool}");
+        }
+        for unreadable in [
+            "",
+            "{",
+            "[]",
+            "{}",
+            r#"{"file_path":7}"#,
+            r#"{"path":"/a"}"#,
+        ] {
+            for tool in ["Edit", "Write"] {
+                assert!(!spoken_yes_allowed(tool, unreadable), "{tool} {unreadable}");
+            }
+        }
+    }
 }

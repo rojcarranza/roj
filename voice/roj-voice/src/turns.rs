@@ -93,4 +93,42 @@ mod tests {
         assert!(!t.may_speak());
         assert!(!t.finished());
     }
+
+    // Intent: saying the wake word stops the rest of the running answer, and a later answer is spoken (docs/voice.md, Use step 1).
+    #[test]
+    fn in_every_order_of_eight_events_a_wake_silences_only_the_answer_then_running() {
+        #[derive(Clone, Copy, Debug)]
+        enum E {
+            Ask,
+            Answer,
+            Wake,
+            Result,
+        }
+        const EVENTS: [E; 4] = [E::Ask, E::Answer, E::Wake, E::Result];
+        for n in 0..4usize.pow(8) {
+            let order: Vec<E> = (0..8).map(|i| EVENTS[n / 4usize.pow(i) % 4]).collect();
+            let mut turns = Turns::default();
+            for (i, event) in order.iter().enumerate() {
+                // The turn under way: what happened since the last result.
+                let since = order[..i]
+                    .iter()
+                    .rposition(|e| matches!(e, E::Result))
+                    .map_or(0, |r| r + 1);
+                let started = order[since..i]
+                    .iter()
+                    .position(|e| matches!(e, E::Ask | E::Answer));
+                let cut = started
+                    .is_some_and(|s| order[since + s..i].iter().any(|e| matches!(e, E::Wake)));
+                assert_eq!(turns.may_speak(), !cut, "before event {i} of {order:?}");
+                match event {
+                    E::Ask => turns.asked(),
+                    E::Answer => turns.answering(),
+                    E::Wake => turns.interrupted(),
+                    E::Result => {
+                        assert_eq!(turns.finished(), !cut, "event {i} of {order:?}");
+                    }
+                }
+            }
+        }
+    }
 }
