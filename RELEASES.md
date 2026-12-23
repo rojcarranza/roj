@@ -1,0 +1,23 @@
+# Version 1.1.0
+
+## New
+
+- `roj init` sets a computer up in one run, and the documented install is one pasted line that ends with it.
+- `roj add --adopt` keeps a skill folder you already edited and records it against the nearest stored copy.
+- `roj note`, `roj learn` and `roj advise` keep and use your own notes.
+- Claude Duet can reach Roj through a Claude Code session on your computer.
+- Every command has a readable view in a terminal, and fetching shows progress.
+
+## Fixed
+
+- `roj run` executes only the allowed version of a tool.
+- Handoffs are recorded even after the app quits.
+- `roj check` no longer marks a step with no checks as done.
+- A skill's licence is read from the licence file nearest its folder.
+- Usage errors in agent and JSON output name the missing arguments.
+- The uninstall steps also remove the start-up lines the installer added.
+- Stopped or concurrent commands no longer lose registry, ledger, sync or setup changes.
+
+## Review skills compared
+
+The starter pack's review pick rests on [a comparison of two review skills](https://github.com/rojcarranza/roj/blob/v1.1.0/docs/review-comparison.md).
