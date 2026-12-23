@@ -26,15 +26,27 @@ roj-voice stop       # stop it and remove the login item
 
 The build downloads the speech library's native archive (`sherpa-onnx-sys`), so the first build needs the network.
 Models are fetched once into `~/Library/Application Support/roj-voice/models` and each file is checked against a pinned SHA-256 sum; a wrong sum installs nothing.
-The login item gets its own microphone permission for `roj-voice`, because the program carries an `Info.plist`. A run started from a terminal is attributed to that terminal app, which macOS asks instead.
+The login item gets its own microphone permission for `roj-voice`, because the program carries an `Info.plist`.
+A run started from a terminal is attributed to that terminal app, which macOS asks instead.
 No audio is kept.
 
 ## Use
 
-1. Say **First Mate**. A chime means it heard you; speech that is still playing stops.
-2. Speak your request. It ends after 0.8 seconds of silence, or at 30 seconds. The silence clock and the 4 second wait for a first word start at the chime, so you may pause for it. The transcript still begins 0.1 seconds before the phrase's first sound and reaches Claude Code with the wake phrase, which it is told to ignore: the spotter decides about half a second after the phrase ends, and cutting at its guess lost the first words of the request. A wake followed by silence sends nothing. A command spoken entirely within that half second is not heard as a request; say it again after the chime.
-3. The words go to one long-lived `claude -p` conversation started with `ROJ_HOST=voice`, so a run of `/roj` leaves a journal line with host `voice`. The first sentence of the answer is spoken as it arrives.
-4. When Claude Code wants to use a tool that your own Claude Code settings do not already allow (read-only commands such as `echo` run without a question), `roj-voice` asks. `roj-voice` starts Claude Code with `roj route`, `roj load` and `roj done` already allowed (never `roj run` or `roj ledger`), so a spoken `/roj` that picks one skill routes and journals from the login item (a playbook run also needs `roj ledger` and `roj check`, which need a typed yes, so it needs a terminal); `roj done` also pushes your journal to your own sync repository when your profile syncs, so any voice that wakes the listener can cause that push without a typed yes; Claude Code still asks about anything chained to them. For a tool that only touches your files (Read, Glob, Grep, LS, Edit, Write) it asks aloud ("May I use ...? Say yes or no.") and listens; anything but a clear yes, silence included, is no. An Edit or Write of a place that later lets something act beyond your files (`.claude` and `~/.claude.json`, `.ssh`, `.git`, Git's user settings `~/.gitconfig` and `~/.config/git`, `LaunchAgents`, `LaunchDaemons`, `fish` config, or a shell start or logout file such as `.zshrc` or `.zlogout`, whatever the letter case) is treated like the next kind; the list can miss a place. For every other tool (a shell, the network, an outside service) a spoken yes is never taken, because any voice in the room could say it: it asks aloud, then waits for you to type `yes` in the terminal, and a login item with no terminal refuses it.
+1. Say **First Mate**.
+   A chime means it heard you; speech that is still playing stops.
+2. Speak your request.
+   It ends after 0.8 seconds of silence, or at 30 seconds.
+   The silence clock and the 4 second wait for a first word start at the chime, so you may pause for it.
+   The transcript still begins 0.1 seconds before the phrase's first sound and reaches Claude Code with the wake phrase, which it is told to ignore: the spotter decides about half a second after the phrase ends, and cutting at its guess lost the first words of the request.
+   A wake followed by silence sends nothing.
+   A command spoken entirely within that half second is not heard as a request; say it again after the chime.
+3. The words go to one long-lived `claude -p` conversation started with `ROJ_HOST=voice`, so a run of `/roj` leaves a journal line with host `voice`.
+   The first sentence of the answer is spoken as it arrives.
+4. When Claude Code wants to use a tool that your own Claude Code settings do not already allow (read-only commands such as `echo` run without a question), `roj-voice` asks.
+   `roj-voice` starts Claude Code with `roj route`, `roj load` and `roj done` already allowed (never `roj run` or `roj ledger`), so a spoken `/roj` that picks one skill routes and journals from the login item (a playbook run also needs `roj ledger` and `roj check`, which need a typed yes, so it needs a terminal); `roj done` also pushes your journal to your own sync repository when your profile syncs, so any voice that wakes the listener can cause that push without a typed yes; Claude Code still asks about anything chained to them.
+   For a tool that only touches your files (Read, Glob, Grep, LS, Edit, Write) it asks aloud whether it may use the tool, asks for yes or no, and listens; anything but a clear yes, silence included, is no.
+   An Edit or Write of a place that later lets something act beyond your files (`.claude` and `~/.claude.json`, `.ssh`, `.git`, Git's user settings `~/.gitconfig` and `~/.config/git`, `LaunchAgents`, `LaunchDaemons`, `fish` config, or a shell start or logout file such as `.zshrc` or `.zlogout`, whatever the letter case, and with letters such as `ſ`, `ß` or `ﬁ` that the Mac reads as `s`, `ss` or `fi`) is treated like the next kind; the list can miss a place.
+   For every other tool (a shell, the network, an outside service) a spoken yes is never taken, because any voice in the room could say it: it asks aloud, then waits for you to type `yes` in the terminal, and a login item with no terminal refuses it.
 
 Run in a terminal, `roj-voice` also takes typed lines into the same conversation and prints the replies.
 
@@ -75,7 +87,8 @@ Set `phrase = "Hey First Mate"` to avoid that at the cost of fewer wakes.
 ## Files
 
 - `~/Library/Application Support/roj-voice/wake.log`: one line per wake, time and threshold.
-- `~/Library/Application Support/roj-voice/roj-voice.log`: what the login item prints, including each transcript, answer and permission request with its full tool input. Delete it when you like; no audio is ever kept.
+- `~/Library/Application Support/roj-voice/roj-voice.log`: what the login item prints, including each transcript, answer and permission request with its full tool input.
+  Delete it when you like; no audio is ever kept.
 - `~/Library/Application Support/roj-voice/models`: the fetched models.
 
 ## Checks
@@ -95,7 +108,8 @@ Live checks need audio and a signed-in Claude Code, so they run on a Mac by hand
 
 ### Results
 
-Measured on the Apple silicon Mac that built it, with the release binary and `roj-voice replay`, on synthetic Piper voices regenerated with the plan's clip script. The plan's own audio was not kept and Piper output differs from run to run, so the counts below are compared with the plan's by method, not clip for clip.
+Measured on the Apple silicon Mac that built it, with the release binary and `roj-voice replay`, on synthetic Piper voices regenerated with the plan's clip script.
+The plan's own audio was not kept and Piper output differs from run to run, so the counts below are compared with the plan's by method, not clip for clip.
 
 | Check | Plan | roj-voice |
 |---|---|---|
@@ -104,10 +118,18 @@ Measured on the Apple silicon Mac that built it, with the release binary and `ro
 | Wakes on 130 sentences that mention a first mate | 61% | 72 of 130 (55.4%) |
 | False wakes in 21.25 h of LibriSpeech (11,126 files) | 5 | 4 |
 
-- The plan's Python reference spotter, run at threshold 0.3 on the same regenerated clips, wakes on exactly the same 230 and 72 clips, so the 5.6 point shortfall on mentions comes from the regenerated audio, not from roj-voice. Fewer wakes on mentions means fewer accidental wakes.
-- Speech to text: with a 1 second pause after the phrase, 117 of 120 clips woke, all 117 transcripts start with "First", and the first two command words were right in 107 of the 117; the misses are Parakeet mishearings such as "Tech the build". Of the 230 one-breath clips that woke, 25 were spoken so close to the phrase that they ended before the spotter decided and sent nothing, as Use step 2 says.
-- Microphone front end: 60 replay-proven clips resampled to 48 kHz, with and without added hiss, run through re-implementations in Python of the old linear-interpolation converter (in 512-frame chunks) and of the filtered one (a whole-file mean over each window, which the Rust tests show equals the chunked result), then replayed woke 53 and 52 of 60 clean, 51 and 51 with light hiss, 44 and 47 with heavy hiss. So the converter does not explain the live attempts (about one wake in 30 plays through a speaker in a noisy room); the cause is unresolved and the spoken checks remain unrun.
+- The plan's Python reference spotter, run at threshold 0.3 on the same regenerated clips, wakes on exactly the same 230 and 72 clips, so the 5.6 point shortfall on mentions comes from the regenerated audio, not from roj-voice.
+  Fewer wakes on mentions means fewer accidental wakes.
+- Speech to text: with a 1 second pause after the phrase, 117 of 120 clips woke, all 117 transcripts start with "First", and the first two command words were right in 107 of the 117; the misses are Parakeet mishearings such as "Tech the build".
+  Of the 230 one-breath clips that woke, 25 were spoken so close to the phrase that they ended before the spotter decided and sent nothing, as Use step 2 says.
+- Microphone front end: 60 replay-proven clips resampled to 48 kHz, with and without added hiss, run through re-implementations in Python of the old linear-interpolation converter (in 512-frame chunks) and of the filtered one (a whole-file mean over each window, which the Rust tests show equals the chunked result), then replayed woke 53 and 52 of 60 clean, 51 and 51 with light hiss, 44 and 47 with heavy hiss.
+  So the converter does not explain the live attempts (about one wake in 30 plays through a speaker in a noisy room); the cause is unresolved and the spoken checks remain unrun.
 - Cost, over 533 seconds of audio: the spotter and voice detector took about 0.022 CPU-seconds per second of audio; Parakeet about 0.25, with 1.3 GB of peak memory.
-- Claude Code, live with a signed-in session: streamed text arrived (the first prompt in 2.5 seconds), a tool request raised a permission prompt, an allow reply without `updatedInput` was accepted, a silent answer was refused, and a follow-up question was answered from the first turn. Read-only commands such as `echo` ran without a prompt.
+- Claude Code, live with a signed-in session: streamed text arrived (the first prompt in 2.5 seconds), a tool request raised a permission prompt, an allow reply without `updatedInput` was accepted, a silent answer was refused, and a follow-up question was answered from the first turn.
+  Read-only commands such as `echo` ran without a prompt.
 
-Not replayed: the plan's second-talker mix, and Hey First Mate on the mention sentences and LibriSpeech. Not yet run: the spoken checks that need the microphone, which macOS only opens after a permission click on the Mac itself: a spoken `/roj` leaving a journal line with host `voice`, a spoken yes or silence to a permission prompt, a typed and a spoken line in one conversation, the wake interrupt, and the end-of-speech to first-word time.
+- Claude Code, live with the pre-allowed rules and typed lines: `roj route` ran without a question, a shell command stayed pending until a typed `yes`, and an Edit met with silence was refused and left the file unchanged.
+- Login item: `roj-voice install` started the process; 80 seconds later it was still running, with Claude Code not started and its log empty, which fits waiting at its own microphone prompt.
+
+Not replayed: the plan's second-talker mix, and Hey First Mate on the mention sentences and LibriSpeech.
+Not yet run, because macOS only opens the microphone after a permission click on the Mac itself: a spoken `/roj` leaving a journal line with host `voice`, a spoken yes to a permission prompt, the login item refusing a tool that needs a typed yes, a typed and a spoken line in one conversation, the wake interrupt, and the end-of-speech to first-word time.
