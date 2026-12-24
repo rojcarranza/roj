@@ -80,7 +80,13 @@ fn print_error(err: &Error, format: Format, look: &Look) {
 /// parsing failed before the flags were understood.
 #[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own errors
 fn usage_error(e: &clap::Error) -> ExitCode {
-    let args: Vec<String> = std::env::args().collect();
+    let raw: Vec<OsString> = std::env::args_os().collect();
+    // Lossy, because `std::env::args` panics on an argument that is not valid Unicode, which is
+    // one of the errors printed here. The flags looked for below are plain ASCII.
+    let args: Vec<String> = raw
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     let from_args = args.iter().enumerate().find_map(|(n, a)| {
         a.strip_prefix("--format=").map(str::to_string).or_else(|| {
             (a == "--format")
@@ -91,8 +97,7 @@ fn usage_error(e: &clap::Error) -> ExitCode {
     let flag = from_args.or_else(|| std::env::var("ROJ_FORMAT").ok());
     let format = format_for(args.iter().any(|a| a == "--agent"), flag.as_deref());
     let look = Look::read(args.iter().any(|a| a == "--no-color"));
-    let err =
-        Error::new(Kind::Usage, usage_message(e, std::env::args_os().collect())).next("roj --help");
+    let err = Error::new(Kind::Usage, usage_message(e, raw)).next("roj --help");
     match format {
         // A person keeps clap's own message, with its colour when the terminal has it.
         Format::Text if look.color_err => {
