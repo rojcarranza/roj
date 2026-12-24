@@ -274,74 +274,118 @@ mod tests {
         (model, format!("file://{}", tar.display()))
     }
 
-    /// The first lines of the Parakeet model's own tokens.txt.
-    const TOKENS: &str = "<unk> 0\n\u{2581}t 1\n\u{2581}th 2\n";
+    /// The first lines of three files in the Parakeet model's own repository.
+    const FILES: [(&str, &str); 3] = [
+        (
+            ".gitattributes",
+            "*.7z filter=lfs diff=lfs merge=lfs -text\n",
+        ),
+        ("README.md", "---\nlicense: cc-by-4.0\n"),
+        ("tokens.txt", "<unk> 0\n\u{2581}t 1\n\u{2581}th 2\n"),
+    ];
 
-    /// A commit's files served from a folder on disk, with the model description that matches
-    /// them unless `wrong` names a file whose pinned sum is wrong.
-    fn commit_in(dir: &Path, wrong: Option<&str>) -> (Model, String) {
-        let src = dir.join("commit");
-        std::fs::create_dir_all(&src).unwrap();
-        let mut files = Vec::new();
-        for (file, text) in [("tokens.txt", TOKENS), ("README.md", "# Introduction\n")] {
-            std::fs::write(src.join(file), text).unwrap();
-            let sum = if wrong == Some(file) {
-                "0".repeat(64)
-            } else {
-                sha256_file(&src.join(file)).unwrap()
-            };
-            files.push((file, &*Box::leak(sum.into_boxed_str())));
+    /// The sums are `shasum -a 256` of the texts in `FILES`.
+    const COMMIT_MODEL: Model = Model {
+        dir_name: "tiny-model",
+        source: Source::Commit {
+            repo: "unused",
+            commit: "unused",
+            files: &[
+                (
+                    ".gitattributes",
+                    "bb8b832efa59d5fabaf7dff4630980f35fa5121d28987dafadcddff66d79025c",
+                ),
+                (
+                    "README.md",
+                    "82315dae6cf7d270767ecce5b0b0c73fd14ecc48bad1348f744b56f939ffa940",
+                ),
+                (
+                    "tokens.txt",
+                    "b934472506bd7dd832b9c9bdfe56f25918c7aef10a0e960d74eb823d6c09f878",
+                ),
+            ],
+        },
+    };
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Served {
+        Whole,
+        CutShort,
+        Missing,
+    }
+
+    fn serve(host: &Path, served: [Served; 3]) {
+        let _ = std::fs::remove_dir_all(host);
+        std::fs::create_dir_all(host).unwrap();
+        for ((file, text), how) in FILES.into_iter().zip(served) {
+            match how {
+                Served::Whole => std::fs::write(host.join(file), text).unwrap(),
+                Served::CutShort => std::fs::write(host.join(file), &text[..4]).unwrap(),
+                Served::Missing => {}
+            }
         }
-        let model = Model {
-            dir_name: "tiny-model",
-            source: Source::Commit {
-                repo: "unused",
-                commit: "unused",
-                files: Box::leak(files.into_boxed_slice()),
-            },
-        };
-        (model, format!("file://{}", src.display()))
     }
 
-    // Intent: a model that fails its checksum installs nothing (docs/voice.md, Install), also
-    // when it is fetched file by file and an earlier file passed.
-    #[test]
-    fn one_wrong_file_installs_none_of_a_commit_model() {
-        let dir = scratch("commit-sum");
-        let (model, url) = commit_in(&dir, Some("README.md"));
-        let models = dir.join("models");
-        let err = ensure_from(&models, &model, &url).unwrap_err();
-        assert!(
-            err.contains("tiny-model/README.md failed its checksum"),
-            "{err}"
-        );
-        assert!(!models.join("tiny-model").exists());
-        assert!(!models.join("tiny-model.fetching").exists());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    // Intent: an interrupted first run must not leave a half-fetched model that later runs use.
-    #[test]
-    fn a_leftover_fetching_folder_never_counts_as_the_model() {
-        let dir = scratch("commit-stage");
-        let (model, url) = commit_in(&dir, None);
-        let models = dir.join("models");
-        let leftover = models.join("tiny-model.fetching");
-        std::fs::create_dir_all(&leftover).unwrap();
-        std::fs::write(leftover.join("tokens.txt"), "<unk> 0\n").unwrap();
-        std::fs::write(leftover.join("encoder.int8.onnx"), "cut off").unwrap();
-        let got = ensure_from(&models, &model, &url).unwrap();
-        let mut names: Vec<_> = std::fs::read_dir(&got)
+    fn assert_holds_exactly_the_pinned_files(model: &Path, case: &str) {
+        let mut found: Vec<(String, String)> = std::fs::read_dir(model)
             .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .map(|e| e.unwrap())
+            .map(|e| {
+                (
+                    e.file_name().into_string().unwrap(),
+                    std::fs::read_to_string(e.path()).unwrap(),
+                )
+            })
             .collect();
-        names.sort();
-        assert_eq!(names, ["README.md", "tokens.txt"]);
-        assert_eq!(
-            std::fs::read_to_string(got.join("tokens.txt")).unwrap(),
-            TOKENS
-        );
-        assert!(!leftover.exists());
+        found.sort();
+        let pinned = FILES.map(|(file, text)| (file.to_string(), text.to_string()));
+        assert_eq!(found, pinned, "{case}");
+    }
+
+    // Intent: a wrong sum installs nothing (docs/voice.md, Install), and an interrupted or failed
+    // first run leaves nothing that a later run takes for the model. Runs every case: each of
+    // three files whole, cut short or missing, with and without an interrupted run's leftovers.
+    #[test]
+    fn a_commit_model_is_installed_only_when_every_file_matches_its_sum() {
+        use Served::{CutShort, Missing, Whole};
+        let dir = scratch("commit");
+        let host = dir.join("host");
+        let url = format!("file://{}", host.display());
+        let models = dir.join("models");
+        let target = models.join("tiny-model");
+        let staging = models.join("tiny-model.fetching");
+        let mut cases = 0;
+        for a in [Whole, CutShort, Missing] {
+            for b in [Whole, CutShort, Missing] {
+                for c in [Whole, CutShort, Missing] {
+                    for leftovers in [false, true] {
+                        let served = [a, b, c];
+                        let case = format!("{served:?}, leftovers {leftovers}");
+                        let _ = std::fs::remove_dir_all(&models);
+                        if leftovers {
+                            std::fs::create_dir_all(&staging).unwrap();
+                            std::fs::write(staging.join("tokens.txt"), "<unk> 0\n").unwrap();
+                            std::fs::write(staging.join("encoder.int8.onnx"), "cut off").unwrap();
+                        }
+                        serve(&host, served);
+                        let first = ensure_from(&models, &COMMIT_MODEL, &url);
+                        assert!(!staging.exists(), "{case}");
+                        if served == [Whole; 3] {
+                            assert_eq!(first.as_ref(), Ok(&target), "{case}");
+                        } else {
+                            assert!(first.is_err(), "{case}");
+                            assert!(!target.exists(), "{case}");
+                            serve(&host, [Whole; 3]);
+                            let retry = ensure_from(&models, &COMMIT_MODEL, &url);
+                            assert_eq!(retry.as_ref(), Ok(&target), "{case}, retry");
+                        }
+                        assert_holds_exactly_the_pinned_files(&target, &case);
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 54);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
