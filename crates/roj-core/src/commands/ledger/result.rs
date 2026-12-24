@@ -194,7 +194,7 @@ impl Report for LedgerResult {
             self.id, self.state, self.revision, self.path
         )];
         if let Some(w) = &self.words {
-            lines.push(format!("words: {w}"));
+            lines.extend(format!("words: {w}").split('\n').map(str::to_string));
         }
         if let Some(d) = &self.design {
             lines.push(format!("design: {} lines saved", d.lines().count()));

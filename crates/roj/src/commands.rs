@@ -34,7 +34,8 @@ mod version;
 use crate::cli::Cli;
 use handoff::HandoffCmd;
 use ledger::LedgerCmd;
-use roj_core::{Ask, Ctx, Error, Kind, Output};
+use roj_core::{Ask, Ctx, Error, Kind, Output, harmless, harmless_lines};
+use std::fmt::Write as _;
 use std::io::{IsTerminal, Write};
 use tool::ToolCmd;
 
@@ -244,6 +245,19 @@ impl Terminal {
     }
 }
 
+fn yes_no_text(summary: &str, question: &str) -> String {
+    format!("{}\n{} [y/N] ", harmless_lines(summary), harmless(question))
+}
+
+fn choice_text(question: &str, options: &[String]) -> String {
+    let mut text = format!("{}\n", harmless(question));
+    for (n, o) in options.iter().enumerate() {
+        let _ = writeln!(text, "  {}) {}", n + 1, harmless(o));
+    }
+    text.push_str("Number, or Enter to decide later: ");
+    text
+}
+
 // The questions are the program's own terminal output, kept off standard output so a result
 // read from it stays whole.
 #[allow(clippy::print_stderr)]
@@ -252,7 +266,7 @@ impl Ask for Terminal {
         if !std::io::stdin().is_terminal() {
             return false;
         }
-        eprint!("{summary}\n{question} [y/N] ");
+        eprint!("{}", yes_no_text(summary, question));
         Self::read_line().is_some_and(|a| a.eq_ignore_ascii_case("y"))
     }
 
@@ -260,12 +274,34 @@ impl Ask for Terminal {
         if !std::io::stdin().is_terminal() {
             return None;
         }
-        eprintln!("{question}");
-        for (n, o) in options.iter().enumerate() {
-            eprintln!("  {}) {o}", n + 1);
-        }
-        eprint!("Number, or Enter to decide later: ");
+        eprint!("{}", choice_text(question, options));
         let picked: usize = Self::read_line()?.parse().ok()?;
         picked.checked_sub(1).filter(|n| *n < options.len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: issue #74, text from a fetched repository never reaches a terminal as control
+    //! characters; a question names its scripts and skills. Layer: unit, because the text of a
+    //! question is a function of its words.
+    use super::{choice_text, yes_no_text};
+
+    #[test]
+    fn a_question_writes_out_the_control_characters_of_what_it_names() {
+        assert_eq!(
+            yes_no_text(
+                "pack changes 1 skill\nscripts changed: run\u{1b}[2K.sh",
+                "Update anyway?"
+            ),
+            "pack changes 1 skill\nscripts changed: run\\u{1b}[2K.sh\nUpdate anyway? [y/N] "
+        );
+        assert_eq!(
+            choice_text(
+                "Which skill does review?",
+                &["pack/review\u{1b}[8m".into(), "pack/look\n  3) x".into()]
+            ),
+            "Which skill does review?\n  1) pack/review\\u{1b}[8m\n  2) pack/look\\n  3) x\nNumber, or Enter to decide later: "
+        );
     }
 }

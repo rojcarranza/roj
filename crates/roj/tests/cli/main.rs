@@ -6,6 +6,7 @@ mod agent_lines;
 mod check;
 mod conflicts;
 mod fetch_progress;
+mod harmless_text;
 mod history;
 mod hosts;
 mod infinitary;

@@ -256,7 +256,12 @@ impl Report for DoctorResult {
         let rows = |items: &[String], mark: Mark| -> Vec<Row> {
             items
                 .iter()
-                .map(|t| Row::new(vec![Cell::Mark(mark), Cell::name(t.clone())]))
+                .map(|t| {
+                    // An unreadable file's error quotes the line at fault under its first line.
+                    let mut parts = t.trim_end().splitn(2, '\n').map(str::to_string);
+                    let first = parts.next().unwrap_or_default();
+                    Row::new(vec![Cell::Mark(mark), Cell::name(first)]).detail(parts.collect())
+                })
                 .collect()
         };
         let mut found = rows(&self.errors, Mark::Fail);
@@ -340,7 +345,9 @@ impl Report for DoctorResult {
             .chain(self.warnings.iter().cloned())
             .collect();
         lines.push(format!("problems[{}]:", problems.len()));
-        lines.extend(problems.iter().map(|p| format!("  {p}")));
+        for p in &problems {
+            lines.extend(format!("  {p}").split('\n').map(str::to_string));
+        }
         lines
     }
 
