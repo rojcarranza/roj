@@ -9,6 +9,11 @@ on:
   push:
     branches: [main]
     paths: ["voice/**", ".github/workflows/voice.yml"]
+  # sherpa-onnx can replace a model's release file under the same name, which fails
+  # its pinned sum on every first run with no change here; the nightly model probe
+  # finds that first.
+  schedule:
+    - cron: "41 3 * * *"
 
 permissions:
   contents: read
@@ -18,6 +23,7 @@ env:
 
 jobs:
   voice:
+    if: github.event_name != 'schedule'
     runs-on: macos-latest
     defaults:
       run:
@@ -36,3 +42,21 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --locked
       - run: cargo deny check
+
+  # Fetches every pinned model, about 700 MB, so it stays out of the job above.
+  model-files:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: voice
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: voice
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest run --workspace --locked --run-ignored only

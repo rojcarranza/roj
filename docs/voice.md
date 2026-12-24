@@ -18,7 +18,7 @@ The design is in [architecture chapter 12](architecture.md#12-voice), with the r
 cd voice
 cargo build --release
 cp target/release/roj-voice ~/.local/bin/
-roj-voice            # first run: fetches about 520 MB of models, then listens; stop it with Ctrl-C
+roj-voice            # first run: fetches about 700 MB of models, then listens; stop it with Ctrl-C
 roj-voice install    # start at every login (stop a running listener first)
                      # the login item keeps this shell's PATH so it finds claude and roj; run it again after moving either
 roj-voice stop       # stop it and remove the login item
@@ -26,6 +26,7 @@ roj-voice stop       # stop it and remove the login item
 
 The build downloads the speech library's native archive (`sherpa-onnx-sys`), so the first build needs the network.
 Models are fetched once into `~/Library/Application Support/roj-voice/models` and each file is checked against a pinned SHA-256 sum; a wrong sum installs nothing.
+The wake spotter and the voice detector come from sherpa-onnx's releases; the speech-to-text files come one by one from a fixed Hugging Face commit, because sherpa-onnx replaces a release file under the same name when it exports a model again ([ADR-0043](adr/0043-speech-model-from-a-fixed-commit.md)).
 The login item gets its own microphone permission for `roj-voice`, because the program carries an `Info.plist`.
 A run started from a terminal is attributed to that terminal app, which macOS asks instead.
 No audio is kept.
@@ -102,6 +103,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked
 cargo deny check
 ```
+
+`cargo nextest run --workspace --locked --run-ignored only` fetches every pinned model, about 700 MB, into a scratch folder and fails when one no longer matches its sum.
+It needs the network, so the gate runs it in its own job when `voice/` changes and every night, when a model replaced upstream would otherwise go unseen until a fresh install.
 
 Live checks need audio and a signed-in Claude Code, so they run on a Mac by hand.
 `roj-voice replay clips/*.wav --transcribe` feeds 16 kHz mono WAV files through the same wake, capture, end-of-turn and speech-to-text path as the listener, in 100 ms chunks, and prints one JSON line per file.

@@ -1,6 +1,7 @@
 # ADR-0042: The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code
 
 Status: written 19 December 2026.
+Where the speech-to-text model is fetched from is superseded by [ADR-0043](0043-speech-model-from-a-fixed-commit.md), which fetches it from a fixed Hugging Face commit; the rest stands.
 
 ## Context
 
