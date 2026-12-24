@@ -8,6 +8,7 @@
 mod adopt;
 mod agent_lines;
 mod check;
+mod closed_pipe;
 mod conflicts;
 mod fetch_progress;
 mod harmless_text;
