@@ -158,7 +158,7 @@ pub(crate) fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> Result<()
 
 /// Adds `bytes` to the end of `path`, making the file if needed. Not flushed to disk.
 pub(crate) fn append(path: &Path, bytes: &[u8]) -> Result<()> {
-    let appended = std::fs::File::options()
+    let appended = File::options()
         .create(true)
         .append(true)
         .open(path)
