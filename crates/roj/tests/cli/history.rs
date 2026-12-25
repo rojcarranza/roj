@@ -1,6 +1,7 @@
 //! Intent: `roj history`, `roj stats`, `roj forget` and `roj remove --unused` read and change
 //! only the current profile's journal (PRD JRN-4 to JRN-8, tech spec chapter 7), and issue #111:
-//! `--before` and `--since` refuse a date the calendar does not have.
+//! `--before` and `--since` refuse a date the calendar does not have, and issue #113: they take
+//! a date only as `YYYY-MM-DD`.
 //! Layer: end to end, because each answer is what the real program prints about real lines.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -121,23 +122,28 @@ fn journal_around_the_end_of_february(h: &Home) -> std::path::PathBuf {
 }
 
 /// Source: issue #111: `roj forget --before 2026-02-31 --yes` read the date as March 3 and
-/// deleted the runs of March 1 and 2 with the one of February 27.
+/// deleted the runs of March 1 and 2 with the one of February 27. Issue #113: `20260-3-02` was
+/// read as the year 20260 and deleted every run; `2026-003-2` and `2026-+3-02` were March 2.
+const REFUSED_DATES: [&str; 4] = ["2026-02-31", "20260-3-02", "2026-003-2", "2026-+3-02"];
+
 #[test]
-fn forget_before_a_date_the_calendar_does_not_have_deletes_nothing() {
+fn forget_before_a_date_it_refuses_deletes_nothing() {
     let h = Home::new();
     let dir = project(&h, "alpha");
     let journal = journal_around_the_end_of_february(&h);
     let before = std::fs::read(&journal).unwrap();
 
-    let (code, out) =
-        fails(roj_in(&h, &dir, "work").args(["forget", "--before", "2026-02-31", "--yes"]));
-    assert_eq!(code, 2);
-    assert_eq!(out["error"]["kind"], "usage");
-    assert_eq!(
-        out["error"]["message"],
-        "--before wants a date like 2026-12-01, not 2026-02-31"
-    );
-    assert_eq!(std::fs::read(&journal).unwrap(), before);
+    for date in REFUSED_DATES {
+        let (code, out) =
+            fails(roj_in(&h, &dir, "work").args(["forget", "--before", date, "--yes"]));
+        assert_eq!(code, 2, "{date}");
+        assert_eq!(out["error"]["kind"], "usage", "{date}");
+        assert_eq!(
+            out["error"]["message"],
+            format!("--before wants a date like 2026-12-01, not {date}")
+        );
+        assert_eq!(std::fs::read(&journal).unwrap(), before, "{date}");
+    }
 
     let out = ok_json(roj_in(&h, &dir, "work").args(["forget", "--before", "2026-03-01", "--yes"]));
     assert_eq!(out["runs"], 1);
@@ -155,20 +161,23 @@ fn forget_before_a_date_the_calendar_does_not_have_deletes_nothing() {
     );
 }
 
-/// Source: issue #111: `roj history --since` reads its date as `roj forget --before` does.
+/// Source: issues #111 and #113: `roj history --since` reads its date as `roj forget --before`
+/// does.
 #[test]
-fn history_since_a_date_the_calendar_does_not_have_is_a_usage_error() {
+fn history_since_a_date_it_refuses_is_a_usage_error() {
     let h = Home::new();
     let dir = project(&h, "alpha");
     journal_around_the_end_of_february(&h);
 
-    let (code, out) = fails(roj_in(&h, &dir, "work").args(["history", "--since", "2026-02-31"]));
-    assert_eq!(code, 2);
-    assert_eq!(out["error"]["kind"], "usage");
-    assert_eq!(
-        out["error"]["message"],
-        "--since wants a date like 2026-12-01, not 2026-02-31"
-    );
+    for date in REFUSED_DATES {
+        let (code, out) = fails(roj_in(&h, &dir, "work").args(["history", "--since", date]));
+        assert_eq!(code, 2, "{date}");
+        assert_eq!(out["error"]["kind"], "usage", "{date}");
+        assert_eq!(
+            out["error"]["message"],
+            format!("--since wants a date like 2026-12-01, not {date}")
+        );
+    }
 
     let out = ok_json(roj_in(&h, &dir, "work").args(["history", "--since", "2026-03-01"]));
     assert_eq!(out["profiles"][0]["runs"], 3);

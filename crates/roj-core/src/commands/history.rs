@@ -51,7 +51,7 @@ pub struct HistoryResult {
 
 pub fn history(ctx: &Ctx, args: &HistoryArgs) -> Result<HistoryResult> {
     let since = match &args.since {
-        Some(d) => Some(clock::parse(d).filter(|_| d.len() == 10).ok_or_else(|| {
+        Some(d) => Some(clock::date_secs(d).ok_or_else(|| {
             Error::new(
                 Kind::Usage,
                 format!("--since wants a date like 2026-12-01, not {d}"),

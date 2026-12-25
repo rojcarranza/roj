@@ -48,7 +48,18 @@ pub(crate) fn parse(text: &str) -> Option<i64> {
     Some(secs)
 }
 
-fn date_secs(date: &str) -> Option<i64> {
+/// Midnight UTC of a `YYYY-MM-DD` the calendar has.
+pub(crate) fn date_secs(date: &str) -> Option<i64> {
+    // The number parser takes signs and any count of digits, which would read `20260-3-02` as
+    // the year 20260, so the shape is checked first.
+    let shaped = date.len() == 10
+        && date.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        });
+    if !shaped {
+        return None;
+    }
     let mut parts = date.splitn(3, '-');
     let year: i64 = parts.next()?.parse().ok()?;
     let month: i64 = parts.next()?.parse().ok()?;
@@ -197,6 +208,32 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Source: issue #113: `20260-3-02` was read as the year 20260. Every text of up to 11 of
+    /// these four characters is tried, which holds each way to lengthen, shorten, sign or
+    /// misplace the dashes of a date written with 0 and 1.
+    #[test]
+    fn a_date_is_read_only_in_the_shape_yyyy_mm_dd() {
+        let mut texts = vec![String::new()];
+        for _ in 0..=11 {
+            let mut longer = Vec::new();
+            for text in &texts {
+                let shape = text.replace(['0', '1'], "d");
+                let expected = shape == "dddd-dd-dd"
+                    && jiff::civil::Date::new(
+                        text[0..4].parse().unwrap(),
+                        text[5..7].parse().unwrap(),
+                        text[8..10].parse().unwrap(),
+                    )
+                    .is_ok();
+                assert_eq!(date_secs(text).is_some(), expected, "{text:?}");
+                if text.len() < 11 {
+                    longer.extend(['0', '1', '-', '+'].map(|c| format!("{text}{c}")));
+                }
+            }
+            texts = longer;
         }
     }
 

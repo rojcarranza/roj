@@ -51,7 +51,7 @@ pub fn forget(ctx: &Ctx, args: &ForgetArgs, ask: &mut dyn Ask) -> Result<ForgetR
         .next("roj forget --before 2026-01-01"));
     }
     let before = match &args.before {
-        Some(d) => Some(clock::parse(d).filter(|_| d.len() == 10).ok_or_else(|| {
+        Some(d) => Some(clock::date_secs(d).ok_or_else(|| {
             Error::new(
                 Kind::Usage,
                 format!("--before wants a date like 2026-12-01, not {d}"),
