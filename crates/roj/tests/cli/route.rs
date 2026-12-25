@@ -73,6 +73,84 @@ fn fixed_real_needs_return_the_playbook_and_skill_that_do_the_job() {
     assert!(idea["candidates"].as_array().unwrap().len() <= 5);
 }
 
+/// The starter pack's documentation skill, whose text says "check".
+const DOCS: (&str, &str) = (
+    "documentation-and-adrs",
+    "Records decisions and documentation. Use when you need to document an architecture decision, or when setting up a check so docs cannot silently go out of date again",
+);
+
+fn home_with(extra: (&str, &str)) -> Home {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    register(&h, &collection(h.dir.path(), "extra", &[extra]));
+    h
+}
+
+/// Source: issue #127, a review plan loaded a documentation skill for its `checks` step, and
+/// ADR-0011, "tests, formatting and linting are commands, not skills".
+#[test]
+fn the_review_playbook_leaves_its_checks_to_the_projects_own_commands() {
+    let named_alike = (
+        "checks",
+        "Use before a commit to run the format, lint and test checks",
+    );
+    let args = ["route", "--kind", "review", "review my last commit"];
+    for extra in [DOCS, named_alike] {
+        let h = home_with(extra);
+        let dir = project(&h, "app");
+        let out = ok_json(roj_in(&h, &dir, "work").args(args));
+        assert_eq!(
+            steps(&out),
+            [
+                ("checks".to_string(), None),
+                (
+                    "review".to_string(),
+                    Some("pack/requesting-code-review".to_string())
+                ),
+            ],
+            "beside {}",
+            extra.0
+        );
+        assert_eq!(out["next"], "roj load pack/requesting-code-review");
+
+        // "no skill registered" here would read as something missing.
+        for (format, line) in [
+            ("agent", "  1 checks  the project's own commands"),
+            ("text", "  1  checks  the project's own commands"),
+        ] {
+            let printed = roj_in(&h, &dir, "work")
+                .env("ROJ_FORMAT", format)
+                .args(args)
+                .output()
+                .unwrap();
+            let printed = String::from_utf8(printed.stdout).unwrap();
+            assert!(
+                printed.lines().any(|l| l.starts_with(line)),
+                "{format}: {printed}"
+            );
+        }
+    }
+}
+
+/// Source: PRD RTE-4, "changing `[prefer]` changes the skill each step loads": a person's own
+/// line still decides, for this step too.
+#[test]
+fn a_preference_for_checks_still_names_its_skill() {
+    let h = home_with(DOCS);
+    let skill = format!("extra/{}", DOCS.0);
+    append_machine_config(&h, &format!("[prefer]\nchecks = \"{skill}\"\n"));
+    let dir = project(&h, "app");
+    let out = ok_json(roj_in(&h, &dir, "work").args([
+        "route",
+        "--kind",
+        "review",
+        "review my last commit",
+    ]));
+    let step = &out["playbook"]["steps"][0];
+    assert_eq!(step["skill"], skill);
+    assert_eq!(step["why"], "preferred");
+}
+
 /// Source: the captain's brief, "unrelated needs return none".
 #[test]
 fn an_unrelated_need_fits_nothing_and_says_so() {
