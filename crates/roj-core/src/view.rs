@@ -62,13 +62,16 @@ pub struct Span {
 }
 
 impl Span {
-    /// Every piece of text in a view becomes a span here, so none reaches the terminal with a
-    /// control character in it.
+    /// Every piece of text in a view becomes a span here or in `part`, so none reaches the
+    /// terminal with a control character in it, or with one that reorders or hides text.
     pub fn new(text: impl Into<String>, style: Style) -> Span {
-        Span {
-            text: harmless(&text.into()),
-            style,
-        }
+        Span::part(harmless(&text.into()), style)
+    }
+
+    /// A part of a text that went through `harmless` whole, in `cut` or `wrap`: on its own it
+    /// may lack the letters that let a direction mark stay.
+    fn part(text: String, style: Style) -> Span {
+        Span { text, style }
     }
 }
 
@@ -414,8 +417,8 @@ fn layout(block: &Block, width: usize, shared: &[usize]) -> Vec<Line> {
         }
         Block::Raw(lines) => lines.iter().map(|l| plain_line(l, Style::PLAIN)).collect(),
         Block::Wrapped(text) => wrap(text, width.saturating_sub(1))
-            .iter()
-            .map(|l| plain_line(l, Style::PLAIN))
+            .into_iter()
+            .map(|l| vec![Span::part(l, Style::PLAIN)])
             .collect(),
         Block::Groups(groups) => {
             let label_width = groups.iter().map(|(l, _)| l.width()).max().unwrap_or(0);
@@ -424,13 +427,13 @@ fn layout(block: &Block, width: usize, shared: &[usize]) -> Vec<Line> {
             let mut out = Vec::new();
             for (label, names) in groups {
                 let text = names.join(", ");
-                for (n, part) in wrap(&text, room).iter().enumerate() {
+                for (n, part) in wrap(&text, room).into_iter().enumerate() {
                     let shown = if n == 0 { label.as_str() } else { "" };
                     out.push(vec![
                         Span::new(INDENT, Style::PLAIN),
                         Span::new(pad(shown, label_width), Style::DIM),
                         Span::new(GAP, Style::PLAIN),
-                        Span::new(part.clone(), Style::PLAIN),
+                        Span::part(part, Style::PLAIN),
                     ]);
                 }
             }
@@ -480,7 +483,7 @@ fn table_lines(rows: &[Row], width: usize, shared: &[usize]) -> Vec<Line> {
             let mut spans = cell.spans();
             if let (Cell::Prose(text), true) = (cell, last) {
                 let room = width.saturating_sub(1).saturating_sub(used).max(MIN_PROSE);
-                spans = vec![Span::new(cut(text, room), Style::PLAIN)];
+                spans = vec![Span::part(cut(text, room), Style::PLAIN)];
             }
             let cell_width = spans_width(&spans);
             line.extend(spans);
@@ -506,7 +509,7 @@ fn table_lines(rows: &[Row], width: usize, shared: &[usize]) -> Vec<Line> {
             for part in wrap(text, room) {
                 out.push(vec![
                     Span::new(indent.clone(), Style::PLAIN),
-                    Span::new(part, Style::PLAIN),
+                    Span::part(part, Style::PLAIN),
                 ]);
             }
         }
@@ -514,9 +517,14 @@ fn table_lines(rows: &[Row], width: usize, shared: &[usize]) -> Vec<Line> {
     out
 }
 
+/// `text` with each run of white space as one space, then through `harmless` whole.
+fn on_one_line(text: &str) -> String {
+    harmless(&text.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 /// `text` shortened to at most `room` columns, ending in `…` when anything was cut.
 pub(crate) fn cut(text: &str, room: usize) -> String {
-    let text = harmless(&text.split_whitespace().collect::<Vec<_>>().join(" "));
+    let text = on_one_line(text);
     if text.width() <= room {
         return text;
     }
@@ -551,14 +559,14 @@ pub(crate) fn state_words(state: crate::state::State) -> &'static str {
 fn wrap(text: &str, room: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
-    for word in text.split_whitespace().map(harmless) {
+    for word in on_one_line(text).split_whitespace() {
         if !current.is_empty() && current.width() + 1 + word.width() > room {
             lines.push(std::mem::take(&mut current));
         }
         if !current.is_empty() {
             current.push(' ');
         }
-        current.push_str(&word);
+        current.push_str(word);
     }
     if !current.is_empty() {
         lines.push(current);
@@ -676,11 +684,11 @@ pub fn error_lines(message: &str, hint: Option<&str>, width: usize) -> Vec<Line>
             .saturating_sub(1)
             .saturating_sub(LABEL.width())
             .max(MIN_PROSE);
-        for (n, part) in wrap(hint, room).iter().enumerate() {
+        for (n, part) in wrap(hint, room).into_iter().enumerate() {
             let lead = if n == 0 { LABEL } else { "      " };
             lines.push(vec![
                 Span::new(lead, Style::DIM),
-                Span::new(part.clone(), Style::PLAIN),
+                Span::part(part, Style::PLAIN),
             ]);
         }
     }
@@ -707,6 +715,28 @@ mod tests {
     //! column short of the width, names are never cut, columns align on display width.
     //! Layer: unit, because layout is a pure function of the blocks and the width.
     use super::*;
+
+    /// Source: issue #108, the marks right-to-left languages need keep working: the mark after
+    /// `C++` stays on a line that a cut or a wrap left without its Hebrew.
+    #[test]
+    fn a_direction_mark_stays_where_hebrew_is_cut_or_wrapped() {
+        let text = "Format, C++\u{200e} הסקירה";
+        let mut v = View::new();
+        v.paragraph(text)
+            .table(vec![
+                Row::new(vec![Cell::name("x"), Cell::prose(text)]).whole(text),
+            ])
+            .groups(vec![("y".into(), vec![text.into()])]);
+        assert_eq!(
+            plain(&v.lines(18)),
+            "Format, C++\u{200e}\nהסקירה\n\n\
+             \x20 x  Format, C++\u{200e}…\n\
+             \x20     Format, C++\u{200e}\n\
+             \x20     הסקירה\n\n\
+             \x20 y  Format, C++\u{200e}\n\
+             \x20    הסקירה\n"
+        );
+    }
 
     #[test]
     fn prose_is_cut_one_column_short_with_an_ellipsis() {

@@ -140,11 +140,14 @@ pub fn render_error(err: &Error, format: Format) -> String {
 #[cfg(test)]
 mod tests {
     //! Intent: issue #74, a control character in text from a fetched repository is shown as
-    //! harmless text in every format, never sent raw to a terminal.
-    //! Layer: unit, because every format is built here from one result, so each of the 65
-    //! control characters can be tried in each place text can stand.
+    //! harmless text in every format, never sent raw to a terminal; and issue #108, the same
+    //! for one that reorders or hides text, whose rule `harmless::tests` owns.
+    //! Layer: unit, because every format is built here from one result, so each such character
+    //! can be tried in each place text can stand.
     use super::*;
+    use crate::harmless::tests::unseen;
     use crate::view::{Cell, Mark, Row};
+    use std::collections::HashSet;
 
     /// A result with `text` in every kind of block a view has, in an agent line and in `next`.
     #[derive(Serialize)]
@@ -208,15 +211,17 @@ mod tests {
     }
 
     #[test]
-    fn no_format_prints_a_raw_control_character_wherever_the_text_stands() {
+    fn no_format_prints_a_raw_control_or_unseen_character_wherever_the_text_stands() {
         assert_eq!(controls().count(), 65);
-        for c in controls() {
+        for c in controls().chain(unseen()) {
             let text = format!("pack/tidy{c}[2Kcode");
             let out = Output::of(&Everywhere { text: text.clone() }).unwrap();
             let err = Error::new(Kind::NotFound, text.clone()).next(text.clone());
             for format in [Format::Text, Format::Agent, Format::Json] {
                 for printed in [out.render(format), render_error(&err, format)] {
                     assert_eq!(raw(&printed), [], "{c:?} in {format:?}: {printed:?}");
+                    let seen = c.is_control() || !printed.contains(c);
+                    assert!(seen, "{c:?} in {format:?}: {printed:?}");
                 }
             }
             // One entry is one line, so a name cannot add a `next:` line of its own.
@@ -231,15 +236,20 @@ mod tests {
     }
 
     /// Source: ADR-0041, agent lines and JSON do not change by a byte: every character that is
-    /// not a control character, and a tab, prints as it is.
+    /// seen, and a tab, prints as it is.
     #[test]
     fn every_other_character_prints_as_it_is() {
+        let unseen: HashSet<char> = unseen().collect();
         let ordinary: String = (0xa0..=u32::from(char::MAX))
             .chain(0x20..=0x7e)
             .chain([0x09])
             .filter_map(char::from_u32)
+            .filter(|c| !unseen.contains(c))
             .collect();
-        assert_eq!(ordinary.chars().count(), 0x0011_0000 - 0x800 - 64);
+        assert_eq!(
+            ordinary.chars().count(),
+            0x0011_0000 - 0x800 - 64 - unseen.len()
+        );
         let out = Output::of(&Everywhere {
             text: ordinary.clone(),
         })
