@@ -1,14 +1,15 @@
 # TLA+ models of Roj's design
 
-Seven small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models check every order of steps in parts of Roj's design, looking for orders that reach a bad state.
-They came from a review of the design at commit `808f378`; 20 kinds of bad order were found, 11 of them reproduced with the real program in scratch homes.
+Eight small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models check every order of steps in parts of Roj's design, looking for orders that reach a bad state.
+Seven came from a review of the design at commit `808f378`; 20 kinds of bad order were found, 11 of them reproduced with the real program in scratch homes.
 The models here are in their **fixed form**: each one models the design change that removes the bad orders, and TLC finds no violation.
 The fixes for `RojSync`, `RegistryRace` ([ADR 0037](../adr/0037-registry-lock-and-intent.md)), `RojLedger`, `RojHandoff` and `RojSetup` are built, so their fixed form describes the current code; for `ToolAllowRun` and `RojVoice` it is still the intended design.
+The eighth, `FirstMate`, came later and asks whether `/roj` and the separate `/firstmate` command can both send one request to Infinitary's first mate.
 
 ## Rerun them
 
 ```sh
-scripts/check-models.sh                 # all 22 configs, a few minutes
+scripts/check-models.sh                 # all 31 configs, a few minutes
 scripts/check-models.sh RojLedger       # any config whose name contains the text
 ```
 
@@ -18,12 +19,12 @@ It exits non-zero and prints TLC's trace when an invariant fails.
 It is not part of the gate: the sync model alone has 11.9 million states.
 The `models` workflow (`.github/workflows/models.yml`) runs it nightly and on request.
 
-Seven configs named `*.probe-*.cfg` are reachability probes.
+Eleven configs named `*.probe-*.cfg` are reachability probes.
 Each states an order the fixed model must still be able to reach, such as both registry commands finishing, so TLC must report a violation; the script fails a probe that passes, because a model that stops making progress would otherwise pass every invariant.
 
 ## What each model checks
 
-Each model has a switch: `FIX = FALSE` (`Fixed = FALSE` in `RegistryRace` and `ToolAllowRun`, `LEVEL = 0` in `RojVoice`) models the code before its fix (or, for `RojVoice`, the plain design).
+Each model has a switch: `FIX = FALSE` (`Fixed = FALSE` in `RegistryRace` and `ToolAllowRun`, `LEVEL = 0` in `RojVoice`, `TWICE = "none"` in `FirstMate`) models the code before its fix (or, for `RojVoice`, the plain design).
 Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
 
 | Model | Configs | Part of Roj | Bad orders found in the as-built form | Fix it models |
@@ -35,10 +36,17 @@ Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
 | `RojHandoff` | `RojHandoff.fixed-crash-FALSE`, `RojHandoff.fixed-crash-TRUE` | `roj handoff` to the app | `record` is refused once the app quits, so a sent handoff has no journal line; a record can be dropped; a handoff can be sent twice | A begin line, a record that does not need the app, reading the card list before a resend |
 | `RojSetup` | `RojSetup.fixed` | `roj setup --start-line` | The write replaces a linked `~/.claude/CLAUDE.md` with a plain copy; edits between read and write are lost | Write through the person-file path and re-read before writing |
 | `RojVoice` | `RojVoice.fixed` | The voice listener (ADR 0020, built as `roj-voice`; see docs/voice.md). The model is of the design; the built listener takes only a typed yes for an outside step (`LEVEL = 2`) | A second wake session can record the yes for a plan it never read; any voice in the room can approve an outside step | A yes bound to the session and revision that read the plan; an outside step's yes must be typed (`LEVEL = 2`) |
+| `FirstMate` | `FirstMate.fixed-*` (five setups) | `/roj`'s Handoff section, the voice listener, and `/firstmate` from [rojcarranza/skills](https://github.com/rojcarranza/skills) | One request is sent twice when Claude starts both commands; `/firstmate` sends with no yes when Claude starts it | Each command stops if the other sent the words in that chat (roj also after a try that may have arrived), and `/firstmate` asks first when Claude starts it |
+
+`FirstMate` assumes that `/firstmate` asks first and stops after a `/roj` send; those two lines live in the other project, and nothing here checks them.
+It also assumes that Claude follows a skill's text once it starts it.
+The listener's half is tied to the code by a test in `voice/roj-voice/src/run.rs`: every call toward the first mate needs a typed yes.
+One known double send stays: with the listener run in a terminal, one dictated request reaches both the chat and the listener, and a typed yes in each sends it twice.
+`FirstMate.fixed-terminal` therefore leaves out the sent-once rule, and `FirstMate.probe-terminal-Once` shows that order.
 
 ## Limits
 
-- Sizes are small: two computers, two runs, up to three revisions.
+- Sizes are small: two computers, two runs, up to three revisions; `FirstMate` follows one chat and one listener with at most two requests.
   A bad order that needs more of them is not covered.
 - Each model abstracts the code; a passing model shows the design is sound at that size, not that the code is.
 - The models do not test microsecond races or how often an order happens in daily use.
