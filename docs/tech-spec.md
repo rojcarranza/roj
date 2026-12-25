@@ -325,7 +325,7 @@ gate = "evidence"      # stop and show proof
 |---|---|---|
 | `name` | string | The playbook's name |
 | `when` | string | Text the router matches against |
-| `steps[].job` | string | A job; the manifest says which skill does it |
+| `steps[].job` | string | A job; the manifest says which skill does it. `checks` is the project's own commands (`roj check`), not a skill |
 | `steps[].crew` | bool | May run in a subagent. Default false |
 | `steps[].gate` | string | `evidence`: stop and show proof. Default none |
 | `steps[].optional` | bool | Skippable by the user |
@@ -723,6 +723,7 @@ An empty registry is success with `none_fits: true` and `next: roj add`.
 Ranking is the `bm25` crate with its English tokenizer over each skill's name, description and job; an item that shares no word with the need is left out, so an unrelated need answers `none_fits: true`.
 The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
 A step names the skill that its job's preference gives, else the registered skill named like the job, else the best text match.
+A `checks` step names no skill and reads `the project's own commands` (ADR-0011), unless a preference names one for it.
 Offline: routing reads local files and one local Git setting (the project's `origin`), and starts no fetch.
 
 **Agent output.**

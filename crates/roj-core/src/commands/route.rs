@@ -69,12 +69,20 @@ pub struct StepPick {
     pub n: usize,
     pub job: String,
     pub skill: Option<String>,
-    /// `preferred`, `named like the job` or `text match`.
+    /// `preferred`, `named like the job` or `text match`; with no skill, who does the step
+    /// instead, or null when nothing registered fits.
     pub why: Option<String>,
     pub used_here: u32,
     pub crew: bool,
     pub gate: Option<String>,
     pub optional: bool,
+}
+
+impl StepPick {
+    /// What both views print where a step has no skill.
+    fn who_instead(&self) -> &str {
+        self.why.as_deref().unwrap_or("no skill registered")
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -339,9 +347,9 @@ fn playbook_pick(
                 job: step.job.clone(),
                 used_here: pick
                     .as_ref()
-                    .and_then(|(name, _)| uses.get(name))
+                    .and_then(|(name, _)| uses.get(name.as_ref()?))
                     .map_or(0, |u| u.runs),
-                skill: pick.as_ref().map(|(n, _)| n.clone()),
+                skill: pick.as_ref().and_then(|(n, _)| n.clone()),
                 why: pick.map(|(_, why)| why),
                 crew: step.crew,
                 gate: step.gate.clone(),
@@ -359,18 +367,24 @@ fn playbook_pick(
 /// The skill that does a job: the preference order first (the project's file, the profile,
 /// the general pick), else a registered skill named like the job, else the best text match
 /// for what the job is. The starter pack that follows the preferences arrives with piece 10.
+/// A pick with no skill names who does the job instead; no pick means nothing registered fits.
 fn skill_for_job(
     job: &str,
     skills: &[SkillInfo],
     prefs: &[Preference],
-) -> Option<(String, String)> {
+) -> Option<(Option<String>, String)> {
     if let Some(p) = jobs::preferred(prefs, job)
         && skills.iter().any(|s| s.name == p.line.skill)
     {
-        return Some((p.line.skill.clone(), "preferred".into()));
+        return Some((Some(p.line.skill.clone()), "preferred".into()));
+    }
+    // ADR-0011: checks are commands, because a skill is advice a model may skip. A skill whose
+    // name or text says "check" must not take their place unasked.
+    if job == "checks" {
+        return Some((None, "the project's own commands".into()));
     }
     if let Some(s) = skills.iter().find(|s| s.skill == job) {
-        return Some((s.name.clone(), "named like the job".into()));
+        return Some((Some(s.name.clone()), "named like the job".into()));
     }
     let texts: Vec<String> = skills
         .iter()
@@ -380,7 +394,7 @@ fn skill_for_job(
     rank(&texts, &playbook::job_words(job))
         .into_iter()
         .find(|r| r.share >= 0.25)
-        .map(|r| (skills[r.index].name.clone(), "text match".into()))
+        .map(|r| (Some(skills[r.index].name.clone()), "text match".into()))
 }
 
 fn candidate_tools(ctx: &Ctx, need: &str, limit: usize) -> Result<Vec<ToolCandidate>> {
@@ -446,7 +460,7 @@ fn step_rows(p: &PlaybookPick) -> Vec<Row> {
                 Cell::name(s.job.clone()),
                 match &s.skill {
                     Some(name) => Cell::name(name.clone()),
-                    None => Cell::dim("no skill registered"),
+                    None => Cell::dim(s.who_instead().to_string()),
                 },
                 Cell::dim(notes.join(" · ")),
             ])
@@ -553,7 +567,9 @@ impl Report for RouteResult {
                             let _ = write!(line, "  used here {}x", s.used_here);
                         }
                     }
-                    None => line.push_str("  no skill registered"),
+                    None => {
+                        let _ = write!(line, "  {}", s.who_instead());
+                    }
                 }
                 if s.crew {
                     line.push_str("  crew");
