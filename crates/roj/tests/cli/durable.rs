@@ -293,3 +293,77 @@ fn a_commit_that_cannot_flush_keeps_the_old_copies() {
     let fail = format!("sync-dir:data@{}", data_flushes(&whole));
     assert_eq!(deletes(&second_removal(Some(&fail))), 0);
 }
+
+/// Source: the review of ADR-0044's change: a folder or disk that keeps refusing a flush left
+/// the intent behind, and every later command stopped on it.
+#[cfg(unix)]
+#[test]
+fn a_flush_that_is_refused_every_time_leaves_no_intent_behind() {
+    for fail in ["sync-dir:config@*", "sync:roj.@*"] {
+        let h = Home::new();
+        let pack = two_skills(&h);
+        let other = collection(h.dir.path(), "other", &[("plan", "Plan first.")]);
+        done(&h, &["add", &path_arg(&pack), "--yes"]);
+        let lock = h.config().join("roj.lock");
+        let before = std::fs::read_to_string(&lock).unwrap();
+        let (ok, out, _) = traced(&h, &["add", &path_arg(&other), "--yes"], Some(fail));
+        assert!(!ok, "{fail}: {out}");
+        assert_eq!(std::fs::read_to_string(&lock).unwrap(), before, "{fail}");
+        assert!(!h.data().join("registry.intent").exists(), "{fail}");
+        let (ok, out, _) = traced(&h, &["list"], Some(fail));
+        assert!(ok, "{fail}: {out}");
+    }
+}
+
+/// Source: the review of ADR-0044's change: where the filesystem offers no flush, such as a
+/// Mac's network share, a save goes on; any other refused flush is still reported.
+#[cfg(unix)]
+#[test]
+fn a_filesystem_with_no_flush_to_offer_does_not_fail_the_save() {
+    for (fail, saves) in [
+        ("sync:OPINIONS.@*!unsupported", true),
+        ("sync-dir:work@*!unsupported", true),
+        ("sync-dir:work@*!invalid", true),
+        ("sync:OPINIONS.@*!invalid", false),
+    ] {
+        let h = Home::new();
+        done(&h, &["note", "I prefer small pull requests", "--yes"]);
+        let (ok, out, _) = traced(&h, &["note", "Short sentences", "--yes"], Some(fail));
+        assert_eq!(ok, saves, "{fail}: {out}");
+        let text = std::fs::read_to_string(h.data().join("profiles/work/OPINIONS.md")).unwrap();
+        assert_eq!(text.contains("Short sentences"), saves, "{fail}: {text}");
+    }
+}
+
+/// Source: the owner's ask, a power cut never leaves roj's own files empty: an empty machine id
+/// named a journal shard no other computer reads.
+#[test]
+fn a_synced_profiles_machine_id_is_saved_flushed_and_an_empty_one_is_replaced() {
+    let h = Home::new();
+    let remote = h.dir.path().join("memory.git");
+    std::fs::create_dir_all(&remote).unwrap();
+    git(&remote, &["init", "-q", "--bare", "-b", "main"]);
+    register(&h, &real_pack(&h));
+    done(
+        &h,
+        &[
+            "setup",
+            "--profile",
+            "work",
+            "--memory",
+            "sync",
+            "--remote",
+            &path_arg(&remote),
+        ],
+    );
+    let id = h.data().join("machine-id");
+    let _ = std::fs::remove_file(&id);
+    std::fs::write(&id, "").unwrap();
+    let steps = done(&h, &["load", "pack/refactoring", "--need", "work"]);
+    assert_eq!(what_a_cut_could_break(&steps), None);
+    assert!(saved_files(&steps).contains("machine-id"));
+    let made = std::fs::read_to_string(&id).unwrap();
+    assert_eq!(made.len(), 32, "{made:?}");
+    done(&h, &["load", "pack/brainstorming", "--need", "work"]);
+    assert_eq!(std::fs::read_to_string(&id).unwrap(), made);
+}

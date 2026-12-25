@@ -342,6 +342,7 @@ A job with no registered skill and no starter-pack pick is reported by `roj doct
 | `project` | `<project>/.roj/journal.jsonl` | the same; lines carry `profile` and routing filters on it; Roj writes `.roj/.gitattributes` with `journal.jsonl merge=union` (and `forget.jsonl merge=union` for the forget rules) so branches that both append do not conflict, and readers keep the highest `seq` per run |
 
 `machine-id` is a random id made on first use and stored in the data folder.
+It is written under `machine-id.lock` and flushed to disk, and an empty one is replaced.
 Each machine appends only to its own shard in a sync clone, so ordinary writes never conflict; no machine edits another's shard: `roj forget` writes a forget rule into the machine's own file `forget/<machine-id>.jsonl` and each machine drops the covered runs from its own shard when it next syncs (see [`roj forget`](#roj-forget)); a reader unions every shard and keeps the latest snapshot (highest `seq`) of each run `id`.
 A run is written by one machine, so this is how a merge keeps every run once.
 The notes files sit in the clone's root, and `roj sync` commits them with the shard; when two machines changed the same notes file, each file is merged by line: the lines this machine added stay, the lines this machine deleted stay deleted, and so do the lines the other machine deleted.

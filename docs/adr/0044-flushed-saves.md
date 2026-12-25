@@ -14,6 +14,9 @@ The order of steps comes from a comparison with Blood's durable save; no code wa
 
 - Every whole-file save through `atomic_file` writes the temporary file, flushes it, closes it, renames it over the target and then flushes the target's folder.
   The record the store keeps of each installed skill and the time of the last sync are saved the same way.
+- A filesystem that answers that it offers no flush, such as a Mac's network share, is saved to without one; every other refused flush is an error.
+- The machine id is saved the same way, under a lock of its own, and an empty one is replaced.
+- A rollback counts a file that already reads as it did before as put back, so a refused flush cannot leave `registry.intent` behind.
 - A failure before the rename removes the temporary file and leaves the target alone.
   A failed folder flush keeps the new file and reports the error.
 - Folders are flushed on Linux and macOS only; Windows offers no such call for a folder.
@@ -39,6 +42,6 @@ Not covered:
   Roj compares each skill with its lock, so a damaged copy shows as edited.
 - Moves of skill folders, and newly made folders, are not flushed into the folders that hold them.
 - Appends to the journal, the ledger and the forgotten list are not flushed, so a cut can lose or shorten their last lines.
-- A filesystem that refuses a flush makes the save fail.
+- On a filesystem that offers no flush, a power cut can still empty a file.
 - No power was cut to test this.
   The tests check the order of the program's steps.

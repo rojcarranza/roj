@@ -5,7 +5,7 @@
 use crate::error::{Error, Kind, Result};
 use crate::paths::display;
 use serde::{Deserialize, Serialize};
-use std::io::Write as _;
+use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 /// Writes beside the target and renames over it, so a reader sees the old file or the new one,
@@ -50,18 +50,29 @@ fn write_flushed(path: &Path, text: &str, permissions: Option<std::fs::Permissio
     if let Some(permissions) = permissions {
         at(path, file.set_permissions(permissions))?;
     }
-    at(path, step("sync", &[path], || file.sync_all()))
+    let flushed = step("sync", &[path], || file.sync_all());
+    at(path, unless_no_flush(flushed, &[ErrorKind::Unsupported]))
 }
 
 /// Puts a folder's renames and deletes on disk. Windows has no such call for a folder.
 fn sync_dir(dir: &Path) -> Result<()> {
     if cfg!(unix) {
-        at(
-            dir,
-            step("sync-dir", &[dir], || std::fs::File::open(dir)?.sync_all()),
-        )?;
+        let folder = at(dir, std::fs::File::open(dir))?;
+        let flushed = step("sync-dir", &[dir], || folder.sync_all());
+        // Some older network mounts answer a folder's flush with "invalid argument".
+        let none = [ErrorKind::Unsupported, ErrorKind::InvalidInput];
+        at(dir, unless_no_flush(flushed, &none))?;
     }
     Ok(())
+}
+
+/// A filesystem with no flush to offer, such as a Mac's network share, does not fail the
+/// save: it is no less safe than one never asked. Every other refusal is reported.
+fn unless_no_flush(flushed: std::io::Result<()>, none: &[ErrorKind]) -> std::io::Result<()> {
+    match flushed {
+        Err(e) if none.contains(&e.kind()) => Ok(()),
+        other => other,
+    }
 }
 
 fn folder_of(path: &Path) -> &Path {
@@ -406,14 +417,22 @@ fn restore(path: &Path, old: Option<&str>) -> Result<()> {
     if !folder_of(path).is_dir() {
         return Ok(());
     }
-    match old {
-        Some(text) => write_person_file(path, text),
-        None if path.exists() => {
-            remove_file(path)?;
-            sync_dir(folder_of(path))
-        }
-        None => Ok(()),
+    let stands = || match old {
+        Some(text) => std::fs::read_to_string(path).is_ok_and(|now| now == text),
+        None => !path.exists(),
+    };
+    if stands() {
+        // An earlier try may have put it back and been refused the flush.
+        let _ = sync_dir(folder_of(path));
+        return Ok(());
     }
+    let put_back = match old {
+        Some(text) => write_person_file(path, text),
+        None => remove_file(path).and_then(|()| sync_dir(folder_of(path))),
+    };
+    // A refused flush must not keep the intent, which would stop every later command, once
+    // the file already reads as it did.
+    put_back.or_else(|e| if stands() { Ok(()) } else { Err(e) })
 }
 
 /// Lets a test end the program, or hold it, at the n-th step on the intent file: to show what
@@ -447,7 +466,8 @@ fn fail_point() {}
 
 /// Makes one step of a save or a delete. Debug builds let a test see the steps: each one done
 /// is added to the file `ROJ_TEST_FILE_STEPS` names, and `ROJ_TEST_FAIL_FILE_STEP`
-/// (`<step>:<start of the file name>`, with `@n` for the n-th such step) makes that one fail.
+/// (`<step>:<start of the file name>`, with `@n` for the n-th such step or `@*` for every one,
+/// and `!unsupported` or `!invalid` for that kind of error) makes it fail.
 #[cfg(debug_assertions)]
 fn step<T>(
     name: &str,
@@ -457,14 +477,23 @@ fn step<T>(
     use std::sync::atomic::{AtomicUsize, Ordering};
     static MATCHED: AtomicUsize = AtomicUsize::new(0);
     if let Ok(wanted) = std::env::var("ROJ_TEST_FAIL_FILE_STEP") {
-        let (wanted, nth) = wanted.split_once('@').unwrap_or((&wanted, "1"));
+        let (wanted, kind) = wanted.split_once('!').unwrap_or((&wanted, ""));
+        let (wanted, nth) = wanted.split_once('@').unwrap_or((wanted, "1"));
         let file = paths[0].file_name().unwrap_or_default().to_string_lossy();
         if let Some((step, start)) = wanted.split_once(':')
             && step == name
             && file.starts_with(start)
-            && nth.parse() == Ok(MATCHED.fetch_add(1, Ordering::SeqCst) + 1)
+            && (nth == "*" || nth.parse() == Ok(MATCHED.fetch_add(1, Ordering::SeqCst) + 1))
         {
-            return Err(std::io::Error::other("failed by ROJ_TEST_FAIL_FILE_STEP"));
+            let kind = match kind {
+                "unsupported" => std::io::ErrorKind::Unsupported,
+                "invalid" => std::io::ErrorKind::InvalidInput,
+                _ => std::io::ErrorKind::Other,
+            };
+            return Err(std::io::Error::new(
+                kind,
+                "failed by ROJ_TEST_FAIL_FILE_STEP",
+            ));
         }
     }
     let done = run()?;
