@@ -1,5 +1,6 @@
 //! Intent: `roj history`, `roj stats`, `roj forget` and `roj remove --unused` read and change
-//! only the current profile's journal (PRD JRN-4 to JRN-8, tech spec chapter 7).
+//! only the current profile's journal (PRD JRN-4 to JRN-8, tech spec chapter 7), and issue #111:
+//! `--before` and `--since` refuse a date the calendar does not have.
 //! Layer: end to end, because each answer is what the real program prints about real lines.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -96,6 +97,81 @@ fn forget_a_project_deletes_only_its_lines_and_needs_a_yes_without_a_terminal() 
     let left = ok_json(roj_in(&h, &a, "work").arg("history"));
     assert_eq!(left["profiles"][0]["runs"], 1);
     assert_eq!(left["profiles"][0]["projects"][0]["project"], "beta");
+}
+
+/// A journal of four runs around the end of February 2026, in the shape `roj load` writes.
+/// A run began when its id was made: the first ten characters of an id are its line's `t` in
+/// milliseconds, in Crockford base32.
+fn journal_around_the_end_of_february(h: &Home) -> std::path::PathBuf {
+    let text: String = [
+        ("01KJFTYV80TRKD377KM36AXBN1", "2026-02-27T15:20:00Z"),
+        ("01KJMA9MK0TRKD377KM36AXBN2", "2026-03-01T09:05:00Z"),
+        ("01KJQ24A00TRKD377KM36AXBN3", "2026-03-02T10:40:00Z"),
+        ("01KJVYM7X0TRKD377KM36AXBN4", "2026-03-04T08:15:00Z"),
+    ]
+    .iter()
+    .map(|(id, t)| {
+        format!(
+            r#"{{"id":"{id}","seq":1,"t":"{t}","project":"alpha","host":"claude-code","profile":"work","kind":"bug","need":"tidy the cart totals","playbook":null,"mode":"direct","skills":["pack/refactoring"],"tools":[],"outcome":"started"}}"#
+        ) + "\n"
+    })
+    .collect();
+    write(&h.data(), "journal/work.jsonl", &text);
+    h.data().join("journal/work.jsonl")
+}
+
+/// Source: issue #111: `roj forget --before 2026-02-31 --yes` read the date as March 3 and
+/// deleted the runs of March 1 and 2 with the one of February 27.
+#[test]
+fn forget_before_a_date_the_calendar_does_not_have_deletes_nothing() {
+    let h = Home::new();
+    let dir = project(&h, "alpha");
+    let journal = journal_around_the_end_of_february(&h);
+    let before = std::fs::read(&journal).unwrap();
+
+    let (code, out) =
+        fails(roj_in(&h, &dir, "work").args(["forget", "--before", "2026-02-31", "--yes"]));
+    assert_eq!(code, 2);
+    assert_eq!(out["error"]["kind"], "usage");
+    assert_eq!(
+        out["error"]["message"],
+        "--before wants a date like 2026-12-01, not 2026-02-31"
+    );
+    assert_eq!(std::fs::read(&journal).unwrap(), before);
+
+    let out = ok_json(roj_in(&h, &dir, "work").args(["forget", "--before", "2026-03-01", "--yes"]));
+    assert_eq!(out["runs"], 1);
+    let left: Vec<Value> = journal_lines(&journal)
+        .iter()
+        .map(|l| l["t"].clone())
+        .collect();
+    assert_eq!(
+        left,
+        [
+            "2026-03-01T09:05:00Z",
+            "2026-03-02T10:40:00Z",
+            "2026-03-04T08:15:00Z"
+        ]
+    );
+}
+
+/// Source: issue #111: `roj history --since` reads its date as `roj forget --before` does.
+#[test]
+fn history_since_a_date_the_calendar_does_not_have_is_a_usage_error() {
+    let h = Home::new();
+    let dir = project(&h, "alpha");
+    journal_around_the_end_of_february(&h);
+
+    let (code, out) = fails(roj_in(&h, &dir, "work").args(["history", "--since", "2026-02-31"]));
+    assert_eq!(code, 2);
+    assert_eq!(out["error"]["kind"], "usage");
+    assert_eq!(
+        out["error"]["message"],
+        "--since wants a date like 2026-12-01, not 2026-02-31"
+    );
+
+    let out = ok_json(roj_in(&h, &dir, "work").args(["history", "--since", "2026-03-01"]));
+    assert_eq!(out["profiles"][0]["runs"], 3);
 }
 
 /// Source: the tech spec's `roj remove --unused`: skills with no use in the window go, a
