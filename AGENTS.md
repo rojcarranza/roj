@@ -13,6 +13,7 @@ It is written in Rust and calls no model itself.
 - Tests: `cargo nextest run --workspace`.
 - Quick check: `scripts/quick-check.sh`.
 - TLA+ models of the design (needs Java; about two minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
+- GitHub cancelled the macOS job for lack of a runner: before merging, run `scripts/mac-check.sh <head commit>` on a Mac and post the status it prints.
 - Release files and the install smoke test: `scripts/install-smoke.sh` (needs `dist` 0.34).
 <!-- baseline:start v3 - kept current by baseline -->
 ## Working rules

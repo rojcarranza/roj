@@ -82,7 +82,12 @@ Every command: [docs/usage.md](docs/usage.md).
 
 Run `scripts/quick-check.sh` for format, lints, tests, licences and advisories; it needs Rust, `cargo-nextest` and `cargo-deny`.
 The voice listener is a separate workspace: `cd voice` and run the same four checks (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`, `cargo deny check`); `.github/workflows/voice.yml` runs them on a Mac.
-The gate runs on macOS, Linux and Windows; the Windows test machine is described in [docs/windows-vm.md](docs/windows-vm.md).
+The gate runs on macOS, Linux and Windows.
+GitHub sometimes cancels its macOS job for lack of a runner; then run `scripts/mac-check.sh <commit>` on your own Mac before merging.
+It runs the job's steps on the commit merged into `main`, installs nothing, and prints the commit status that records the result; post it with the line it prints.
+The commit must be on a branch of `origin`: its code runs under your account without a sandbox, so a fork's commit is refused.
+The Mac needs Rust and `cargo-nextest`, and `curl` fetches `dist` into a temporary folder when it is missing.
+The Windows test machine is described in [docs/windows-vm.md](docs/windows-vm.md).
 
 ## License
 
