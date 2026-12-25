@@ -67,7 +67,6 @@ fn registry(h: &Home) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
 #[cfg(unix)]
 mod concurrent {
     use super::*;
-    use std::io::{BufRead, Write};
     use std::path::PathBuf;
     use std::process::Output;
     use std::sync::mpsc;
@@ -237,13 +236,7 @@ mod concurrent {
                 Event::Started => {}
             }
         }
-        // On a thread, because opening the pipe waits for a reader, and a command that is not
-        // held never comes to read it.
-        let release = gate.pipe("release");
-        let let_go = std::thread::spawn({
-            let release = release.clone();
-            move || std::fs::write(release, "go\n")
-        });
+        let release = let_go(gate.pipe("release"));
         let mut first_out = None;
         while first_out.is_none() || second_out.is_none() {
             match rx.recv().unwrap() {
@@ -254,18 +247,7 @@ mod concurrent {
         }
         t1.join().unwrap().unwrap();
         t2.join().unwrap().unwrap();
-        // Opening both ends never waits, and it gives a writer nobody read from its reader. Then
-        // the first line left in the pipe says whether the command read its own.
-        let mut left = std::fs::File::options()
-            .read(true)
-            .write(true)
-            .open(&release)
-            .unwrap();
-        let_go.join().unwrap().unwrap();
-        left.write_all(b"end\n").unwrap();
-        let mut line = String::new();
-        std::io::BufReader::new(left).read_line(&mut line).unwrap();
-        assert_eq!(line, "end\n", "{NOT_HELD}");
+        assert!(release.was_read(), "{NOT_HELD}");
         // A signal pipe nobody wrote to keeps its reader blocked; the test process ends it.
         drop(readers);
         Raced {

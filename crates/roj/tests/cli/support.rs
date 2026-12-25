@@ -483,3 +483,41 @@ pub fn direct_probe(args: &[&str]) -> std::process::Output {
         .output()
         .unwrap()
 }
+
+/// The release of a command that a test holds open on a named pipe.
+#[cfg(unix)]
+pub struct LetGo {
+    pipe: PathBuf,
+    writer: std::thread::JoinHandle<std::io::Result<()>>,
+}
+
+/// Lets go the command held on `pipe`. On a thread, because opening the pipe waits for a reader,
+/// and a command that is not held never comes to read it.
+#[cfg(unix)]
+pub fn let_go(pipe: PathBuf) -> LetGo {
+    let writer = std::thread::spawn({
+        let pipe = pipe.clone();
+        move || std::fs::write(pipe, "go\n")
+    });
+    LetGo { pipe, writer }
+}
+
+#[cfg(unix)]
+impl LetGo {
+    /// Whether the held command read its release. Ask only once that command has ended.
+    pub fn was_read(self) -> bool {
+        use std::io::{BufRead, Write};
+        // Opening both ends never waits, and it gives a writer nobody read from its reader. Then
+        // the first line left in the pipe says whether the command read its own.
+        let mut left = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open(&self.pipe)
+            .unwrap();
+        self.writer.join().unwrap().unwrap();
+        left.write_all(b"end\n").unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(left).read_line(&mut line).unwrap();
+        line == "end\n"
+    }
+}
