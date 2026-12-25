@@ -1355,6 +1355,8 @@ Its first install is use, at the move from the old tool.
 7. A check that the repository names no private repository, machine or employer (from a list kept outside the repository)
 8. A check that every test file names its intent
 
+When GitHub gives the macOS job no runner, `scripts/mac-check.sh` runs that job's steps on an own Mac before merge and records the result as a commit status.
+
 Probes that can fail without a code change (the network fetch from real GitHub, the Windows VM runs) run when their coverage changes and before a release.
 The whole suite runs before release.
 

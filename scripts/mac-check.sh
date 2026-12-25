@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Runs the gate's macOS job on this Mac, for when GitHub cancels it for lack of a runner,
+# and prints the commit status that records the result.
+#
+# Usage: scripts/mac-check.sh [commit]
+# Exit: 0 the job passed, 1 it failed, 2 it could not run and there is nothing to record.
+#
+# It runs the commit's code under your account, in a scratch home and with a clean
+# environment but no sandbox, so it takes only commits on a branch of origin.
+# It installs nothing.
+set -euo pipefail
+
+cannot() {
+  echo "mac-check: $1" >&2
+  exit 2
+}
+
+[ "$(uname -s)" = Darwin ] || cannot "this is not a Mac"
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
+for tool in cargo cargo-nextest; do
+  [ -x "$cargo_home/bin/$tool" ] || cannot "$tool is not in $cargo_home/bin"
+done
+
+git fetch --quiet --prune origin || cannot "could not fetch origin"
+sha=$(git rev-parse --verify --quiet "${1:-HEAD}^{commit}") || cannot "no commit named ${1:-HEAD}"
+[ -n "$(git for-each-ref --contains "$sha" refs/remotes/origin)" ] ||
+  cannot "$sha is on no branch of origin; push it first (a fork's commits are not run)"
+base=$(git rev-parse --verify origin/main)
+
+start=$PWD
+scratch=$(mktemp -d)
+tree="$scratch/roj"
+# shellcheck disable=SC2329 # the EXIT trap calls it
+cleanup() {
+  cd "$start"
+  git worktree remove --force "$tree" >/dev/null 2>&1 || true
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+trap 'exit 2' INT TERM HUP
+mkdir -p "$scratch/home" "$scratch/tmp" "$scratch/dist"
+
+# GitHub tests a pull request merged into main, so this does too.
+git worktree add --quiet --detach "$tree" "$base"
+git -C "$tree" -c user.name=mac-check -c user.email=mac-check@localhost \
+  merge --quiet --no-commit --no-ff "$sha" >/dev/null ||
+  cannot "$sha does not merge cleanly into origin/main"
+
+# The dist version and checksums go with the release workflow's version.
+dist_version=0.34.0
+if [ "$("$cargo_home/bin/dist" --version 2>/dev/null)" != "cargo-dist $dist_version" ]; then
+  case "$(uname -m)" in
+    arm64) arch=aarch64 sum=d1eec30e63eed23e5a5bd48fe96eae314799811bffca254ec1d2264638ba1890 ;;
+    x86_64) arch=x86_64 sum=6aa89bb1e7c18f51ae8b148ce2fc6ab00ac46ed8173d4f2ed9afa12101218773 ;;
+    *) cannot "no dist build for $(uname -m)" ;;
+  esac
+  name="cargo-dist-$arch-apple-darwin"
+  curl --proto '=https' --tlsv1.2 -fsSL -o "$scratch/dist/$name.tar.xz" \
+    "https://github.com/axodotdev/cargo-dist/releases/download/v$dist_version/$name.tar.xz" ||
+    cannot "could not download dist"
+  echo "$sum  $scratch/dist/$name.tar.xz" | shasum -a 256 --check --status ||
+    cannot "the downloaded dist does not match its checksum"
+  tar -xf "$scratch/dist/$name.tar.xz" -C "$scratch/dist"
+  dist_dir="$scratch/dist/$name"
+else
+  dist_dir="$cargo_home/bin"
+fi
+
+# A clean environment, as on a runner: no tokens, git settings or other tools of yours.
+clean() {
+  env -i CI=true HOME="$scratch/home" TMPDIR="$scratch/tmp" \
+    CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" RUSTUP_AUTO_INSTALL=0 \
+    PATH="$dist_dir:$cargo_home/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@"
+}
+cd "$tree"
+clean cargo --version ||
+  cannot "the toolchain in rust-toolchain.toml is not installed: rustup toolchain install"
+
+status=0
+clean bash scripts/macos-job.sh || status=$?
+# A signal means the run was stopped, not that the job failed.
+[ "$status" -le 128 ] || cannot "the run was stopped"
+
+if [ "$status" -eq 0 ]; then
+  state=success word=Passed
+else
+  state=failure word=Failed
+  status=1
+fi
+description="$word on macOS $(sw_vers -productVersion) $(uname -m), merged into main ${base:0:7}"
+record=$(printf '{"state":"%s","context":"test and install command (own Mac)","description":"%s"}' \
+  "$state" "$description")
+echo
+echo "$description: $sha"
+echo "Record it on the commit:"
+echo "  echo '$record' | gh api repos/rojcarranza/roj/statuses/$sha --input -"
+exit "$status"
