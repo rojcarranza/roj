@@ -219,9 +219,10 @@ pub(crate) fn raw_stdout(cli: &Cli) -> Option<Result<i32, Error>> {
     )
 }
 
-#[allow(clippy::print_stderr)] // a notice about the run goes to standard error
+/// A notice about the run, on standard error. A failed write is let go, because `eprintln!`
+/// would panic and lose the tool's exit code.
 fn warn(line: &str) {
-    eprintln!("{line}");
+    let _ = writeln!(std::io::stderr(), "{line}");
 }
 
 /// The profile the flag or `ROJ_PROFILE` names. Read here and not by clap so that `roj setup`

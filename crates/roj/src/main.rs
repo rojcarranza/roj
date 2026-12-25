@@ -60,13 +60,28 @@ where
     let _ = out.flush();
 }
 
+/// Writes agent lines or JSON to standard output, byte for byte. `print!` panics when a write
+/// fails. A closed pipe is the reader's choice, so it is no failure here; any other error is
+/// returned, because a script would take a result cut short by a full disk for a whole one.
+fn write_stdout(text: &str) -> std::io::Result<()> {
+    let mut out = std::io::stdout().lock();
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        written => written,
+    }
+}
+
 /// Prints an error where its format sends it: JSON on standard output, which is where a
-/// script reads it; the rest on standard error.
-#[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own errors
+/// script reads it; the rest on standard error. When that write fails there is nowhere left to
+/// say so, and the exit code still tells.
 fn print_error(err: &Error, format: Format, look: &Look) {
     match format {
-        Format::Json => print!("{}", render_error(err, format)),
-        Format::Agent => eprint!("{}", render_error(err, format)),
+        Format::Json => {
+            let _ = write_stdout(&render_error(err, format));
+        }
+        Format::Agent => {
+            let _ = write!(std::io::stderr(), "{}", render_error(err, format));
+        }
         Format::Text => emit(
             std::io::stderr(),
             &look::paint(
@@ -80,7 +95,6 @@ fn print_error(err: &Error, format: Format, look: &Look) {
 
 /// Prints an argument error in the format asked for, read from the raw arguments because
 /// parsing failed before the flags were understood.
-#[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own errors
 fn usage_error(e: &clap::Error) -> ExitCode {
     let raw: Vec<OsString> = std::env::args_os().collect();
     // Lossy, because `std::env::args` panics on an argument that is not valid Unicode, which is
@@ -105,7 +119,9 @@ fn usage_error(e: &clap::Error) -> ExitCode {
         Format::Text if look.color_err => {
             emit(std::io::stderr(), &e.render().ansi().to_string(), true);
         }
-        Format::Text => eprint!("{e}"),
+        Format::Text => {
+            let _ = write!(std::io::stderr(), "{e}");
+        }
         _ => print_error(&err, format, &look),
     }
     ExitCode::from(err.kind.exit_code())
@@ -168,7 +184,6 @@ fn one_line(e: &clap::Error) -> String {
     }
 }
 
-#[allow(clippy::print_stdout, clippy::print_stderr)] // the program prints its own results
 fn main() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -219,8 +234,12 @@ fn main() -> ExitCode {
                 let text = render(&out, format, &look);
                 if format == Format::Text {
                     emit(std::io::stdout(), &text, look.color_out);
-                } else {
-                    print!("{text}");
+                } else if let Err(e) = write_stdout(&text) {
+                    // In agent lines whatever the format, because they go to standard error and
+                    // JSON would go to the stream that just failed.
+                    let err = Error::io("cannot write the result to standard output", &e);
+                    print_error(&err, Format::Agent, &look);
+                    return ExitCode::from(err.kind.exit_code());
                 }
             }
             ExitCode::from(out.exit_code())

@@ -439,6 +439,9 @@ Bold marks answers and headings, dim marks secondary facts and cyan marks a comm
 
 **Exit codes.** `0` success; `1` failed (I/O, network, Git); `2` usage; `3` refused by a rule (not registered, not allowed, no yes, a dependency); `4` conflict (a merge conflict or a recorded conflict); `5` not found. `roj run` exits with the tool's own code once the tool has started; Roj's own refusals use `3`, and a refusal is told apart from a tool's own exit `3` by its error object (`kind`, `message`, `next`) on standard output with `--format json`, or the error and `next:` lines on standard error otherwise.
 
+A reader that closes the pipe early, such as a program that exits, changes nothing: the command ends with the exit code it would have had, and prints no message.
+When agent lines or JSON cannot be written for another reason, such as a full disk, the command says so on standard error as an `io` error in agent lines and exits `1`; an error that cannot be written keeps its own exit code.
+
 **Global flags.** `--profile <name>`, `--scope machine|project`, `--root <dir>` (project root; default the nearest ancestor with `roj.toml` or `.git`), `--format`, `--agent`, `--quiet`, `--no-color`.
 Environment: `ROJ_HOME`, `ROJ_FORMAT`, `ROJ_PROFILE`, `ROJ_WIDTH`, `NO_COLOR`, `CLICOLOR_FORCE`.
 
