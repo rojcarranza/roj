@@ -867,7 +867,7 @@ Next: roj ledger approve 01JF4Z --rev 1
 A project filter; the profile (default the current one), another profile, or all; a start date.
 **Output.**
 For each profile: projects, number of runs, hosts used, and the most used skills and tools with counts.
-**Failures.** `not-found` (an unknown profile); `io`; `parse` (a bad journal line is reported with its line number and skipped).
+**Failures.** `usage` (`--since` is not a date); `not-found` (an unknown profile); `io`; `parse` (a bad journal line is reported with its line number and skipped).
 **Agent output.**
 ```text
 profile: work  acme/web  runs: 14  hosts: copilot-vscode 12, claude-code 2
@@ -905,8 +905,9 @@ A `project` store records the same rule in `.roj/forget.jsonl`, which merges by 
 Git's history in the private repository keeps the removed lines, which `roj forget` says in its confirmation.
 **Built.**
 Times in the journal are UTC (`2026-12-14T09:14:02Z`); `--before` and `--since` take a date such as `2026-12-01`, read as midnight UTC.
+A date the calendar does not have, such as `2026-02-31`, is a `usage` error on both, and `forget` then removes nothing.
 `--closed` deletes the ledger files whose state is `done` or `stopped` and that nothing has touched for 30 days; the ledgers themselves arrive with the ledger piece.
-**Failures.** `usage` (no filter); `not-found`; `refused` (a `sync` profile's lines would be removed from this machine's shard now and from every other machine's at its next sync, and remain in the repository's Git history; needs `--yes` and says so); `network` (offline during the first pull: one line, nothing removed, exit `1`, because a removal the user asked for did not happen; offline after the rule is written: the error says the forget is recorded and not pushed, and the next `roj sync` sends it); `git` (authentication, or a push still rejected after the retry: the rule and this machine's removal stay in the clone and the next `roj sync` pushes them); `io` (a file cannot be read or written).
+**Failures.** `usage` (no filter, or `--before` is not a date); `not-found`; `refused` (a `sync` profile's lines would be removed from this machine's shard now and from every other machine's at its next sync, and remain in the repository's Git history; needs `--yes` and says so); `network` (offline during the first pull: one line, nothing removed, exit `1`, because a removal the user asked for did not happen; offline after the rule is written: the error says the forget is recorded and not pushed, and the next `roj sync` sends it); `git` (authentication, or a push still rejected after the retry: the rule and this machine's removal stay in the clone and the next `roj sync` pushes them); `io` (a file cannot be read or written).
 **Agent output.**
 ```text
 forgot: 41 lines  profile: work  project: acme/web

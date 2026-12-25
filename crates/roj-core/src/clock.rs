@@ -56,7 +56,10 @@ fn date_secs(date: &str) -> Option<i64> {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
-    Some(days_from_civil(year, month, day) * 86_400)
+    // A day past its month's end counts on into the next month, so only a date the calendar has
+    // comes back from its day count as it was given.
+    let days = days_from_civil(year, month, day);
+    (civil_from_days(days) == (year, month, day)).then_some(days * 86_400)
 }
 
 /// Seconds into the day of `time`, moved to UTC by its offset.
@@ -171,6 +174,30 @@ mod tests {
         assert_eq!(parse("2026-12-11"), Some(1_796_947_200));
         assert_eq!(parse("last tuesday"), None);
         assert_eq!(parse("2026-13-01"), None);
+    }
+
+    /// Source: issue #111: `roj forget --before 2026-02-31` read the date as March 3. Every
+    /// `YYYY-MM-DD` up to month 13 and day 32 is tried over the 400 years after which leap years
+    /// repeat. The calendar is the `jiff` crate's, and each of its days starts 86,400 seconds
+    /// after the one before.
+    #[test]
+    fn a_plain_date_is_read_exactly_when_the_calendar_has_it() {
+        // `date -u -d 1900-01-01 +%s`
+        let mut midnight = -2_208_988_800;
+        for year in 1900..2300 {
+            for month in 0..=13 {
+                for day in 0..=32 {
+                    let text = format!("{year}-{month:02}-{day:02}");
+                    let expected = jiff::civil::Date::new(year, month, day)
+                        .is_ok()
+                        .then_some(midnight);
+                    assert_eq!(parse(&text), expected, "{text}");
+                    if expected.is_some() {
+                        midnight += 86_400;
+                    }
+                }
+            }
+        }
     }
 
     #[test]
