@@ -92,8 +92,11 @@ jobs:
 
   # The tests and the install command run as one job so a run asks GitHub for one macOS
   # runner, not two: a second macOS job was often cancelled after 15 minutes for lack of one.
+  # Only on main: GitHub often has no Mac, and waiting for one held up every pull request.
+  # Before merge, scripts/mac-check.sh runs the same steps on an own Mac.
   macos:
     name: test and install command (macos-latest)
+    if: github.event_name == 'push'
     runs-on: macos-latest
     defaults:
       run:
@@ -110,7 +113,6 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      # The steps live in a script so another Mac can run the same ones when GitHub
-      # cancels this job for lack of a runner: scripts/mac-check.sh.
+      # The steps live in a script so scripts/mac-check.sh can run the same ones.
       - name: Tests, intent lines and install command
         run: scripts/macos-job.sh

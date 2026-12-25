@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the gate's macOS job on this Mac, for when GitHub cancels it for lack of a runner,
-# and prints the commit status that records the result.
+# Runs the gate's macOS job on this Mac, as every change needs before merge (GitHub runs
+# that job only on main), and prints the commit status that records the result.
 #
 # Usage: scripts/mac-check.sh [commit]
 # Exit: 0 the job passed, 1 it failed, 2 it could not run and there is nothing to record.
