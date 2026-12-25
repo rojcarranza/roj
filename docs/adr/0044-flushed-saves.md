@@ -25,7 +25,8 @@ The order of steps comes from a comparison with Blood's durable save; no code wa
 ## Alternatives considered
 
 - Flush only the file: the rename itself could still be lost, and with it the intent that must reach the disk before the moves it lists.
-- Write the intent less often, to flush less: a step done before it is written down could not be undone. Not needed at the measured cost.
+- Write the intent less often, to flush less: a step done before it is written down could not be undone.
+  Not needed at the measured cost.
 - A database: a new dependency for a few small files.
 
 ## Consequences
@@ -34,8 +35,10 @@ Each save waits for the disk, and `roj add` writes the intent before every step,
 
 Not covered:
 
-- Copied skill files are not flushed. Roj compares each skill with its lock, so a damaged copy shows as edited.
+- Copied skill files are not flushed.
+  Roj compares each skill with its lock, so a damaged copy shows as edited.
 - Moves of skill folders, and newly made folders, are not flushed into the folders that hold them.
 - Appends to the journal, the ledger and the forgotten list are not flushed, so a cut can lose or shorten their last lines.
 - A filesystem that refuses a flush makes the save fail.
-- No power was cut to test this. The tests check the order of the program's steps.
+- No power was cut to test this.
+  The tests check the order of the program's steps.
