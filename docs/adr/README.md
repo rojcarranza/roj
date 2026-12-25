@@ -32,7 +32,7 @@ All take effect when they merge.
 | [ADR-0022](0022-journal-jsonl.md) | The journal is JSON Lines under the standard file lock |
 | [ADR-0023](0023-mcp-mode-rmcp.md) | MCP mode uses `rmcp` and starts an async runtime only for `roj mcp` |
 | [ADR-0024](0024-releases-dist-one-installer.md) | Releases with `dist`, five targets, one shell installer, unsigned first |
-| [ADR-0025](0025-testing-and-gate.md) | Tests run the real program; every test names its intent; the gate has no AI step |
+| [ADR-0025](0025-testing-and-gate.md) | Tests run the real program; every test names its intent; the gate has no AI step (revised) |
 | [ADR-0026](0026-windows-specifics.md) | Windows: copy by default, forward slashes, plain paths |
 | [ADR-0027](0027-errors-and-logging.md) | Failures are typed values; `thiserror`, `anyhow`, `tracing` |
 | [ADR-0028](0028-rust-baseline.md) | Rust 1.100, edition 2024, minimum 1.95 |
