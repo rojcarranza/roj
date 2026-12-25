@@ -5,4 +5,5 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked
 scripts/check-intent.sh
+shellcheck scripts/*.sh .githooks/pre-push
 cargo deny check

@@ -1354,6 +1354,7 @@ Its first install is use, at the move from the old tool.
 6. The install command in Git Bash on the Windows runner, and in the Linux runner for the file WSL uses
 7. A check that the repository names no private repository, machine or employer (from a list kept outside the repository)
 8. A check that every test file names its intent
+9. `shellcheck` on the shell scripts and the push hook, on Linux
 
 When GitHub gives the macOS job no runner, `scripts/mac-check.sh` runs that job's steps on an own Mac before merge and records the result as a commit status.
 

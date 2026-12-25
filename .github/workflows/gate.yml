@@ -35,6 +35,13 @@ jobs:
         run: scripts/check-intent.sh
         shell: bash
 
+  # Its own Linux job: the Windows and macOS runner images do not promise shellcheck.
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck scripts/*.sh .githooks/pre-push
+
   deny:
     runs-on: ubuntu-latest
     steps:
