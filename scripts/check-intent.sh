@@ -5,7 +5,7 @@ set -euo pipefail
 files=$(find crates/*/tests -name '*.rs' ! -name main.rs ! -name support.rs | sort)
 status=0
 for f in $files; do
-  if ! head -n 5 "$f" | grep -q "Intent:"; then
+  if ! grep -q "Intent:" < <(head -n 5 "$f"); then
     echo "$f: no 'Intent:' line in its first five lines" >&2
     status=1
   fi
