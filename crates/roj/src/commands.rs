@@ -36,7 +36,7 @@ use handoff::HandoffCmd;
 use ledger::LedgerCmd;
 use roj_core::{Ask, Ctx, Error, Kind, Output, harmless, harmless_lines};
 use std::fmt::Write as _;
-use std::io::{IsTerminal, Write};
+use std::io::{BufRead, IsTerminal, Write};
 use tool::ToolCmd;
 
 #[derive(clap::Subcommand)]
@@ -237,12 +237,26 @@ fn profile_override(cli: &Cli) -> Option<String> {
 struct Terminal;
 
 impl Terminal {
-    fn read_line() -> Option<String> {
-        let _ = std::io::stderr().flush();
-        let mut answer = String::new();
-        std::io::stdin().read_line(&mut answer).ok()?;
-        Some(answer.trim().to_string())
+    fn answer(question: &str) -> Option<String> {
+        let stdin = std::io::stdin();
+        if !stdin.is_terminal() {
+            return None;
+        }
+        // Standard error, so a result read from standard output stays whole.
+        answer_to(question, &mut std::io::stderr(), &mut stdin.lock())
     }
+}
+
+/// Puts `question` on `out` and reads one line of answer. A question that could not be written
+/// whole gets no answer and none is read: nobody knows what a yes would be to, and waiting for
+/// one would look like a hang.
+fn answer_to(question: &str, out: &mut impl Write, input: &mut impl BufRead) -> Option<String> {
+    out.write_all(question.as_bytes())
+        .and_then(|()| out.flush())
+        .ok()?;
+    let mut answer = String::new();
+    input.read_line(&mut answer).ok()?;
+    Some(answer.trim().to_string())
 }
 
 fn yes_no_text(summary: &str, question: &str) -> String {
@@ -258,24 +272,15 @@ fn choice_text(question: &str, options: &[String]) -> String {
     text
 }
 
-// The questions are the program's own terminal output, kept off standard output so a result
-// read from it stays whole.
-#[allow(clippy::print_stderr)]
 impl Ask for Terminal {
     fn confirm(&mut self, summary: &str, question: &str) -> bool {
-        if !std::io::stdin().is_terminal() {
-            return false;
-        }
-        eprint!("{}", yes_no_text(summary, question));
-        Self::read_line().is_some_and(|a| a.eq_ignore_ascii_case("y"))
+        Self::answer(&yes_no_text(summary, question)).is_some_and(|a| a.eq_ignore_ascii_case("y"))
     }
 
     fn choose(&mut self, question: &str, options: &[String]) -> Option<usize> {
-        if !std::io::stdin().is_terminal() {
-            return None;
-        }
-        eprint!("{}", choice_text(question, options));
-        let picked: usize = Self::read_line()?.parse().ok()?;
+        let picked: usize = Self::answer(&choice_text(question, options))?
+            .parse()
+            .ok()?;
         picked.checked_sub(1).filter(|n| *n < options.len())
     }
 }
@@ -285,7 +290,57 @@ mod tests {
     //! Intent: issue #74, text from a fetched repository never reaches a terminal as control
     //! characters; a question names its scripts and skills. Layer: unit, because the text of a
     //! question is a function of its words.
-    use super::{choice_text, yes_no_text};
+    //! Intent: a question roj cannot write to standard error counts as a no (found while fixing
+    //! issue #78). Layer: unit, because only a stand-in stream fails at a chosen byte.
+    use super::{answer_to, choice_text, yes_no_text};
+    use std::io::{self, Write};
+
+    /// A stream that takes `room` bytes, then fails; `lost_in_flush` fails only once the bytes
+    /// it took are flushed.
+    struct FailsAfter {
+        room: usize,
+        lost_in_flush: bool,
+    }
+
+    impl Write for FailsAfter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.room == 0 {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            let taken = buf.len().min(self.room);
+            self.room -= taken;
+            Ok(taken)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            if self.lost_in_flush {
+                return Err(io::ErrorKind::StorageFull.into());
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_question_cut_short_at_any_byte_takes_no_answer_and_reads_none() {
+        let question = yes_no_text(
+            "Add to OPINIONS.md for profile work: I prefer small pull requests",
+            "Write it?",
+        );
+        let ask = |room, lost_in_flush| {
+            let mut typed = "y\n".as_bytes();
+            let mut out = FailsAfter {
+                room,
+                lost_in_flush,
+            };
+            let answer = answer_to(&question, &mut out, &mut typed);
+            (answer, typed)
+        };
+        for room in 0..question.len() {
+            assert_eq!(ask(room, false), (None, "y\n".as_bytes()), "{room} bytes");
+        }
+        assert_eq!(ask(question.len(), true), (None, "y\n".as_bytes()), "flush");
+        assert_eq!(ask(question.len(), false), (Some("y".into()), &b""[..]));
+    }
 
     #[test]
     fn a_question_writes_out_the_control_characters_of_what_it_names() {

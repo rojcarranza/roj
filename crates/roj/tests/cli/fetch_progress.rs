@@ -41,25 +41,14 @@ fn plain(mut cmd: std::process::Command) -> std::process::Command {
 #[cfg(unix)]
 fn run_on_terminal(mut cmd: std::process::Command, format: &str, args: &[&str]) -> Ran {
     use std::io::{Read, Write};
-    use std::os::unix::ffi::OsStrExt;
     use std::process::Stdio;
 
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
     // Written to the terminal once roj has exited, so every byte before it is roj's.
     const END: &[u8] = b"<end of roj's standard error>";
-    let master_fd = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).expect("no pseudo-terminal");
-    grantpt(&master_fd).unwrap();
-    unlockpt(&master_fd).unwrap();
-    let name = ptsname(&master_fd, Vec::new()).unwrap();
-    let slave = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(std::ffi::OsStr::from_bytes(name.to_bytes()))
-        .unwrap();
+    let (mut master, slave) = pseudo_terminal();
     // macOS drops what is still unread on a terminal when the last descriptor of its far end
     // closes, where Linux keeps it, so this copy stays open until the reader has everything.
     let mut far_end = slave.try_clone().unwrap();
-    let mut master = std::fs::File::from(master_fd);
     // Reading while roj runs means a long run cannot fill the terminal and block roj.
     let reader = std::thread::spawn(move || {
         let mut got = Vec::new();

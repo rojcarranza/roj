@@ -262,7 +262,7 @@ mod tests {
     //! collections that need a yes (superpowers, anthropic, kun) are asked as one question,
     //! `--yes` asks none, and with no terminal every answer stays no.
     //! Layer: unit, because the pack's commits exist only upstream (an end-to-end fixture cannot
-    //! register them) and a terminal answer cannot be driven end to end.
+    //! register them).
     use super::*;
     use crate::commands::starter::StarterRow;
 

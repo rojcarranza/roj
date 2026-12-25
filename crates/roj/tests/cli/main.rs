@@ -38,5 +38,6 @@ mod sync_forget;
 mod text_view;
 mod text_view_rest;
 mod tools;
+mod unshown_question;
 mod update;
 mod usage_errors;
