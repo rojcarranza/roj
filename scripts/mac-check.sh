@@ -31,7 +31,7 @@ base=$(git rev-parse --verify origin/main)
 start=$PWD
 scratch=$(mktemp -d)
 tree="$scratch/roj"
-# shellcheck disable=SC2329 # the EXIT trap calls it
+# shellcheck disable=SC2317,SC2329 # the EXIT trap calls it; 0.9.0, as in Ubuntu 24.04, reports SC2317
 cleanup() {
   cd "$start"
   git worktree remove --force "$tree" >/dev/null 2>&1 || true
