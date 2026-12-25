@@ -15,6 +15,10 @@ pub(crate) struct Args {
     /// The host agent asking, such as claude-code or copilot-vscode
     #[arg(long, env = "ROJ_HOST")]
     host: Option<String>,
+    /// Update the followed sources first, within five seconds; without it, route reads only
+    /// this computer
+    #[arg(long)]
+    refresh: bool,
 }
 
 impl Args {
@@ -24,6 +28,7 @@ impl Args {
             kind: self.kind.clone(),
             limit: self.limit,
             host: self.host.clone(),
+            refresh: self.refresh,
         }
     }
 }

@@ -488,9 +488,10 @@ A command whose subcommand is required, run with nothing after it, gets the same
 
 ### `roj add`
 
-`roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--yes]`
+`roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--follow|--no-follow] [--yes]`
 
 **Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
+**Following** (ADR-0045). `--follow` writes `follow = true` on the source's line, for a new or a registered source; `--no-follow` removes it, and neither leaves it as it is. Only the computer's `roj.toml` can follow (`usage` with `--project`), and only a source registered whole (`usage` with a named skill). The result carries `follow` when the source is followed.
 **Output.**
 The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job; with `--adopt`, the adopted skill, its folder, the base and its state.
 A skill's licence comes from the licence file nearest its folder: its own folder first, then each folder above it up to the repository root, and `none` when no folder on the way holds one; a collection's tools read theirs from `tools/` the same way.
@@ -593,7 +594,7 @@ The journal is never touched, and `roj remove --undo` restores the removal.
 **Inputs.**
 Scope (default `all`), an optional state filter, `--tools` to list tools.
 **Output.**
-Each registered skill: source-qualified name, source, commit, scope, state and description.
+Each registered skill: source-qualified name, source, commit, scope, state and description; `followed` is true on the skills of a source the computer keeps current (ADR-0045).
 Machine and project scopes are shown separately, the project's first.
 A skill registered in both scopes at different commits names the other scope's commit on each of its rows (`held_elsewhere`).
 `--tools` adds each tool as `roj tool list` shows it.
@@ -685,6 +686,7 @@ Each skill it wrote is listed with the files upstream changed (`changed_upstream
 The tools of a collection registered whole are compared too: each added, changed or gone tool is listed with the changed lines of its entry and script, a new or changed script needs the same yes, none runs, and a changed script that was allowed is named as having lost its allow (the allow names the old hash).
 Line endings are made equal before the merge, and a merged file keeps the line endings of the user's copy.
 Skills the source no longer has are listed as gone and keep their lock line; new skills of a source registered whole are added.
+`roj route --refresh` runs this update for followed sources, and is refused nothing that needs a yes (ADR-0045). A skill edited, or a source's line changed, between the plan and the write stops the write with `conflict`.
 State is saved first for `--undo`, which refuses with `conflict` if a skill changed since the update, and keeps a copy edited after the update aside instead of deleting it.
 **Failures.** `conflict` (a merge conflict: writes nothing for that skill, names the file and offers `--resolve`; exit `4`; the other skills still update and the run still exits `4`; with `--strict` the update stops and nothing changes); `git`; `refused` (changed scripts and no terminal to confirm, without `--yes`); `usage` (`--resolve` without one skill). `--undo` with nothing saved: `not-found`.
 **Agent output.**
@@ -707,7 +709,7 @@ next: roj list
 
 ### `roj route`
 
-`roj route "<need>" [--kind <kind>] [--limit <n>]`
+`roj route "<need>" [--kind <kind>] [--limit <n>] [--refresh]`
 
 **Inputs.**
 The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
@@ -715,7 +717,15 @@ The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `revi
 Ranks every registered skill and tool by BM25 over name, description and job, then lifts skills used in this project in the current profile, weighing the outcome (a run that ended `done` lifts most, `partial` less, `dropped` lowers the skill), and skills named by the current preference order.
 Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, `ask` (the effective setting for when Roj waits for a yes, the strictest of the project's and the machine's), and `next:`.
 Reads only the current profile's journal.
-Works offline; calls no model.
+Without `--refresh` it works offline; it calls no model.
+**Named skills** (ADR-0045).
+A need that names registered skills returns them in `named`, with them as the only candidates, no playbook and `next: roj load <names>`.
+A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before it; hyphens may be spaces in the last three.
+A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
+**Refresh** (ADR-0045).
+`--refresh` first updates the sources the computer's `roj.toml` follows, as `roj update` would and with its undo record, changed scripts included, within five seconds.
+The result's `refresh` line says what changed, which edited copy was kept or why nothing was refreshed; it is absent when there is nothing to say.
+A refresh never fails the route.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest).
 An empty registry is success with `none_fits: true` and `next: roj add`.
 **Built.**
@@ -723,7 +733,8 @@ An empty registry is success with `none_fits: true` and `next: roj add`.
 Ranking is the `bm25` crate with its English tokenizer over each skill's name, description and job; an item that shares no word with the need is left out, so an unrelated need answers `none_fits: true`.
 The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
 A step names the skill that its job's preference gives, else the registered skill named like the job, else the best text match.
-Offline: routing reads local files and one local Git setting (the project's `origin`), and starts no fetch.
+A followed skill fills a step only by preference or by the step's name.
+Offline without `--refresh`: routing reads local files and one local Git setting (the project's `origin`), and starts no fetch.
 
 **Agent output.**
 ```text
@@ -984,7 +995,7 @@ checks-proposed[3]: format, lint, test  confirm with --yes
 
 **Inputs.** `--fix` repairs what has one safe fix: a `behind` copy moved forward, a `missing` copy refetched, an `unmanaged` copy removed, each after a backup.
 **Output.**
-The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open.
+The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open; the followed sources (`followed`), with a warning for a follow in a project's `roj.toml` or on a source no longer registered whole (ADR-0045).
 Tools and jobs are checked once every scope's files read; an unreadable one is reported first.
 **Failures.** `parse`; `io`; exit `0` when only warnings, `1` when any error is found.
 **Agent output.**
@@ -1039,7 +1050,7 @@ next: show the plan and wait for a yes
 **Inputs.**
 None; speaks MCP over standard input and output.
 **Output.**
-Four tools, `route`, `load`, `done` and `run`. `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
+Four tools, `route`, `load`, `done` and `run`. `route` refreshes the followed sources first, as `roj route --refresh` does (ADR-0045). `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
 No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
 Roj connects to no other MCP server.
 A current-thread async runtime starts only for this command.

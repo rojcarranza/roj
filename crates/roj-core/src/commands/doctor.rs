@@ -5,11 +5,12 @@ use crate::atomic_file;
 use crate::clock;
 use crate::error::Result;
 use crate::fetch::{self, Rev};
+use crate::follow;
 use crate::jobs;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
-use crate::paths::{Scope, display};
+use crate::paths::{Scope, ScopeKind, display};
 use crate::profile::{self, StoreKind};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
@@ -93,7 +94,14 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         Vec::new()
     };
 
+    let followed = if all_read {
+        followed_rows(ctx, &mut warnings)?
+    } else {
+        Vec::new()
+    };
+
     Ok(DoctorResult {
+        followed,
         system: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
         git,
         hosts: host_folders().iter().map(|h| display(h)).collect(),
@@ -109,6 +117,30 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
             next_step
         },
     })
+}
+
+/// The followed sources, and a warning for a `follow` line that does nothing.
+fn followed_rows(ctx: &Ctx, warnings: &mut Vec<String>) -> Result<Vec<String>> {
+    for scope in ctx.scopes() {
+        for s in Manifest::load(&scope.manifest)?.sources() {
+            if !s.follow {
+                continue;
+            }
+            if scope.kind == ScopeKind::Project {
+                warnings.push(format!(
+                    "follow on {} in {} is ignored: only the computer's own roj.toml can follow a source",
+                    s.name,
+                    display(&scope.manifest)
+                ));
+            } else if !s.whole() {
+                warnings.push(format!(
+                    "{} is not followed: following needs the whole collection; roj remove it, then roj add {} --follow",
+                    s.name, s.repo
+                ));
+            }
+        }
+    }
+    Ok(follow::sources(ctx)?.into_iter().map(|s| s.name).collect())
 }
 
 /// Tools that cannot start, jobs with several candidates and no preference, and preferences
@@ -184,6 +216,9 @@ pub struct DoctorResult {
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
     pub fixed: Vec<String>,
+    /// The sources `roj route --refresh` keeps current.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub followed: Vec<String>,
     /// Each profile's journal store and, for one that syncs, when it last did.
     pub memory: Vec<MemoryRow>,
     /// The way out of the first problem: `--fix` when it can repair one and did not run.
@@ -309,6 +344,9 @@ impl Report for DoctorResult {
             };
             pairs.push((if n == 0 { "Memory" } else { "" }, text));
         }
+        if !self.followed.is_empty() {
+            pairs.push(("Followed", self.followed.join(", ")));
+        }
         v.pairs(pairs);
         if let Some(n) = self.next() {
             v.next(n, None);
@@ -334,6 +372,9 @@ impl Report for DoctorResult {
             })
             .collect();
         lines.push(format!("memory[{}]: {}", memory.len(), memory.join(", ")));
+        if !self.followed.is_empty() {
+            lines.push(format!("followed: {}", self.followed.join(", ")));
+        }
         if !self.fixed.is_empty() {
             lines.push(format!("fixed[{}]:", self.fixed.len()));
             lines.extend(self.fixed.iter().map(|f| format!("  {f}")));

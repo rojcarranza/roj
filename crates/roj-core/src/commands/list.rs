@@ -3,6 +3,7 @@
 
 use crate::commands::tool::ToolRow;
 use crate::error::Result;
+use crate::follow;
 use crate::output::Report;
 use crate::paths::ScopeKind;
 use crate::registry::{Ctx, short, skills_in};
@@ -24,6 +25,7 @@ pub fn list(ctx: &Ctx, args: &ListArgs) -> Result<ListResult> {
     for scope in ctx.scopes() {
         every.extend(skills_in(ctx, &scope)?);
     }
+    let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
     // One skill at two commits in two scopes: inside the project the project's pin applies,
     // and each row says what the other scope holds (architecture, conflicts).
     let elsewhere = |r: &crate::registry::SkillInfo| {
@@ -46,6 +48,7 @@ pub fn list(ctx: &Ctx, args: &ListArgs) -> Result<ListResult> {
             repo: r.repo.clone(),
             commit: r.commit.clone(),
             scope: r.scope,
+            followed: r.scope == ScopeKind::Machine && followed.contains(&r.source),
             state: r.state,
             description: r.description.clone(),
             held_elsewhere: elsewhere(r),
@@ -80,6 +83,9 @@ pub struct SkillRow {
     pub repo: String,
     pub commit: Option<String>,
     pub scope: ScopeKind,
+    /// `roj route --refresh` keeps its source current.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub followed: bool,
     pub state: State,
     pub description: String,
     pub path: String,
@@ -91,6 +97,19 @@ pub struct SkillRow {
 pub struct HeldElsewhere {
     pub scope: ScopeKind,
     pub commit: Option<String>,
+}
+
+/// A source's heading, noting the one commit its rows share and whether it is followed.
+fn section(v: &mut View, source: &str, commit: Option<&str>, rows: &[&SkillRow]) {
+    let mut note: Vec<&str> = commit.into_iter().collect();
+    if rows.iter().any(|r| r.followed) {
+        note.push("followed");
+    }
+    if note.is_empty() {
+        v.section(source);
+    } else {
+        v.section_noted(source, note.join(", "));
+    }
 }
 
 impl Report for ListResult {
@@ -138,10 +157,7 @@ impl Report for ListResult {
             let same = rows
                 .iter()
                 .all(|r| r.commit.as_deref().map(short) == commit);
-            match commit.filter(|_| same) {
-                Some(c) => v.section_noted(source, c),
-                None => v.section(source),
-            };
+            section(v, source, commit.filter(|_| same), &rows);
             v.table(
                 rows.iter()
                     .map(|r| {
@@ -212,6 +228,9 @@ impl Report for ListResult {
                     h.scope.name(),
                     h.commit.as_deref().map_or("-", short)
                 );
+            }
+            if r.followed {
+                line.push_str("  followed");
             }
             let _ = write!(line, "  {}", r.description);
             lines.push(line);

@@ -9,7 +9,7 @@ The eighth, `FirstMate`, came later and asks whether `/roj` and the separate `/f
 ## Rerun them
 
 ```sh
-scripts/check-models.sh                 # all 31 configs, a few minutes
+scripts/check-models.sh                 # all 41 configs, a few minutes
 scripts/check-models.sh RojLedger       # any config whose name contains the text
 ```
 
@@ -19,7 +19,7 @@ It exits non-zero and prints TLC's trace when an invariant fails.
 It is not part of the gate: the sync model alone has 11.9 million states.
 The `models` workflow (`.github/workflows/models.yml`) runs it nightly and on request.
 
-Eleven configs named `*.probe-*.cfg` are reachability probes.
+Fourteen configs named `*.probe-*.cfg` are reachability probes.
 Each states an order the fixed model must still be able to reach, such as both registry commands finishing, so TLC must report a violation; the script fails a probe that passes, because a model that stops making progress would otherwise pass every invariant.
 
 ## What each model checks
@@ -30,7 +30,7 @@ Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
 | Model | Configs | Part of Roj | Bad orders found in the as-built form | Fix it models |
 | --- | --- | --- | --- | --- |
 | `RojSync` | `RojSync.fixed` | `roj sync`, `roj forget --project`, notes | A forgotten run comes back from another computer; forget misses a run not yet pushed; a hand-deleted note line comes back | Synced forget rules each computer applies to its own shard, per-line notes merge keeping this computer's deletions, no `reset --hard` (found from code and Git, outside the model: the project store's `merge=union` brings a forgotten line back, and `git reset --hard` drops hand edits) |
-| `RegistryRace` | `RegistryRace.fixed-*` (seven scenarios) | `roj add`, `update`, `update --undo`, `remove` | Two commands at once both say ok but the slower saves a stale `roj.toml` and `roj.lock`; a kill between install and lock save leaves a skill unmanaged, behind or missing | A registry lock with a re-read under it, plus an intent record the next command rolls back |
+| `RegistryRace` | `RegistryRace.fixed-*` (fourteen scenarios) | `roj add`, `update`, `update --undo`, `remove`, `route --refresh` | Two commands at once both say ok but the slower saves a stale `roj.toml` and `roj.lock`; a kill between install and lock save leaves a skill unmanaged, behind or missing | A registry lock with a re-read under it, plus an intent record the next command rolls back |
 | `ToolAllowRun` | `ToolAllowRun.fixed` | `roj run`, `tool allow`, `update --yes`, `update --undo` | `roj run` checks the hash then runs by path, so an update in between runs an unallowed version; an allow covers whatever is stored now; undo does not restore an allow | Run a checked private copy, `allow --version`, keep allows in the undo record |
 | `RojLedger` | `RojLedger.fixed-one-writer`, `RojLedger.fixed-two-writers` | The run ledger and its journal | A background `roj check` saves a stale copy and reopens a stopped or dropped run; `approve` records the current revision, not the one read; an approved run cannot be stopped; `done` writes the journal before the ledger | A lock or version on every save, `approve --rev N`, ledger first, `approved` to `stopped` |
 | `RojHandoff` | `RojHandoff.fixed-crash-FALSE`, `RojHandoff.fixed-crash-TRUE` | `roj handoff` to the app | `record` is refused once the app quits, so a sent handoff has no journal line; a record can be dropped; a handoff can be sent twice | A begin line, a record that does not need the app, reading the card list before a resend |
@@ -43,6 +43,10 @@ It also assumes that Claude follows a skill's text once it starts it.
 The listener's half is tied to the code by a test in `voice/roj-voice/src/run.rs`: every call toward the first mate needs a typed yes.
 One known double send stays: with the listener run in a terminal, one dictated request reaches both the chat and the listener, and a typed yes in each sends it twice.
 `FirstMate.fixed-terminal` therefore leaves out the sent-once rule, and `FirstMate.probe-terminal-Once` shows that order.
+
+The `Refresh*` setups of `RegistryRace` check the refresh of followed sources ([ADR 0045](../adr/0045-follow-and-run-named-skills.md)), one refresh against one other command or a person's edits: it never writes a source that is not followed, and it loses no edit and no other command's registration.
+A person takes no lock, so an edit saved after the refresh's last look and before its move goes into the undo record, not the working copy; `RegistryRace.probe-RefreshEdit-NeverEditedLate` shows that order, and `roj update --undo` brings the edit back until a later update replaces the record.
+The tests in `crates/roj/tests/cli/follow.rs` hold the real program at the same points.
 
 ## Limits
 

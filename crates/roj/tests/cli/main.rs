@@ -11,6 +11,7 @@ mod closed_pipe;
 mod conflicts;
 mod durable;
 mod fetch_progress;
+mod follow;
 mod harmless_text;
 mod history;
 mod hosts;

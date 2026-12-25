@@ -391,6 +391,8 @@ struct SourceRecord {
     repo: String,
     git_ref: Option<String>,
     skills: Vec<String>,
+    #[serde(default)]
+    follow: bool,
 }
 
 fn undo_dir(ctx: &Ctx, scope: &Scope) -> PathBuf {
@@ -591,6 +593,7 @@ fn remove_in_scope(
                 repo: src.repo.clone(),
                 git_ref: src.git_ref.clone(),
                 skills: src.skills.clone(),
+                follow: src.follow,
             })
             .collect(),
     };
@@ -853,6 +856,11 @@ fn undo_scope(
                 repo: original.repo.clone(),
                 git_ref: original.git_ref.clone(),
                 skills,
+                // A later `--no-follow` stands: the record only speaks for a line that
+                // the removal dropped.
+                follow: manifest
+                    .source(&original.name)
+                    .map_or(original.follow, |c| c.follow),
             })?;
         }
         lock.save(&scope.lock)?;

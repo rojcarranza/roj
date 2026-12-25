@@ -16,6 +16,7 @@ Skills pile up across collections, machines and projects, so agents load too man
 Roj keeps one registry of them and one short list per request.
 
 - **One short list.** `roj route` offers at most five skills for a need, offline, with no model call, and one `/roj` skill is all the agent lists.
+- **Your skills by name.** `/roj verify-code` runs that skill alone, and a repository you follow (`roj add <source> --follow`) stays current as `/roj` routes, scripts included.
 - **Your edits survive.**
   Each skill is pinned at a commit, an untouched copy sits beside yours, and `roj update` merges upstream's changes into your edited copy.
 - **No name clashes.**

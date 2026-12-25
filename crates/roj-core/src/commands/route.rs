@@ -1,14 +1,17 @@
 //! `roj route`: a short list of the skills and tools that fit a need, with reasons, the
 //! playbook that fits, and the honest answer that nothing fits (tech spec, `roj route`).
 //!
-//! It reads files on this machine only: no network, no model. A skill's text match is lifted
-//! by what ended well in this project and profile, and by the preferences that apply.
+//! It calls no model, and reads only this machine unless asked to refresh the followed sources
+//! first (ADR-0045). A skill's text match is lifted by what ended well in this project and
+//! profile, and by the preferences that apply. A skill the ask names is the whole plan.
 
 use crate::error::{Error, Kind, Result};
+use crate::follow;
 use crate::infinitary;
 use crate::jobs::{self, Preference};
 use crate::journal::{self, Journal};
 use crate::manifest::Manifest;
+use crate::naming::{self, Named};
 use crate::output::Report;
 use crate::paths::ScopeKind;
 use crate::playbook::{self, Playbook};
@@ -19,7 +22,7 @@ use crate::state::State;
 use crate::tool;
 use crate::view::{Cell, Mark, Row, View};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use super::ledger::{ask_strictness, strictest};
@@ -30,6 +33,8 @@ pub struct RouteArgs {
     pub kind: Option<String>,
     pub limit: usize,
     pub host: Option<String>,
+    /// Update the followed sources before routing.
+    pub refresh: bool,
 }
 
 /// How a skill's past runs in this project move its place: a run that ended `done` lifts
@@ -101,6 +106,15 @@ pub struct RouteResult {
     pub project: String,
     pub host: String,
     pub profile: String,
+    /// What the refresh did or could not do, when there is something to say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh: Option<String>,
+    /// The registered skills the ask names; they are the plan, so no playbook is offered.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub named: Vec<String>,
+    /// Named skills that share a name across sources, one of which the person must pick.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ask_which: Vec<String>,
     pub playbook: Option<PlaybookPick>,
     pub candidates: Vec<Candidate>,
     pub tools: Vec<ToolCandidate>,
@@ -128,6 +142,11 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let profile = profile::current(ctx)?;
     let memory = profile::memory(ctx, &profile)?;
     let project = journal::project_id(ctx);
+    let refresh = if args.refresh {
+        follow::refresh(ctx)
+    } else {
+        None
+    };
 
     let skills = registered_skills(ctx)?;
     let prefs = jobs::preferences(ctx)?;
@@ -155,10 +174,17 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
             .then_with(|| a.name.cmp(&b.name))
     });
     candidates.truncate(limit);
+    let Named {
+        skills: named,
+        ask_which,
+    } = naming::named(&args.need, &skills, &prefs);
+    if !named.is_empty() {
+        candidates = named_candidates(&named, &skills, &args.need, &prefs, &uses);
+    }
 
     // Playbook and kind
     let books = playbook::all(ctx)?;
-    let book = pick_playbook(&books, args.kind.as_deref(), &args.need);
+    let book = pick_playbook(&books, args.kind.as_deref(), &args.need).filter(|_| named.is_empty());
     let kind = args
         .kind
         .clone()
@@ -167,7 +193,8 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
                 .filter(|n| KINDS.contains(&n.as_str()))
         })
         .unwrap_or_else(|| "other".into());
-    let playbook = book.map(|b| playbook_pick(b, &skills, &prefs, &uses));
+    let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
+    let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses));
     let playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
     if let Some(p) = &playbook {
         for c in &mut candidates {
@@ -179,25 +206,23 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let tools = candidate_tools(ctx, &args.need, limit)?;
 
     let none_fits = candidates.is_empty() && tools.is_empty() && playbook.is_none();
-    let next_step = if let Some(first) = playbook
-        .as_ref()
-        .and_then(|p| p.steps.iter().find_map(|s| s.skill.clone()))
-        .or_else(|| candidates.first().map(|c| c.name.clone()))
-    {
-        format!("roj load {first}")
-    } else if let Some(t) = tools.first() {
-        format!("roj show {}", t.name)
-    } else if skills.is_empty() {
-        "roj add <source>".into()
-    } else {
-        "answer without a skill, and say that none fits".into()
-    };
+    let next_step = next_step(
+        &ask_which,
+        &named,
+        playbook.as_ref(),
+        &candidates,
+        &tools,
+        skills.is_empty(),
+    );
     Ok(RouteResult {
         need: args.need.clone(),
         kind,
         project,
         host: infinitary::resolve_host(args.host.as_deref()),
         profile,
+        refresh,
+        named,
+        ask_which,
         playbook,
         candidates,
         tools,
@@ -205,6 +230,59 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         ask: strictest(ctx, Manifest::ask, ask_strictness)?.unwrap_or_else(|| "chains".into()),
         next_step,
     })
+}
+
+/// The one command to run after this answer.
+fn next_step(
+    ask_which: &[String],
+    named: &[String],
+    playbook: Option<&PlaybookPick>,
+    candidates: &[Candidate],
+    tools: &[ToolCandidate],
+    nothing_registered: bool,
+) -> String {
+    if !ask_which.is_empty() {
+        format!("ask which one to run: {}", ask_which.join(" or "))
+    } else if !named.is_empty() {
+        format!("roj load {}", named.join(" "))
+    } else if let Some(first) = playbook
+        .and_then(|p| p.steps.iter().find_map(|s| s.skill.clone()))
+        .or_else(|| candidates.first().map(|c| c.name.clone()))
+    {
+        format!("roj load {first}")
+    } else if let Some(t) = tools.first() {
+        format!("roj show {}", t.name)
+    } else if nothing_registered {
+        "roj add <source>".into()
+    } else {
+        "answer without a skill, and say that none fits".into()
+    }
+}
+
+/// The named skills as candidates, in the order the ask names them, however their text matches.
+fn named_candidates(
+    named: &[String],
+    skills: &[SkillInfo],
+    need: &str,
+    prefs: &[Preference],
+    uses: &BTreeMap<String, Uses>,
+) -> Vec<Candidate> {
+    named
+        .iter()
+        .filter_map(|name| skills.iter().find(|s| s.name == *name))
+        .map(|s| {
+            let text = format!("{} {}", words_of_name(&s.name), s.description);
+            let ranked = rank(&[text], need)
+                .into_iter()
+                .next()
+                .unwrap_or(rank::Ranked {
+                    index: 0,
+                    score: 0.0,
+                    share: 0.0,
+                });
+            candidate(s, &ranked, prefs, uses)
+        })
+        .collect()
 }
 
 /// Every registered skill whose files can be read, the project's copy first.
@@ -325,6 +403,7 @@ fn pick_playbook<'a>(
 fn playbook_pick(
     book: &Playbook,
     skills: &[SkillInfo],
+    followed: &BTreeSet<String>,
     prefs: &[Preference],
     uses: &BTreeMap<String, Uses>,
 ) -> PlaybookPick {
@@ -333,7 +412,7 @@ fn playbook_pick(
         .iter()
         .enumerate()
         .map(|(i, step)| {
-            let pick = skill_for_job(&step.job, skills, prefs);
+            let pick = skill_for_job(&step.job, skills, followed, prefs);
             StepPick {
                 n: i + 1,
                 job: step.job.clone(),
@@ -358,10 +437,13 @@ fn playbook_pick(
 
 /// The skill that does a job: the preference order first (the project's file, the profile,
 /// the general pick), else a registered skill named like the job, else the best text match
-/// for what the job is. The starter pack that follows the preferences arrives with piece 10.
+/// for what the job is. A followed skill is never picked by text match: the person's own
+/// skills are asked for by name, and a playbook step must not take one on a likeness of words.
+/// The starter pack that follows the preferences arrives with piece 10.
 fn skill_for_job(
     job: &str,
     skills: &[SkillInfo],
+    followed: &BTreeSet<String>,
     prefs: &[Preference],
 ) -> Option<(String, String)> {
     if let Some(p) = jobs::preferred(prefs, job)
@@ -372,6 +454,10 @@ fn skill_for_job(
     if let Some(s) = skills.iter().find(|s| s.skill == job) {
         return Some((s.name.clone(), "named like the job".into()));
     }
+    let skills: Vec<&SkillInfo> = skills
+        .iter()
+        .filter(|s| !(s.scope == ScopeKind::Machine && followed.contains(&s.source)))
+        .collect();
     let texts: Vec<String> = skills
         .iter()
         .map(|s| format!("{} {}", words_of_name(&s.name), s.description))
@@ -458,6 +544,16 @@ impl Report for RouteResult {
     fn view(&self, v: &mut View) {
         let also: Vec<&Candidate> = self.candidates.iter().filter(|c| !c.in_playbook).collect();
         match &self.playbook {
+            None if !self.named.is_empty() => {
+                v.answer(
+                    Mark::Plain,
+                    if self.ask_which.is_empty() {
+                        format!("You named {}", self.named.join(", "))
+                    } else {
+                        format!("Which one: {}", self.ask_which.join(" or "))
+                    },
+                );
+            }
             Some(p) => {
                 v.answer(
                     Mark::Plain,
@@ -531,6 +627,9 @@ impl Report for RouteResult {
         context.push(format!("profile {}", self.profile));
         context.extend(ask.map(str::to_string));
         v.context(context.join(" · "));
+        if let Some(line) = &self.refresh {
+            v.context(line.clone());
+        }
         // "Answer without a skill" is advice to the agent; a person has nothing to run.
         if !self.none_fits {
             v.next(self.next_step.clone(), None);
@@ -542,6 +641,15 @@ impl Report for RouteResult {
             "kind: {}  project: {}  host: {}  profile: {}  ask: {}",
             self.kind, self.project, self.host, self.profile, self.ask
         )];
+        if let Some(line) = &self.refresh {
+            lines.push(format!("refresh: {line}"));
+        }
+        if !self.named.is_empty() {
+            lines.push(format!("named: {}", self.named.join(" ")));
+        }
+        if !self.ask_which.is_empty() {
+            lines.push(format!("ask_which: {}", self.ask_which.join(" ")));
+        }
         if let Some(p) = &self.playbook {
             lines.push(format!("playbook: {} ({} steps)", p.name, p.steps.len()));
             for s in &p.steps {
@@ -605,6 +713,9 @@ mod tests {
             project: String::new(),
             host: String::new(),
             profile: "default".into(),
+            refresh: None,
+            named: Vec::new(),
+            ask_which: Vec::new(),
             playbook: None,
             candidates: Vec::new(),
             tools: Vec::new(),

@@ -67,7 +67,7 @@ fn tools() -> Vec<Tool> {
     vec![
         Tool::new(
             "route",
-            "Name the registered skills and tools that fit a need, with reasons, and the playbook if one fits.",
+            "Name the registered skills and tools that fit a need, with reasons, and the playbook if one fits; a skill the need names is the whole plan. Sources this computer follows are updated first.",
             schema(&json!({
                 "type": "object",
                 "properties": {
@@ -213,6 +213,7 @@ fn route_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
             kind: string(args, "kind"),
             limit,
             host: Some("claude-desktop-chat".into()),
+            refresh: true,
         },
     )?;
     Ok(text_result(&Output::of(&result)?))
