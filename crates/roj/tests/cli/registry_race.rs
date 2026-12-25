@@ -67,17 +67,33 @@ fn registry(h: &Home) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
 #[cfg(unix)]
 mod concurrent {
     use super::*;
+    use std::io::{BufRead, Write};
     use std::path::PathBuf;
     use std::process::Output;
     use std::sync::mpsc;
+    use std::time::Duration;
+
+    /// Longer than the two minutes a command waits for the registry lock, so that its own error
+    /// shows first. A command still running then is ended, and the test fails instead of
+    /// holding up the whole gate.
+    const LIMIT: Duration = Duration::from_secs(150);
+
+    /// What the stand-in `git` does to be held: it says it is in its fetch and waits to be let
+    /// go. Shell built-ins only, because another program may fail to start: without `cat` the
+    /// command was not held, and the test waited forever for it to read the pipe.
+    const HELD: &str =
+        "echo > \"$ROJ_TEST_GATE/started\"\n  read -r _ < \"$ROJ_TEST_GATE/release\"";
 
     /// Names for the three named pipes the test and the commands signal through, so nobody
     /// polls or sleeps: the stand-in `git` says it is in its fetch, waits to be let go, and
     /// the second command says it is waiting for the registry lock.
     struct Gate {
-        bin: PathBuf,
         dir: PathBuf,
+        /// The raced commands' `PATH`, the stand-in's folder first.
+        path: String,
     }
+
+    const NOT_HELD: &str = "the held command did not wait to be let go";
 
     impl Gate {
         fn pipe(&self, name: &str) -> PathBuf {
@@ -85,9 +101,9 @@ mod concurrent {
         }
     }
 
-    /// A `git` that stops the first call of the command that carries `ROJ_TEST_GATE` until the
-    /// test lets it go, so one command is known to be in the middle of its fetch.
-    fn shim(h: &Home) -> Gate {
+    /// A `git` that runs `hold` on the first call of the command that carries `ROJ_TEST_GATE`,
+    /// so one command is known to be in the middle of its fetch.
+    fn shim(h: &Home, hold: &str) -> Gate {
         use std::os::unix::fs::PermissionsExt;
         let real = String::from_utf8(
             std::process::Command::new("sh")
@@ -108,23 +124,23 @@ mod concurrent {
                 .unwrap();
             assert!(made.success());
         }
+        // Under `set -C` a file that exists is not written over, so only the first call makes it.
         let script = format!(
-            "#!/bin/sh\nif [ -n \"$ROJ_TEST_GATE\" ] && mkdir \"$ROJ_TEST_GATE/once\" 2>/dev/null; then\n  echo > \"$ROJ_TEST_GATE/started\"\n  cat \"$ROJ_TEST_GATE/release\" > /dev/null\nfi\nexec {} \"$@\"\n",
+            "#!/bin/sh\nset -C\nif [ -n \"$ROJ_TEST_GATE\" ] && {{ true > \"$ROJ_TEST_GATE/once\"; }} 2>/dev/null; then\n  {hold}\nfi\nexec {} \"$@\"\n",
             real.trim()
         );
         std::fs::write(bin.join("git"), script).unwrap();
         std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
-        Gate { bin, dir }
+        let path = std::env::var("PATH").unwrap_or_default();
+        Gate {
+            path: format!("{}:{path}", bin.display()),
+            dir,
+        }
     }
 
     fn command(h: &Home, args: &[&str], gate: &Gate) -> assert_cmd::Command {
         let mut cmd = h.roj();
-        let path = format!(
-            "{}:{}",
-            gate.bin.display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
-        cmd.env("PATH", path).args(args);
+        cmd.env("PATH", &gate.path).args(args).timeout(LIMIT);
         cmd
     }
 
@@ -156,8 +172,17 @@ mod concurrent {
     /// Runs `first_args` and, once that command is stopped at `hold`, `second_args`; then lets
     /// the first go on as soon as the second is either waiting for the registry lock or finished.
     pub(super) fn race(h: &Home, first_args: &[&str], second_args: &[&str], hold: Hold) -> Raced {
-        let gate = shim(h);
-        let mut first = command(h, first_args, &gate);
+        race_through(&shim(h, HELD), h, first_args, second_args, hold)
+    }
+
+    fn race_through(
+        gate: &Gate,
+        h: &Home,
+        first_args: &[&str],
+        second_args: &[&str],
+        hold: Hold,
+    ) -> Raced {
+        let mut first = command(h, first_args, gate);
         match hold {
             Hold::Fetch => first.env("ROJ_TEST_GATE", &gate.dir),
             Hold::Write(n) => first
@@ -167,7 +192,7 @@ mod concurrent {
                 .env("ROJ_TEST_PAUSE_DIR", &gate.dir)
                 .env("ROJ_TEST_PAUSE_BEFORE_LOCK", "1"),
         };
-        let mut second = command(h, second_args, &gate);
+        let mut second = command(h, second_args, gate);
         second.env("ROJ_TEST_LOCK_WAITING", gate.pipe("waiting"));
         let (tx, rx) = mpsc::channel();
         let signals = [("started", Event::Started), ("waiting", Event::Waiting)];
@@ -184,7 +209,6 @@ mod concurrent {
         }
         let tx1 = tx.clone();
         let t1 = std::thread::spawn(move || tx1.send(Event::First(first.output().unwrap())));
-        let mut first_out = None;
         loop {
             match rx.recv().unwrap() {
                 Event::Started => break,
@@ -209,11 +233,18 @@ mod concurrent {
                     second_out = Some(o);
                     break;
                 }
-                Event::First(o) => first_out = Some(o),
+                Event::First(o) => panic!("{NOT_HELD}: {o:?}"),
                 Event::Started => {}
             }
         }
-        std::fs::write(gate.pipe("release"), "").unwrap();
+        // On a thread, because opening the pipe waits for a reader, and a command that is not
+        // held never comes to read it.
+        let release = gate.pipe("release");
+        let let_go = std::thread::spawn({
+            let release = release.clone();
+            move || std::fs::write(release, "go\n")
+        });
+        let mut first_out = None;
         while first_out.is_none() || second_out.is_none() {
             match rx.recv().unwrap() {
                 Event::First(o) => first_out = Some(o),
@@ -223,6 +254,18 @@ mod concurrent {
         }
         t1.join().unwrap().unwrap();
         t2.join().unwrap().unwrap();
+        // Opening both ends never waits, and it gives a writer nobody read from its reader. Then
+        // the first line left in the pipe says whether the command read its own.
+        let mut left = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open(&release)
+            .unwrap();
+        let_go.join().unwrap().unwrap();
+        left.write_all(b"end\n").unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(left).read_line(&mut line).unwrap();
+        assert_eq!(line, "end\n", "{NOT_HELD}");
         // A signal pipe nobody wrote to keeps its reader blocked; the test process ends it.
         drop(readers);
         Raced {
@@ -241,6 +284,40 @@ mod concurrent {
                 String::from_utf8_lossy(&o.stderr)
             );
         }
+    }
+
+    fn two_adds(h: &Home, gate: &Gate) -> Raced {
+        let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
+        let beta_repo = collection(h.dir.path(), "beta", &[("beta-skill", "Second.")]);
+        race_through(
+            gate,
+            h,
+            &["add", &path_arg(&alpha_repo), "--yes"],
+            &["add", &path_arg(&beta_repo), "--yes"],
+            Hold::Fetch,
+        )
+    }
+
+    /// Source: issue #79, a race test that hung in a gate run: the stand-in `git` needed `mkdir`
+    /// and `cat`, and nothing held the command when `cat` could not start. With only the
+    /// stand-in on the path, a hold that needs another program breaks every time.
+    #[test]
+    fn a_command_is_held_without_starting_another_program() {
+        let h = Home::new();
+        let mut gate = shim(&h, HELD);
+        gate.path = path_arg(&h.dir.path().join("shim"));
+        let raced = two_adds(&h, &gate);
+        both_ok(&raced);
+        assert!(!raced.waited, "the first command was held past its fetch");
+    }
+
+    /// Source: issue #79: the test waited forever to let go a command that was not held.
+    #[test]
+    #[should_panic(expected = "the held command did not wait to be let go")]
+    fn a_command_that_is_not_held_fails_the_race_instead_of_hanging_it() {
+        let h = Home::new();
+        let gate = shim(&h, "echo > \"$ROJ_TEST_GATE/started\"");
+        two_adds(&h, &gate);
     }
 }
 
