@@ -340,4 +340,37 @@ mod tests {
         assert_eq!(ask_route("Bash", F, false), AskRoute::WaitForTyping);
         assert_eq!(ask_route("Bash", F, true), AskRoute::Refuse);
     }
+
+    // Intent: the listener takes no step toward the first mate without a typed yes, so the wake phrase alone sends nothing (docs/models/FirstMate.tla, GATE).
+    #[test]
+    fn every_call_toward_the_first_mate_needs_typing_and_is_refused_where_nobody_can() {
+        for (tool, input) in [
+            (
+                "Skill",
+                r#"{"skill":"firstmate","args":"ship the footer fix today"}"#,
+            ),
+            ("Skill", r#"{"skill":"firstmate"}"#),
+            (
+                "Bash",
+                r#"{"command":"infinitary-axi say --wait \"ship the footer fix today\""}"#,
+            ),
+            ("Bash", r#"{"command":"roj handoff check"}"#),
+            (
+                "Bash",
+                r#"{"command":"roj handoff begin --need x --kind other"}"#,
+            ),
+            ("Bash", r#"{"command":"infinitary-axi"}"#),
+        ] {
+            assert_eq!(
+                ask_route(tool, input, true),
+                AskRoute::Refuse,
+                "{tool} {input}"
+            );
+            assert_eq!(
+                ask_route(tool, input, false),
+                AskRoute::WaitForTyping,
+                "{tool} {input}"
+            );
+        }
+    }
 }
