@@ -12,6 +12,18 @@ use super::support::*;
 const GOOD: &str = "git --version";
 const BAD: &str = "git rev-parse --verify no-such-ref";
 
+/// Opening either end of a named pipe blocks until the other end is opened too.
+#[cfg(unix)]
+fn named_pipe(h: &Home, name: &str) -> std::path::PathBuf {
+    let path = h.dir.path().join(name);
+    let made = std::process::Command::new("mkfifo")
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(made.success(), "mkfifo {}: {made}", path.display());
+    path
+}
+
 fn running_ledger(h: &Home, dir: &std::path::Path) -> String {
     let plan = r#"{"steps":[{"job":"build","skill":"a/b"},{"job":"verify","checks":["format","lint","test"]}]}"#;
     let id = ledger_new(h, dir, "bug", "n", plan)["id"]
@@ -310,25 +322,36 @@ fn a_check_named_on_a_step_that_lists_none_keeps_its_proof_and_never_marks_it_do
 #[test]
 fn a_timed_out_check_takes_what_it_started_with_it() {
     let h = Home::new();
-    let pid_file = h.dir.path().join("grandchild.pid");
-    let command = format!("sh -c 'sleep 60 & echo $! > {}; wait'", pid_file.display());
+    // Only the grandchild holds this pipe open, so the read ends when it dies. Its pid cannot
+    // tell: a killed process keeps its pid until PID 1 collects it, and `kill -0` still
+    // succeeds until then, which failed this test on Ubuntu (issue #96).
+    let pipe = named_pipe(&h, "grandchild.pipe");
+    let command = format!("sh -c 'sleep 60 > {} & wait'", pipe.display());
     let dir = project_with_checks(&h, "app", &[("slow", &command)]);
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut held = std::fs::File::open(pipe).unwrap();
+        let _ = sent.send("started");
+        std::io::Read::read_to_end(&mut held, &mut Vec::new()).unwrap();
+        let _ = sent.send("ended");
+    });
     let out = roj_in(&h, &dir, "work")
         .args(["check", "--timeout", "1"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(3));
-    let pid = std::fs::read_to_string(&pid_file)
-        .unwrap()
-        .trim()
-        .to_string();
-    let alive = std::process::Command::new("kill")
-        .args(["-0", &pid])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .unwrap()
-        .success();
-    assert!(!alive, "the grandchild {pid} is still running");
+    // Shorter than the grandchild's own 60 seconds, so one that was left running is caught.
+    let limit = std::time::Duration::from_secs(30);
+    assert_eq!(
+        received.recv_timeout(limit),
+        Ok("started"),
+        "the check never started its grandchild"
+    );
+    assert_eq!(
+        received.recv_timeout(limit),
+        Ok("ended"),
+        "the grandchild is still running"
+    );
 }
 
 /// Source: the brief, "a failed check stops a run": a command cancelled by a signal is not a
@@ -342,14 +365,7 @@ fn a_terminated_roj_stops_the_check_it_was_running_and_leaves_the_run_as_it_was(
     // is running and needs no sleep. A helper thread does the read, because opening a pipe
     // blocks until a writer opens it: if roj refuses before starting the check, the test must
     // fail with roj's exit status instead of waiting for a writer that never comes.
-    let pid_file = h.dir.path().join("child.pid");
-    assert!(
-        std::process::Command::new("mkfifo")
-            .arg(&pid_file)
-            .status()
-            .unwrap()
-            .success()
-    );
+    let pid_file = named_pipe(&h, "child.pid");
     let command = format!("sh -c 'echo $$ > {}; sleep 60'", pid_file.display());
     let dir = project_with_checks(&h, "app", &[("slow", &command)]);
     let plan = r#"{"steps":[{"job":"verify","checks":["slow"]}]}"#;
