@@ -1,5 +1,5 @@
-//! Intent: when GitHub gives the macOS job no runner, the same check runs on an own Mac and
-//! its result is recorded, so the record must say what happened.
+//! Intent: before every merge the macOS job's check runs on an own Mac and its result is
+//! recorded, so the record must say what happened.
 #![cfg(target_os = "macos")]
 // A broken fixture should stop the test with a panic.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
