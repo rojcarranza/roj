@@ -42,9 +42,10 @@ fn format_for(agent: bool, flag: Option<&str>) -> Format {
 
 /// Writes `text` to a stream. Painted text goes through `anstream`, which turns on escape
 /// codes in a Windows console that has them off and draws them the old way where it cannot.
-/// With colour off the stream strips every escape sequence. The text's own control characters
-/// are written out before they get here (`roj_core::harmless`), so nothing a skill's author
-/// wrote is acted on or lost. A closed pipe is not an error worth a message.
+/// With colour off the stream strips every escape sequence. The text's own control characters,
+/// and those that reorder or hide text, are written out before they get here
+/// (`roj_core::harmless`), so nothing a skill's author wrote is acted on or lost. A closed pipe
+/// is not an error worth a message.
 fn emit<S>(stream: S, text: &str, color: bool)
 where
     S: anstream::stream::RawStream + anstream::stream::AsLockedWrite,
