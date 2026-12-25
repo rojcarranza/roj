@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The quick check: what the gate runs on every system, minus the install job.
+# The quick check: the gate's checks, some of which GitHub runs only on Linux, without the install and oldest-Rust jobs.
 set -euo pipefail
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
