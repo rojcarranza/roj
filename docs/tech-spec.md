@@ -492,7 +492,7 @@ A command whose subcommand is required, run with nothing after it, gets the same
 `roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--follow|--no-follow] [--yes]`
 
 **Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
-**Following** (ADR-0045). `--follow` writes `follow = true` on the source's line, for a new or a registered source; `--no-follow` removes it, and neither leaves it as it is. Only the computer's `roj.toml` can follow (`usage` with `--project`), and only a source registered whole (`usage` with a named skill). The result carries `follow` when the source is followed.
+**Following** (ADR-0045). `--follow` writes `follow = true` on the source's line, for a new or a registered source; `--no-follow` removes it, and neither leaves it as it is. Only the computer's `roj.toml` can follow (`usage` with `--project`), and only a source registered whole (`usage` when the add would leave it partial: a named or adopted skill in a new source, or any add to a partly registered one). The result carries `follow` when the source is followed.
 **Output.**
 The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job; with `--adopt`, the adopted skill, its folder, the base and its state.
 A skill's licence comes from the licence file nearest its folder: its own folder first, then each folder above it up to the repository root, and `none` when no folder on the way holds one; a collection's tools read theirs from `tools/` the same way.
@@ -575,6 +575,7 @@ The skills removed, with their manifest line, lock line and stored copy; says wh
 For `--unused` it lists first and asks.
 A preference is a `[prefer]` line of any profile in the machine's or the project's `roj.toml`; a playbook names the skill when any text value in a `playbooks/*.toml` file of the config folder or the project root is its name.
 Removing a source whole takes the tools it brought, and `--undo` puts them back.
+Removing some skills of a followed source ends the follow: the output says so with the commands to follow it again, as `unfollowed` in json.
 **Failures.** `refused` when a playbook or preference names the skill (names each file and the line or playbook; `--force` overrides; routing then offers the next candidate); `not-found`; `state` for an `unmanaged` skill (names `roj add --adopt`); `conflict` is not used. `--undo` with nothing to undo: `not-found`.
 A failure removes nothing.
 **Agent output.**
