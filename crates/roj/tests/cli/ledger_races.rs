@@ -39,6 +39,12 @@ struct Held {
 
 #[cfg(unix)]
 fn held(plan: &str) -> Held {
+    held_by(plan, "cat")
+}
+
+/// As [`held`], with `reader` as the program the check starts to wait on the release pipe.
+#[cfg(unix)]
+fn held_by(plan: &str, reader: &str) -> Held {
     let h = Home::new();
     let ready = h.dir.path().join("ready.fifo");
     let release = h.dir.path().join("release.fifo");
@@ -52,7 +58,7 @@ fn held(plan: &str) -> Held {
         );
     }
     let command = format!(
-        "sh -c 'echo up > {}; cat {}'",
+        "sh -c 'echo up > {}; {reader} {}'",
         ready.display(),
         release.display()
     );
@@ -108,11 +114,24 @@ impl Held {
             panic!("the check never started: {:?}", out.status);
         }
         meanwhile();
-        std::fs::write(&self.release, "go").unwrap();
+        let release = let_go(self.release.clone());
         let out = child.wait_with_output().unwrap();
+        assert!(
+            release.was_read(),
+            "the held check did not wait to be let go: {out:?}"
+        );
         assert!(out.status.success(), "roj check exit {:?}", out.status);
         json(&out.stdout)
     }
+}
+
+/// Source: a bug in these tests: with `cat` unable to start, the check ended on its own and the
+/// test waited forever to write the release pipe that nothing would read.
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "the held check did not wait to be let go")]
+fn a_check_that_ends_before_it_is_let_go_fails_the_test_instead_of_hanging_it() {
+    held_by(PLAN, "/nonexistent/cat").check_while(|| {});
 }
 
 /// Source: ROJ-95 L1, reproduced: a stopped run came back to `running` when a check that began
