@@ -175,7 +175,10 @@ pub(crate) fn open_lock_file(path: &Path) -> Result<File> {
 
 /// Makes a lock file that must not exist yet.
 pub(crate) fn create_lock_file(path: &Path) -> Result<File> {
-    at(path, File::create_new(path))
+    at(
+        path,
+        File::options().create_new(true).write(true).open(path),
+    )
 }
 
 /// Opens a lock file another run made, and never makes one.
