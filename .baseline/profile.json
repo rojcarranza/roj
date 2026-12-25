@@ -14,15 +14,18 @@
   "test_picker": "baseline tests",
   "picker": {
     "test_files": [
-      "crates/*/tests/*.rs"
+      "crates/roj/tests/cli/*.rs"
     ],
     "shared": [
       "crates/roj-core/src/*",
       "crates/roj/src/*",
+      "crates/roj/tests/cli/main.rs",
+      "crates/roj/tests/cli/support.rs",
+      "crates/roj/tests/cli/probe_program.rs",
       "rust-toolchain.toml",
       "build.rs"
     ],
-    "run": "cargo nextest run --workspace --locked --lib {tests}",
+    "run": "cargo nextest run --workspace --locked --lib {tests} -E \"kind(lib)$(printf ' | test(#%s::*)' $(basename -a -s .rs {files}))\"",
     "run_all": "cargo nextest run --workspace --locked",
     "budget_seconds": 600
   },
