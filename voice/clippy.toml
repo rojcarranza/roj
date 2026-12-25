@@ -1,0 +1,1 @@
+# Keeps Clippy from reading the root file, whose refused file writes are about roj's own saves.

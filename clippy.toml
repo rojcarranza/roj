@@ -1,3 +1,13 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-print-in-tests = true
+# Saves flush to disk in one place (ADR-0044), so file writes go through roj-core's atomic_file.
+disallowed-methods = [
+    { path = "std::fs::write", reason = "use atomic_file" },
+    { path = "std::fs::rename", reason = "use atomic_file" },
+    { path = "std::fs::copy", reason = "use atomic_file" },
+    { path = "std::fs::File::create", reason = "use atomic_file" },
+    { path = "std::fs::File::create_new", reason = "use atomic_file" },
+    { path = "std::fs::File::options", reason = "use atomic_file" },
+    { path = "std::fs::OpenOptions::new", reason = "use atomic_file, or File::open to read" },
+]

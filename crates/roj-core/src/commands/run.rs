@@ -166,10 +166,7 @@ fn sweep_dead_copies(data: &std::path::Path) {
         if !name.to_string_lossy().starts_with(COPY_FOLDER) {
             continue;
         }
-        let Ok(file) = std::fs::OpenOptions::new()
-            .write(true)
-            .open(entry.path().join(RUN_LOCK))
-        else {
+        let Ok(file) = atomic_file::open_existing_lock_file(&entry.path().join(RUN_LOCK)) else {
             continue;
         };
         // An empty lock file is a run that has created it but not yet locked it and marked it.
@@ -198,11 +195,7 @@ fn private_copy(ctx: &Ctx, t: &ToolInfo) -> Result<PrivateCopy> {
     sweep_dead_copies(&ctx.dirs.data);
     let scratch = Scratch::new(&ctx.dirs.data, COPY_FOLDER)?;
     let lock_path = scratch.path().join(RUN_LOCK);
-    let lock = std::fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&lock_path)
-        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    let lock = atomic_file::create_lock_file(&lock_path)?;
     lock.lock()
         .map_err(|e| Error::io(display(&lock_path), &e))?;
     // Marks the lock as taken by a run, so a sweep that finds the file before the lock is

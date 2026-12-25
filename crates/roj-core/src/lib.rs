@@ -1,5 +1,8 @@
 //! Roj engine core: every rule, one typed result per command, no printing.
 
+// Tests set up their fixtures with the standard library; `clippy.toml` holds product code only.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
+
 mod allow;
 mod ask;
 mod atomic_file;

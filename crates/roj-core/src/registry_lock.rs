@@ -10,7 +10,7 @@
 use crate::atomic_file::{self, Rollback};
 use crate::error::{Error, Kind, Result};
 use crate::paths::{Dirs, display};
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -41,12 +41,7 @@ pub(crate) fn acquire_within(dirs: &Dirs, wait: Duration) -> Result<RegistryLock
     pause_before_lock();
     let path = lock_file(dirs);
     atomic_file::create_dir_all(&dirs.data)?;
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-        .map_err(|e| Error::io(display(&path), &e))?;
+    let file = atomic_file::open_lock_file(&path)?;
     let start = Instant::now();
     loop {
         match file.try_lock() {
@@ -82,7 +77,7 @@ fn say_waiting() {
     if let Some(path) = std::env::var_os("ROJ_TEST_LOCK_WAITING")
         && !SAID.swap(true, Ordering::SeqCst)
     {
-        let _ = std::fs::write(path, "");
+        let _ = atomic_file::write(path, "");
     }
 }
 
@@ -97,7 +92,7 @@ fn pause_before_lock() {
         && let Some(dir) = std::env::var_os("ROJ_TEST_PAUSE_DIR")
     {
         let dir = PathBuf::from(dir);
-        let _ = std::fs::write(dir.join("started"), "");
+        let _ = atomic_file::write(dir.join("started"), "");
         let _ = std::fs::read(dir.join("release"));
     }
 }
