@@ -24,6 +24,9 @@ The order of steps comes from a comparison with Blood's durable save; no code wa
   If that flush fails, the folders stay.
 - A rollback puts `roj.lock` and `roj.toml` back with the same save.
 - Debug builds read two more test hooks: `ROJ_TEST_FILE_STEPS` names a file each step is added to, and `ROJ_TEST_FAIL_FILE_STEP` makes one step fail.
+- `clippy.toml` refuses the standard library calls that write, rename, copy, create or open a file for writing, so product code makes them only in `atomic_file`.
+  Appends and lock files go through helpers there that do not flush; tests are exempt.
+  The voice listener, which shares no code with roj, has its own empty `clippy.toml`.
 
 ## Alternatives considered
 

@@ -10,10 +10,8 @@ use crate::atomic_file;
 use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::journal::{Line, Read};
-use crate::paths::display;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,12 +108,7 @@ pub(crate) fn append(file: &Path, rule: &Rule) -> Result<()> {
         .map_err(|e| Error::new(Kind::Internal, format!("cannot write the forget rule: {e}")))?;
     bytes.extend_from_slice(json.as_bytes());
     bytes.push(b'\n');
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(file)
-        .and_then(|mut f| f.write_all(&bytes))
-        .map_err(|e| Error::io(display(file), &e))
+    atomic_file::append(file, &bytes)
 }
 
 /// `text` without the lines of `profile`'s runs that `rules` cover, and how many lines went.

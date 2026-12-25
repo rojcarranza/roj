@@ -1,6 +1,9 @@
 //! One test binary for the end-to-end tests: each file below checks one area against the
 //! real program, and `support` holds their shared fixtures.
 
+// Tests set up their fixtures with the standard library; `clippy.toml` holds product code only.
+#![allow(clippy::disallowed_methods)]
+
 mod adopt;
 mod agent_lines;
 mod check;

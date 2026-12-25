@@ -394,7 +394,7 @@ fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, fi
     };
     let program = tool::find_program(&words[0]).unwrap_or_else(|| words[0].clone().into());
     // One file takes both streams, so the lines keep the order the command wrote them in.
-    let Ok(out) = std::fs::File::create(file) else {
+    let Ok(out) = atomic_file::create_output_file(file) else {
         return failed("no scratch file for the output".into());
     };
     let Ok(out2) = out.try_clone() else {

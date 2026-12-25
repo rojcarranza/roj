@@ -271,12 +271,7 @@ impl Ledger {
         let mut lock_name = path.as_os_str().to_os_string();
         lock_name.push(".lock");
         let lock_path = PathBuf::from(lock_name);
-        let handle = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&lock_path)
-            .map_err(|e| Error::io(display(&lock_path), &e))?;
+        let handle = atomic_file::open_lock_file(&lock_path)?;
         handle
             .lock()
             .map_err(|e| Error::io(format!("lock {}", display(&lock_path)), &e))?;

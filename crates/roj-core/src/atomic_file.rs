@@ -1,10 +1,18 @@
 //! File io for the whole engine: every read, write and move goes through here so a failure
 //! names the path it was about, plus the helpers that keep a failed write from leaving half
 //! a file and let a failed command put everything back.
+//!
+//! `clippy.toml` refuses the standard library's file writes everywhere else, so product code
+//! writes files through here. Not every helper flushes: a save that must survive a power cut
+//! uses `write_atomic` or `write_person_file`.
+
+// The one place those calls are made.
+#![allow(clippy::disallowed_methods)]
 
 use crate::error::{Error, Kind, Result};
 use crate::paths::display;
 use serde::{Deserialize, Serialize};
+use std::fs::File;
 use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -145,8 +153,44 @@ pub(crate) fn read_dir(path: impl AsRef<Path>) -> Result<std::fs::ReadDir> {
     at(path.as_ref(), std::fs::read_dir(path.as_ref()))
 }
 
+/// Not flushed to disk.
 pub(crate) fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> Result<()> {
     at(path.as_ref(), std::fs::write(path.as_ref(), data))
+}
+
+/// Adds `bytes` to the end of `path`, making the file if needed. Not flushed to disk.
+pub(crate) fn append(path: &Path, bytes: &[u8]) -> Result<()> {
+    let appended = File::options()
+        .create(true)
+        .append(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(bytes));
+    at(path, appended)
+}
+
+/// Opens a lock file, making it if needed and keeping what it holds; the caller locks it.
+pub(crate) fn open_lock_file(path: &Path) -> Result<File> {
+    let mut options = File::options();
+    options.create(true).truncate(false).write(true);
+    at(path, options.open(path))
+}
+
+/// Makes a lock file that must not exist yet.
+pub(crate) fn create_lock_file(path: &Path) -> Result<File> {
+    at(
+        path,
+        File::options().create_new(true).write(true).open(path),
+    )
+}
+
+/// Opens a lock file another run made, and never makes one.
+pub(crate) fn open_existing_lock_file(path: &Path) -> Result<File> {
+    at(path, File::options().write(true).open(path))
+}
+
+/// An empty file for a child program's output; nothing keeps it, so it is not flushed.
+pub(crate) fn create_output_file(path: &Path) -> Result<File> {
+    at(path, File::create(path))
 }
 
 pub(crate) fn create_dir_all(path: impl AsRef<Path>) -> Result<()> {
@@ -179,6 +223,7 @@ pub(crate) fn metadata(path: impl AsRef<Path>) -> Result<std::fs::Metadata> {
     at(path.as_ref(), std::fs::metadata(path.as_ref()))
 }
 
+/// Not flushed to disk.
 pub(crate) fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<u64> {
     between(
         from.as_ref(),

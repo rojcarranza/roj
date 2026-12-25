@@ -14,8 +14,7 @@ use crate::registry::Ctx;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs::{File, OpenOptions};
-use std::io::Write;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,14 +207,7 @@ impl Journal {
         if let Some(dir) = &self.project_dir {
             ensure_gitattributes(dir)?;
         }
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.own)
-            .map_err(|e| Error::io(display(&self.own), &e))?;
-        file.write_all(&bytes)
-            .and_then(|()| file.flush())
-            .map_err(|e| Error::io(display(&self.own), &e))?;
+        atomic_file::append(&self.own, &bytes)?;
         Ok(line)
     }
 
@@ -286,12 +278,7 @@ impl Journal {
         atomic_file::create_dir_all(&self.locks)?;
         let key = crate::skill::hex(&Sha256::digest(display(file).as_bytes())[..8]);
         let path = self.locks.join(format!("{key}.lock"));
-        let handle = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)
-            .map_err(|e| Error::io(display(&path), &e))?;
+        let handle = atomic_file::open_lock_file(&path)?;
         let locked = if exclusive {
             handle.lock()
         } else {
@@ -411,12 +398,7 @@ pub(crate) fn machine_id(ctx: &Ctx) -> Result<String> {
     atomic_file::create_dir_all(&ctx.dirs.data)?;
     // Held so that two first writers end up with one id.
     let lock_path = ctx.dirs.data.join("machine-id.lock");
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&lock_path)
-        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    let lock = atomic_file::open_lock_file(&lock_path)?;
     lock.lock()
         .map_err(|e| Error::io(display(&lock_path), &e))?;
     if let Some(id) = read()? {
