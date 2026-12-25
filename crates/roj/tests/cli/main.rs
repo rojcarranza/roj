@@ -6,6 +6,7 @@ mod agent_lines;
 mod check;
 mod closed_pipe;
 mod conflicts;
+mod durable;
 mod fetch_progress;
 mod harmless_text;
 mod history;

@@ -398,26 +398,33 @@ pub(crate) fn shards(dir: &Path) -> Result<Vec<PathBuf>> {
 /// named by its id, so Git never has to merge ordinary writes.
 pub(crate) fn machine_id(ctx: &Ctx) -> Result<String> {
     let file = ctx.dirs.data.join("machine-id");
-    if let Some(text) = atomic_file::read_to_string_if_exists(&file)? {
-        let id = text.trim();
-        if !id.is_empty() {
-            return Ok(id.to_string());
-        }
+    // An empty file, such as a power cut can leave, names no machine.
+    let read = || -> Result<Option<String>> {
+        let text = atomic_file::read_to_string_if_exists(&file)?;
+        Ok(text
+            .map(|t| t.trim().to_string())
+            .filter(|id| !id.is_empty()))
+    };
+    if let Some(id) = read()? {
+        return Ok(id);
     }
     atomic_file::create_dir_all(&ctx.dirs.data)?;
-    let id = format!("{:016x}{:016x}", clock::random_u64(), clock::random_u64());
-    // `create_new` lets one of two first-time writers win, and both then read the winner's id.
-    match OpenOptions::new().write(true).create_new(true).open(&file) {
-        Ok(mut f) => {
-            f.write_all(id.as_bytes())
-                .map_err(|e| Error::io(display(&file), &e))?;
-            Ok(id)
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            Ok(atomic_file::read_to_string(&file)?.trim().to_string())
-        }
-        Err(e) => Err(Error::io(display(&file), &e)),
+    // Held so that two first writers end up with one id.
+    let lock_path = ctx.dirs.data.join("machine-id.lock");
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock_path)
+        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    lock.lock()
+        .map_err(|e| Error::io(display(&lock_path), &e))?;
+    if let Some(id) = read()? {
+        return Ok(id);
     }
+    let id = format!("{:016x}{:016x}", clock::random_u64(), clock::random_u64());
+    atomic_file::write_atomic(&file, &id)?;
+    Ok(id)
 }
 
 /// How the journal names the project: `owner/repo` from the repository's `origin`, else
