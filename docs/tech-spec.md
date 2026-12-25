@@ -419,6 +419,10 @@ The hook draws one line on standard error, `Fetching <source>  n of m …`, with
 `m` is the number of fetches the command expects, counted from the same list the command then walks (`starter`: the sources with skills left to register, at most six; `outdated` and `update`: the sources it checks; `import`: the repositories it registers; `sync`: the profiles that sync); a command that fetches more than it expected shows the larger count, and one that said nothing shows `1 of 1`.
 `roj sync` names its fetch `the sync repository`, never the remote's address, which can carry a sign-in.
 
+**Questions.**
+A question goes to standard error and its answer is read from standard input, only when standard input is a terminal.
+With no terminal every answer is no, and so is the answer to a question that cannot be written, because standard error is a closed pipe or a full disk: nothing is read, and the command ends as it does after a no.
+
 **Colour.**
 Colour is on only when the text view goes to a terminal. `NO_COLOR` (not empty), `--no-color` and `TERM=dumb` turn it off and win over `CLICOLOR_FORCE=1`, which turns it on away from a terminal.
 With colour off, the marks still show.

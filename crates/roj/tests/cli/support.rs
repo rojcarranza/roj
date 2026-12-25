@@ -357,6 +357,24 @@ pub fn ok_json(cmd: &mut Command) -> serde_json::Value {
     json(&out.stdout)
 }
 
+/// A real pseudo-terminal, so the program's own terminal check decides: the end a person's
+/// screen and keyboard hold, and the end a program is given.
+#[cfg(unix)]
+pub fn pseudo_terminal() -> (std::fs::File, std::fs::File) {
+    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    use std::os::unix::ffi::OsStrExt;
+    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).expect("no pseudo-terminal");
+    grantpt(&master).unwrap();
+    unlockpt(&master).unwrap();
+    let name = ptsname(&master, Vec::new()).unwrap();
+    let slave = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(std::ffi::OsStr::from_bytes(name.to_bytes()))
+        .unwrap();
+    (master.into(), slave)
+}
+
 /// The lines of a JSON Lines file, each parsed, so a torn line fails the test.
 pub fn journal_lines(file: &Path) -> Vec<serde_json::Value> {
     std::fs::read_to_string(file)

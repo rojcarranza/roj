@@ -251,8 +251,8 @@ fn ask_open(overlaps: &mut [Overlap], source: &str, ask: &mut dyn Ask) -> Vec<Pr
 #[cfg(test)]
 mod tests {
     //! Intent: the owner's ask that `roj add` asks which skill to prefer when a new skill
-    //! does a job another registered skill does. Layer: unit, because the terminal itself
-    //! cannot be driven from the end-to-end tests; the answer here is scripted.
+    //! does a job another registered skill does. Layer: unit, because which options are offered
+    //! is settled before any terminal; the answer here is scripted.
     use super::{Overlap, Preferred, ask_open};
     use crate::ask::Ask;
 

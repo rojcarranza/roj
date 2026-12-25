@@ -1,5 +1,6 @@
 //! The questions a command may put to the person while it runs. The program answers them
-//! on a terminal; where no terminal can ask, every answer is no, so nothing waits.
+//! on a terminal; where no terminal can ask, or the question cannot be shown, every answer is
+//! no, so nothing waits.
 
 pub trait Ask {
     /// Whether to go on, once the person has read `summary`.
