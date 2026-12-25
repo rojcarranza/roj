@@ -1,4 +1,4 @@
-//! Intent: the captain's ask (ADR-0044): a power cut during a save never leaves roj's own files
+//! Intent: the owner's ask (ADR-0044): a power cut during a save never leaves roj's own files
 //! empty or cut short. A real power cut cannot be made here, so these check the order of the
 //! steps the real program takes, at every point a cut could fall between two of them.
 //! Layer: end to end, because the order is a fact about what the real program does to the disk.
@@ -165,7 +165,7 @@ fn two_skills(h: &Home) -> PathBuf {
     )
 }
 
-/// Source: the captain's ask: write, flush, rename, flush the folder, on every save; the intent
+/// Source: the owner's ask: write, flush, rename, flush the folder, on every save; the intent
 /// is gone for good before the old copies are.
 #[test]
 fn no_cut_between_two_steps_can_empty_a_file_or_lose_what_an_undo_needs() {
@@ -203,7 +203,7 @@ fn no_cut_between_two_steps_can_empty_a_file_or_lose_what_an_undo_needs() {
     }
 }
 
-/// Source: the captain's ask: a failure before the rename removes the temporary file and leaves
+/// Source: the owner's ask: a failure before the rename removes the temporary file and leaves
 /// the target alone.
 #[test]
 fn a_save_whose_file_flush_fails_leaves_the_old_file_and_no_temporary_one() {
@@ -221,7 +221,7 @@ fn a_save_whose_file_flush_fails_leaves_the_old_file_and_no_temporary_one() {
     assert_unchanged(&before, &snapshot(&home));
 }
 
-/// Source: the captain's ask: a failed folder flush keeps the new file and reports the error.
+/// Source: the owner's ask: a failed folder flush keeps the new file and reports the error.
 #[cfg(unix)]
 #[test]
 fn a_save_whose_folder_flush_fails_keeps_the_new_file_and_says_so() {
@@ -238,7 +238,7 @@ fn a_save_whose_folder_flush_fails_keeps_the_new_file_and_says_so() {
     assert!(text.contains("\n- Short sentences ("), "{text}");
 }
 
-/// Source: the captain's ask: a failed command puts `roj.lock` back with the flushed save.
+/// Source: the owner's ask: a failed command puts `roj.lock` back with the flushed save.
 #[cfg(unix)]
 #[test]
 fn a_failed_command_puts_the_lock_back_with_a_flushed_save() {
@@ -266,7 +266,7 @@ fn a_failed_command_puts_the_lock_back_with_a_flushed_save() {
     saved_files(&steps);
 }
 
-/// Source: the captain's ask: the commit flushes the data folder before it deletes the
+/// Source: the owner's ask: the commit flushes the data folder before it deletes the
 /// set-aside folders, so if that flush fails they stay.
 #[cfg(unix)]
 #[test]

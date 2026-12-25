@@ -13,7 +13,7 @@ The order of steps comes from a comparison with Blood's durable save; no code wa
 ## Decision
 
 - Every whole-file save through `atomic_file` writes the temporary file, flushes it, closes it, renames it over the target and then flushes the target's folder.
-  Each untouched copy's record in the store and the time of the last sync are saved the same way.
+  The record the store keeps of each installed skill and the time of the last sync are saved the same way.
 - A failure before the rename removes the temporary file and leaves the target alone.
   A failed folder flush keeps the new file and reports the error.
 - Folders are flushed on Linux and macOS only; Windows offers no such call for a folder.
