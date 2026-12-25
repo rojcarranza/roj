@@ -100,11 +100,8 @@ mod concurrent {
         }
     }
 
-    /// A `git` that runs `hold` on the first call of the command that carries `ROJ_TEST_GATE`,
-    /// so one command is known to be in the middle of its fetch.
-    fn shim(h: &Home, hold: &str) -> Gate {
-        use std::os::unix::fs::PermissionsExt;
-        let real = String::from_utf8(
+    fn real_git() -> PathBuf {
+        let found = String::from_utf8(
             std::process::Command::new("sh")
                 .args(["-c", "command -v git"])
                 .output()
@@ -112,6 +109,17 @@ mod concurrent {
                 .stdout,
         )
         .unwrap();
+        PathBuf::from(found.trim())
+    }
+
+    /// A `git` that runs `hold` on the first call of the command that carries `ROJ_TEST_GATE`,
+    /// so one command is known to be in the middle of its fetch.
+    fn shim(h: &Home, hold: &str) -> Gate {
+        shim_around(h, hold, &real_git())
+    }
+
+    fn shim_around(h: &Home, hold: &str, real: &Path) -> Gate {
+        use std::os::unix::fs::PermissionsExt;
         let bin = h.dir.path().join("shim");
         let dir = h.dir.path().join("gate");
         std::fs::create_dir_all(&bin).unwrap();
@@ -125,8 +133,8 @@ mod concurrent {
         }
         // Under `set -C` a file that exists is not written over, so only the first call makes it.
         let script = format!(
-            "#!/bin/sh\nset -C\nif [ -n \"$ROJ_TEST_GATE\" ] && {{ true > \"$ROJ_TEST_GATE/once\"; }} 2>/dev/null; then\n  {hold}\nfi\nexec {} \"$@\"\n",
-            real.trim()
+            "#!/bin/sh\nset -C\nif [ -n \"$ROJ_TEST_GATE\" ] && {{ true > \"$ROJ_TEST_GATE/once\"; }} 2>/dev/null; then\n  {hold}\nfi\nexec '{}' \"$@\"\n",
+            real.display()
         );
         std::fs::write(bin.join("git"), script).unwrap();
         std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -291,6 +299,23 @@ mod concurrent {
         let raced = two_adds(&h, &gate);
         both_ok(&raced);
         assert!(!raced.waited, "the first command was held past its fetch");
+    }
+
+    /// Source: issue #115: the stand-in cut the real git's path at a space in a folder name.
+    #[test]
+    fn the_stand_in_reaches_a_git_in_a_folder_with_a_space() {
+        let h = Home::new();
+        let spaced = h.dir.path().join("git with space");
+        std::fs::create_dir(&spaced).unwrap();
+        std::os::unix::fs::symlink(real_git(), spaced.join("git")).unwrap();
+        shim_around(&h, HELD, &spaced.join("git"));
+        let out = std::process::Command::new(h.dir.path().join("shim/git"))
+            .arg("--version")
+            .env_remove("ROJ_TEST_GATE")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(out.stdout.starts_with(b"git version "), "{out:?}");
     }
 
     /// Source: issue #79: the test waited forever to let go a command that was not held.
