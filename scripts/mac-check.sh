@@ -28,10 +28,12 @@ sha=$(git rev-parse --verify --quiet "${1:-HEAD}^{commit}") || cannot "no commit
   cannot "$sha is on no branch of origin; push it first (a fork's commits are not run)"
 base=$(git rev-parse --verify origin/main)
 
+start=$PWD
 scratch=$(mktemp -d)
 tree="$scratch/roj"
 # shellcheck disable=SC2329 # the EXIT trap calls it
 cleanup() {
+  cd "$start"
   git worktree remove --force "$tree" >/dev/null 2>&1 || true
   rm -rf "$scratch"
 }
@@ -77,7 +79,6 @@ clean cargo --version ||
 
 status=0
 clean bash scripts/macos-job.sh || status=$?
-cd "$scratch"
 # A signal means the run was stopped, not that the job failed.
 [ "$status" -le 128 ] || cannot "the run was stopped"
 
@@ -94,5 +95,4 @@ echo
 echo "$description: $sha"
 echo "Record it on the commit:"
 echo "  echo '$record' | gh api repos/rojcarranza/roj/statuses/$sha --input -"
-cd - >/dev/null
 exit "$status"
