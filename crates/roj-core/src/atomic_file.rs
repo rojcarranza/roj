@@ -2,8 +2,9 @@
 //! names the path it was about, plus the helpers that keep a failed write from leaving half
 //! a file and let a failed command put everything back.
 //!
-//! `clippy.toml` refuses the standard library's file writes everywhere else, so a save cannot
-//! skip the flush by accident.
+//! `clippy.toml` refuses the standard library's file writes everywhere else, so product code
+//! writes files through here. Not every helper flushes: a save that must survive a power cut
+//! uses `write_atomic` or `write_person_file`.
 
 // The one place those calls are made.
 #![allow(clippy::disallowed_methods)]
@@ -152,6 +153,7 @@ pub(crate) fn read_dir(path: impl AsRef<Path>) -> Result<std::fs::ReadDir> {
     at(path.as_ref(), std::fs::read_dir(path.as_ref()))
 }
 
+/// Not flushed to disk.
 pub(crate) fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> Result<()> {
     at(path.as_ref(), std::fs::write(path.as_ref(), data))
 }
@@ -221,6 +223,7 @@ pub(crate) fn metadata(path: impl AsRef<Path>) -> Result<std::fs::Metadata> {
     at(path.as_ref(), std::fs::metadata(path.as_ref()))
 }
 
+/// Not flushed to disk.
 pub(crate) fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<u64> {
     between(
         from.as_ref(),
