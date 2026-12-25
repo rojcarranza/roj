@@ -15,7 +15,7 @@ Following.
 - A project's `roj.toml` cannot follow a source, because it arrives with cloned code and following accepts scripts without a yes.
   `roj doctor` says when one tries.
 - Following needs the whole collection, so that a skill added upstream arrives.
-  Removing one skill of a followed source therefore ends the refresh of the others; `roj doctor` says so.
+  Removing one skill of a followed source therefore ends the refresh of the others; `roj remove` and `roj doctor` say so.
 
 Refreshing.
 
@@ -49,6 +49,7 @@ Naming.
 Whoever can push to a followed repository can change the scripts an agent may run on this computer, with no yes.
 Follow only a repository you trust that far.
 `roj update --undo` restores the last refresh until a later update or refresh replaces the record.
+The source stays followed, so the next refresh brings the same change again unless following is ended with `roj add <source> --no-follow`.
 An edit saved in the moment between the refresh's last look and its write goes into that record and not into the working copy.
 
 `docs/models/RegistryRace.tla` checks the refresh against another command and a person's edits, and `crates/roj/tests/cli/follow.rs` holds the real program at the same points.

@@ -178,7 +178,9 @@ fn refreshed_words(plan: &Plan) -> Vec<String> {
         if !scripts.is_empty() {
             let _ = write!(line, "; new or changed scripts: {}", scripts.join(", "));
         }
-        line.push_str("; take it back with roj update --undo");
+        line.push_str(
+            "; take it back with roj update --undo, and the next refresh brings it again unless following ends (roj add <source> --no-follow)",
+        );
         said.push(line);
     }
     said.extend(plan.conflicts.iter().map(|c| {

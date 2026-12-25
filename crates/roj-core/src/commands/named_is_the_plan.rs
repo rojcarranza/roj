@@ -170,7 +170,24 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
     ];
     for case in 0..CASES {
         let skill = rng.pick(&SKILLS);
-        let (form, mut need) = name_it(&mut rng, skill);
+        let (mut form, mut need) = name_it(&mut rng, skill);
+        let mut want = vec![format!("pack/{skill}")];
+        // Half the asks go on to name a second skill, which may sit inside the first one's name.
+        if rng.below(2) == 0 {
+            let other = rng.pick(&SKILLS);
+            let (first, then) = (need, name_it(&mut rng, other));
+            // A name alone is a whole ask, so neither part of a longer one can use it.
+            if form == "the name alone" || then.0 == "the name alone" {
+                need = format!("run {skill}, then run {other}");
+                form = "two verbs and names";
+            } else {
+                need = format!("{first}; then {}", then.1);
+                form = "two asks";
+            }
+            if other != skill {
+                want.push(format!("pack/{other}"));
+            }
+        }
         if rng.below(3) == 0 {
             need = need.to_uppercase();
         }
@@ -186,16 +203,15 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
             },
         )
         .unwrap();
-        let want = format!("pack/{skill}");
         let case = format!("seed {SEED:#x}, case {case}, {form}, kind {kind:?}: {need:?}");
-        assert_eq!(out.named, std::slice::from_ref(&want), "{case}");
+        assert_eq!(out.named, want, "{case}");
         assert!(out.ask_which.is_empty(), "{case}");
         assert!(out.playbook.is_none(), "{case}");
         let candidates: Vec<&str> = out.candidates.iter().map(|c| c.name.as_str()).collect();
-        assert_eq!(candidates, [want.as_str()], "{case}");
+        assert_eq!(candidates, want, "{case}");
         assert_eq!(
             crate::output::Report::next(&out),
-            Some(format!("roj load {want}")),
+            Some(format!("roj load {}", want.join(" "))),
             "{case}"
         );
     }

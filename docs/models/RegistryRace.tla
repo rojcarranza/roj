@@ -489,6 +489,11 @@ UndoStillPossible ==
        /\ ~\E q \in Procs : q # p /\ Prog[q].s = Prog[p].s) =>
         (urec # NoRec /\ lock[urec.s] = urec.after)
 
+(* INVARIANT UndoKeepsBefore: the copy a refresh put in its undo record is  *)
+(* the commit the record says it restores.                                 *)
+UndoKeepsBefore ==
+  (Done /\ intent = NoIntent /\ urec # NoRec /\ kept \in Commits) => kept = urec.before
+
 (* INVARIANT OnlyFollowed: no refresh wrote a source that was not         *)
 (* followed at the moment it wrote.                                        *)
 OnlyFollowed == wrote = {}

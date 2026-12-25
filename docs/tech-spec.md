@@ -98,6 +98,7 @@ name   = "superpowers"            # short name; skills are named superpowers/<sk
 repo   = "obra/superpowers"       # owner/repo, a Git address or a local folder
 ref    = "main"                   # what to follow; the lock holds the exact commit
 skills = ["*"]                    # all, or a list of skill names
+follow = true                     # optional, this computer's file only: roj route --refresh keeps it current
 
 [[tool]]
 name    = "lavish-axi"
