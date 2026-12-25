@@ -1,6 +1,7 @@
 #!/bin/sh
-# Refuses a push to any remote but origin and any branch not named <type>/<topic>.
-# It asks for no gate run: Infinitary's own reviews and checks replace the no-mistakes gate here.
+# Refuses a push to any remote but origin, any branch not named <type>/<topic>, and a commit
+# not yet on main while a step in scripts/lint.sh fails.
+# The steps read the working copy, so they judge the pushed commit only when it is checked out and clean.
 # Git passes the remote name as $1 and one line per ref on stdin.
 [ "$1" = origin ] || {
   echo "pre-push: push to '$1' refused; push to origin." >&2
@@ -9,11 +10,14 @@
 pattern='^refs/heads/(feat|fix|chore|test|refactor|docs|perf|ci|build|inf)/[a-z0-9][a-z0-9._-]*$'
 zero=0000000000000000000000000000000000000000
 status=0
+lint=0
 while read -r _ local_sha remote_ref _; do
   [ "$local_sha" = "$zero" ] && continue
   if ! printf '%s\n' "$remote_ref" | grep -Eq "$pattern"; then
     echo "pre-push: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build or inf)" >&2
     status=1
   fi
+  git merge-base --is-ancestor "$local_sha" refs/remotes/origin/main 2>/dev/null || lint=1
 done
-exit $status
+[ "$status" -eq 0 ] || exit 1
+[ "$lint" -eq 0 ] || exec scripts/lint.sh </dev/null

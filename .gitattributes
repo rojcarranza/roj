@@ -7,5 +7,6 @@ skills/** text eol=lf
 agents/** text eol=lf
 plugins/** text eol=lf
 
-# The push hook is a shell script, which fails on a CRLF checkout.
+# The push hook and the scripts it runs are shell scripts, which fail on a CRLF checkout.
 .githooks/* text eol=lf
+scripts/*.sh text eol=lf

@@ -1,9 +1,5 @@
 //! One test binary for the end-to-end tests: each file below checks one area against the
 //! real program, and `support` holds their shared fixtures.
-//!
-//! `baseline tests` runs an edited file's tests by its module name, so a new helper file with
-//! no tests of its own belongs in `picker.shared` in `.baseline/profile.json`: otherwise a
-//! change to it runs only the library tests.
 
 mod adopt;
 mod agent_lines;
@@ -27,6 +23,7 @@ mod migrate;
 mod names;
 mod notes;
 mod profiles;
+mod push_hook;
 mod registry;
 mod registry_race;
 mod results;
