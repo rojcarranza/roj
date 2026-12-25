@@ -23,7 +23,6 @@ env:
 
 jobs:
   voice:
-    if: github.event_name != 'schedule'
     runs-on: macos-latest
     defaults:
       run:
@@ -41,22 +40,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --locked
-      - run: cargo deny check
-
-  # Fetches every pinned model, about 700 MB, so it stays out of the job above.
-  model-files:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: voice
-    steps:
-      - uses: actions/checkout@v4
-      - name: Rust toolchain from rust-toolchain.toml
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: voice
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest
+      # The model probe, about 700 MB of downloads. A step here and not its own job, so a
+      # run asks for one macOS runner.
       - run: cargo nextest run --workspace --locked --run-ignored only
+      - run: cargo deny check

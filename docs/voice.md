@@ -105,7 +105,7 @@ cargo deny check
 ```
 
 `cargo nextest run --workspace --locked --run-ignored only` fetches every pinned model, about 700 MB, into a scratch folder and fails when one no longer matches its sum.
-It needs the network, so the gate runs it in its own job when `voice/` changes and every night, when a model replaced upstream would otherwise go unseen until a fresh install.
+It needs the network, so the gate runs it when `voice/` changes and every night, when a model replaced upstream would otherwise go unseen until a fresh install.
 
 Live checks need audio and a signed-in Claude Code, so they run on a Mac by hand.
 `roj-voice replay clips/*.wav --transcribe` feeds 16 kHz mono WAV files through the same wake, capture, end-of-turn and speech-to-text path as the listener, in 100 ms chunks, and prints one JSON line per file.
