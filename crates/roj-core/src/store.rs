@@ -70,13 +70,10 @@ impl Store {
         meta: &Meta,
     ) -> Result<()> {
         let path = self.meta_path(scope, source, skill);
-        if let Some(parent) = path.parent() {
-            atomic_file::create_dir_all(parent)?;
-        }
         let text = toml::to_string(meta).map_err(|e| {
             crate::error::Error::new(crate::error::Kind::Internal, format!("meta: {e}"))
         })?;
-        atomic_file::write(path, text)?;
+        atomic_file::write_atomic(&path, &text)?;
         Ok(())
     }
 

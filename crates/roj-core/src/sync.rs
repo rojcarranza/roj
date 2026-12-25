@@ -188,9 +188,9 @@ impl Repo {
     }
 
     fn mark_synced(&self) -> Result<()> {
-        atomic_file::write(
-            self.dir.join(".git").join("roj-synced"),
-            clock::now_secs().to_string(),
+        atomic_file::write_atomic(
+            &self.dir.join(".git").join("roj-synced"),
+            &clock::now_secs().to_string(),
         )
     }
 

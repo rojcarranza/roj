@@ -5,20 +5,13 @@
 use crate::error::{Error, Kind, Result};
 use crate::paths::display;
 use serde::{Deserialize, Serialize};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-/// Writes beside the target and renames over it, so a reader sees the old file or the new one.
+/// Writes beside the target and renames over it, so a reader sees the old file or the new one,
+/// and flushes both steps, so a power cut leaves the old file or the new one too.
 pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        create_dir_all(parent)?;
-    }
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-    write(&tmp, text)?;
-    if let Err(e) = rename(&tmp, path) {
-        let _ = remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(())
+    replace(path, text, None)
 }
 
 /// Like `write_atomic` for a file the person owns and may have linked or locked down: a link is
@@ -27,22 +20,54 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
 pub(crate) fn write_person_file(path: &Path, text: &str) -> Result<()> {
     let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let permissions = std::fs::metadata(&target).ok().map(|m| m.permissions());
-    if let Some(parent) = target.parent() {
-        create_dir_all(parent)?;
-    }
+    replace(&target, text, permissions)
+}
+
+/// The file is flushed before the rename, or the new name could reach the disk ahead of the
+/// content; the folder is flushed after it, or the rename itself could be lost. A failed
+/// folder flush is reported with the new file already in place.
+fn replace(target: &Path, text: &str, permissions: Option<std::fs::Permissions>) -> Result<()> {
+    let folder = folder_of(target);
+    create_dir_all(folder)?;
     let tmp = target.with_extension(format!("tmp{}", std::process::id()));
-    write(&tmp, text)?;
-    if let Some(permissions) = permissions
-        && let Err(e) = std::fs::set_permissions(&tmp, permissions)
-    {
-        let _ = remove_file(&tmp);
-        return Err(Error::io(display(&tmp), &e));
-    }
-    if let Err(e) = rename(&tmp, &target) {
+    let saved = write_flushed(&tmp, text, permissions).and_then(|()| rename(&tmp, target));
+    if let Err(e) = saved {
         let _ = remove_file(&tmp);
         return Err(e);
     }
+    sync_dir(folder)
+}
+
+fn write_flushed(path: &Path, text: &str, permissions: Option<std::fs::Permissions>) -> Result<()> {
+    let file = at(
+        path,
+        step("write", &[path], || {
+            let mut file = std::fs::File::create(path)?;
+            file.write_all(text.as_bytes())?;
+            Ok(file)
+        }),
+    )?;
+    if let Some(permissions) = permissions {
+        at(path, file.set_permissions(permissions))?;
+    }
+    at(path, step("sync", &[path], || file.sync_all()))
+}
+
+/// Puts a folder's renames and deletes on disk. Windows has no such call for a folder.
+fn sync_dir(dir: &Path) -> Result<()> {
+    if cfg!(unix) {
+        at(
+            dir,
+            step("sync-dir", &[dir], || std::fs::File::open(dir)?.sync_all()),
+        )?;
+    }
     Ok(())
+}
+
+fn folder_of(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
 }
 
 /// Shared by the undo records one command writes, so one undo restores them all.
@@ -118,19 +143,25 @@ pub(crate) fn create_dir_all(path: impl AsRef<Path>) -> Result<()> {
 }
 
 pub(crate) fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
+    let (from, to) = (from.as_ref(), to.as_ref());
     between(
-        from.as_ref(),
-        to.as_ref(),
-        std::fs::rename(from.as_ref(), to.as_ref()),
+        from,
+        to,
+        step("rename", &[from, to], || std::fs::rename(from, to)),
     )
 }
 
 pub(crate) fn remove_dir_all(path: impl AsRef<Path>) -> Result<()> {
-    at(path.as_ref(), std::fs::remove_dir_all(path.as_ref()))
+    let path = path.as_ref();
+    at(
+        path,
+        step("remove-dir", &[path], || std::fs::remove_dir_all(path)),
+    )
 }
 
 pub(crate) fn remove_file(path: impl AsRef<Path>) -> Result<()> {
-    at(path.as_ref(), std::fs::remove_file(path.as_ref()))
+    let path = path.as_ref();
+    at(path, step("remove", &[path], || std::fs::remove_file(path)))
 }
 
 pub(crate) fn metadata(path: impl AsRef<Path>) -> Result<std::fs::Metadata> {
@@ -305,12 +336,11 @@ impl Rollback {
                 note("moving back", from, std::fs::rename(to, from));
             }
         }
+        let mut unrestored: Vec<String> = Vec::new();
         for (path, old) in self.saved.iter().rev() {
-            let r = match old {
-                Some(text) => std::fs::write(path, text),
-                None => std::fs::remove_file(path),
-            };
-            note("restoring", path, r);
+            if let Err(e) = restore(path, old.as_deref()) {
+                unrestored.push(format!("restoring {e}"));
+            }
         }
         for dir in &self.created {
             // The original of a parked folder may already be back from an earlier replay.
@@ -327,6 +357,7 @@ impl Rollback {
                 note("putting back", orig, std::fs::rename(aside, orig));
             }
         }
+        failed.append(&mut unrestored);
         if !failed.is_empty() {
             return Err(Error::new(
                 Kind::Io,
@@ -347,12 +378,41 @@ impl Rollback {
     /// leaves old slots aside, never a half-finished command.
     pub(crate) fn commit(&self) {
         fail_point();
-        if let Some(path) = &self.intent {
-            let _ = remove_file(path);
+        // The set-aside copies are what an intent needs to undo, so they stay unless it is
+        // gone for good: one that returned after a power cut would undo with nothing to use.
+        if let Some(intent) = &self.intent
+            && !drop_for_good(intent)
+        {
+            return;
         }
         for (_, aside) in self.parked.iter().chain(&self.retired) {
             let _ = remove_dir_all(aside);
         }
+    }
+}
+
+/// Whether `file` is gone and will stay gone after a power cut.
+fn drop_for_good(file: &Path) -> bool {
+    match remove_file(file) {
+        Ok(()) => sync_dir(folder_of(file)).is_ok(),
+        // A command that changed nothing never wrote it.
+        Err(_) => !file.exists(),
+    }
+}
+
+/// Puts a lock or manifest back as it stood; `None` means it did not exist.
+fn restore(path: &Path, old: Option<&str>) -> Result<()> {
+    // A folder that is gone, such as a deleted project's, is not made again.
+    if !folder_of(path).is_dir() {
+        return Ok(());
+    }
+    match old {
+        Some(text) => write_person_file(path, text),
+        None if path.exists() => {
+            remove_file(path)?;
+            sync_dir(folder_of(path))
+        }
+        None => Ok(()),
     }
 }
 
@@ -384,6 +444,54 @@ fn fail_point() {
 
 #[cfg(not(debug_assertions))]
 fn fail_point() {}
+
+/// Makes one step of a save or a delete. Debug builds let a test see the steps: each one done
+/// is added to the file `ROJ_TEST_FILE_STEPS` names, and `ROJ_TEST_FAIL_FILE_STEP`
+/// (`<step>:<start of the file name>`, with `@n` for the n-th such step) makes that one fail.
+#[cfg(debug_assertions)]
+fn step<T>(
+    name: &str,
+    paths: &[&Path],
+    run: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static MATCHED: AtomicUsize = AtomicUsize::new(0);
+    if let Ok(wanted) = std::env::var("ROJ_TEST_FAIL_FILE_STEP") {
+        let (wanted, nth) = wanted.split_once('@').unwrap_or((&wanted, "1"));
+        let file = paths[0].file_name().unwrap_or_default().to_string_lossy();
+        if let Some((step, start)) = wanted.split_once(':')
+            && step == name
+            && file.starts_with(start)
+            && nth.parse() == Ok(MATCHED.fetch_add(1, Ordering::SeqCst) + 1)
+        {
+            return Err(std::io::Error::other("failed by ROJ_TEST_FAIL_FILE_STEP"));
+        }
+    }
+    let done = run()?;
+    if let Some(log) = std::env::var_os("ROJ_TEST_FILE_STEPS") {
+        let mut line = name.to_string();
+        for path in paths {
+            line.push('\t');
+            line.push_str(&display(path));
+        }
+        line.push('\n');
+        std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(log)?
+            .write_all(line.as_bytes())?;
+    }
+    Ok(done)
+}
+
+#[cfg(not(debug_assertions))]
+fn step<T>(
+    _name: &str,
+    _paths: &[&Path],
+    run: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    run()
+}
 
 /// Names the path in an io error, so a failure says which file it was about.
 fn at<T>(path: &Path, result: std::io::Result<T>) -> Result<T> {
