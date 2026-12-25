@@ -2,6 +2,7 @@
 //! `View::lines` lays them out for a width as styled lines. The core builds no escape codes
 //! and prints nothing; the program decides colour and width and draws the lines.
 
+use crate::harmless::{harmless, harmless_lines};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// Two spaces between columns, and after a pair's or a group's label.
@@ -61,9 +62,11 @@ pub struct Span {
 }
 
 impl Span {
+    /// Every piece of text in a view becomes a span here, so none reaches the terminal with a
+    /// control character in it.
     pub fn new(text: impl Into<String>, style: Style) -> Span {
         Span {
-            text: text.into(),
+            text: harmless(&text.into()),
             style,
         }
     }
@@ -491,10 +494,10 @@ fn table_lines(rows: &[Row], width: usize, shared: &[usize]) -> Vec<Line> {
             }
         }
         out.push(line);
-        for d in &row.detail {
+        for d in row.detail.iter().flat_map(|d| d.trim_end().split('\n')) {
             out.push(vec![
                 Span::new(format!("{INDENT}{INDENT}{INDENT}"), Style::PLAIN),
-                Span::new(d.clone(), Style::DIM),
+                Span::new(d, Style::DIM),
             ]);
         }
         if let Some(text) = &row.whole {
@@ -513,7 +516,7 @@ fn table_lines(rows: &[Row], width: usize, shared: &[usize]) -> Vec<Line> {
 
 /// `text` shortened to at most `room` columns, ending in `…` when anything was cut.
 pub(crate) fn cut(text: &str, room: usize) -> String {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = harmless(&text.split_whitespace().collect::<Vec<_>>().join(" "));
     if text.width() <= room {
         return text;
     }
@@ -548,14 +551,14 @@ pub(crate) fn state_words(state: crate::state::State) -> &'static str {
 fn wrap(text: &str, room: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
-    for word in text.split_whitespace() {
+    for word in text.split_whitespace().map(harmless) {
         if !current.is_empty() && current.width() + 1 + word.width() > room {
             lines.push(std::mem::take(&mut current));
         }
         if !current.is_empty() {
             current.push(' ');
         }
-        current.push_str(word);
+        current.push_str(&word);
     }
     if !current.is_empty() {
         lines.push(current);
@@ -664,7 +667,10 @@ fn friendly_date_at(text: &str, now: i64, zone: &jiff::tz::TimeZone) -> String {
 /// `width` on word breaks and is never cut; a long word stays whole.
 pub fn error_lines(message: &str, hint: Option<&str>, width: usize) -> Vec<Line> {
     const LABEL: &str = "hint: ";
-    let mut lines = vec![plain_line(&format!("error: {message}"), Style::RED)];
+    let mut lines: Vec<Line> = harmless_lines(&format!("error: {message}"))
+        .split('\n')
+        .map(|l| plain_line(l, Style::RED))
+        .collect();
     if let Some(hint) = hint {
         let room = width
             .saturating_sub(1)

@@ -3,7 +3,7 @@
 //! core gets no hook and nothing is written anywhere.
 
 use anstyle::Effects;
-use roj_core::Progress;
+use roj_core::{Progress, harmless};
 use std::io::Write;
 use std::sync::Mutex;
 
@@ -51,7 +51,7 @@ impl<W: Write + Send> Progress for Line<W> {
             room -= shown.chars().count();
             shown
         };
-        let (lead, source, tail) = (part(LEAD), part(source), part(&tail));
+        let (lead, source, tail) = (part(LEAD), part(&harmless(source)), part(&tail));
         let len = lead.chars().count() + source.chars().count() + tail.chars().count();
         let pad = " ".repeat(drawn.saturating_sub(len));
         let (dim, bold) = (Effects::DIMMED.render(), Effects::BOLD.render());
@@ -151,6 +151,14 @@ mod tests {
         let buf = Buf::default();
         Line::new(buf.clone(), 20, false).fetching("owner/a-very-long-repository", 1, 1);
         assert_eq!(written(&buf), "\rFetching owner/a-ve");
+    }
+
+    /// Source: issue #74: a source named in a project's `roj.toml` is text somebody else wrote.
+    #[test]
+    fn a_source_s_control_characters_are_written_out_and_counted() {
+        let buf = Buf::default();
+        Line::new(buf.clone(), 30, false).fetching("ma\u{1b}[2Ktt", 1, 3);
+        assert_eq!(written(&buf), "\rFetching ma\\u{1b}[2Ktt  1 of ");
     }
 
     #[test]
