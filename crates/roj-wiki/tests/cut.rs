@@ -151,7 +151,9 @@ fn all_pages(page: &mut Vec<L>, room: usize, check: &mut impl FnMut(&[L])) {
 #[test]
 fn front_matter_and_a_byte_order_mark_move_no_cut() {
     let texts = ALL.map(line);
-    let front = "---\ntitle: Login\n\n# not a heading\n---\n";
+    // Long enough that a section would be cut for it, if it counted.
+    let tags = "sign-in, ".repeat(100);
+    let front = &format!("---\ntitle: Login\ntags: {tags}\n\n# not a heading\n---\n");
     let mut page = Vec::new();
     all_pages(&mut page, 4, &mut |p| {
         let text: String = p
