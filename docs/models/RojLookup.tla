@@ -42,7 +42,9 @@
 (* a killed save left beside the run's file.                                *)
 (*                                                                          *)
 (* The bounded walk in crates/roj-core/src/commands/known_fix_waits.rs      *)
-(* runs the code itself against rules 1 to 6, one command at a time.        *)
+(* runs the code itself against rules 1 to 6, one command at a time. It     *)
+(* has no kill inside a save, which is part of rule 3: the tests in         *)
+(* crates/roj/tests/cli/lookup_orders.rs hold that part.                    *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 

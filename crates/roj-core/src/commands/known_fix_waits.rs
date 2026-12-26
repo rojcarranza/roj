@@ -124,13 +124,32 @@ struct Said {
     search: bool,
 }
 
-/// What the files hold and what the person said; `swapped` says which plan stands.
+/// What the files hold and what the person said; `swapped` says which plan stands, and `word`
+/// is the verdict in the accepted command that ended the search, kept apart from the files.
 #[derive(Clone)]
 struct Point {
     files: BTreeMap<PathBuf, Vec<u8>>,
     said: Said,
     swapped: bool,
+    word: Option<&'static str>,
     path: Vec<Op>,
+}
+
+impl Point {
+    /// Notes an accepted step command for the search. One that ended takes only its word again.
+    fn takes(&mut self, state: &'static str, lookup: Option<&'static str>) {
+        let word = match state {
+            "skipped" => Some("skipped"),
+            _ => lookup,
+        };
+        assert!(
+            self.word.is_none() || self.word == word,
+            "the search ended as {:?} and took {state} {lookup:?} after {:?}",
+            self.word,
+            self.path
+        );
+        self.word = word;
+    }
 }
 
 /// Whether the person's `roj.toml` still names the search's tool. Without it the tool, which was
@@ -300,8 +319,6 @@ impl Walk {
     /// Every point one command away from `from`, each checked against every rule.
     fn after(&mut self, from: &Point) -> Vec<(String, Point)> {
         let mut out = Vec::new();
-        self.put(from);
-        let before = self.ended_word(from);
         for op in OPS {
             self.put(from);
             // With no run named and the tool no longer marked, nothing says this is a search.
@@ -318,7 +335,7 @@ impl Walk {
             to.path.push(op);
             to.files = self.files();
             self.holds_no_wiki_text(&to);
-            self.keeps_its_word(before, &to);
+            self.keeps_its_word(&to);
             out.push((self.key(&to), to));
         }
         out
@@ -368,6 +385,9 @@ impl Walk {
             }
             Op::Search(state, lookup) => {
                 let ok = ledger_step(&self.ctx, &step(search, state, lookup)).is_ok();
+                if ok {
+                    at.takes(state, lookup);
+                }
                 if ok && matches!(state, "running" | "done") {
                     self.started(op, at);
                 }
@@ -378,6 +398,9 @@ impl Walk {
                 let saved = std::fs::read(self.ctx.dirs.data.join(&self.ledger)).unwrap();
                 self.put(at);
                 std::fs::write(self.ctx.dirs.data.join(&self.ledger), saved).unwrap();
+                if ok {
+                    at.takes(state, Some(lookup));
+                }
                 if ok && state == "done" {
                     self.started(op, at);
                 }
@@ -511,33 +534,23 @@ impl Walk {
         }
     }
 
-    /// How the search ended, once it has.
-    fn ended_word(&self, at: &Point) -> Option<(StepState, Option<Verdict>)> {
-        let led = self.read();
-        let state = led.steps[usize::from(at.swapped)].state;
-        state.finished().then(|| (state, led.search_word()))
-    }
-
-    /// The third and fourth rules: the word fits the way the search ended and stays, and the
-    /// journal has it once `roj done` recorded the run's end.
-    fn keeps_its_word(&mut self, before: Option<(StepState, Option<Verdict>)>, at: &Point) {
-        let now = self.ended_word(at);
-        let fits = match now {
-            None => true,
-            Some((StepState::Done, word)) => {
-                matches!(word, Some(Verdict::Hit | Verdict::Miss))
-            }
-            Some((_, word)) => word == Some(Verdict::Skipped),
+    /// The third and fourth rules: the file holds the word the search ended with and no other,
+    /// and the journal has it once `roj done` recorded the run's end.
+    fn keeps_its_word(&mut self, at: &Point) {
+        let state = self.read().steps[usize::from(at.swapped)].state;
+        let expected = match at.word {
+            Some("skipped") => state == StepState::Skipped,
+            Some(_) => state == StepState::Done,
+            None => !state.finished(),
         };
-        assert!(fits, "the search ended as {now:?} after {:?}", at.path);
-        assert!(
-            before.is_none() || before == now,
-            "{before:?} became {now:?} after {:?}",
-            at.path
-        );
+        assert!(expected, "{:?} as {state:?} after {:?}", at.word, at.path);
+        let file = String::from_utf8_lossy(&at.files[&self.ledger]);
+        let words = file.lines().filter_map(|l| l.strip_prefix("lookup: "));
+        assert!(words.eq(at.word), "not {:?} after {:?}", at.word, at.path);
         if let Some(line) = self.line().filter(|l| l.outcome != "started") {
-            assert_eq!(line.lookup, now.and_then(|n| n.1), "after {:?}", at.path);
-            self.ended_and_recorded += usize::from(now.is_some());
+            let word = line.lookup.map(Verdict::name);
+            assert_eq!(word, at.word, "after {:?}", at.path);
+            self.ended_and_recorded += usize::from(word.is_some());
         }
     }
 
@@ -597,6 +610,7 @@ fn walk_every_order(table: LookupTable) {
         files: first.files(),
         said: Said::default(),
         swapped: false,
+        word: None,
         path: Vec::new(),
     };
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().min(8));

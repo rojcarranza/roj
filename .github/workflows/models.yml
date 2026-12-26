@@ -1,6 +1,6 @@
 name: models
 
-# The TLA+ models take a few minutes (the sync model alone has 11.9 million states),
+# The TLA+ models take about ten minutes (the sync model alone has 11.9 million states),
 # so they run nightly and on request instead of on every pull request.
 on:
   schedule:

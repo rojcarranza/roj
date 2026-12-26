@@ -1153,7 +1153,7 @@ None; speaks MCP over standard input and output.
 **Output.**
 Four tools, `route`, `load`, `done` and `run`. `route` refreshes the followed sources first, as `roj route --refresh` does (ADR-0045). `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
 The host picks the folder the server starts in, and Claude Desktop picks its own install folder, which each update renames. So a folder with no `roj.toml` or `.git` in it or above it names no project here: the run's `project` is `no-project`, and `route` lifts the skills used in earlier `no-project` runs. `--root`, or a start inside a project, records that project.
-No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
+No MCP tool can create a ledger or record a yes, so over MCP a tool or a plan step that acts outside the machine is always refused, and only a tool that stays on the machine runs.
 Roj connects to no other MCP server.
 A current-thread async runtime starts only for this command.
 **Failures.**

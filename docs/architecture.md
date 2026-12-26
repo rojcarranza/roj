@@ -346,7 +346,7 @@ $ roj tool add lavish-axi --use "review a plan or a design on a page" --install 
 - **Read when chosen.**
   The agent reads the tool's own help only when Roj picks it, so a tool adds nothing to a chat until then.
 - **Acting outside asks first.**
-  A tool marked as acting outside the machine always waits for a yes.
+  A tool or a plan step marked as acting outside the machine always waits for a yes.
 - **No passwords.**
   Roj stores no password and types none.
   A sign-in uses the browser's saved sign-in, or stops for the user to type.
@@ -899,6 +899,6 @@ Each limit is a decision.
 19. **Roj copies no wiki and builds no graph of one.**
     It searches a live wiki through a tool the user registered, and a folder of Markdown pages the user keeps through an index on their computer (ADR-0047).
     It writes to neither, and finds a page by its words, not its meaning; other words for a problem come from the agent.
-    When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call that names no run is not held.
+    When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call is not held when it names no run, or a run with no step for that tool.
     Roj cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
 20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.

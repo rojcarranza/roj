@@ -275,6 +275,24 @@ fn page_text_a_killed_save_left_is_gone_once_the_search_ends() {
     assert_eq!(shown["steps"][0]["state"], "done");
 }
 
+/// Source: `RojLookup` rule 3, as above, on every system: the copy a killed save left is planted
+/// here, since the kill itself needs a pipe. Another run's save may be under way, so its copy
+/// stays.
+#[test]
+fn ending_a_search_removes_its_own_runs_left_copies_only() {
+    let (h, dir) = home(LOOKUP);
+    let id = searching(&h, &dir);
+    let other = new_run(&h, &dir);
+    let page = String::from_utf8(wiki(&h, &dir, &id, &SEARCH).stdout).unwrap();
+    let copy = |of: &str| ledger_file(&h, of).with_extension("tmp4242");
+    for run in [&id, &other] {
+        std::fs::write(copy(run), &page).unwrap();
+    }
+    end_with_hit(&h, &dir, &id);
+    assert!(!copy(&id).exists(), "the search ended and its page stays");
+    assert_eq!(std::fs::read_to_string(copy(&other)).unwrap(), page);
+}
+
 /// Source: `RojLookup` rule 3, whose sweep removes every copy with the run's name: the review
 /// page is written through such a copy, so no save may come while it is under way.
 #[cfg(unix)]
