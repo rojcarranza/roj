@@ -513,7 +513,7 @@ See ADR-0018.
 
 `roj setup` detects the hosts on a machine and writes the `roj` skill to the fewest folders that reach them all.
 These are the first places to talk to Roj, and the list is meant to grow: a host is one entry in `roj setup` (a folder to write the skill to, the MCP mode, or a skill to upload), and adding one changes no other part.
-Rows are from each vendor's documentation as read on 9 December 2026, and the Claude Duet row on 15 to 17 December 2026.
+Rows are from each vendor's documentation as read on 9 December 2026, and the Claude Duet row on 15 to 17 December 2026; a status that names an app version was tried on 26 December 2026.
 
 | Host | Reads the skill from | You type | Runs `roj` | Crew | Status |
 |---|---|---|---|---|---|
