@@ -22,6 +22,7 @@ pub struct Reading {
     pub title: Option<String>,
     /// The section's heading; none when the page is given whole.
     pub heading: Option<String>,
+    /// The whole page without space at either end, or the one section's text.
     pub text: String,
     /// The text ends before its section does, at this line of the file.
     pub stops_at_line: Option<usize>,
@@ -31,6 +32,7 @@ pub struct Reading {
     pub more: usize,
 }
 
+/// Another heading of an opened page, to open next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heading {
     /// The place in the page of the first section under it, from 0.

@@ -5,41 +5,51 @@ Search your own Markdown documentation offline, and open only the section that a
 An AI agent that reads whole pages pays for every token of them.
 This library cuts a folder of Markdown files into sections, ranks the sections against a problem, and opens one section at a time.
 It calls no model, uses no network and prints nothing.
+It is the search inside [Roj](https://github.com/rojcarranza/roj), a command-line companion for AI coding agents, and needs no other part of it.
 
 ## Use it
+
+```sh
+cargo add roj-wiki
+```
 
 ```rust
 use roj_wiki::{Index, read, refresh, search};
 
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-# let scratch = std::env::temp_dir().join(format!("roj-wiki-readme-{}", std::process::id()));
-# std::fs::create_dir_all(&scratch)?;
-# std::fs::write(scratch.join("login.md"), "# Login\n\nA 401 after a password reset means the cache is stale.\n")?;
-# let folder = scratch.as_path();
-// An index you kept from an earlier run, or an empty text the first time.
-let mut index = Index::from_text("", &folder.to_string_lossy());
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // A folder with one page, standing in for your documentation.
+    let folder = std::env::temp_dir().join(format!("roj-wiki-example-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    std::fs::write(
+        folder.join("login.md"),
+        "# Login\n\nA 401 after a password reset means the cache is stale.\n",
+    )?;
 
-// Reads only the files that changed since.
-let changes = refresh(&mut index, folder, false)?;
-if changes.worth_keeping {
-    let text = index.to_text()?; // keep this where you like
-    # assert!(text.contains("login.md"));
-}
+    // An index you kept from an earlier run, or an empty text the first time.
+    let mut index = Index::from_text("", &folder.to_string_lossy());
 
-// The problem, and up to a few short lines of other words for it.
-let need = "users get a 401 after a reset";
-let lines = vec!["stale login cache".to_string()];
-let wikis = [index];
-for found in search(&wikis, need, &lines, 5) {
-    let text = std::fs::read_to_string(folder.join(&found.page.id))?;
-    println!("{}: {}", found.page.title, found.hit(&text, need, &lines).line);
-    let opened = read(&text, Some(found.section)).ok_or("the section is gone")?;
-    # assert_eq!(opened.title.as_deref(), Some("Login"));
-    println!("{}", opened.text);
+    // Reads only the files that changed since.
+    let changes = refresh(&mut index, &folder, false)?;
+    if changes.worth_keeping {
+        let text = index.to_text()?; // keep this where you like
+        assert!(text.contains("login.md"));
+    }
+
+    // The problem, and up to a few short lines of other words for it.
+    let need = "users get a 401 after a reset";
+    let lines = vec!["stale login cache".to_string()];
+    let wikis = [index];
+    for found in search(&wikis, need, &lines, 5) {
+        let text = std::fs::read_to_string(folder.join(&found.page.id))?;
+        println!("{}: {}", found.page.title, found.hit(&text, need, &lines).line);
+        let opened = read(&text, Some(found.section)).ok_or("the section is gone")?;
+        assert_eq!(opened.title.as_deref(), Some("Login"));
+        println!("{}", opened.text);
+    }
+
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
 }
-# std::fs::remove_dir_all(&scratch)?;
-# Ok(())
-# }
 ```
 
 ## What it does

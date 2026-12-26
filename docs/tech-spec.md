@@ -1403,6 +1403,8 @@ So the spec keeps types plain: concrete structs and enums, no heavy generics.
 The first releases are unsigned.
 Piece 3 ends with a first release.
 Pushing a version tag, such as `v1.2.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
+`roj-wiki` is released apart, with `cargo publish -p roj-wiki --locked` from a commit of `main`, with no tag; `--dry-run` first.
+A published version cannot be taken back, so publishing asks first.
 
 ### One install command
 

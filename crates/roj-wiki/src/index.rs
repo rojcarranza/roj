@@ -33,6 +33,8 @@ pub struct Index {
 pub struct Page {
     /// The file under the wiki's folder, with forward slashes, such as `ops/login.md`.
     pub id: String,
+    /// From `title:` in the front matter, else the first heading when it is level 1, else the
+    /// file's name.
     pub title: String,
     /// Where people read the page, from `link:` in its front matter.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,12 +85,14 @@ impl Index {
         self.pages.values()
     }
 
+    /// The page of the file at `id`, a path under the wiki's folder such as `ops/login.md`.
     pub fn page(&self, id: &str) -> Option<&Page> {
         self.pages.get(id)
     }
 }
 
 impl Page {
+    /// How many sections the page was cut into; [`read`](crate::read) takes one by its place.
     pub fn sections(&self) -> usize {
         self.lengths.len()
     }
