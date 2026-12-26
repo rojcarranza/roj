@@ -37,9 +37,6 @@ pub struct Page {
     /// Where people read the page, from `link:` in its front matter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
-    /// `version:` in its front matter.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
     /// `changed:` in its front matter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changed: Option<String>,
@@ -48,23 +45,13 @@ pub struct Page {
     /// The file's size and time when it was read; none when it could change again within the
     /// same tick of the clock, so the next refresh reads it once more.
     pub(crate) stamp: Option<(u64, u64)>,
-    /// A hash of the page's text, to tell whether a search line was written for this text.
+    /// A hash of the page's text, to tell whether its text changed.
     pub(crate) hash: String,
     /// The number of words in each section, a title and a heading counted by their weight.
     pub(crate) lengths: Vec<u32>,
     /// Every word with its sections and counts: `login 0:4 2:1;servlet 1:2`. One text, because
     /// a search reads every page's words, and a list of small values takes five times as long.
     pub(crate) words: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) line: Option<SearchLine>,
-}
-
-/// Words that would find a page and do not stand on it, such as a symptom, written by someone
-/// who read the page. It lives inside its page's record, so it goes when the page goes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SearchLine {
-    pub text: String,
-    hash: String,
 }
 
 impl Index {
@@ -99,31 +86,9 @@ impl Index {
     pub fn page(&self, id: &str) -> Option<&Page> {
         self.pages.get(id)
     }
-
-    /// Keeps a search line for a page as it stands. False when the wiki has no such page.
-    pub fn set_line(&mut self, id: &str, text: &str) -> bool {
-        let Some(page) = self.pages.get_mut(id) else {
-            return false;
-        };
-        page.line = Some(SearchLine {
-            text: text.to_string(),
-            hash: page.hash.clone(),
-        });
-        true
-    }
 }
 
 impl Page {
-    /// The page's search line.
-    pub fn line(&self) -> Option<&SearchLine> {
-        self.line.as_ref()
-    }
-
-    /// The page has a search line, written for a text it no longer has.
-    pub fn line_is_old(&self) -> bool {
-        self.line.as_ref().is_some_and(|l| l.hash != self.hash)
-    }
-
     pub fn sections(&self) -> usize {
         self.lengths.len()
     }
@@ -164,7 +129,7 @@ pub(crate) fn page_of(
     let mut counts: BTreeMap<String, BTreeMap<usize, u32>> = BTreeMap::new();
     for (n, section) in cut(text).iter().enumerate() {
         let own: String = section
-            .text(text)
+            .words(text)
             .lines()
             .filter(|l| !is_named(l, section.headings.as_slice(), &title))
             .flat_map(|l| [l, "\n"])
@@ -186,7 +151,6 @@ pub(crate) fn page_of(
         id: id.to_string(),
         title,
         link: about.link,
-        version: about.version,
         changed: about.changed,
         modified,
         stamp,
@@ -200,7 +164,6 @@ pub(crate) fn page_of(
             })
             .collect::<Vec<_>>()
             .join(";"),
-        line: None,
     }
 }
 

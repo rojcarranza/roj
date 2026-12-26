@@ -52,9 +52,9 @@ impl std::error::Error for FolderError {
 }
 
 /// Reads the folder's Markdown files into the index: new and changed ones, or every one with
-/// `again`. A page whose file is gone leaves the index, with its search line. Links are not
-/// followed, so nothing outside the folder is ever read; folders that start with a dot and
-/// `node_modules` are left out.
+/// `again`. A page whose file is gone leaves the index. Links are not followed, so
+/// nothing outside the folder is ever read; folders that start with a dot and `node_modules`
+/// are left out.
 pub fn refresh(index: &mut Index, folder: &Path, again: bool) -> Result<Changes, FolderError> {
     let mut changes = Changes::default();
     let mut files = BTreeMap::new();
@@ -86,7 +86,7 @@ pub fn refresh(index: &mut Index, folder: &Path, again: bool) -> Result<Changes,
                 continue;
             }
         };
-        let mut page = page_of(
+        let page = page_of(
             &id,
             &text,
             seconds(&meta),
@@ -95,7 +95,6 @@ pub fn refresh(index: &mut Index, folder: &Path, again: bool) -> Result<Changes,
         );
         if let Some(old) = kept {
             changes.changed += usize::from(old.hash != page.hash);
-            page.line.clone_from(&old.line);
             changes.worth_keeping |= old != page;
         } else {
             changes.added += 1;

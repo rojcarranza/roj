@@ -2,7 +2,8 @@
 
 use std::fmt::Write as _;
 
-/// A section longer than this is cut again at the paragraph end before it, in characters.
+/// A section longer than this is cut again at the paragraph end before it, in characters and
+/// without the front matter.
 const LONG: usize = 1600;
 
 /// A piece of a page. The sections of a page touch: each starts where the one before it ends,
@@ -24,6 +25,12 @@ impl Section {
         &page[self.start..self.end]
     }
 
+    /// The section's text without the front matter, which is about the page and no part of what
+    /// the page says.
+    pub(crate) fn words<'a>(&self, page: &'a str) -> &'a str {
+        &page[self.start.max(front(page))..self.end]
+    }
+
     /// The headings as one line, such as `Login > Reset a password (part 2)`; empty for the
     /// text above a page's first heading.
     pub fn heading(&self) -> String {
@@ -43,17 +50,18 @@ impl Section {
 pub(crate) struct About {
     pub title: Option<String>,
     pub link: Option<String>,
-    pub version: Option<String>,
     pub changed: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
+    /// A line of the front matter, a blank one too.
+    About,
     Blank,
     Heading(usize),
-    /// Any other line, and every line of a block no cut may split (code, a comment or the front
-    /// matter), a blank one too: a cut goes only after a `Blank`. `indented` marks one that may
-    /// be code by its indent.
+    /// Any other line, and every line of a block no cut may split (code or a comment), a blank
+    /// one too: a cut goes only after a `Blank`. `indented` marks one that may be code by its
+    /// indent.
     Text {
         indented: bool,
     },
@@ -61,6 +69,8 @@ enum Kind {
 
 struct Line<'a> {
     start: usize,
+    /// The characters of the page above the line that count towards a section's length.
+    above: usize,
     text: &'a str,
     kind: Kind,
 }
@@ -69,26 +79,61 @@ struct Line<'a> {
 enum Open {
     Fence { mark: char, length: usize },
     Until(&'static str),
-    FrontMatter,
+}
+
+/// Some Windows editors write it at the start of a file, where it is no part of the first line.
+const BYTE_ORDER_MARK: char = '\u{feff}';
+
+/// Where a page's own text starts, in bytes: after a byte order mark and the front matter.
+fn front(page: &str) -> usize {
+    let text = page.strip_prefix(BYTE_ORDER_MARK).unwrap_or(page);
+    let start = page.len() - text.len();
+    let mut end = start;
+    for (i, line) in text.split_inclusive('\n').enumerate() {
+        end += line.len();
+        match (i, line.trim_end() == "---") {
+            (0, false) => return start,
+            (1.., true) => return end,
+            _ => {}
+        }
+    }
+    start
 }
 
 fn lines(page: &str) -> Vec<Line<'_>> {
     let mut out = Vec::new();
     let mut open: Option<Open> = None;
+    let front = front(page);
     let mut start = 0;
+    let mut above = 0;
     for raw in page.split_inclusive('\n') {
-        let text = raw.trim_end_matches(['\n', '\r']);
-        let kind = if let Some(block) = &open {
+        let line = if start == 0 {
+            raw.strip_prefix(BYTE_ORDER_MARK).unwrap_or(raw)
+        } else {
+            raw
+        };
+        let text = line.trim_end_matches(['\n', '\r']);
+        let kind = if start + raw.len() <= front {
+            Kind::About
+        } else if let Some(block) = &open {
             if ends(block, text) {
                 open = None;
             }
             Kind::Text { indented: false }
         } else {
-            open = opens(text, start == 0, page);
+            open = opens(text);
             kind_of(text, open.is_some())
         };
-        out.push(Line { start, text, kind });
+        out.push(Line {
+            start,
+            above,
+            text,
+            kind,
+        });
         start += raw.len();
+        if kind != Kind::About {
+            above += line.chars().count();
+        }
     }
     out
 }
@@ -140,11 +185,8 @@ fn heading(text: &str) -> Option<(usize, String)> {
     (!words.is_empty()).then(|| (level, words.to_string()))
 }
 
-fn opens(text: &str, first: bool, page: &str) -> Option<Open> {
+fn opens(text: &str) -> Option<Open> {
     let bare = text.trim_start();
-    if first && text.trim_end() == "---" && page.lines().skip(1).any(|l| l.trim_end() == "---") {
-        return Some(Open::FrontMatter);
-    }
     for mark in ['`', '~'] {
         let length = bare.chars().take_while(|c| *c == mark).count();
         // Backticks later on the line make it code within a sentence, not a fence.
@@ -169,7 +211,6 @@ fn ends(open: &Open, text: &str) -> bool {
             bare.len() >= *length && bare.chars().all(|c| c == *mark)
         }
         Open::Until(end) => text.to_ascii_lowercase().contains(end),
-        Open::FrontMatter => text.trim_end() == "---",
     }
 }
 
@@ -185,7 +226,8 @@ pub fn cut(page: &str) -> Vec<Section> {
         let Kind::Heading(level) = line.kind else {
             continue;
         };
-        // A heading with nothing under it stays with what follows, so no section is empty.
+        // A heading with nothing under it stays with what follows, and so does the front matter:
+        // no section is empty.
         let has_text = lines[first..i]
             .iter()
             .any(|l| matches!(l.kind, Kind::Text { .. }));
@@ -211,22 +253,21 @@ pub fn cut(page: &str) -> Vec<Section> {
 
 /// Adds one heading's section, in parts when it is long.
 fn push(out: &mut Vec<Section>, lines: &[Line<'_>], path: &[(usize, String)], end: usize) {
-    let Some(first) = lines.first() else { return };
-    let mut starts = vec![first.start];
-    // The last place a cut may go: the start of a paragraph that follows a blank line.
+    // The line each part starts at.
+    let mut starts = vec![0];
+    // The last place a cut may go: a line that starts a paragraph after a blank line.
     let mut paragraph: Option<usize> = None;
     let mut has_text = false;
     for (i, line) in lines.iter().enumerate() {
-        let begins = line.start;
         if let Kind::Text { indented } = line.kind {
             let after_blank = i > 0 && lines[i - 1].kind == Kind::Blank;
             if after_blank && !indented && has_text {
-                paragraph = Some(begins);
+                paragraph = Some(i);
             }
             has_text = true;
         }
-        let from = starts[starts.len() - 1];
-        if begins + line.text.len() - from > LONG
+        let from = lines[starts[starts.len() - 1]].above;
+        if line.above + line.text.chars().count() - from > LONG
             && let Some(at) = paragraph.take()
         {
             starts.push(at);
@@ -237,8 +278,8 @@ fn push(out: &mut Vec<Section>, lines: &[Line<'_>], path: &[(usize, String)], en
         out.push(Section {
             headings: path.iter().map(|(_, h)| h.clone()).collect(),
             part: cut.then_some(i + 1),
-            start: *start,
-            end: starts.get(i + 1).copied().unwrap_or(end),
+            start: lines[*start].start,
+            end: starts.get(i + 1).map_or(end, |n| lines[*n].start),
         });
     }
 }
@@ -250,29 +291,23 @@ fn title_line(lines: &[Line<'_>]) -> Option<usize> {
         .filter(|i| lines[*i].kind == Kind::Heading(1))
 }
 
-/// Reads the front matter's `title`, `link`, `version` and `changed`, and the title heading.
+/// Reads the front matter's `title`, `link` and `changed`, and the title heading.
 pub(crate) fn about(page: &str) -> About {
     let lines = lines(page);
     let mut about = About::default();
-    if matches!(
-        opens(lines.first().map_or("", |l| l.text), true, page),
-        Some(Open::FrontMatter)
-    ) {
-        for line in lines[1..].iter().take_while(|l| l.text.trim_end() != "---") {
-            let Some((key, value)) = line.text.split_once(':') else {
-                continue;
-            };
-            let value = value.trim().trim_matches(['"', '\'']).trim();
-            let slot = match key {
-                "title" => &mut about.title,
-                "link" => &mut about.link,
-                "version" => &mut about.version,
-                "changed" => &mut about.changed,
-                _ => continue,
-            };
-            if !value.is_empty() {
-                *slot = Some(value.to_string());
-            }
+    for line in lines.iter().take_while(|l| l.kind == Kind::About) {
+        let Some((key, value)) = line.text.split_once(':') else {
+            continue;
+        };
+        let value = value.trim().trim_matches(['"', '\'']).trim();
+        let slot = match key {
+            "title" => &mut about.title,
+            "link" => &mut about.link,
+            "changed" => &mut about.changed,
+            _ => continue,
+        };
+        if !value.is_empty() {
+            *slot = Some(value.to_string());
         }
     }
     if about.title.is_none() {

@@ -1,6 +1,6 @@
-//! Intent: the approved plan: "a search first checks which files changed", and the rule "every
-//! search line belongs to a page in the same copy (a page that leaves takes its line)".
-//! Layer: the library with a real folder, because both are about files that come, change and go.
+//! Intent: the approved plan: "a search first checks which files changed", and what of a page is
+//! searched and shown.
+//! Layer: the library with a real folder, because an index is filled from files.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::disallowed_methods)]
 
 use roj_wiki::{Index, refresh, search};
@@ -9,8 +9,6 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 const OOM: &str = include_str!("../../../fixtures/wiki/maven/errors/OutOfMemoryError.md");
-const CONNECT: &str = include_str!("../../../fixtures/wiki/maven/errors/ConnectException.md");
-const PHASE: &str = include_str!("../../../fixtures/wiki/maven/LifecyclePhaseNotFoundException.md");
 
 fn index(folder: &Path) -> Index {
     Index::from_text("", &folder.to_string_lossy())
@@ -80,112 +78,28 @@ fn a_settled_file_is_read_again_only_when_asked() {
     assert!(finds(&index, "otter"));
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Step {
-    Write(usize, usize),
-    Delete(usize),
-    Line(usize),
-    Refresh,
-    KeepAndLoad,
-}
-
-const FILES: [&str; 2] = ["a.md", "errors/b.md"];
-
-/// Source: the plan's rule on search lines. Every order of three of these steps on two
-/// pages that have a line: write either of two texts, delete, give a line, refresh, keep and
-/// load. A refresh and a load follow each order.
+/// Source: the independent review of this change. Front matter is about the page and not what it
+/// says, yet its words were searched and it could be the line shown.
 #[test]
-fn a_search_line_never_outlives_or_leaves_its_page() {
-    let mut steps = vec![Step::Refresh, Step::KeepAndLoad];
-    for f in 0..FILES.len() {
-        steps.extend([
-            Step::Write(f, 0),
-            Step::Write(f, 1),
-            Step::Delete(f),
-            Step::Line(f),
-        ]);
-    }
+fn front_matter_is_not_searched_and_not_shown() {
     let dir = tempfile::tempdir().unwrap();
-    fs::create_dir(dir.path().join("errors")).unwrap();
-    let mut orders = 0;
-    let mut order = Vec::new();
-    every_order(&steps, 3, &mut order, &mut |order| {
-        run(
-            dir.path(),
-            &[order, &[Step::Refresh, Step::KeepAndLoad]].concat(),
-        );
-        orders += 1;
-    });
-    assert_eq!(orders, 1_000);
-}
-
-fn every_order(steps: &[Step], room: usize, order: &mut Vec<Step>, run: &mut impl FnMut(&[Step])) {
-    if room == 0 {
-        run(order);
-        return;
+    let page = "---\ntitle: Sign-in\nowner: team zebra\n---\n# Login\n\n## Reset\n\nClear the cache.\n\n## Unlock\n\nCall the desk.\n";
+    for (name, before) in [("a.md", ""), ("b.md", "\u{feff}")] {
+        fs::write(dir.path().join(name), format!("{before}{page}")).unwrap();
     }
-    for s in steps {
-        order.push(*s);
-        every_order(steps, room - 1, order, run);
-        order.pop();
-    }
-}
-
-fn run(folder: &Path, order: &[Step]) {
-    let texts = [CONNECT, PHASE].map(|t| t.lines().take(4).collect::<Vec<_>>().join("\n"));
-    let mut index = index(folder);
-    // What stands on disk and what was last read, by file; and the text a line was written for.
-    let mut disk: [Option<usize>; 2] = [Some(0), Some(1)];
-    for (f, name) in FILES.iter().enumerate() {
-        fs::write(folder.join(name), &texts[f]).unwrap();
-    }
-    refresh(&mut index, folder, false).unwrap();
-    let mut read = disk;
-    let mut line = read;
-    for name in FILES {
-        assert!(index.set_line(name, name));
-    }
-    for step in order {
-        match *step {
-            Step::Write(f, t) => {
-                fs::write(folder.join(FILES[f]), &texts[t]).unwrap();
-                disk[f] = Some(t);
-            }
-            Step::Delete(f) => {
-                let _ = fs::remove_file(folder.join(FILES[f]));
-                disk[f] = None;
-            }
-            Step::Line(f) => {
-                assert_eq!(
-                    index.set_line(FILES[f], FILES[f]),
-                    read[f].is_some(),
-                    "{order:?}"
-                );
-                line[f] = read[f];
-            }
-            Step::Refresh => {
-                refresh(&mut index, folder, false).unwrap();
-                read = disk;
-                for f in 0..2 {
-                    line[f] = line[f].filter(|_| disk[f].is_some());
-                }
-            }
-            Step::KeepAndLoad => {
-                let kept = Index::from_text(&index.to_text().unwrap(), &folder.to_string_lossy());
-                assert_eq!(kept, index, "{order:?}");
-                index = kept;
-            }
-        }
-        for f in 0..2 {
-            let page = index.page(FILES[f]);
-            let own = page.and_then(|p| p.line()).map(|l| l.text.as_str());
-            assert_eq!(own, line[f].map(|_| FILES[f]), "{order:?} at {step:?}");
-            let old = page.is_some_and(roj_wiki::Page::line_is_old);
-            assert_eq!(
-                old,
-                line[f].is_some() && line[f] != read[f],
-                "{order:?} at {step:?}"
-            );
+    let mut index = index(dir.path());
+    refresh(&mut index, dir.path(), false).unwrap();
+    assert!(!finds(&index, "zebra"));
+    let wikis = [index];
+    for need in ["reset the sign-in", "reset the sign-in, owner: team zebra"] {
+        let found = search(&wikis, need, &[], 5);
+        assert_eq!(found.len(), 2, "{need}");
+        for f in found {
+            assert_eq!((f.page.title.as_str(), f.page.sections()), ("Sign-in", 2));
+            let text = fs::read_to_string(dir.path().join(&f.page.id)).unwrap();
+            let hit = f.hit(&text, need, &[]);
+            assert_eq!(hit.heading, "Reset", "{need}");
+            assert_eq!(hit.line, "Clear the cache.", "{need}");
         }
     }
 }

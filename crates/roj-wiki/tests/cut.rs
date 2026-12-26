@@ -145,6 +145,41 @@ fn all_pages(page: &mut Vec<L>, room: usize, check: &mut impl FnMut(&[L])) {
     }
 }
 
+/// Source: the independent review of this change. Front matter followed by a heading was a section
+/// of its own, and a byte order mark, which some Windows editors write, hid the front matter or
+/// the title. Every page of up to four lines is cut at the same places with either in front.
+#[test]
+fn front_matter_and_a_byte_order_mark_move_no_cut() {
+    let texts = ALL.map(line);
+    let front = "---\ntitle: Login\n\n# not a heading\n---\n";
+    let mut page = Vec::new();
+    all_pages(&mut page, 4, &mut |p| {
+        let text: String = p
+            .iter()
+            .map(|k| texts[ALL.iter().position(|a| a == k).unwrap()].as_str())
+            .collect();
+        for before in ["\u{feff}", front, &format!("\u{feff}{front}")] {
+            let mut moved = cut(&text);
+            for s in &mut moved {
+                s.start += before.len();
+                s.end += before.len();
+            }
+            // What stands in front belongs to the first section.
+            moved[0].start = 0;
+            assert_eq!(cut(&format!("{before}{text}")), moved, "{before:?} {p:?}");
+        }
+    });
+}
+
+/// Source: the documents' "a section over 1,600 characters is cut where a paragraph ends". An
+/// accented letter is one character and two bytes.
+#[test]
+fn a_section_is_long_by_its_characters_and_not_its_bytes() {
+    let page = |each: usize| format!("# Login\n\n{0}\n\n{0}\n", "é".repeat(each));
+    assert_eq!(cut(&page(790)).len(), 1);
+    assert_eq!(cut(&page(810)).len(), 2);
+}
+
 const DOCKER: &str = include_str!("../../../fixtures/wiki/hive/Setting-Up-Hive-with-Docker.md");
 
 /// Source: the approved plan, "a section carries the page title and headings above it". The

@@ -188,7 +188,7 @@ fn fitting_line(section: &Section, text: &str, need: &str, lines: &[String]) -> 
         .collect();
     let mut best = ("", 0);
     for sentence in section
-        .text(text)
+        .words(text)
         .lines()
         .filter(|l| !is_markup(l))
         .flat_map(|l| l.split_inclusive(". "))

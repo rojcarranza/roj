@@ -51,9 +51,7 @@ The library.
 
 - Cutting, indexing, ranking and reading are a crate of their own, `crates/roj-wiki`, with its own version and no dependency on Roj, so other tools can use it.
   It never decides where an index is kept: it hands the caller text to save.
-- A page's record has room for one search line written for it, with a mark when the page changed after it.
-  The line lives inside the record, so it cannot outlive its page.
-  Nothing writes such lines yet.
+- A page is one record in the index, so anything kept about a page later goes when the page goes.
 
 ## Measured
 
@@ -85,4 +83,4 @@ The first reading of those 5,000 pages takes several seconds, once.
 - A question answered with no run records no word.
 - Roj cannot see an agent that writes a page's text into `roj done --note`; the skill's text forbids it.
 
-The rules are checked on the code: `crates/roj-wiki/tests/cut.rs` (sections give back the page, no cut in code), `crates/roj-wiki/tests/index.rs` (a search line stays with its page) and `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles and a project's file).
+The rules are checked on the code: `crates/roj-wiki/tests/cut.rs` (sections give back the page, no cut in code, front matter moves no cut) and `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles and a project's file).

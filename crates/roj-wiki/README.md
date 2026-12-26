@@ -49,7 +49,8 @@ for found in search(&wikis, need, &lines, 5) {
 - **Opening.** A page of up to about 1,000 tokens comes whole. A longer one gives one section, at most about 2,000 tokens, and the headings of the others.
 - **Keeping.** The index is text that you keep where you like. It holds each page's words, not its text, and is filled again from the files when it is damaged or from another version.
 
-A page may say more about itself in front matter: `title`, `link`, `version` and `changed`.
+A page may say more about itself in front matter: `title`, `link` and `changed`.
+The rest of the front matter is neither searched nor counted.
 
 Files are only read, never written.
 Links in the folder are not followed, and folders that start with a dot, `node_modules`, files over 2 MB and files that are not UTF-8 are left out.

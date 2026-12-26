@@ -10,6 +10,6 @@ mod words;
 
 pub use cut::{Section, cut};
 pub use folder::{Changes, FolderError, Skipped, refresh};
-pub use index::{Index, Page, SearchLine};
+pub use index::{Index, Page};
 pub use read::{Heading, Reading, read, tokens};
 pub use search::{Found, Hit, search};
