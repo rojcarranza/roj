@@ -1,6 +1,7 @@
 #!/bin/sh
-# Refuses a push to any remote but origin, any branch not named <type>/<topic>, and a commit
-# not yet on main while a step in scripts/lint.sh fails.
+# Refuses a push to any remote but origin, any branch not named <type>/<topic>, any tag but a
+# version on a commit of main, and a commit not yet on main while a step in scripts/lint.sh fails.
+# A version tag starts the release workflow, so one off main would publish unmerged code.
 # The steps read the working copy, so they judge the pushed commit only when it is checked out and clean.
 # Git passes the remote name as $1 and one line per ref on stdin.
 [ "$1" = origin ] || {
@@ -8,16 +9,29 @@
   exit 1
 }
 pattern='^refs/heads/(feat|fix|chore|test|refactor|docs|perf|ci|build|inf)/[a-z0-9][a-z0-9._-]*$'
+version='^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
 zero=0000000000000000000000000000000000000000
 status=0
 lint=0
 while read -r _ local_sha remote_ref _; do
   [ "$local_sha" = "$zero" ] && continue
-  if ! printf '%s\n' "$remote_ref" | grep -Eq "$pattern"; then
-    echo "pre-push: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build or inf)" >&2
-    status=1
-  fi
-  git merge-base --is-ancestor "$local_sha" refs/remotes/origin/main 2>/dev/null || lint=1
+  on_main=1
+  git merge-base --is-ancestor "$local_sha" refs/remotes/origin/main 2>/dev/null || on_main=0
+  case $remote_ref in
+    refs/tags/*)
+      if [ "$on_main" -eq 0 ] || ! printf '%s\n' "$remote_ref" | grep -Eq "$version"; then
+        echo "pre-push: tag '$remote_ref' must be a version such as v1.2.0 on a commit of origin/main (run git fetch origin first)" >&2
+        status=1
+      fi
+      ;;
+    *)
+      if ! printf '%s\n' "$remote_ref" | grep -Eq "$pattern"; then
+        echo "pre-push: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build or inf)" >&2
+        status=1
+      fi
+      ;;
+  esac
+  [ "$on_main" -eq 1 ] || lint=1
 done
 [ "$status" -eq 0 ] || exit 1
 [ "$lint" -eq 0 ] || exec scripts/lint.sh </dev/null

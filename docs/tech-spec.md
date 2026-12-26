@@ -1309,6 +1309,7 @@ So the spec keeps types plain: concrete structs and enums, no heavy generics.
 `dist` 0.34 builds five targets on native GitHub runners: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`, with checksums and one shell installer.
 The first releases are unsigned.
 Piece 3 ends with a first release.
+Pushing a version tag, such as `v1.2.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
 
 ### One install command
 
