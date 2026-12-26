@@ -23,7 +23,9 @@ env:
 
 jobs:
   voice:
-    runs-on: macos-latest
+    # An Intel runner, as in gate.yml: GitHub often has no Apple silicon one to give, and
+    # cancels a job no runner takes.
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: voice

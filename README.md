@@ -83,7 +83,7 @@ Every command: [docs/usage.md](docs/usage.md).
 
 Run `scripts/quick-check.sh` for format, lints, shell scripts, tests, licences and advisories; it needs Rust, `cargo-nextest`, `cargo-deny` and `shellcheck`.
 Turn on the push hook in a clone with `git config core.hooksPath .githooks`; it then also refuses a push while the format, Clippy, intent or `shellcheck` step fails.
-The voice listener is a separate workspace: `cd voice` and run the same four Rust checks (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`, `cargo deny check`); `.github/workflows/voice.yml` runs them on a Mac.
+The voice listener is a separate workspace: `cd voice` and run the same four Rust checks (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`, `cargo deny check`); `.github/workflows/voice.yml` runs them on an Intel Mac.
 The gate runs on Linux and Windows for every pull request, and also on an Intel Mac for every push to `main`.
 GitHub often has no Apple silicon Mac to give, so before every merge run `scripts/mac-check.sh <head commit>` on your own Mac.
 It runs the job's steps on the commit merged into `main`, installs nothing, and prints the commit status that records the result; post it with the line it prints.
