@@ -32,4 +32,6 @@ pub(crate) mod update;
 pub(crate) mod version;
 
 #[cfg(test)]
+mod named_is_the_plan;
+#[cfg(test)]
 mod questions_hold_no_lock;

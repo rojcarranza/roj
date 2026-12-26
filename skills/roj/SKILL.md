@@ -25,10 +25,10 @@ If `roj` is missing, say so, answer without it, and stop here; in a real termina
 
 Say the need back in one line and name its kind: idea, feature, bug, refactor, review, research, docs, other, or act (it drives a tool); ask one question if it is unclear.
 
-`roj route --kind <kind> "<the user's words>" --host <claude-code|copilot-vscode>`
+`roj route --refresh --kind <kind> "<the user's words>" --host <claude-code|copilot-vscode>`
 
-It gives at most five skills with reasons, a playbook if one fits, tools, `none_fits` and `ask`, the setting for when Roj waits (`never`, `chains` or `always`).
-If none fits, say so and offer to answer without a skill; otherwise take the playbook's steps as the plan.
+`--refresh` first updates the sources this computer follows (`roj add <source> --follow`), scripts included, within five seconds; tell the user what a `refresh:` line says. With a `named:` line, those skills are the whole plan: load each in the order given and offer no playbook. With an `ask_which:` line, ask which they mean first.
+Otherwise it gives at most five skills with reasons, a playbook if one fits, tools, `none_fits` and `ask`, the setting for when Roj waits (`never`, `chains` or `always`). If none fits, say so and offer to answer without a skill. When one candidate's description does the whole job, offer it as a one-step plan and name the playbook as the other way; else the playbook's steps are the plan.
 
 ## 2. Pick the mode
 

@@ -4,7 +4,8 @@
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Rev<'a> {
@@ -21,6 +22,18 @@ pub(crate) fn is_full_commit(s: &str) -> bool {
 
 /// Fetches `url` at `rev` into the empty folder `into` and returns the commit checked out.
 pub(crate) fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<String> {
+    fetch_by(url, rev, into, local, None)
+}
+
+/// `fetch`, stopping Git and what it started once `deadline` passes. With a deadline, `into`
+/// needs a parent folder of its own, where what Git prints is kept.
+pub(crate) fn fetch_by(
+    url: &str,
+    rev: Rev,
+    into: &Path,
+    local: bool,
+    deadline: Option<Instant>,
+) -> Result<String> {
     let spec_text = match rev {
         Rev::Default => "HEAD",
         Rev::Ref(r) | Rev::Commit(r) => r,
@@ -32,30 +45,24 @@ pub(crate) fn fetch(url: &str, rev: Rev, into: &Path, local: bool) -> Result<Str
         ));
     }
     atomic_file::create_dir_all(into)?;
-    run(into, &["init", "-q"])?;
-    let spec = match rev {
-        Rev::Default => "HEAD",
-        Rev::Ref(r) | Rev::Commit(r) => r,
-    };
+    let run = |args: &[&str]| run_by(into, args, deadline);
+    run(&["init", "-q"])?;
     let mut args = vec!["fetch", "-q"];
     if !local {
         args.extend(["--depth", "1"]);
     }
     // `--` keeps an address or ref from being read as a git option.
-    args.extend(["--", url, spec]);
-    run(into, &args)?;
-    run(
-        into,
-        &[
-            "-c",
-            "advice.detachedHead=false",
-            "checkout",
-            "-q",
-            "--detach",
-            "FETCH_HEAD",
-        ],
-    )?;
-    let head = run(into, &["rev-parse", "HEAD"])?;
+    args.extend(["--", url, spec_text]);
+    run(&args)?;
+    run(&[
+        "-c",
+        "advice.detachedHead=false",
+        "checkout",
+        "-q",
+        "--detach",
+        "FETCH_HEAD",
+    ])?;
+    let head = run(&["rev-parse", "HEAD"])?;
     if let Rev::Commit(want) = rev
         && !head.eq_ignore_ascii_case(want)
     {
@@ -143,20 +150,68 @@ pub(crate) fn git_version() -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-fn git(dir: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
-    Command::new("git")
+fn git_command(dir: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new("git");
+    command
         .current_dir(dir)
         // No prompt: an agent has no terminal, so a missing sign-in must fail, not hang.
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
         .env("GIT_ASKPASS", "")
         .args(["-c", "core.autocrlf=false", "-c", "core.longpaths=true"])
-        .args(args)
-        .output()
+        .args(args);
+    command
+}
+
+/// What Git printed, or `None` when it was stopped at the deadline. It prints to files, not
+/// pipes: a helper Git leaves behind would hold a pipe open and the wait with it.
+fn output_by(
+    mut command: Command,
+    keep: &Path,
+    deadline: Instant,
+) -> std::io::Result<Option<std::process::Output>> {
+    let (out, err) = (keep.join("git.out"), keep.join("git.err"));
+    let file = |path: &Path| {
+        atomic_file::create_output_file(path)
+            .map(Stdio::from)
+            .map_err(|e| std::io::Error::other(e.to_string()))
+    };
+    let read =
+        |path: &Path| atomic_file::read(path).map_err(|e| std::io::Error::other(e.to_string()));
+    command
+        .stdin(Stdio::null())
+        .stdout(file(&out)?)
+        .stderr(file(&err)?);
+    crate::process::own_group(&mut command);
+    let mut child = command.spawn()?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(std::process::Output {
+                status,
+                stdout: read(&out)?,
+                stderr: read(&err)?,
+            }));
+        }
+        if Instant::now() >= deadline {
+            crate::process::kill_tree(&mut child);
+            child.wait()?;
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn run(dir: &Path, args: &[&str]) -> Result<String> {
-    let out = git(dir, args).map_err(|e| {
+    run_by(dir, args, None)
+}
+
+fn run_by(dir: &Path, args: &[&str], deadline: Option<Instant>) -> Result<String> {
+    let mut command = git_command(dir, args);
+    let out = match deadline {
+        None => command.output().map(Some),
+        Some(by) => output_by(command, dir.parent().unwrap_or(dir), by),
+    };
+    let out = out.map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             Error::new(Kind::Git, "git is not installed or not on the path")
                 .next("install Git, then run the command again")
@@ -164,6 +219,12 @@ fn run(dir: &Path, args: &[&str]) -> Result<String> {
             Error::io("git", &e)
         }
     })?;
+    let Some(out) = out else {
+        return Err(Error::new(
+            Kind::Git,
+            "network: the source did not answer in time",
+        ));
+    };
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
     }

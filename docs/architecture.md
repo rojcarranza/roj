@@ -37,7 +37,7 @@ Roj is two things that ship together.
 - **The engine, `roj`.**
   One Rust program with no runtime to install.
   It keeps everything that must be exact and repeatable: which skills and tools exist, at which commit, what changed upstream, which fit a need by text and history, what was used where, and whether a tool may run.
-  It never calls a model and never needs the network to route.
+  It never calls a model and never needs the network to route; `/roj` asks it to refresh the sources the computer follows first, and goes on without them when they cannot be reached (ADR-0045).
 
 ![Diagram: the user talks to the roj skill in the host agent, which calls the roj engine and its registry, router, journal, tool runner and MCP mode.](diagrams/architecture-overview.svg)
 
@@ -70,7 +70,7 @@ Work that needs separate sessions, worktrees and pull requests stays Infinitary'
 ### What the skill does
 
 1. Restates the need in one line and classifies it (idea, feature, bug, refactor, review, research, docs, or other; `act` is also accepted for a need that drives a tool).
-2. Asks the engine once: `roj route`.
+2. Asks the engine once: `roj route --refresh`.
 3. Writes a plan, and waits for a yes when chapter 6 says so.
 4. Loads each chosen skill with `roj load` and runs the steps: direct, as a playbook or with a crew.
 5. Runs the project's checks with `roj check` and records proof.
@@ -205,6 +205,7 @@ It settles four by rule and can only show the fifth.
 `roj route` ranks over the name, description and job of every registered skill and tool (BM25 text match, offline), then lifts skills used in this project, weighing the outcome of those runs (done lifts most, partial less, dropped lowers), and skills the manifest prefers.
 It returns at most five candidates, each with a reason, a playbook when one fits and the next command.
 It can answer `none_fits`.
+Skills the need names are the whole plan instead, and `--refresh` first updates the followed sources (ADR-0045).
 See ADR-0013.
 
 The list is short on purpose and never forced.

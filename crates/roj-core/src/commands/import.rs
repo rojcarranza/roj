@@ -340,6 +340,7 @@ fn register_group(
                 skills: names.clone(),
                 prefer: Vec::new(),
                 yes: args.yes,
+                follow: None,
                 adopt: None,
             },
             ask,

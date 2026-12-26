@@ -206,3 +206,36 @@ fn route_load_and_done_answer_as_the_commands_do() {
     assert_eq!(done["outcome"], "done");
     assert!(client.finish().success());
 }
+
+/// Source: ADR-0045 and the plan's item 8: a route through `roj mcp` keeps followed sources
+/// current, as `/roj` does in a terminal.
+#[test]
+fn route_brings_a_followed_sources_new_skill() {
+    let h = Home::new();
+    let repo = collection(
+        h.dir.path(),
+        "skills",
+        &[("verify-code", "Verify a change.")],
+    );
+    h.roj()
+        .args(["add", &path_arg(&repo), "--follow", "--yes"])
+        .assert()
+        .success();
+    write(
+        &repo,
+        "skills/write-release-notes/SKILL.md",
+        &skill_md("write-release-notes", "Write the notes for a release."),
+    );
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-qm", "change"]);
+
+    let mut client = Client::start(&h, h.dir.path(), None);
+    let (failed, routed) = client.tool("route", &json!({"need": "write-release-notes"}));
+    assert!(!failed, "{routed}");
+    assert_eq!(
+        routed["named"],
+        json!(["skills/write-release-notes"]),
+        "{routed}"
+    );
+    assert!(client.finish().success());
+}

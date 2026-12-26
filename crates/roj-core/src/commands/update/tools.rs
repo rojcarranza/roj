@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 pub(super) struct ToolPlan {
     pub scope: usize,
     pub source: String,
+    /// The source's line this was planned from.
+    pub registered: Source,
     pub before: Vec<ToolEntry>,
     pub after: Vec<ToolEntry>,
     /// The new stored folder, in the scratch folder.
@@ -111,6 +113,7 @@ pub(super) fn plan(
     Ok(Some(ToolPlan {
         scope: index,
         source: src.name.clone(),
+        registered: src.clone(),
         before,
         after,
         staged,

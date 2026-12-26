@@ -65,7 +65,7 @@ fn registry(h: &Home) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
 }
 
 #[cfg(unix)]
-mod concurrent {
+pub(super) mod concurrent {
     use super::*;
     use std::path::PathBuf;
     use std::process::Output;
@@ -160,7 +160,7 @@ mod concurrent {
 
     /// Where the first command is held.
     #[derive(Clone, Copy)]
-    pub(super) enum Hold {
+    pub(crate) enum Hold {
         /// Inside its fetch, before it has any reason to take the registry lock.
         Fetch,
         /// At its n-th write of the intent file, which it makes while it holds the lock.
@@ -169,7 +169,7 @@ mod concurrent {
         BeforeLock,
     }
 
-    pub(super) struct Raced {
+    pub(crate) struct Raced {
         pub(super) first: Output,
         pub(super) second: Output,
         /// The second command had to wait for the registry lock.
@@ -178,7 +178,7 @@ mod concurrent {
 
     /// Runs `first_args` and, once that command is stopped at `hold`, `second_args`; then lets
     /// the first go on as soon as the second is either waiting for the registry lock or finished.
-    pub(super) fn race(h: &Home, first_args: &[&str], second_args: &[&str], hold: Hold) -> Raced {
+    pub(crate) fn race(h: &Home, first_args: &[&str], second_args: &[&str], hold: Hold) -> Raced {
         race_through(&shim(h, HELD), h, first_args, second_args, hold)
     }
 
@@ -265,7 +265,34 @@ mod concurrent {
         }
     }
 
-    pub(super) fn both_ok(raced: &Raced) {
+    /// Runs `args` and, once that command has planned and is about to take the registry lock,
+    /// does `meanwhile`, as a person or another program would, then lets it go on.
+    pub(crate) fn while_held(h: &Home, args: &[&str], meanwhile: impl FnOnce()) -> Output {
+        let gate = shim(h, HELD);
+        let mut first = command(h, args, &gate);
+        first
+            .env("ROJ_TEST_PAUSE_DIR", &gate.dir)
+            .env("ROJ_TEST_PAUSE_BEFORE_LOCK", "1");
+        let (tx, rx) = mpsc::channel();
+        let (started, pipe) = (tx.clone(), gate.pipe("started"));
+        // Left blocked, and ended with the test process, when the command is never held.
+        std::thread::spawn(move || {
+            std::fs::read(pipe).unwrap();
+            started.send(None).unwrap();
+        });
+        let run = std::thread::spawn(move || tx.send(Some(first.output().unwrap())));
+        if let Some(o) = rx.recv().unwrap() {
+            panic!("the command ended before it reached its hold point: {o:?}");
+        }
+        meanwhile();
+        let release = let_go(gate.pipe("release"));
+        let out = rx.recv().unwrap().unwrap();
+        run.join().unwrap().unwrap();
+        assert!(release.was_read(), "{NOT_HELD}");
+        out
+    }
+
+    pub(crate) fn both_ok(raced: &Raced) {
         for o in [&raced.first, &raced.second] {
             assert!(
                 o.status.success(),

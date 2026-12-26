@@ -7,6 +7,7 @@ use crate::error::{Error, Kind, Result};
 use crate::ledger::{self, Ledger, RunState, Step, StepState};
 use crate::manifest::Manifest;
 use crate::output::Report;
+use crate::process;
 use crate::registry::Ctx;
 use crate::tool;
 use crate::view::{Cell, Mark, Row, View};
@@ -407,9 +408,8 @@ fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, fi
         .stdin(Stdio::null())
         .stdout(Stdio::from(out))
         .stderr(Stdio::from(out2));
-    // Its own process group, so a timeout can stop what the command started as well.
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    // So a timeout can stop what the command started as well.
+    process::own_group(&mut command);
     let spawned = command.spawn();
     let mut child = match spawned {
         Ok(c) => c,
@@ -421,13 +421,13 @@ fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, fi
         match child.try_wait() {
             Ok(Some(status)) => break (status.code(), false),
             Ok(None) if stop.raised() => {
-                kill_tree(&mut child);
+                process::kill_tree(&mut child);
                 let _ = child.wait();
                 interrupted = true;
                 break (None, false);
             }
             Ok(None) if started.elapsed() >= timeout => {
-                kill_tree(&mut child);
+                process::kill_tree(&mut child);
                 let _ = child.wait();
                 break (None, true);
             }
@@ -493,24 +493,6 @@ impl Drop for StopSignals {
             signal_hook::low_level::unregister(id);
         }
     }
-}
-
-/// Stops the command and everything it started: a test runner's grandchildren would
-/// otherwise outlive the timeout and keep writing.
-fn kill_tree(child: &mut std::process::Child) {
-    let pid = child.id().to_string();
-    #[cfg(unix)]
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
-        .stderr(Stdio::null())
-        .status();
-    #[cfg(windows)]
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &pid])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    let _ = child.kill();
 }
 
 /// A command line split into words the way a shell reads quotes, with no other shell syntax:

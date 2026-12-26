@@ -126,6 +126,7 @@ Sources: T4.
 
 ### REG-8 A trust summary before anything lands
 On add and on update, Roj shows licence, scripts, tools asked for and size, and writes nothing until the user has seen them in the output.
+The one exception is a source the user follows on their own computer: `roj route --refresh` takes its changes, scripts included, names the changed scripts and can be undone (ADR-0045).
 Acceptance: `roj add` output carries those four facts.
 Pieces 3 and 5.
 Sources: T4.
@@ -163,6 +164,8 @@ Sources: G2.
 ### RTE-1 A short list with reasons
 `roj route` returns at most five candidates, each with a reason, a matching playbook when one fits, and the next command to run.
 Acceptance: a fixed set of real needs returns the expected job; unrelated needs return none.
+A need that names registered skills returns them as the whole plan, with no playbook; a name two sources ship follows the preference, and Roj asks otherwise (ADR-0045).
+A followed source is brought up to date by `roj route --refresh` within five seconds, and a failure never stops the route.
 Piece 6.
 Sources: G3.
 
