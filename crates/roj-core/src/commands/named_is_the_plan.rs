@@ -47,6 +47,10 @@ const FILLER: [&str; 12] = [
     "and check the docs",
 ];
 
+/// Words that, joined to a name by a hyphen, make a longer word that is no skill.
+const HEADS: [&str; 4] = ["unit", "pre", "load", "re"];
+const TAILS: [&str; 4] = ["suite", "button", "driven", "skill"];
+
 struct Yes;
 impl Ask for Yes {
     fn confirm(&mut self, _: &str, _: &str) -> bool {
@@ -155,6 +159,50 @@ fn name_it(rng: &mut Rng, skill: &str) -> (&'static str, String) {
             let verb = rng.pick(&["run", "use", "call", "execute", "load"]);
             ("a verb and the name", around(format!("{verb} {written}")))
         }
+    }
+}
+
+/// Words with a skill's name, or a verb of running, inside a longer hyphenated word: they ask
+/// for nothing.
+fn hold_a_name(rng: &mut Rng, skill: &str) -> String {
+    let verb = rng.pick(&["run", "use", "call", "execute", "load"]);
+    let (head, tail) = (rng.pick(&HEADS), rng.pick(&TAILS));
+    match rng.below(5) {
+        0 => format!("{verb} {skill}-{tail}"),
+        1 => format!("{verb} {head}-{skill}"),
+        2 => format!("the {skill}-{tail} skill"),
+        3 => format!("the {} skill-set", skill.replace('-', " ")),
+        _ => format!("a single-{verb} {}", skill.replace('-', " ")),
+    }
+}
+
+/// Source: ADR-0045's forms, "the verb and then the name": a skill is not named by a longer
+/// word that holds its name.
+#[test]
+fn a_longer_word_that_holds_a_name_names_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ctx = register(tmp.path());
+    let skills = skills_in(&ctx, &ctx.machine()).unwrap();
+    let mut rng = Rng(SEED);
+    for case in 0..CASES {
+        let skill = rng.pick(&SKILLS);
+        let held = hold_a_name(&mut rng, skill);
+        let (before, after) = (rng.pick(&FILLER), rng.pick(&FILLER));
+        // Half the asks also name a skill, which stays the only one.
+        let (need, want) = if rng.below(2) == 0 {
+            let other = rng.pick(&SKILLS);
+            let run = format!("run {other}");
+            let need = if rng.below(2) == 0 {
+                format!("{run}, {held} {after}")
+            } else {
+                format!("{before} {held}, {run}")
+            };
+            (need, vec![format!("pack/{other}")])
+        } else {
+            (format!("{before}: {held} {after}"), Vec::new())
+        };
+        let found = naming::named(&need, &skills, &[]);
+        assert_eq!(found.skills, want, "seed {SEED:#x}, case {case}: {need:?}");
     }
 }
 

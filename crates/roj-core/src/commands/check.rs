@@ -7,7 +7,7 @@ use crate::error::{Error, Kind, Result};
 use crate::ledger::{self, Ledger, RunState, Step, StepState};
 use crate::manifest::Manifest;
 use crate::output::Report;
-use crate::process;
+use crate::process::{self, StopSignals};
 use crate::registry::Ctx;
 use crate::tool;
 use crate::view::{Cell, Mark, Row, View};
@@ -64,9 +64,9 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     let mut failed: Option<String> = None;
     let mut passed_names: Vec<&str> = Vec::new();
     let mut interrupted = false;
-    // Watched from before the first spawn to the end of the command: a signal that arrives
-    // between spawn and registration would be lost, and unregistering leaves it ignored.
-    let signals = StopSignals::watch();
+    // Held back to the end of the command, not for each check: a signal between two checks must
+    // still leave the proof of the first one recorded.
+    let signals = StopSignals::hold();
     for (i, (name, command)) in chosen.iter().enumerate() {
         if failed.is_some() && !args.keep_going {
             rows.push(CheckRow::skipped(name, command));
@@ -420,7 +420,7 @@ fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, fi
     let (code, timed_out) = loop {
         match child.try_wait() {
             Ok(Some(status)) => break (status.code(), false),
-            Ok(None) if stop.raised() => {
+            Ok(None) if stop.came() => {
                 process::kill_tree(&mut child);
                 let _ = child.wait();
                 interrupted = true;
@@ -444,54 +444,6 @@ fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, fi
         timed_out,
         interrupted,
         start_error: None,
-    }
-}
-
-/// Watches for the signals that end Roj, so a check's process group is stopped with it
-/// instead of left running: the default action would exit without reaching `kill_tree`.
-struct StopSignals {
-    #[cfg(unix)]
-    flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    #[cfg(unix)]
-    ids: Vec<signal_hook::SigId>,
-}
-
-impl StopSignals {
-    #[cfg(unix)]
-    fn watch() -> Self {
-        use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
-        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let ids = [SIGINT, SIGTERM, SIGHUP]
-            .into_iter()
-            .filter_map(|s| signal_hook::flag::register(s, std::sync::Arc::clone(&flag)).ok())
-            .collect();
-        Self { flag, ids }
-    }
-
-    #[cfg(not(unix))]
-    fn watch() -> Self {
-        Self {}
-    }
-
-    #[cfg(unix)]
-    fn raised(&self) -> bool {
-        self.flag.load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// Windows has no signal handling here: a timeout still stops the check's process tree.
-    #[cfg(not(unix))]
-    #[allow(clippy::unused_self, reason = "same call as the unix version")]
-    fn raised(&self) -> bool {
-        false
-    }
-}
-
-#[cfg(unix)]
-impl Drop for StopSignals {
-    fn drop(&mut self) {
-        for id in self.ids.drain(..) {
-            signal_hook::low_level::unregister(id);
-        }
     }
 }
 

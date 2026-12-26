@@ -107,9 +107,10 @@ pub fn update(
     Ok(result::from_plan(plan, &summary, words))
 }
 
-/// `update` of the followed sources as a route runs it: scripts are accepted, everything is
-/// done by `deadline`, and one source that fails leaves the others to update. The line says
-/// what changed or was left alone, if anything.
+/// `update` of the followed sources as a route runs it: scripts are accepted, and fetching and
+/// the wait for the registry lock end at `deadline`. A source that cannot be fetched or planned
+/// leaves the others to update; one changed by someone else before the write stops them all.
+/// The line says what changed or was left alone, if anything.
 pub(crate) fn refresh(ctx: &Ctx, followed: &[Source], deadline: Instant) -> Result<Option<String>> {
     let scope = ctx.machine();
     let infos = skills_in(ctx, &scope)?;
@@ -127,16 +128,21 @@ pub(crate) fn refresh(ctx: &Ctx, followed: &[Source], deadline: Instant) -> Resu
             planner.plan.conflicts.len(),
             planner.plan.tools.len(),
         );
-        if let Err(e) = planner.plan_group(&all, &group) {
-            // A source planned by half is not written at all.
-            planner.plan.planned.truncate(before.0);
-            planner.plan.conflicts.truncate(before.1);
-            planner.plan.tools.truncate(before.2);
-            said.push(follow::not_refreshed(&source.name, &e));
+        let gone = planner.plan.gone.len();
+        match planner.plan_group(&all, &group) {
+            Ok(()) => said.extend(gone_words(source, &planner.plan.gone[gone..])),
+            Err(e) => {
+                // A source planned by half is not written at all.
+                planner.plan.planned.truncate(before.0);
+                planner.plan.conflicts.truncate(before.1);
+                planner.plan.tools.truncate(before.2);
+                planner.plan.gone.truncate(gone);
+                said.push(follow::not_refreshed(&source.name, &e));
+            }
         }
     }
     let plan = &planner.plan;
-    if !plan.planned.is_empty() || !plan.tools.is_empty() {
+    if brings_a_change(plan, &all[0].1) {
         let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
         let _registry =
             ctx.registry_lock_within(deadline.saturating_duration_since(Instant::now()))?;
@@ -145,6 +151,36 @@ pub(crate) fn refresh(ctx: &Ctx, followed: &[Source], deadline: Instant) -> Resu
     }
     said.splice(0..0, refreshed_words(plan));
     Ok((!said.is_empty()).then(|| said.join("; ")))
+}
+
+/// Whether writing `plan` changes what a route finds. A new commit alone does not, and writing
+/// it would use up the undo record of the refresh before, with nothing said.
+fn brings_a_change(plan: &Plan, now: &[SkillInfo]) -> bool {
+    let settled = |name: &str| {
+        now.iter()
+            .any(|i| i.name == name && matches!(i.state, State::Current | State::Edited))
+    };
+    plan.planned
+        .iter()
+        .any(|p| p.outcome != Outcome::Unchanged || !settled(&p.name()))
+        || plan.tools.iter().any(|t| !t.changes.is_empty())
+}
+
+/// The skills `source` no longer has. `roj remove` of one would end the follow, so the way out
+/// takes the whole source.
+fn gone_words(source: &Source, gone: &[String]) -> Option<String> {
+    let name = &source.name;
+    let at = source
+        .git_ref
+        .as_ref()
+        .map_or_else(String::new, |r| format!(" --ref {r}"));
+    (!gone.is_empty()).then(|| {
+        format!(
+            "no longer in their source, so the old copy here is used: {}; to drop it and keep following: roj remove {name}, then roj add {}{at} --follow",
+            gone.join(", "),
+            source.repo
+        )
+    })
 }
 
 fn refreshed_words(plan: &Plan) -> Vec<String> {
@@ -517,11 +553,7 @@ impl<'a> Planner<'a> {
         if let Some(f) = self.fetches.get(&key) {
             return Ok(f.clone());
         }
-        let root = self
-            .scratch
-            .path()
-            .join(format!("fetch-{}", self.fetches.len()))
-            .join("repo");
+        let root = self.stage("fetch").join("repo");
         let commit = self.ctx.progress.fetching(source, || {
             fetch::fetch_by(&url, rev, &root, local, self.deadline)
         })?;

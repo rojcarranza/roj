@@ -3,8 +3,9 @@
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
+use crate::process::{self, StopSignals};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy)]
@@ -163,8 +164,9 @@ fn git_command(dir: &Path, args: &[&str]) -> Command {
     command
 }
 
-/// What Git printed, or `None` when it was stopped at the deadline. It prints to files, not
-/// pipes: a helper Git leaves behind would hold a pipe open and the wait with it.
+/// What Git printed, or `None` when it was stopped at the deadline. Told to stop meanwhile, Roj
+/// stops Git and ends. Git prints to files, not pipes: a helper it leaves behind would hold a
+/// pipe open and the wait with it.
 fn output_by(
     mut command: Command,
     keep: &Path,
@@ -182,18 +184,34 @@ fn output_by(
         .stdin(Stdio::null())
         .stdout(file(&out)?)
         .stderr(file(&err)?);
-    crate::process::own_group(&mut command);
-    let mut child = command.spawn()?;
+    process::own_group(&mut command);
+    let signals = StopSignals::hold();
+    let ended = command
+        .spawn()
+        .and_then(|child| wait_by(child, &signals, deadline));
+    signals.let_go();
+    let Some(status) = ended? else {
+        return Ok(None);
+    };
+    Ok(Some(std::process::Output {
+        status,
+        stdout: read(&out)?,
+        stderr: read(&err)?,
+    }))
+}
+
+/// `None` when the command had to be stopped, with everything it started.
+fn wait_by(
+    mut child: Child,
+    signals: &StopSignals,
+    deadline: Instant,
+) -> std::io::Result<Option<ExitStatus>> {
     loop {
         if let Some(status) = child.try_wait()? {
-            return Ok(Some(std::process::Output {
-                status,
-                stdout: read(&out)?,
-                stderr: read(&err)?,
-            }));
+            return Ok(Some(status));
         }
-        if Instant::now() >= deadline {
-            crate::process::kill_tree(&mut child);
+        if signals.came() || Instant::now() >= deadline {
+            process::kill_tree(&mut child);
             child.wait()?;
             return Ok(None);
         }

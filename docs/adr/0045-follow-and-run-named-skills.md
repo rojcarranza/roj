@@ -22,9 +22,12 @@ Refreshing.
 - `roj route --refresh`, and the `route` tool of `roj mcp`, update the followed sources before routing.
   Plain `roj route` stays offline (ADR-0013).
 - The refresh takes every change, new and changed scripts included, and names the changed scripts in its answer.
+  A new commit that changes no skill or tool is not written, so it uses up no undo record.
+- A skill its source no longer has stays as it is here, and the answer names it with the commands that drop it and keep the source followed.
 - It plans, locks and applies as `roj update` does, and leaves the same undo record.
 - Fetching and waiting for the registry lock end after five seconds.
   Several followed sources share them, one after another, so a slow one can leave the later ones for the next route.
+  An interrupt, terminate or hang-up while it fetches stops Git and all it started, and then ends Roj.
 - It never stops a route: a failure is one line, and the copy already here is used.
   An edit that clashes with upstream's change keeps the edit.
 
@@ -33,7 +36,7 @@ Naming.
 - When the need names registered skills, they are the whole plan: no playbook is offered, and `next:` loads them in the order named.
 - A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before the name.
   The hyphens may be spoken as spaces in the last three.
-  A name inside a longer skill's name is not a second ask.
+  A name inside a longer skill's name is not a second ask, and one inside a longer word, such as `test` in `run test-suite`, is none.
 - A name two sources ship goes to the one a preference line names; with none, or with two, `roj route` answers `ask_which:`.
 - A followed skill fills a playbook step only when a preference names it or it has the step's name.
   It is still a candidate.

@@ -76,7 +76,7 @@ data/
   registry.intent                             what a registry command is doing, present only while it runs; a kill leaves it
 ```
 
-Every command that changes the registry (`add`, `update` and `--undo`, `remove` and `--unused` and `--undo`, `doctor --fix`, `tool add`, `tool remove` and `tool allow`, `setup`) holds the registry lock while it writes, so two of them never save over each other; `add`, `update` and `remove --unused` fetch and ask before they take it, then read the registry again and fail with `conflict` if another command changed what they planned.
+Every command that changes the registry (`add`, `update` and `--undo`, `remove` and `--unused` and `--undo`, `doctor --fix`, `tool add`, `tool remove` and `tool allow`, `setup`, `route --refresh`) holds the registry lock while it writes, so two of them never save over each other; `add`, `update` and `remove --unused` fetch and ask before they take it, and `route --refresh` fetches; each then reads the registry again and fails with `conflict` if another command changed what it planned, though a route only says so and goes on.
 A command that cannot get the lock within two minutes fails with `state`.
 `add`, `update` and `remove` write each step to `registry.intent` before they do it and delete it last; the next command of any kind first undoes what a leftover one lists, and fails with `io` naming the step if one cannot be undone (ADR-0037).
 
@@ -722,11 +722,13 @@ Reads only the current profile's journal.
 Without `--refresh` it works offline; it calls no model.
 **Named skills** (ADR-0045).
 A need that names registered skills returns them in `named`, with them as the only candidates, no playbook and `next: roj load <names>`.
-A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before it; hyphens may be spaces in the last three.
+A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before it; hyphens may be spaces in the last three, and a name inside a longer hyphenated word does not count.
 A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
 **Refresh** (ADR-0045).
 `--refresh` first updates the sources the computer's `roj.toml` follows, as `roj update` would and with its undo record, changed scripts included, within five seconds.
-The result's `refresh` line says what changed, which edited copy was kept or why nothing was refreshed; it is absent when there is nothing to say.
+The result's `refresh` line says what changed, which edited copy was kept, which skills their source no longer has or why nothing was refreshed; it is absent when there is nothing to say.
+A new commit that changes no skill or tool is not written and leaves the undo record alone.
+An interrupt, terminate or hang-up during a fetch stops Git's process group, and then ends Roj.
 A refresh never fails the route.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest).
 An empty registry is success with `none_fits: true` and `next: roj add`.

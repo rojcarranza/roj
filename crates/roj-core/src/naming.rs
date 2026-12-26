@@ -24,10 +24,12 @@ struct Span {
 }
 
 impl Span {
+    fn end(self) -> usize {
+        self.start + self.len
+    }
+
     fn inside(self, other: Span) -> bool {
-        other.len > self.len
-            && other.start <= self.start
-            && self.start + self.len <= other.start + other.len
+        other.len > self.len && other.start <= self.start && self.end() <= other.end()
     }
 }
 
@@ -75,6 +77,12 @@ impl Ask {
         self.tokens.iter().find(|(t, _)| *t == full).map(|t| t.1)
     }
 
+    /// Whether `at` starts and ends where words as written do: `test-suite` holds no `test`.
+    fn whole(&self, at: Span) -> bool {
+        self.tokens.iter().any(|(_, t)| t.start == at.start)
+            && self.tokens.iter().any(|(_, t)| t.end() == at.end())
+    }
+
     /// Every place the ask names the skill without its source: `/skill`, a hyphenated name as
     /// written, `the <name> skill`, the name alone, or a verb of running and then the name.
     fn short(&self, skill: &str) -> Vec<Span> {
@@ -89,14 +97,26 @@ impl Ask {
             .filter(|(t, _)| *t == slash || (skill.contains('-') && *t == skill))
             .map(|t| t.1);
         let alone = (self.words == name).then_some(Span { start: 0, len });
+        // `before` is where the verb or `the` stands.
         let asked_for = (0..self.words.len())
-            .filter(|&i| {
-                let here = name.iter().enumerate().all(|(n, w)| word(i + n) == Some(w));
-                let before = i.checked_sub(1).and_then(word);
-                here && (before.is_some_and(|b| RUN_VERBS.contains(&b))
-                    || (before == Some("the") && word(i + len) == Some("skill")))
+            .filter(|&before| {
+                let at = before + 1;
+                let here = name
+                    .iter()
+                    .enumerate()
+                    .all(|(n, w)| word(at + n) == Some(w))
+                    && self.whole(Span { start: at, len });
+                let asked = |len| self.whole(Span { start: before, len });
+                here && match word(before) {
+                    Some("the") => word(at + len) == Some("skill") && asked(len + 2),
+                    Some(verb) => RUN_VERBS.contains(&verb) && asked(len + 1),
+                    None => false,
+                }
             })
-            .map(|start| Span { start, len });
+            .map(|before| Span {
+                start: before + 1,
+                len,
+            });
         written.chain(alone).chain(asked_for).collect()
     }
 }

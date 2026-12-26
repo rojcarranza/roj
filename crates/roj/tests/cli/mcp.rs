@@ -239,3 +239,32 @@ fn route_brings_a_followed_sources_new_skill() {
     );
     assert!(client.finish().success());
 }
+
+/// Source: ADR-0045, a refresh holds back the signals that end Roj only while it fetches: a host
+/// that ends the server after a route must not find it deaf.
+#[cfg(unix)]
+#[test]
+fn a_server_that_refreshed_still_ends_when_told_to() {
+    use std::os::unix::process::ExitStatusExt;
+    let h = Home::new();
+    let repo = collection(
+        h.dir.path(),
+        "skills",
+        &[("verify-code", "Verify a change.")],
+    );
+    h.roj()
+        .args(["add", &path_arg(&repo), "--follow", "--yes"])
+        .assert()
+        .success();
+    let mut client = Client::start(&h, h.dir.path(), None);
+    let (failed, routed) = client.tool("route", &json!({"need": "verify-code"}));
+    assert!(!failed, "{routed}");
+    let told = std::process::Command::new("kill")
+        .args(["-TERM", &client.child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(told.success(), "{told}");
+    // A deaf server ends too, once its input closes, but not by the signal.
+    let status = client.finish();
+    assert_eq!(status.signal(), Some(15), "{status}");
+}

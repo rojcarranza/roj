@@ -129,6 +129,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         follow,
     };
     let adopted = write_registration(ctx, &planned)?;
+    let was_followed = existing.as_ref().is_some_and(|e| e.follow);
 
     Ok(AddResult {
         registered: fresh.len(),
@@ -143,12 +144,13 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         overlaps,
         preferred,
         adopted,
-        follow,
-        follow_changed: follow != existing.as_ref().is_some_and(|e| e.follow),
+        // A project's `follow` line stays as it was written and does nothing.
+        follow: follow && !args.project,
+        follow_changed: follow != was_followed && !args.project,
     })
 }
 
-/// Whether the source is followed once this add is done.
+/// What the source's line says of following once this add is done.
 fn follow_after(
     args: &AddArgs,
     target: &index::Target,

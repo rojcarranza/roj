@@ -98,6 +98,11 @@ fn a_named_skill_is_the_whole_plan_and_an_ordinary_ask_is_not_given_to_it() {
         ("feature", "move the new project button to the left"),
         ("docs", "document the new project layout"),
         ("research", "research how others verify code"),
+        (
+            "feature",
+            "use new-project-button styles on the save button",
+        ),
+        ("feature", "add a single-use new project link"),
     ];
     for with_another_pack in [false, true] {
         let h = Home::new();
@@ -198,6 +203,14 @@ fn only_the_computers_own_file_can_follow_a_source() {
         "skills = [\"*\"]\n",
         "skills = [\"*\"]\nfollow = true\n",
     );
+    let again = ok_json(roj_in(&h, &dir, "work").args([
+        "add",
+        &path_arg(&repo),
+        "--scope",
+        "project",
+        "--yes",
+    ]));
+    assert_eq!(again.get("follow"), None, "{again}");
     // The same source registered for the computer, not followed.
     register(&h, &repo);
     publish(&repo, "verify-code", "Verify a change, now with fuzzing.");
@@ -350,50 +363,76 @@ fn a_source_that_is_gone_leaves_the_route_working_and_says_so_in_one_line() {
     assert!(!line.contains('\n'), "{line}");
 }
 
+/// A `git` that hangs in every fetch, as a dead connection does, and is the real one otherwise.
+#[cfg(unix)]
+struct HungFetch {
+    path: String,
+    /// The line a fetch sends once it hangs, then what is left once all it started has ended.
+    said: std::sync::mpsc::Receiver<String>,
+}
+
+#[cfg(unix)]
+impl HungFetch {
+    fn new(h: &Home) -> HungFetch {
+        use std::io::{BufRead, Read};
+        use std::os::unix::fs::PermissionsExt;
+        let bin = h.dir.path().join("hanging");
+        std::fs::create_dir_all(&bin).unwrap();
+        // Only what the hung fetch starts holds this pipe open, so the read ends when it dies.
+        let alive = named_pipe(h, "alive.pipe");
+        let (send, said) = std::sync::mpsc::channel();
+        std::thread::spawn({
+            let alive = alive.clone();
+            move || {
+                let mut pipe = std::io::BufReader::new(std::fs::File::open(alive).unwrap());
+                let (mut line, mut rest) = (String::new(), String::new());
+                pipe.read_line(&mut line).unwrap();
+                send.send(line).unwrap();
+                pipe.read_to_string(&mut rest).unwrap();
+                let _ = send.send(rest);
+            }
+        });
+        let real = std::process::Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap();
+        std::fs::write(
+            bin.join("git"),
+            format!(
+                "#!/bin/sh\ncase \" $* \" in *\" fetch \"*) {{ echo fetching; sleep 60; }} > '{}' ;; esac\nexec '{}' \"$@\"\n",
+                alive.display(),
+                String::from_utf8(real.stdout).unwrap().trim()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        HungFetch { path, said }
+    }
+
+    /// The next thing `said` brings, waited for less long than the fetch hangs.
+    fn next(&self) -> Option<String> {
+        self.said
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .ok()
+    }
+}
+
 /// Source: ADR-0045, the five-second limit: a source that never answers is given up, and nothing
 /// the hung fetch started is left running.
 // The stand-in `git` is a shell script.
 #[cfg(unix)]
 #[test]
 fn a_source_that_never_answers_is_given_up_within_the_limit() {
-    use std::os::unix::fs::PermissionsExt;
     let h = Home::new();
     let repo = my_skills(&h);
     follow(&h, &repo);
-    let bin = h.dir.path().join("hanging");
-    std::fs::create_dir_all(&bin).unwrap();
-    // Only what the hung fetch starts holds this pipe open, so the read ends when it dies.
-    let alive = named_pipe(&h, "alive.pipe");
-    let (ended, all_ended) = std::sync::mpsc::channel();
-    std::thread::spawn({
-        let alive = alive.clone();
-        move || ended.send(std::fs::read(alive).unwrap())
-    });
-    // Every other git call is the real one; a fetch hangs as a dead connection does.
-    let real = String::from_utf8(
-        std::process::Command::new("sh")
-            .args(["-c", "command -v git"])
-            .output()
-            .unwrap()
-            .stdout,
-    )
-    .unwrap();
-    std::fs::write(
-        bin.join("git"),
-        format!(
-            "#!/bin/sh\ncase \" $* \" in *\" fetch \"*) sleep 600 > '{}' ;; esac\nexec '{}' \"$@\"\n",
-            alive.display(),
-            real.trim()
-        ),
-    )
-    .unwrap();
-    std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let hung = HungFetch::new(&h);
 
     let started = std::time::Instant::now();
     let out = ok_json(
         h.roj()
-            .env("PATH", path)
+            .env("PATH", &hung.path)
             .args(["route", "--refresh", "verify-code"])
             .timeout(std::time::Duration::from_secs(60)),
     );
@@ -403,12 +442,159 @@ fn a_source_that_never_answers_is_given_up_within_the_limit() {
     assert!(line.contains("its fetch did not finish in time"), "{line}");
     // Five seconds for the refresh, and room for a loaded test computer.
     assert!(took < std::time::Duration::from_secs(20), "{took:?}");
+    assert_eq!(hung.next().as_deref(), Some("fetching\n"));
     assert!(
-        all_ended
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .is_ok(),
+        hung.next().is_some(),
         "what the hung fetch started is still running"
     );
+}
+
+/// Source: the tech spec's rule for a process group Roj starts, `roj check`: told to stop, Roj
+/// stops the group too. A route has no result to keep, so it ends by the signal.
+#[cfg(unix)]
+#[test]
+fn a_terminated_refresh_stops_the_fetch_it_was_running_and_ends_at_once() {
+    use std::os::unix::process::ExitStatusExt;
+    let h = Home::new();
+    let repo = my_skills(&h);
+    follow(&h, &repo);
+    let hung = HungFetch::new(&h);
+    let started = std::time::Instant::now();
+    let mut roj = h
+        .command()
+        .env("PATH", &hung.path)
+        .args(["route", "--refresh", "verify-code"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    assert_eq!(hung.next().as_deref(), Some("fetching\n"));
+    let told = std::process::Command::new("kill")
+        .args(["-TERM", &roj.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(told.success(), "{told}");
+    let status = roj.wait().unwrap();
+    let took = started.elapsed();
+    assert_eq!(status.signal(), Some(15), "{status}");
+    // The refresh's own limit would end it after five seconds, told to or not.
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+    assert!(
+        hung.next().is_some(),
+        "what the fetch started is still running"
+    );
+}
+
+/// Source: ADR-0045, a failure is one line: a source whose files could only be written in part
+/// leaves the next one to update. Its large file belongs to Git LFS, which this computer has
+/// set up and whose program is gone.
+#[test]
+fn a_source_written_in_part_leaves_the_next_one_to_update() {
+    let h = Home::new();
+    let models = collection(
+        h.dir.path(),
+        "models",
+        &[("tune-model", "Tune a small model on your own examples.")],
+    );
+    follow(&h, &models);
+    let repo = my_skills(&h);
+    follow(&h, &repo);
+    commit(&models, ".gitattributes", "*.bin filter=lfs\n");
+    commit(&models, "skills/tune-model/weights.bin", "weights\n");
+    publish(&repo, "verify-code", "Verify a change, now with fuzzing.");
+
+    let out = ok_json(
+        h.roj()
+            .env("GIT_CONFIG_COUNT", "2")
+            .env("GIT_CONFIG_KEY_0", "filter.lfs.smudge")
+            .env("GIT_CONFIG_VALUE_0", "git-lfs-is-gone smudge -- %f")
+            .env("GIT_CONFIG_KEY_1", "filter.lfs.required")
+            .env("GIT_CONFIG_VALUE_1", "true")
+            .args(["route", "--refresh", "verify-code"]),
+    );
+    let line = out["refresh"].as_str().unwrap();
+    assert!(line.contains("models not refreshed"), "{line}");
+    assert!(line.contains("skills/verify-code updated"), "{line}");
+    assert!(copy_of(&h, "verify-code/SKILL.md").contains("fuzzing"));
+}
+
+/// Source: ADR-0045, only a refresh that brings a change replaces the undo record: a commit that
+/// touches no skill leaves the change before it to be taken back.
+#[test]
+fn a_commit_that_changes_no_skill_leaves_the_last_refresh_to_be_undone() {
+    let h = Home::new();
+    let repo = my_skills(&h);
+    // A tool's lock line names the commit too, so it moves with every commit.
+    commit(
+        &repo,
+        "tools/list-invariants.sh",
+        "grep -rn Invariant: crates\n",
+    );
+    commit(
+        &repo,
+        "tools/list-invariants.toml",
+        "use = \"list a crate's invariants\"\nrun = [\"sh\", \"tools/list-invariants.sh\"]\n",
+    );
+    follow(&h, &repo);
+    publish(&repo, "verify-code", "Verify a change, now with fuzzing.");
+    route(&h, &["--refresh", "verify-code"]);
+    commit(&repo, "README.md", "# My skills\n");
+    let out = route(&h, &["--refresh", "verify-code"]);
+    assert_eq!(out.get("refresh"), None, "{out}");
+
+    h.roj()
+        .args(["update", "--undo", "--yes"])
+        .assert()
+        .success();
+    assert!(!copy_of(&h, "verify-code/SKILL.md").contains("fuzzing"));
+}
+
+/// Source: ADR-0045, a followed source stays current: a ref changed by hand to one with the same
+/// files is taken, so its skills are not left warned about.
+#[test]
+fn a_refresh_takes_a_ref_changed_by_hand_though_no_file_differs() {
+    let h = Home::new();
+    let repo = my_skills(&h);
+    git(&repo, &["branch", "stable"]);
+    git(&repo, &["branch", "tested"]);
+    h.roj()
+        .args(["add", &path_arg(&repo), "--follow", "--ref", "stable"])
+        .arg("--yes")
+        .assert()
+        .success();
+    replace(&h.config().join("roj.toml"), "\"stable\"", "\"tested\"");
+    let state = || ok_json(h.roj().arg("list"))["skills"][0]["state"].clone();
+    assert_eq!(state(), "drifted");
+    route(&h, &["--refresh", "verify-code"]);
+    assert_eq!(state(), "current");
+}
+
+/// Source: the tech spec, "Skills the source no longer has are listed as gone", and ADR-0045: the
+/// refresh says so, with a way out that leaves the source followed.
+#[test]
+fn a_skill_gone_upstream_is_said_with_a_way_out_that_keeps_the_source_followed() {
+    let h = Home::new();
+    let repo = my_skills(&h);
+    follow(&h, &repo);
+    git(&repo, &["rm", "-rq", "skills/new-project"]);
+    git(&repo, &["commit", "-qm", "drop a skill"]);
+
+    let out = route(&h, &["--refresh", "new-project"]);
+    assert_named(&out, "skills/new-project", "new-project");
+    let line = out["refresh"].as_str().unwrap();
+    // The rest is the address the source was added by.
+    assert!(
+        line.starts_with("no longer in their source, so the old copy here is used: skills/new-project; to drop it and keep following: roj remove skills, then roj add "),
+        "{line}"
+    );
+    assert!(line.ends_with("/skills --follow"), "{line}");
+
+    h.roj().args(["remove", "skills"]).assert().success();
+    follow(&h, &repo);
+    let out = route(&h, &["--refresh", "new-project"]);
+    assert_eq!(out.get("refresh"), None, "{out}");
+    assert_eq!(out.get("named"), None, "{out}");
+    let doctor = ok_json(h.roj().arg("doctor"));
+    assert_eq!(doctor["followed"], json!(["skills"]), "{doctor}");
 }
 
 /// Source: the rule "refresh never loses an edit": the person's edit and upstream's change
