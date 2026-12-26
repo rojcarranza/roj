@@ -556,7 +556,7 @@ mod while_a_refresh_runs {
 #[test]
 fn a_followed_skill_takes_a_step_only_by_preference_and_a_shared_name_is_asked() {
     let h = Home::new();
-    let debug = "Use when encountering any bug, test failure, or unexpected behavior";
+    let debug = "Use for a bug or a failing test, to debug it to its root cause";
     let mine = collection(h.dir.path(), "skills", &[("hunt-failures", debug)]);
     follow(&h, &mine);
     let step = |out: &Value| {

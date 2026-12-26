@@ -1,19 +1,22 @@
 //! Intent: ADR-0045 and the plan the owner approved: an ask that names a registered skill
 //! always has that skill as its whole plan. A property test with a fixed seed: the asks are
 //! built from the forms the decision record lists, around the words playbooks and other
-//! skills are picked by. Layer: unit on `route`, because the rule is about one answer for
-//! every ask and the end-to-end tests run the program once per case.
+//! skills are picked by. Layer: unit, on the naming for every ask and on `route` for a share
+//! of them, because the end-to-end tests run the program once per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::ask::Ask;
 use crate::commands::add::{AddArgs, add};
 use crate::commands::route::{RouteArgs, route};
+use crate::naming;
 use crate::paths::Dirs;
-use crate::registry::Ctx;
+use crate::registry::{Ctx, skills_in};
 use std::path::Path;
 
 const SEED: u64 = 0x524F_4A45;
-const CASES: usize = 600;
+const CASES: usize = 20_000;
+/// A whole route starts Git and reads the registry, so only one case in this many takes it.
+const ROUTE_EVERY: usize = 40;
 
 /// Names that sit inside one another, hyphenated and not, beside ordinary ones.
 const SKILLS: [&str; 9] = [
@@ -159,6 +162,7 @@ fn name_it(rng: &mut Rng, skill: &str) -> (&'static str, String) {
 fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
     let tmp = tempfile::tempdir().unwrap();
     let ctx = register(tmp.path());
+    let skills = skills_in(&ctx, &ctx.machine()).unwrap();
     let mut rng = Rng(SEED);
     let kinds = [
         None,
@@ -174,7 +178,12 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
         let mut want = vec![format!("pack/{skill}")];
         // Half the asks go on to name a second skill, which may sit inside the first one's name.
         if rng.below(2) == 0 {
-            let other = rng.pick(&SKILLS);
+            // Naming one skill twice, in full and then short, is where a name inside it shows.
+            let other = if rng.below(3) == 0 {
+                skill
+            } else {
+                rng.pick(&SKILLS)
+            };
             let (first, then) = (need, name_it(&mut rng, other));
             // A name alone is a whole ask, so neither part of a longer one can use it.
             if form == "the name alone" || then.0 == "the name alone" {
@@ -191,6 +200,13 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
         if rng.below(3) == 0 {
             need = need.to_uppercase();
         }
+        let found = naming::named(&need, &skills, &[]);
+        let at = format!("seed {SEED:#x}, case {case}, {form}: {need:?}");
+        assert_eq!(found.skills, want, "{at}");
+        assert!(found.ask_which.is_empty(), "{at}");
+        if case % ROUTE_EVERY != 0 {
+            continue;
+        }
         let kind = kinds[rng.below(kinds.len())];
         let out = route(
             &ctx,
@@ -203,7 +219,7 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
             },
         )
         .unwrap();
-        let case = format!("seed {SEED:#x}, case {case}, {form}, kind {kind:?}: {need:?}");
+        let case = format!("{at}, kind {kind:?}");
         assert_eq!(out.named, want, "{case}");
         assert!(out.ask_which.is_empty(), "{case}");
         assert!(out.playbook.is_none(), "{case}");
@@ -215,4 +231,24 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
             "{case}"
         );
     }
+}
+
+/// Source: the same rule; the shortest ask a wide run of the property above failed on. The
+/// full name kept the short one from being looked for, so `test` inside it was named as well.
+#[test]
+fn a_skill_named_in_full_and_again_short_names_no_skill_inside_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ctx = register(tmp.path());
+    let out = route(
+        &ctx,
+        &RouteArgs {
+            need: "pack/test-driven-development, then execute test-driven-development".into(),
+            kind: None,
+            limit: 5,
+            host: None,
+            refresh: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(out.named, ["pack/test-driven-development"]);
 }

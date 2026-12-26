@@ -108,12 +108,8 @@ pub(crate) fn named(need: &str, skills: &[SkillInfo], prefs: &[Preference]) -> N
         .iter()
         .filter_map(|s| ask.full(&s.source, &s.skill).map(|at| (at, s)))
         .collect();
-    // A source written out settles which skill of that name was meant.
-    let written: Vec<(Vec<Span>, &SkillInfo)> = skills
-        .iter()
-        .filter(|s| !full.iter().any(|(_, f)| f.skill == s.skill))
-        .map(|s| (ask.short(&s.skill), s))
-        .collect();
+    let written: Vec<(Vec<Span>, &SkillInfo)> =
+        skills.iter().map(|s| (ask.short(&s.skill), s)).collect();
     let spans: Vec<Span> = full
         .iter()
         .map(|m| m.0)
@@ -121,8 +117,10 @@ pub(crate) fn named(need: &str, skills: &[SkillInfo], prefs: &[Preference]) -> N
         .collect();
     let kept = |at: Span| !spans.iter().any(|&other| at.inside(other));
     // A name counts where it is asked for on its own, even if it also sits in a longer one.
+    // A source written out settles which skill of that name was meant.
     let short: Vec<(Span, &SkillInfo)> = written
         .iter()
+        .filter(|(_, s)| !full.iter().any(|(_, f)| f.skill == s.skill))
         .filter_map(|(at, s)| {
             let own = at.iter().copied().filter(|&a| kept(a));
             own.min_by_key(|a| a.start).map(|a| (a, *s))
