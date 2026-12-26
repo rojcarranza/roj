@@ -159,10 +159,8 @@ impl Wiki {
         self.hidden = hidden;
     }
 
-    #[cfg(not(unix))]
-    fn hide(&mut self, _: bool) {}
-
     fn happen(&mut self, event: Event) {
+        #[cfg(unix)]
         if let Event::Write(1) | Event::Delete(1) | Event::Garble(1) | Event::Rename(_) = event {
             self.hide(false);
         }
@@ -239,6 +237,7 @@ fn a_line_stays_with_its_page_and_leaves_with_it_in_every_order_of_events() {
                 );
             }
             // So the scratch folder can be deleted.
+            #[cfg(unix)]
             wiki.hide(false);
         }
     };
