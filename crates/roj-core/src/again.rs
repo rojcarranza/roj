@@ -116,11 +116,10 @@ fn by_hand(ctx: &Ctx, scope: &Scope, source: &Source, skill: Option<&str>) -> St
         ""
     };
     format!(
-        "{}, then put the [[source]] table of {name} back in {} as it is now{whole}, then roj update {}",
+        "{}, then put the [[source]] table of {name} back in {} as it is now{whole}, then roj update {name}",
         remove(ctx, scope, source, skill),
         display(&scope.manifest),
-        word(&source.name),
-        name = source.name,
+        name = word(&source.name),
     )
 }
 

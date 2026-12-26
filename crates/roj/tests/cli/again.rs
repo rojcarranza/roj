@@ -226,7 +226,7 @@ impl Case {
             let file = path_arg(&files[mine].canonicalize().unwrap());
             let put = format!(
                 "put the [[source]] table of {} back in {} as it is now",
-                self.name(),
+                self.name().replace("my own", "'my own'"),
                 file.trim_start_matches("//?/")
             );
             assert!(step.starts_with(&put), "{step}\n{put}");
