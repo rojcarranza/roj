@@ -7,7 +7,6 @@
 
 use super::lookup::*;
 use super::support::*;
-use serde_json::Value;
 use std::path::Path;
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
@@ -271,7 +270,7 @@ fn page_text_a_killed_save_left_is_gone_once_the_search_ends() {
     end_with_hit(&h, &dir, &id);
     assert_eq!(copies(), Vec::<std::path::PathBuf>::new());
     assert!(!kept(&h).contains("PermGen"));
-    let shown: Value = ledger(&h, &dir, &["show", &id]);
+    let shown: serde_json::Value = ledger(&h, &dir, &["show", &id]);
     assert_eq!(shown["steps"][0]["state"], "done");
 }
 

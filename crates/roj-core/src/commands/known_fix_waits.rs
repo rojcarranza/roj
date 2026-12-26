@@ -201,16 +201,18 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// The commands run as a chat's do, in no project: each command in a project starts Git to name
+/// it, which over a whole walk takes minutes on Windows and decides none of the rules.
 fn ctx(base: &Path) -> Ctx {
     Ctx {
         dirs: Dirs {
             config: base.join("config"),
             data: base.join("data"),
         },
-        cwd: base.to_path_buf(),
+        cwd: base.join("chat"),
         root_override: None,
         profile_override: None,
-        folder_names_project: true,
+        folder_names_project: false,
         progress: crate::progress::FetchProgress::default(),
     }
 }
@@ -218,8 +220,9 @@ fn ctx(base: &Path) -> Ctx {
 impl Walk {
     fn new(base: &Path, table: LookupTable) -> Walk {
         let ctx = ctx(base);
-        std::fs::create_dir_all(base).unwrap();
-        std::fs::write(base.join("roj.toml"), CHECKS).unwrap();
+        std::fs::create_dir_all(&ctx.cwd).unwrap();
+        std::fs::create_dir_all(base.join("project")).unwrap();
+        std::fs::write(base.join("project/roj.toml"), CHECKS).unwrap();
         // Registered without `outside`: the search waits for a yes all the same.
         tool_add(
             &ctx,
@@ -448,7 +451,10 @@ impl Walk {
             timeout_secs: 60,
             keep_going: false,
         };
-        match check(&self.ctx, &args) {
+        let base = self.ctx.dirs.config.parent().unwrap();
+        let mut ctx = ctx(base);
+        ctx.root_override = Some(base.join("project"));
+        match check(&ctx, &args) {
             Ok(ran) => {
                 let expected = if name == "good" { "passed" } else { "failed" };
                 assert_eq!(ran.result, expected);
