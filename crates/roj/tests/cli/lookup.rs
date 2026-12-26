@@ -57,11 +57,11 @@ fn with_no_lookup_route_prints_what_it_printed_before() {
     assert_eq!(now, before);
 }
 
-const NEED: &str = "Maven fails with java.lang.OutOfMemoryError: Java heap space";
+pub(super) const NEED: &str = "Maven fails with java.lang.OutOfMemoryError: Java heap space";
 const PLAN: &str = r#"{"steps":[
     {"job":"known-fix","tool":"confluence"},
     {"job":"debug","skill":"pack/systematic-debugging"}]}"#;
-const SEARCH: [&str; 5] = [
+pub(super) const SEARCH: [&str; 5] = [
     "search",
     r#"space in (MAVEN) AND type = page AND text ~ "\"Java heap space\"""#,
     "--cql",
@@ -95,7 +95,7 @@ fn register_wiki(h: &Home) {
 
 /// A home with the usual skills, the wiki tool registered and installed, and `settings` in
 /// the computer's roj.toml.
-fn home(settings: &str) -> (Home, PathBuf) {
+pub(super) fn home(settings: &str) -> (Home, PathBuf) {
     let h = Home::new();
     register(&h, &real_pack(&h));
     register_wiki(&h);
@@ -104,10 +104,10 @@ fn home(settings: &str) -> (Home, PathBuf) {
     (h, dir)
 }
 
-const LOOKUP: &str = "\n[lookup]\ntool = \"confluence\"\nspaces = [\"MAVEN\"]\n";
+pub(super) const LOOKUP: &str = "\n[lookup]\ntool = \"confluence\"\nspaces = [\"MAVEN\"]\n";
 
 /// `roj` in the project, with the wiki tool on its PATH.
-fn roj(h: &Home, dir: &Path) -> assert_cmd::Command {
+pub(super) fn roj(h: &Home, dir: &Path) -> assert_cmd::Command {
     let mut cmd = roj_in(h, dir, "work");
     cmd.env("PATH", path_with_git(wiki_dir()))
         .env("PATHEXT", ".COM;.EXE;.BAT;.CMD")
@@ -115,7 +115,7 @@ fn roj(h: &Home, dir: &Path) -> assert_cmd::Command {
     cmd
 }
 
-fn new_run(h: &Home, dir: &Path) -> String {
+pub(super) fn new_run(h: &Home, dir: &Path) -> String {
     let made = ok_json(
         roj(h, dir)
             .args(["ledger", "new", "--need", NEED, "--kind", "bug"])
@@ -124,12 +124,12 @@ fn new_run(h: &Home, dir: &Path) -> String {
     made["id"].as_str().unwrap().to_string()
 }
 
-fn ledger(h: &Home, dir: &Path, args: &[&str]) -> Value {
+pub(super) fn ledger(h: &Home, dir: &Path, args: &[&str]) -> Value {
     ok_json(roj(h, dir).arg("ledger").args(args))
 }
 
 /// A run whose plan and search both have the person's yes, with the search under way.
-fn searching(h: &Home, dir: &Path) -> String {
+pub(super) fn searching(h: &Home, dir: &Path) -> String {
     let id = new_run(h, dir);
     ledger(h, dir, &["approve", &id, "--rev", "1"]);
     ledger(h, dir, &["approve", &id, "--rev", "1", "--step", "1"]);
@@ -138,14 +138,14 @@ fn searching(h: &Home, dir: &Path) -> String {
     id
 }
 
-fn wiki(h: &Home, dir: &Path, id: &str, args: &[&str]) -> std::process::Output {
+pub(super) fn wiki(h: &Home, dir: &Path, id: &str, args: &[&str]) -> std::process::Output {
     let mut cmd = roj(h, dir);
     cmd.args(["run", "--run", id, "--step", "1", "--host", "claude"]);
     cmd.arg("confluence").args(args).output().unwrap()
 }
 
 /// Every byte the scratch home keeps outside the project's own folder and the skills.
-fn kept(h: &Home) -> String {
+pub(super) fn kept(h: &Home) -> String {
     let mut all = String::new();
     for (name, bytes) in snapshot(&h.data()) {
         if let Some(bytes) = bytes {
@@ -155,7 +155,7 @@ fn kept(h: &Home) -> String {
     all
 }
 
-fn journal(h: &Home) -> Vec<Value> {
+pub(super) fn journal(h: &Home) -> Vec<Value> {
     let mut lines = Vec::new();
     for name in snapshot(&h.data()).keys() {
         let file = h.data().join(name);
@@ -390,6 +390,7 @@ fn the_search_waits_for_its_own_yes_however_the_tool_is_registered() {
     let (code, _) = fails(roj(&h, &dir).args(["ledger", "step", &id, "1", "--state", "running"]));
     assert_eq!(code, 3);
     ledger(&h, &dir, &["approve", &id, "--rev", "1", "--step", "1"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "running"]);
     assert!(wiki(&h, &dir, &id, &SEARCH).status.success());
     assert!(mark.exists());
 }
@@ -437,12 +438,9 @@ fn a_found_fix_leaves_its_title_link_and_verdict_and_no_page_text() {
     );
     assert_eq!(last["host"], "claude");
 
-    // A read after the search ended goes to the chat only.
-    assert!(
-        wiki(&h, &dir, &id, &["read", "4588986", "--format", "markdown"])
-            .status
-            .success()
-    );
+    // The search ended, so the wiki is not read again under it.
+    let again = wiki(&h, &dir, &id, &["read", "4588986", "--format", "markdown"]);
+    assert_eq!(again.status.code(), Some(3));
     no_wiki_text(&kept(&h));
 
     // "Use it": the plan now applies the fix, and the new step waits for the person again.

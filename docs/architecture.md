@@ -375,7 +375,8 @@ Every call, from a terminal or through `roj mcp`, passes the same three checks:
    A name that is not registered is refused.
 2. For a script, Roj checks that the user allowed this exact version (`roj tool allow`).
    A changed script asks again.
-3. For a tool that acts outside the machine, Roj checks that the run's ledger holds a yes for the step.
+3. For a tool that acts outside the machine, or a step the plan marks as acting outside, Roj checks that the run's ledger holds a yes for the step.
+   A search for a known fix also starts only while its step is running.
 
 Then Roj starts the tool with the arguments as given, with no shell in between; the tool's output and exit code reach the agent unchanged and Roj adds no line of its own on success.
 A capped copy of the output goes to the ledger, and each call writes a new snapshot of the run with that tool's count raised, keeping one tools entry per tool.
@@ -861,7 +862,7 @@ Each limit is a decision.
 1. **Roj calls no model.**
    The host's agent does all thinking.
    The voice companion starts a model, so it is a separate program, `roj-voice`, in its own workspace.
-2. **Roj is not an MCP client.** `roj mcp` serves four tools (`route`, `load`, `done`, `run`) and, because no MCP tool can record a yes, `run` there refuses any tool that acts outside the machine; Roj connects to no other MCP server.
+2. **Roj is not an MCP client.** `roj mcp` serves four tools (`route`, `load`, `done`, `run`) and, because no MCP tool can record a yes, `run` there refuses any tool or plan step that acts outside the machine; Roj connects to no other MCP server.
 3. **Roj installs and updates no program.**
    It registers tools and prints an install hint.
    It holds a collection's scripts, pinned, as it holds skills.
@@ -898,5 +899,6 @@ Each limit is a decision.
 19. **Roj copies no wiki and builds no graph of one.**
     It searches a live wiki through a tool the user registered, and a folder of Markdown pages the user keeps through an index on their computer (ADR-0047).
     It writes to neither, and finds a page by its words, not its meaning; other words for a problem come from the agent.
-    It cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
+    When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call that names no run is not held.
+    Roj cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
 20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.

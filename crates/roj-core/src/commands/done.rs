@@ -59,7 +59,7 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
     // A run that has a ledger shares its id with it, and the ledger ends first: a run cut
     // short between the two saves reads as still open in the journal, never as ended while
     // its ledger is still running, and `roj done` run again finishes it.
-    ledger::end_run_ledger(ctx, &args.run, &args.outcome, args.note.as_deref())?;
+    let led = ledger::end_run_ledger(ctx, &args.run, &args.outcome, args.note.as_deref())?;
     let line = journal.append(Some(&args.run), |previous| {
         let Some(prev) = previous.or(first.as_ref()) else {
             return Err(Error::new(
@@ -75,6 +75,11 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
         next.seq += 1;
         next.t = clock::now();
         next.outcome.clone_from(&args.outcome);
+        // The step command saves the ledger first, so one killed before the journal lost its
+        // word here; the ledger still holds it.
+        if let Some(led) = &led {
+            next.lookup = led.search_word();
+        }
         if args.note.is_some() {
             next.note.clone_from(&args.note);
         }

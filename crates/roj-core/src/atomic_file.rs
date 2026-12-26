@@ -37,13 +37,33 @@ pub(crate) fn write_person_file(path: &Path, text: &str) -> Result<()> {
 fn replace(target: &Path, text: &str, permissions: Option<std::fs::Permissions>) -> Result<()> {
     let folder = folder_of(target);
     create_dir_all(folder)?;
-    let tmp = target.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = target.with_extension(format!("{COPY}{}", std::process::id()));
     let saved = write_flushed(&tmp, text, permissions).and_then(|()| rename(&tmp, target));
     if let Err(e) = saved {
         let _ = remove_file(&tmp);
         return Err(e);
     }
     sync_dir(folder)
+}
+
+/// The extension of the copy a save writes before its rename, with the process id after it.
+const COPY: &str = "tmp";
+
+/// Removes the copies that killed saves of `target` left beside it. The caller holds the lock
+/// every save of `target` is made under, or a save still going would lose its copy.
+pub(crate) fn remove_left_copies(target: &Path) -> Result<()> {
+    let folder = folder_of(target);
+    for entry in read_dir(folder)? {
+        let path = at(folder, entry)?.path();
+        let of_a_save = path
+            .extension()
+            .and_then(|e| e.to_str()?.strip_prefix(COPY))
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
+        if of_a_save && path.file_stem() == target.file_stem() {
+            remove_file(&path)?;
+        }
+    }
+    Ok(())
 }
 
 fn write_flushed(path: &Path, text: &str, permissions: Option<std::fs::Permissions>) -> Result<()> {

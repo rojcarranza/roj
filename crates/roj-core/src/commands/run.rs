@@ -11,7 +11,8 @@ use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
 use crate::infinitary;
 use crate::journal::{self, Journal, Line, ToolUse};
-use crate::ledger::{self, Ledger, RunState};
+use crate::ledger::{self, Ledger, RunState, StepState};
+use crate::lookup;
 use crate::paths::display;
 use crate::profile;
 use crate::registry::{Ctx, short};
@@ -42,8 +43,8 @@ pub struct RunArgs {
     pub step: Option<usize>,
     pub host: Option<String>,
     pub input: Input,
-    /// The caller is a host with no terminal: no yes can be recorded there, so a tool that
-    /// acts outside this machine is refused.
+    /// The caller is a host with no terminal: no yes can be recorded there, so a tool or a
+    /// step that acts outside this machine is refused.
     pub no_terminal: bool,
 }
 
@@ -100,8 +101,14 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
         Some(l) => pick_step(l, t, args.step)?,
         None => None,
     };
-    if t.outside {
+    let at = led.as_ref().zip(step);
+    // The plan's mark counts as much as the tool's own: the person said yes to the plan, and
+    // the tool may have been registered without it.
+    if t.outside || at.is_some_and(|(l, n)| l.steps[n - 1].outside) {
         require_yes(t, led.as_ref(), step, args)?;
+    }
+    if let Some((l, n)) = at {
+        search_under_way(l, n)?;
     }
     if let Some(id) = &args.run {
         known_run(ctx, id, led.is_some())?;
@@ -338,8 +345,30 @@ fn pick_step(led: &Ledger, t: &ToolInfo, wanted: Option<usize>) -> Result<Option
     Ok(open.or(last).map(|i| i + 1))
 }
 
-/// The third check: a tool that acts outside this machine runs only inside a plan whose
-/// yes covers its step.
+/// A search's tool starts only while its step is running: one that ended or was skipped is not
+/// searched again, and what the tool prints would be kept nowhere.
+fn search_under_way(led: &Ledger, n: usize) -> Result<()> {
+    let step = &led.steps[n - 1];
+    if step.job != lookup::KNOWN_FIX || step.state == StepState::Running {
+        return Ok(());
+    }
+    Err(Error::new(
+        Kind::State,
+        format!(
+            "step {n} ({}) is {}, and its tool starts only while it is running",
+            step.job,
+            step.state.name()
+        ),
+    )
+    .next(if step.state.finished() {
+        format!("roj ledger show {} names the next step", led.id)
+    } else {
+        format!("roj ledger step {} {n} --state running", led.id)
+    }))
+}
+
+/// The third check: a tool or a step that acts outside this machine runs only inside a plan
+/// whose yes covers its step.
 fn require_yes(
     t: &ToolInfo,
     led: Option<&Ledger>,
@@ -347,7 +376,15 @@ fn require_yes(
     args: &RunArgs,
 ) -> Result<()> {
     let refuse = |why: String, next: String| Err(Error::new(Kind::Refused, why).next(next));
-    let what = format!("{} acts outside this machine", t.name);
+    let what = match led.zip(step) {
+        Some((l, n)) if !t.outside => {
+            format!(
+                "step {n} ({}) acts outside this machine",
+                l.steps[n - 1].job
+            )
+        }
+        _ => format!("{} acts outside this machine", t.name),
+    };
     if args.no_terminal {
         return refuse(
             format!("{what}, and a host with no terminal cannot record a yes"),

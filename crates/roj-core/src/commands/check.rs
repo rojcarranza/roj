@@ -5,6 +5,7 @@
 use crate::atomic_file::{self, Scratch};
 use crate::error::{Error, Kind, Result};
 use crate::ledger::{self, Ledger, RunState, Step, StepState};
+use crate::lookup;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::process::{self, StopSignals};
@@ -45,6 +46,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     };
     let step = led.as_ref().map(|l| step_for(l, args.step)).transpose()?;
     if let (Some(l), Some(n)) = (&led, step) {
+        not_a_search(l, n)?;
         crate::commands::ledger::require_outside_yes(l, n)?;
     }
     // With a ledger, the step's own checks are the default, so a step is never marked done
@@ -316,6 +318,25 @@ fn step_for(led: &Ledger, given: Option<usize>) -> Result<usize> {
                 led.id
             ))
         })
+}
+
+/// A check keeps its output as the step's proof, which for a search would replace the verdict
+/// and links it ended with, and a failed one would stop the run over a step no check judges.
+fn not_a_search(led: &Ledger, n: usize) -> Result<()> {
+    if led.steps[n - 1].job != lookup::KNOWN_FIX {
+        return Ok(());
+    }
+    Err(Error::new(
+        Kind::Usage,
+        format!(
+            "step {n} ({}) is a search, so no check runs on it",
+            lookup::KNOWN_FIX
+        ),
+    )
+    .next(format!(
+        "roj check <name> --run {} --step <the step the check is for>",
+        led.id
+    )))
 }
 
 /// The checks a ledger step lists, none without a ledger.

@@ -154,6 +154,7 @@ You:  go
 2. The plan marks step 2 as acting outside the machine.
    The setting cannot move this: Roj waits.
 3. After "go", the skill approves the ledger (`roj ledger approve --step 2`), then runs each command through `roj run`.
+   `roj run` checks the plan's mark too, so step 2 waits even when its tool was registered without `--outside`.
 4. Roj stores no password and types none: the sign-in uses the browser's saved sign-in, or the step stops for the user to type.
 
 **Each `roj run` call.**
@@ -417,6 +418,7 @@ You can also say go without the search, change a step, page, or stop.
 ```
 
 What stays afterwards: the ledger's step holds `lookup: hit`, the title, the link and your choice; the journal line gains `"lookup":"hit"`; `roj stats` adds one to its count.
+The search is then over for this run: its tool does not start again for that step, and its word does not change.
 
 ## 16. Your own documentation
 

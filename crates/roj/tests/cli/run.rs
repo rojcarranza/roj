@@ -550,6 +550,49 @@ fn a_tool_that_acts_outside_runs_only_after_the_plan_and_its_step_have_a_yes() {
     assert!(mark.exists(), "with both yeses the tool starts");
 }
 
+/// Source: VISION.md, "for any step that acts outside your machine, Roj shows the plan and waits
+/// for your yes", and `RojLookup` rule 1: the plan marks the step, the tool's own entry does not.
+#[test]
+fn a_step_the_plan_marks_outside_waits_for_both_yeses_whatever_its_tool_says() {
+    let h = Home::new();
+    register_probe(&h, &[]);
+    let dir = project(&h, "app");
+    let mark = h.dir.path().join("mark");
+    let plan = r#"{"steps":[{"job":"publish","tool":"probe","outside":true}]}"#;
+    let id = ledger_new(&h, &dir, "act", "publish it", plan)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let refuses = |why: &str| {
+        for step in [&[][..], &["--step", "1"]] {
+            let err = refused(
+                roj_probe(&h)
+                    .current_dir(&dir)
+                    .env("ROJ_PROFILE", "work")
+                    .env("PROBE_MARK", &mark)
+                    .args(["run", "--run", &id])
+                    .args(step)
+                    .args(["probe", "0"]),
+                3,
+            );
+            assert_eq!(err["error"]["message"], why);
+            assert!(!mark.exists(), "the tool started with no yes");
+        }
+    };
+    refuses("step 1 (publish) acts outside this machine, and the plan has no yes");
+    ok_json(roj_in(&h, &dir, "work").args(["ledger", "approve", &id, "--rev", "1"]));
+    refuses("step 1 (publish) acts outside this machine, and step 1 has no yes of its own");
+    ok_json(roj_in(&h, &dir, "work").args(["ledger", "approve", &id, "--rev", "1", "--step", "1"]));
+    roj_probe(&h)
+        .current_dir(&dir)
+        .env("ROJ_PROFILE", "work")
+        .env("PROBE_MARK", &mark)
+        .args(["run", "--run", &id, "probe", "0"])
+        .assert()
+        .success();
+    assert!(mark.exists());
+}
+
 /// Source: the brief, "a tool that acts outside the machine when the run's plan has no yes";
 /// a yes belongs to the plan as shown, so a step added later has none.
 #[test]

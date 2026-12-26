@@ -15,7 +15,11 @@ use serde::Serialize;
 use std::fmt::Write as _;
 
 pub fn ledger_page(ctx: &Ctx, args: &LedgerIdArgs) -> Result<LedgerPageResult> {
-    let led = Ledger::load(&ledger::find(ctx, &args.id)?)?;
+    let path = ledger::find(ctx, &args.id)?;
+    // A save of the ledger removes the copies left beside it, and the page's own copy has the
+    // same name while it is written.
+    let _lock = Ledger::lock(&path)?;
+    let led = Ledger::load(&path)?;
     let file = led.path.with_extension("html");
     atomic_file::write_atomic(&file, &html(&led))?;
     // The page is offered for review only when the person named a tool for it and it is

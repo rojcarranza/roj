@@ -8,11 +8,12 @@ use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::infinitary;
 use crate::journal::{self, Line};
-use crate::lookup;
+use crate::lookup::{self, Verdict};
 use crate::paths::display;
 use crate::registry::Ctx;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 /// Proof kept for one step, from its end: a failure is at the end of the output.
@@ -275,6 +276,13 @@ impl Ledger {
             .is_some_and(|s| s.job != lookup::KNOWN_FIX || s.state == StepState::Running)
     }
 
+    /// The word the run's search ended with; none while it is open or when the plan has none.
+    pub(crate) fn search_word(&self) -> Option<Verdict> {
+        let ended = |s: &Step| s.job == lookup::KNOWN_FIX && s.state.finished();
+        let n = self.steps.iter().position(ended)?;
+        lookup::verdict_in(self.proofs.get(n)?)
+    }
+
     /// Moves the run to `to`. The one place a run's state is closed, so none of its ends can
     /// leave behind what a search printed.
     pub(crate) fn enter(&mut self, to: RunState, reason: Option<&str>) {
@@ -317,6 +325,24 @@ impl Ledger {
         path: &Path,
         change: impl FnOnce(&mut Ledger) -> Result<T>,
     ) -> Result<(Ledger, bool, T)> {
+        let handle = Ledger::lock(path)?;
+        let mut led = Ledger::load(path)?;
+        let before = led.render();
+        let out = change(&mut led)?;
+        let changed = led.render() != before;
+        if changed {
+            // First, so a kill at any point of this save leaves no page text beside a run
+            // whose search has ended: the copy a killed save left may hold some.
+            atomic_file::remove_left_copies(&led.path)?;
+            atomic_file::write_atomic(&led.path, &led.render())?;
+        }
+        drop(handle);
+        Ok((led, changed, out))
+    }
+
+    /// Takes the lock every write beside the ledger at `path` is made under, held until the
+    /// file returned is dropped.
+    pub(crate) fn lock(path: &Path) -> Result<File> {
         // A lock file of its own: the ledger is replaced by rename, which a lock on the
         // ledger file itself would not survive.
         let mut lock_name = path.as_os_str().to_os_string();
@@ -326,15 +352,7 @@ impl Ledger {
         handle
             .lock()
             .map_err(|e| Error::io(format!("lock {}", display(&lock_path)), &e))?;
-        let mut led = Ledger::load(path)?;
-        let before = led.render();
-        let out = change(&mut led)?;
-        let changed = led.render() != before;
-        if changed {
-            atomic_file::write_atomic(&led.path, &led.render())?;
-        }
-        drop(handle);
-        Ok((led, changed, out))
+        Ok(handle)
     }
 
     pub(crate) fn load(path: &Path) -> Result<Ledger> {
