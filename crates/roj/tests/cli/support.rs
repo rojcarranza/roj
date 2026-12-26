@@ -502,6 +502,19 @@ pub fn direct_probe(args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
+/// Waits for the line a command sends on `pipe` to signal a test, and returns it. Empty means
+/// the command only opened and closed the pipe, which is no signal: macOS can lose the end of
+/// such a pipe, and its reader then waits forever.
+#[cfg(unix)]
+pub fn signal(pipe: PathBuf) -> String {
+    use std::io::BufRead;
+    let mut line = String::new();
+    std::io::BufReader::new(std::fs::File::open(pipe).unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    line
+}
+
 /// The release of a command that a test holds open on a named pipe.
 #[cfg(unix)]
 pub struct LetGo {

@@ -77,7 +77,7 @@ fn say_waiting() {
     if let Some(path) = std::env::var_os("ROJ_TEST_LOCK_WAITING")
         && !SAID.swap(true, Ordering::SeqCst)
     {
-        let _ = atomic_file::write(path, "");
+        let _ = atomic_file::write(path, "waiting\n");
     }
 }
 
@@ -88,12 +88,8 @@ fn say_waiting() {}
 /// test can change the registry in that gap. Not in release builds.
 #[cfg(debug_assertions)]
 fn pause_before_lock() {
-    if std::env::var_os("ROJ_TEST_PAUSE_BEFORE_LOCK").is_some()
-        && let Some(dir) = std::env::var_os("ROJ_TEST_PAUSE_DIR")
-    {
-        let dir = PathBuf::from(dir);
-        let _ = atomic_file::write(dir.join("started"), "");
-        let _ = std::fs::read(dir.join("release"));
+    if std::env::var_os("ROJ_TEST_PAUSE_BEFORE_LOCK").is_some() {
+        atomic_file::hold_for_test();
     }
 }
 

@@ -93,6 +93,8 @@ pub(super) mod concurrent {
     }
 
     const NOT_HELD: &str = "the held command did not wait to be let go";
+    const ENDED_EARLY: &str = "the held command ended before it reached its hold point";
+    const NO_LINE: &str = "a command signalled without a line, which macOS can lose";
 
     impl Gate {
         fn pipe(&self, name: &str) -> PathBuf {
@@ -152,11 +154,13 @@ pub(super) mod concurrent {
     }
 
     enum Event {
-        Started,
-        Waiting,
+        Started(String),
+        Waiting(String),
         First(Output),
         Second(Output),
     }
+
+    type Signal = fn(String) -> Event;
 
     /// Where the first command is held.
     #[derive(Clone, Copy)]
@@ -202,26 +206,25 @@ pub(super) mod concurrent {
         let mut second = command(h, second_args, gate);
         second.env("ROJ_TEST_LOCK_WAITING", gate.pipe("waiting"));
         let (tx, rx) = mpsc::channel();
-        let signals = [("started", Event::Started), ("waiting", Event::Waiting)];
+        let signals: [(&str, Signal); 2] =
+            [("started", Event::Started), ("waiting", Event::Waiting)];
         let mut readers = Vec::new();
         for (name, event) in signals {
             let (tx, pipe) = (tx.clone(), gate.pipe(name));
             readers.push((
                 name,
-                std::thread::spawn(move || {
-                    std::fs::read(pipe).unwrap();
-                    tx.send(event).unwrap();
-                }),
+                std::thread::spawn(move || tx.send(event(signal(pipe))).unwrap()),
             ));
         }
         let tx1 = tx.clone();
         let t1 = std::thread::spawn(move || tx1.send(Event::First(first.output().unwrap())));
         loop {
             match rx.recv().unwrap() {
-                Event::Started => break,
-                Event::First(o) => {
-                    panic!("the held command ended before it reached its hold point: {o:?}")
+                Event::Started(line) => {
+                    assert!(!line.is_empty(), "{NO_LINE}");
+                    break;
                 }
+                Event::First(o) => panic!("{ENDED_EARLY}: {o:?}"),
                 _ => {}
             }
         }
@@ -232,7 +235,8 @@ pub(super) mod concurrent {
         // The second command is waiting for the lock, or it did not need to.
         loop {
             match rx.recv().unwrap() {
-                Event::Waiting => {
+                Event::Waiting(line) => {
+                    assert!(!line.is_empty(), "{NO_LINE}");
                     waited = true;
                     break;
                 }
@@ -241,7 +245,7 @@ pub(super) mod concurrent {
                     break;
                 }
                 Event::First(o) => panic!("{NOT_HELD}: {o:?}"),
-                Event::Started => {}
+                Event::Started(_) => {}
             }
         }
         let release = let_go(gate.pipe("release"));
@@ -276,17 +280,18 @@ pub(super) mod concurrent {
         let (tx, rx) = mpsc::channel();
         let (started, pipe) = (tx.clone(), gate.pipe("started"));
         // Left blocked, and ended with the test process, when the command is never held.
-        std::thread::spawn(move || {
-            std::fs::read(pipe).unwrap();
-            started.send(None).unwrap();
-        });
-        let run = std::thread::spawn(move || tx.send(Some(first.output().unwrap())));
-        if let Some(o) = rx.recv().unwrap() {
-            panic!("the command ended before it reached its hold point: {o:?}");
+        std::thread::spawn(move || started.send(Event::Started(signal(pipe))).unwrap());
+        let run = std::thread::spawn(move || tx.send(Event::First(first.output().unwrap())));
+        match rx.recv().unwrap() {
+            Event::Started(line) => assert!(!line.is_empty(), "{NO_LINE}"),
+            Event::First(o) => panic!("{ENDED_EARLY}: {o:?}"),
+            Event::Waiting(_) | Event::Second(_) => unreachable!("only one command runs"),
         }
         meanwhile();
         let release = let_go(gate.pipe("release"));
-        let out = rx.recv().unwrap().unwrap();
+        let Event::First(out) = rx.recv().unwrap() else {
+            unreachable!("the command signals once");
+        };
         run.join().unwrap().unwrap();
         assert!(release.was_read(), "{NOT_HELD}");
         out
