@@ -858,7 +858,7 @@ The ledger ends first and the journal line follows, so a `roj done` cut short be
 
 **Inputs.**
 The run id from `roj load`; the outcome; an optional note; `--wiki hit` when a page of the person's own wiki fitted the need, `miss` when none did.
-With `--wiki`, a run that has a ledger and loaded no skill gets its first journal line here.
+With `--wiki`, a run that has a ledger and loaded no skill gets its first journal line here, in the profile that made the plan; a profile that neither made the plan nor has the run in its journal is refused before the ledger ends.
 **Output.**
 Appends a new full-snapshot line for the run with the next `seq` and the outcome.
 If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
@@ -1126,7 +1126,7 @@ Every other command first reads what changed in the folder, by each file's size 
 `search` gives at most five pages, each by its best section: `page`, `title`, `heading`, `link` when the page names one, `changed` and the `line` that fits, cut to 160 characters around the words that fit.
 `read` gives a page of at most 4,000 characters whole, else one section of at most 8,000, with `stops_at_line` when it goes on, and the other headings nearest to it, at most 20.
 A section starts at a heading; one over 1,600 characters is cut where a paragraph ends, never inside a code block, and its parts are numbered.
-A page's title is its front matter's `title`, else its first `#` heading, else its file's name; `link` and `changed` come from front matter too.
+A page's title is its front matter's `title`, else its first `#` heading, else its file's name; `link` and `changed` come from front matter too, and nothing else of it is searched.
 Without that, `changed` is the day of the file's last commit, or of the file when it is not committed as it stands.
 **Failures.**
 `usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder); `parse`; `io`.
@@ -1460,7 +1460,7 @@ Its first install is use, at the move from the old tool.
 **The gate** runs on every change, with no AI step: on Linux and Windows runners for a pull request, and also on an Intel macOS runner for a push to `main`:
 
 1. `cargo fmt --check`, `cargo clippy -- -D warnings`
-2. `cargo nextest run` (unit and end-to-end)
+2. `cargo nextest run` (unit and end-to-end), and `cargo test --doc -p roj-wiki` for the example in the library's README
 3. `cargo deny check` (licences, advisories, bans; a ban on speech libraries in the `roj` binary)
 4. One job builds with the oldest supported Rust (`rust-version`)
 5. A size check that the skill is under 150 lines
