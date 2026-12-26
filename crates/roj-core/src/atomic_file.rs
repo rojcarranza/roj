@@ -16,6 +16,9 @@ use std::fs::File;
 use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+mod rollback_tests;
+
 /// Writes beside the target and renames over it, so a reader sees the old file or the new one,
 /// and flushes both steps, so a power cut leaves the old file or the new one too.
 pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
@@ -381,73 +384,103 @@ impl Rollback {
         self.persist()
     }
 
-    /// Puts everything back. A step that fails is named in the error and the intent is kept,
-    /// so the next command tries again; steps already done are skipped on a repeat.
+    /// Puts everything back, in stages. A stage that fails is named in the error, the later
+    /// ones do not run and the intent is kept, so the next command tries again: a later stage
+    /// may delete the folder that holds what an earlier one could not move back.
     pub(crate) fn undo_all(&mut self) -> Result<()> {
-        let mut failed: Vec<String> = Vec::new();
-        let mut note = |what: &str, path: &Path, r: std::io::Result<()>| {
-            if let Err(e) = r
-                && e.kind() != std::io::ErrorKind::NotFound
-            {
-                failed.push(format!("{what} {}: {e}", display(path)));
-            }
-        };
-        for (orig, aside) in self.retired.iter().rev() {
-            if aside.exists() && !orig.exists() {
-                note("putting back", orig, std::fs::rename(aside, orig));
-            }
-        }
-        // New files first, so the moves back land where they started.
-        for path in &self.written {
-            let r = if path.is_dir() {
-                std::fs::remove_dir_all(path)
-            } else {
-                std::fs::remove_file(path)
-            };
-            note("removing", path, r);
-        }
-        // A replayed intent may list a move that was never made, or already put back.
-        for (from, to) in self.moves.iter().rev() {
-            if to.exists() && !from.exists() {
-                note("moving back", from, std::fs::rename(to, from));
-            }
-        }
-        let mut unrestored: Vec<String> = Vec::new();
-        for (path, old) in self.saved.iter().rev() {
-            if let Err(e) = restore(path, old.as_deref()) {
-                unrestored.push(format!("restoring {e}"));
-            }
-        }
-        for dir in &self.created {
-            // The original of a parked folder may already be back from an earlier replay.
-            let back = self
-                .parked
-                .iter()
-                .any(|(orig, aside)| orig == dir && !aside.exists());
-            if !back {
-                note("removing", dir, std::fs::remove_dir_all(dir));
-            }
-        }
-        for (orig, aside) in self.parked.iter().rev() {
-            if aside.exists() {
-                note("putting back", orig, std::fs::rename(aside, orig));
-            }
-        }
-        failed.append(&mut unrestored);
-        if !failed.is_empty() {
-            return Err(Error::new(
-                Kind::Io,
-                format!(
-                    "could not put back everything a command left half done: {}",
-                    failed.join("; ")
-                ),
-            )
-            .next("fix the cause, then run any roj command again to retry"));
-        }
+        half_done(&self.put_back_retired())?;
+        half_done(&self.remove_written())?;
+        half_done(&self.move_back())?;
+        half_done(&self.restore_saved())?;
+        half_done(&self.remove_created())?;
+        half_done(&self.put_back_parked())?;
         if let Some(path) = &self.intent {
             remove_file(path)?;
         }
         Ok(())
+    }
+
+    fn put_back_retired(&self) -> Vec<String> {
+        let put_back = |(orig, aside): &(PathBuf, PathBuf)| {
+            if there(aside)? && !there(orig)? {
+                rename(aside, orig)?;
+            }
+            Ok(())
+        };
+        failures(self.retired.iter().rev(), "putting back", put_back)
+    }
+
+    /// Before the moves back, so they land where they started. Struck off the intent before
+    /// the first of those moves: a repeat would otherwise delete the original put back there.
+    fn remove_written(&mut self) -> Vec<String> {
+        let failed = failures(self.written.iter(), "removing", |path| {
+            if path.is_dir() {
+                gone(remove_dir_all(path), path)
+            } else {
+                gone(remove_file(path), path)
+            }
+        });
+        if !failed.is_empty() || self.written.is_empty() {
+            return failed;
+        }
+        self.written.clear();
+        self.strike_off().err().into_iter().map(said).collect()
+    }
+
+    /// Last move first, each struck off the intent once undone: two moves can share a place,
+    /// so a repeat of one already undone would take the original away again.
+    fn move_back(&mut self) -> Vec<String> {
+        while let Some((from, to)) = self.moves.last() {
+            if let Err(e) = move_one_back(from, to) {
+                return vec![format!("moving back {}", said(e))];
+            }
+            self.moves.pop();
+            if let Err(e) = self.strike_off() {
+                return vec![said(e)];
+            }
+        }
+        Vec::new()
+    }
+
+    fn restore_saved(&self) -> Vec<String> {
+        failures(self.saved.iter().rev(), "restoring", |(path, old)| {
+            restore(path, old.as_deref())
+        })
+    }
+
+    fn remove_created(&self) -> Vec<String> {
+        failures(self.created.iter(), "removing", |dir| {
+            // The original of a parked folder may already be back from an earlier replay.
+            for (orig, aside) in &self.parked {
+                if orig == dir && !there(aside)? {
+                    return Ok(());
+                }
+            }
+            gone(remove_dir_all(dir), dir)
+        })
+    }
+
+    fn put_back_parked(&self) -> Vec<String> {
+        let put_back = |(orig, aside): &(PathBuf, PathBuf)| {
+            if there(aside)? {
+                rename(aside, orig)?;
+            }
+            Ok(())
+        };
+        failures(self.parked.iter().rev(), "putting back", put_back)
+    }
+
+    /// Saves the intent with less left to undo. A folder that refuses its flush must not stop
+    /// every later command, so an intent that already reads as wanted is enough.
+    fn strike_off(&self) -> Result<()> {
+        self.persist().or_else(|e| {
+            let now = self.intent.as_ref().map(read_to_string);
+            let wanted = serde_json::to_string(self).ok();
+            match now {
+                Some(Ok(now)) if Some(&now) == wanted.as_ref() => Ok(()),
+                _ => Err(e),
+            }
+        })
     }
 
     /// The command's changes stand. Dropping the intent comes first, so a kill after it only
@@ -467,24 +500,94 @@ impl Rollback {
     }
 }
 
+/// Undoes one move. One that was never made, or is already back, leaves nothing at `to`.
+fn move_one_back(from: &Path, to: &Path) -> Result<()> {
+    if !there(to)? {
+        return Ok(());
+    }
+    if there(from)? {
+        return Err(Error::new(
+            Kind::Io,
+            format!(
+                "{}: something else is there now, and what was there waits in {}",
+                display(from),
+                display(to)
+            ),
+        ));
+    }
+    // A command that failed removes its scratch folder, which its last moves came from. The
+    // new copy still has to leave, or the old one could not come back to its place.
+    create_dir_all(folder_of(from))?;
+    rename(to, from)
+}
+
+/// Whether something is at `path`. A question the system could not answer is an error, never
+/// a no: recovery would skip the step and then delete the record of it.
+pub(crate) fn there(path: &Path) -> Result<bool> {
+    at(path, path.try_exists())
+}
+
+/// A removal that failed because nothing was there is done.
+fn gone(removed: Result<()>, path: &Path) -> Result<()> {
+    removed.or_else(|e| match there(path) {
+        Ok(false) => Ok(()),
+        _ => Err(e),
+    })
+}
+
+fn failures<T>(
+    steps: impl Iterator<Item = T>,
+    what: &str,
+    undo: impl Fn(T) -> Result<()>,
+) -> Vec<String> {
+    steps
+        .filter_map(|step| undo(step).err())
+        .map(|e| format!("{what} {}", said(e)))
+        .collect()
+}
+
+fn said(e: Error) -> String {
+    e.message
+}
+
+fn half_done(failed: &[String]) -> Result<()> {
+    if failed.is_empty() {
+        return Ok(());
+    }
+    Err(Error::new(
+        Kind::Io,
+        format!(
+            "could not put back everything a command left half done: {}",
+            failed.join("; ")
+        ),
+    )
+    .next("fix the cause, then run any roj command again to retry"))
+}
+
 /// Whether `file` is gone and will stay gone after a power cut.
 fn drop_for_good(file: &Path) -> bool {
     match remove_file(file) {
         Ok(()) => sync_dir(folder_of(file)).is_ok(),
         // A command that changed nothing never wrote it.
-        Err(_) => !file.exists(),
+        Err(_) => matches!(there(file), Ok(false)),
     }
 }
 
 /// Puts a lock or manifest back as it stood; `None` means it did not exist.
 fn restore(path: &Path, old: Option<&str>) -> Result<()> {
     // A folder that is gone, such as a deleted project's, is not made again.
-    if !folder_of(path).is_dir() {
-        return Ok(());
+    let folder = folder_of(path);
+    match std::fs::metadata(folder) {
+        Ok(found) if found.is_dir() => {}
+        Ok(_) => return Ok(()),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(());
+        }
+        Err(e) => return at(folder, Err(e)),
     }
     let stands = || match old {
         Some(text) => std::fs::read_to_string(path).is_ok_and(|now| now == text),
-        None => !path.exists(),
+        None => matches!(there(path), Ok(false)),
     };
     if stands() {
         // An earlier try may have put it back and been refused the flush.
@@ -554,6 +657,8 @@ fn step<T>(
 ) -> std::io::Result<T> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static MATCHED: AtomicUsize = AtomicUsize::new(0);
+    #[cfg(test)]
+    rollback_tests::fault(name)?;
     if let Ok(wanted) = std::env::var("ROJ_TEST_FAIL_FILE_STEP") {
         let (wanted, kind) = wanted.split_once('!').unwrap_or((&wanted, ""));
         let (wanted, nth) = wanted.split_once('@').unwrap_or((wanted, "1"));

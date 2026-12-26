@@ -82,6 +82,7 @@ data/
 Every command that changes the registry (`add`, `update` and `--undo`, `remove` and `--unused` and `--undo`, `doctor --fix`, `tool add`, `tool remove` and `tool allow`, `setup`, `route --refresh`) holds the registry lock while it writes, so two of them never save over each other; `add`, `update` and `remove --unused` fetch and ask before they take it, and `route --refresh` fetches; each then reads the registry again and fails with `conflict` if another command changed what it planned, though a route only says so and goes on.
 A command that cannot get the lock within two minutes fails with `state`.
 `add`, `update` and `remove` write each step to `registry.intent` before they do it and delete it last; the next command of any kind first undoes what a leftover one lists, and fails with `io` naming the step if one cannot be undone (ADR-0037).
+That rollback makes a missing parent folder again, keeps both copies when something else stands where a folder belongs, and deletes nothing after a step that failed, so the next command can finish it.
 
 `<scope>` is `machine` or a short hash of the project path.
 
