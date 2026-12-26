@@ -496,33 +496,26 @@ fn record(
             let mut next = prev.clone();
             next.seq += 1;
             next
+        } else if let Some(led) = &seeded {
+            led.first_line(ctx, &memory.profile, args.host.as_deref())
         } else {
-            {
-                let mut first = Line {
-                    id: clock::new_id(),
-                    seq: 1,
-                    t: String::new(),
-                    project: journal::project_id(ctx),
-                    host: infinitary::resolve_host(args.host.as_deref()),
-                    profile: memory.profile.clone(),
-                    kind: KINDS[8].into(),
-                    need: String::new(),
-                    playbook: None,
-                    mode: "direct".into(),
-                    skills: Vec::new(),
-                    tools: Vec::new(),
-                    // A call with no run of its own is a whole run.
-                    outcome: if exit_code == 0 { "done" } else { "partial" }.into(),
-                    note: None,
-                };
-                if let (Some(id), Some(led)) = (&args.run, &seeded) {
-                    first.id.clone_from(id);
-                    first.kind.clone_from(&led.kind);
-                    first.need.clone_from(&led.words);
-                    first.mode.clone_from(&led.mode);
-                    first.outcome = "started".into();
-                }
-                first
+            Line {
+                id: clock::new_id(),
+                seq: 1,
+                t: String::new(),
+                project: journal::project_id(ctx),
+                host: infinitary::resolve_host(args.host.as_deref()),
+                profile: memory.profile.clone(),
+                kind: KINDS[8].into(),
+                need: String::new(),
+                playbook: None,
+                mode: "direct".into(),
+                skills: Vec::new(),
+                tools: Vec::new(),
+                // A call with no run of its own is a whole run.
+                outcome: if exit_code == 0 { "done" } else { "partial" }.into(),
+                lookup: None,
+                note: None,
             }
         };
         line.t = clock::now();
@@ -541,7 +534,10 @@ fn record(
         // that ended keeps its proof as it was, and a step the plan replaced while the tool
         // ran gets none: the output belongs to the step that asked for it.
         let (_, _, wrote) = Ledger::update(&led.path, |led| {
-            if led.state.closed() || opened.is_none_or(|o| !led.step_is(n, o)) {
+            if led.state.closed()
+                || opened.is_none_or(|o| !led.step_is(n, o))
+                || !led.keeps_output(n)
+            {
                 return Ok(false);
             }
             let mut text = led.proofs.get(n - 1).cloned().unwrap_or_default();

@@ -6,6 +6,7 @@ use crate::allow::{AllowList, Allowed};
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::lock::{Lock, ToolEntry, safe_rel_path};
+use crate::lookup;
 use crate::manifest::{Manifest, Source};
 use crate::paths::{Scope, ScopeKind};
 use crate::registry::Ctx;
@@ -230,13 +231,13 @@ pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     let exts: Vec<String> = if cfg!(windows) {
         let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-        std::iter::once(String::new())
-            .chain(
-                pathext
-                    .split(';')
-                    .filter(|e| !e.is_empty())
-                    .map(str::to_string),
-            )
+        // The bare name comes last: npm puts a shell script `confluence` beside
+        // `confluence.cmd`, and Windows can start only the second.
+        pathext
+            .split(';')
+            .filter(|e| !e.is_empty())
+            .map(str::to_string)
+            .chain(std::iter::once(String::new()))
             .collect()
     } else {
         vec![String::new()]
@@ -344,6 +345,10 @@ pub(crate) fn tools_in(ctx: &Ctx, scope: &Scope, allow: &AllowList) -> Result<Ve
                 follow: false,
             });
         out.push(collection_tool(ctx, scope, entry, source, allow));
+    }
+    let searches = lookup::tools(ctx)?;
+    for t in &mut out {
+        t.outside |= searches.iter().any(|s| *s == t.name || *s == t.short());
     }
     // By name, as `roj list` orders skills.
     out.sort_by(|a, b| a.name.cmp(&b.name));

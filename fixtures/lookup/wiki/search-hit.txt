@@ -1,0 +1,3 @@
+Found 1 results:
+1. OutOfMemoryError (ID: 4588986)
+   of &quot;@@@hl@@@Java@@@endhl@@@ @@@hl@@@heap@@@endhl@@@ @@@hl@@@space@@@endhl@@@&quot;, the option of interest is -Xmx, in case of &quot;PermGen space&quot; it&#39;s usually -XX:MaxPermSize …  with increasing number of modules the amount of required memory increases as well until the JVM finally runs out of &quot;@@@hl@@@Java@@@endhl@@@ @@@hl@@@heap@@@endhl@@@

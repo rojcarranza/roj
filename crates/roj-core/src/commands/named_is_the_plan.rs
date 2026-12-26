@@ -275,6 +275,7 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
                 limit: 5,
                 host: None,
                 refresh: false,
+                no_terminal: false,
             },
         )
         .unwrap();
@@ -306,6 +307,7 @@ fn a_skill_named_in_full_and_again_short_names_no_skill_inside_it() {
             limit: 5,
             host: None,
             refresh: false,
+            no_terminal: false,
         },
     )
     .unwrap();

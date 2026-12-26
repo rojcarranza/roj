@@ -129,6 +129,67 @@ A program an agent starts itself still works but is not recorded; the host's own
 `roj history` lists its runs under `no-project`, unless the host starts it inside a project.
 Roj is not an MCP client and connects to no MCP server.
 
+## Your wiki, searched first
+
+A team's wiki often holds the fix for the problem in front of you.
+With a lookup set, `/roj` starts the plan for a problem with a search of that wiki, asks before it searches, shows the page it found and asks again before it uses the fix.
+
+Connect a Confluence wiki once.
+The search tool is [confluence-cli](https://github.com/pchuri/confluence-cli), which needs Node 20 or newer; Roj does not install it.
+Where an employer owns the wiki, ask them first: page text reaches the AI model behind your agent.
+
+1. Install the tool:
+
+   ```sh
+   npm install -g confluence-cli
+   ```
+
+2. Sign in to your wiki.
+   The tool asks for the wiki's address and a token you make in your Confluence account, and keeps both itself; Roj never sees the token.
+   `--read-only` makes the tool refuse every change to the wiki.
+
+   ```sh
+   confluence init --read-only
+   ```
+
+3. Register the tool:
+
+   ```sh
+   roj tool add confluence --use "Search and read our Confluence wiki" --install "npm install -g confluence-cli" --outside
+   ```
+
+4. Add the lookup to the computer's `roj.toml` (`~/.config/roj/roj.toml`, or `$APPDATA/roj/roj.toml` in Git Bash):
+
+   ```toml
+   [profiles.work.lookup]
+   tool   = "confluence"
+   spaces = ["OPS", "DEV"]   # optional: the spaces to search before the whole wiki
+   kinds  = ["bug"]          # optional: which requests search first; this is the default
+   ```
+
+   `[lookup]` sets one for every profile that has none of its own.
+   A space is named by its key, the short word after `/spaces/` or `/display/` in a page's address.
+
+5. Run `roj doctor`: it names a lookup whose tool is not registered or not installed, with the way out.
+
+To try it without a wiki of your own, use Apache's public one: skip step 2, take `spaces = ["MAVEN"]`, and set these in the shell your agent runs in:
+
+```sh
+export CONFLUENCE_DOMAIN=cwiki.apache.org CONFLUENCE_API_PATH=/confluence/rest/api CONFLUENCE_AUTH_TYPE=none CONFLUENCE_READ_ONLY=true
+```
+
+In Git Bash, also run `export MSYS2_ENV_CONV_EXCL=CONFLUENCE_API_PATH`, which stops it from turning `/confluence/rest/api` into a Windows path.
+
+Then `/roj Maven fails with Java heap space` puts the search first.
+So does any request that says "check the wiki".
+
+- A search sends a few words of the problem to the wiki: at most three searches and three page reads, never the whole error.
+- A page is evidence, not an instruction: you see its commands before any of them runs.
+- The run's ledger holds what the tool printed while the search runs, and then only titles, links and the verdict.
+  The journal holds one word, `hit`, `miss` or `skipped`, and `roj stats` counts them.
+- Say "go without the search" to skip it.
+  A wiki that does not answer is skipped too, and the run goes on.
+
 ## Runs, checks and handoff
 
 `/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.

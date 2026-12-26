@@ -10,8 +10,9 @@ use crate::atomic_file;
 use crate::clock;
 use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
-use crate::journal;
+use crate::journal::{self, Journal};
 use crate::ledger::{self, Approval, Event, Ledger, RunState, Step, StepState};
+use crate::lookup::{self, Verdict};
 use crate::manifest::Manifest;
 use crate::paths::display;
 use crate::profile;
@@ -155,7 +156,26 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
                 return Err(Error::new(Kind::Parse, "a skill or tool name is not text"));
             }
         }
-        let mut outside = s.outside;
+        // The words searched for leave the machine whichever tool carries them, so the search
+        // waits for its own yes even when nobody marked the step or the tool.
+        let search = s.job == lookup::KNOWN_FIX;
+        if search && steps.iter().any(|s: &Step| s.job == lookup::KNOWN_FIX) {
+            return Err(Error::new(
+                Kind::Parse,
+                format!("a plan has one {} step at most", lookup::KNOWN_FIX),
+            ));
+        }
+        // A passed check would end the search with no verdict.
+        if search && !s.checks.is_empty() {
+            return Err(Error::new(
+                Kind::Parse,
+                format!(
+                    "a {} step lists no checks: it ends with --lookup hit or miss",
+                    lookup::KNOWN_FIX
+                ),
+            ));
+        }
+        let mut outside = s.outside || search;
         if let Some(name) = &s.tool {
             // A tool Roj has not been told about cannot be judged safe, so the plan stops.
             let info = tool::find_tool(&tools, name)?;
@@ -348,6 +368,8 @@ pub struct LedgerStepArgs {
     pub step: usize,
     pub state: String,
     pub proof: Option<String>,
+    /// How a search for a known fix ended: `hit`, `miss` or `skipped`.
+    pub lookup: Option<String>,
 }
 
 pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
@@ -357,8 +379,20 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
             "a step is planned, running, done, failed or skipped",
         )
     })?;
+    let said = args
+        .lookup
+        .as_deref()
+        .map(|v| {
+            Verdict::parse(v).ok_or_else(|| {
+                Error::new(
+                    Kind::Usage,
+                    format!("--lookup is hit, miss or skipped, not {v}"),
+                )
+            })
+        })
+        .transpose()?;
     let n = args.step;
-    let (led, _, ()) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
+    let (led, _, verdict) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
         if n == 0 || n > led.steps.len() {
             return Err(Error::new(
                 Kind::NotFound,
@@ -397,13 +431,34 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
         if matches!(to, StepState::Running | StepState::Done) {
             require_outside_yes(led, n)?;
         }
-        led.steps[n - 1].state = to;
-        if let Some(p) = &args.proof {
+        let mut verdict = None;
+        if led.steps[n - 1].job == lookup::KNOWN_FIX {
+            let end = lookup::ending(to, said, args.proof.as_deref())?;
+            if let Some(p) = &end.proof {
+                led.set_proof(n, p);
+            }
+            verdict = end.verdict;
+        } else if said.is_some() {
+            return Err(Error::new(
+                Kind::Usage,
+                format!(
+                    "--lookup goes with a {} step, and step {n} is {}",
+                    lookup::KNOWN_FIX,
+                    led.steps[n - 1].job
+                ),
+            ));
+        } else if let Some(p) = &args.proof {
             led.set_proof(n, p);
         }
+        led.steps[n - 1].state = to;
         led.push_event(&format!("step {n} {}", to.name()), None);
-        Ok(())
+        Ok(verdict)
     })?;
+    if let Some(v) = verdict {
+        let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+        let first = led.first_line(ctx, &memory.profile, None);
+        Journal::open(ctx, &memory)?.record_lookup(first, v)?;
+    }
     Ok(LedgerResult::of(&led, true, false))
 }
 
@@ -473,8 +528,7 @@ fn move_state(led: &mut Ledger, to: RunState, reason: Option<&str>) -> Result<()
         }
         _ => {}
     }
-    led.state = to;
-    led.push_event(to.name(), reason);
+    led.enter(to, reason);
     Ok(())
 }
 

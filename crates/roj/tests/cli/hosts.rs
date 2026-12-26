@@ -412,6 +412,29 @@ fn setup_writes_the_fewest_folders_for_the_hosts_it_finds() {
     );
 }
 
+/// Source: ADR-0046, "the search's instructions sit in a file read only for that step": the
+/// skill names a file beside it, so each folder that has the one has the other, and a second
+/// setup brings back one that was lost.
+#[test]
+fn setup_puts_the_search_instructions_beside_each_skill() {
+    let h = Home::new();
+    for dir in [".claude", ".codex"] {
+        std::fs::create_dir_all(h.dir.path().join(dir)).unwrap();
+    }
+    setup(&h, &[]);
+    let source = include_str!("../../../../skills/roj/known-fix.md");
+    let folders = [".agents/skills/roj", ".claude/skills/roj"];
+    for folder in folders {
+        let text = read(&h, &format!("{folder}/known-fix.md"));
+        assert!(text.starts_with(source), "{folder}");
+        assert!(read(&h, &format!("{folder}/SKILL.md")).contains("known-fix.md"));
+    }
+    std::fs::remove_file(h.dir.path().join(folders[1]).join("known-fix.md")).unwrap();
+    let again = setup(&h, &[]);
+    assert_eq!(again["hosts"][0]["written"], "new", "{again}");
+    assert!(read(&h, &format!("{}/known-fix.md", folders[1])).starts_with(source));
+}
+
 /// Source: the brief, "the mcp mode serving ... hosts with no terminal"; a host is one entry in
 /// setup. The config's other entries and key order stay as the person had them.
 #[test]
@@ -622,6 +645,7 @@ fn every_file_setup_writes_as_it_is_stays_lf_on_every_checkout() {
         .unwrap();
     for rel in [
         "skills/roj/SKILL.md",
+        "skills/roj/known-fix.md",
         "agents/roj-crew.md",
         "plugins/call-roj/skills/call-roj/SKILL.md",
     ] {

@@ -4,7 +4,7 @@ Written 11 December 2026 for the go signal.
 Output shown is a sample to show the shape; projects and counts are invented.
 [tech-spec.md](tech-spec.md) fixes exact keys and wording.
 
-Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-run-states) - [3 brainstorm](#3-an-idea-brainstorm-first) - [4 review a plan on a page](#4-review-a-plan-on-a-page) - [5 a tool that acts outside](#5-a-tool-that-acts-outside-the-machine) - [6 add](#6-register-a-skill-or-collection) - [7 update](#7-update-and-undo) - [8 remove](#8-remove) - [9 memory](#9-memory-the-journal-profiles-and-sync) - [10 setup and install](#10-install-and-setup) - [11 Infinitary](#11-infinitary-both-ways) - [12 advice](#12-advice-and-notes) - [13 the move](#13-the-move-from-the-old-tool) - [14 voice](#14-a-spoken-request)
+Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-run-states) - [3 brainstorm](#3-an-idea-brainstorm-first) - [4 review a plan on a page](#4-review-a-plan-on-a-page) - [5 a tool that acts outside](#5-a-tool-that-acts-outside-the-machine) - [6 add](#6-register-a-skill-or-collection) - [7 update](#7-update-and-undo) - [8 remove](#8-remove) - [9 memory](#9-memory-the-journal-profiles-and-sync) - [10 setup and install](#10-install-and-setup) - [11 Infinitary](#11-infinitary-both-ways) - [12 advice](#12-advice-and-notes) - [13 the move](#13-the-move-from-the-old-tool) - [14 voice](#14-a-spoken-request) - [15 a known fix](#15-a-known-fix-first)
 
 ## 1. The request flow: nine steps
 
@@ -380,3 +380,40 @@ Works from the first release in any host with dictation; a listener of its own i
 
 With the listener (`roj-voice`, [docs/voice.md](voice.md)): wake word, speech to text, the user's own Claude Code given the words, `/roj` runs as in flow 1 for a single skill (a playbook run needs a terminal, because `roj ledger` and `roj check` need a typed yes), a short spoken summary at the end.
 Typing stays better for precise code and commands.
+
+## 15. A known fix first
+
+With a lookup set ([usage](usage.md#your-wiki-searched-first)), a problem starts with a search of the person's wiki ([ADR-0046](adr/0046-a-known-fix-first.md)).
+
+```mermaid
+flowchart TD
+    need["You bring a problem, or say check the wiki"] --> route["roj route puts known-fix first"]
+    route --> ask{"The plan's question names the search: go?"}
+    ask -- "go without the search" --> skipped["Step skipped, with the reason"]
+    ask -- "go" --> yes["Two yeses recorded: the plan's and the step's"]
+    yes --> search["At most 3 short searches and 3 page reads, through roj run"]
+    search -- "no answer, or no tool" --> skipped
+    search -- "nothing fits" --> miss["Not found: the searches tried"]
+    search -- "a page fits" --> found["Title, link, last change, the fix with its commands quoted"]
+    found --> choice{"Use this fix, look further, or ignore it?"}
+    choice -- "look further" --> search
+    choice -- "use" --> revise["The plan changes to apply the fix and is shown again"]
+    choice -- "ignore" --> debug["Debug, tests and checks, as without a lookup"]
+    miss --> debug
+    skipped --> debug
+    revise --> apply["After a yes: apply the fix, then the checks"]
+```
+
+**The plan, with Apache's public wiki.**
+
+```text
+Roj: This is a bug. Plan:
+  1 known-fix  confluence, space MAVEN                asks first
+  2 debug      superpowers/systematic-debugging       in this chat
+  3 tdd        superpowers/test-driven-development    subagent
+  4 verify     checks: test                           this project's own commands
+Go? Step 1 searches Confluence (space MAVEN) for "Java heap space".
+You can also say go without the search, change a step, page, or stop.
+```
+
+What stays afterwards: the ledger's step holds `lookup: hit`, the title, the link and your choice; the journal line gains `"lookup":"hit"`; `roj stats` adds one to its count.

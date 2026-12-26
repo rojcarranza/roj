@@ -1,0 +1,17 @@
+<p>Well, this error signals that the JVM running Maven has run out of memory. This could have various causes, e.g.</p>
+<ol>
+	<li>You are building a very big multi-module project, each module requires a certain amount of memory so with increasing number of modules the amount of required memory increases as well until the JVM finally runs out of &quot;Java heap space&quot;.</li>
+	<li>You are using some plugins that perform memory-intensive operations like analyzing the class files of all project dependencies.</li>
+	<li>You are using the Maven Compiler Plugin with the option <a href="http://maven.apache.org/plugins/maven-compiler-plugin/compile-mojo.html#fork">fork=false</a> (default) and your project has a lot of source files to compile. When using the Java compiler in embedded mode, each compiled class will consume heap memory and depending on the JDK being used this memory is not subject to gargabe collection, i.e. the memory allocated for the compiled classes will not be freed. The resultant error message typically says &quot;PermGen space&quot;.</li>
+</ol>
+
+
+<p>Fixing this error is usually just a matter of assigning more memory to the JVM. If you run from the command line, this can be done by means of the environment variable <code>MAVEN_OPTS</code>. This variable can be used to specify options for the JVM itself. In case of &quot;Java heap space&quot;, the option of interest is <code>-Xmx</code>, in case of &quot;PermGen space&quot; it's usually <code>-XX:MaxPermSize</code>. For example, on Windows you would use</p>
+<ac:structured-macro ac:macro-id="32b62fb4-dc4a-4f39-a528-2542bd5ab6a0" ac:name="noformat" ac:schema-version="1"><ac:plain-text-body><![CDATA[
+set MAVEN_OPTS=-Xmx512m -XX:MaxPermSize=128m
+]]></ac:plain-text-body></ac:structured-macro>
+<p>or on a Unix-like system</p>
+<ac:structured-macro ac:macro-id="cdf2d773-48b0-4f23-8f9e-fd5125db4584" ac:name="noformat" ac:schema-version="1"><ac:plain-text-body><![CDATA[
+export MAVEN_OPTS="-Xmx512m -XX:MaxPermSize=128m"
+]]></ac:plain-text-body></ac:structured-macro>
+<p>For the special case of the Maven Compiler Plugin, you also have the option to configure the plugin to use <code>fork=true</code>.</p>

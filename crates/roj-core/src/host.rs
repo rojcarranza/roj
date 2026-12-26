@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 // Windows checkout, and the line-ending test in `crates/roj/tests/cli/hosts.rs` names each one.
 /// The skill, with a line saying where Roj's own program is.
 const SKILL: &str = include_str!("../../../skills/roj/SKILL.md");
+/// Read only for a plan that starts with a search, so the skill itself stays short.
+const KNOWN_FIX: &str = include_str!("../../../skills/roj/known-fix.md");
 const CREW: &str = include_str!("../../../agents/roj-crew.md");
 const CALL_ROJ: &str = include_str!("../../../plugins/call-roj/skills/call-roj/SKILL.md");
 const PATH_LINE: &str = "<!-- roj-path -->";
@@ -249,6 +251,15 @@ pub(crate) fn skill_text(roj: &Path) -> String {
     text.push_str(WRITTEN);
     text.push('\n');
     text
+}
+
+/// The skill's second file, in the same folder as the skill.
+pub(crate) fn known_fix_file(skill_file: &Path) -> PathBuf {
+    skill_file.with_file_name("known-fix.md")
+}
+
+pub(crate) fn known_fix_text() -> String {
+    format!("{KNOWN_FIX}{WRITTEN}\n")
 }
 
 /// The account skill, in the folder a zip of it needs: the folder's name is the skill's name.

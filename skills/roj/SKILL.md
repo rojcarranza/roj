@@ -27,7 +27,7 @@ Say the need back in one line and name its kind: idea, feature, bug, refactor, r
 
 `roj route --refresh --kind <kind> "<the user's words>" --host <app>`
 
-`<app>` is the app you run in: `claude-code`, `copilot-vscode`, `copilot-jetbrains`, `codex`, `opencode`, `gemini-cli` or `junie`; in any other, its own name in that form. Never pass another app's name. `--refresh` first updates the sources this computer follows (`roj add <source> --follow`), scripts included, within five seconds; tell the user what a `refresh:` line says. With a `named:` line, those skills are the whole plan: load each in the order given and offer no playbook. With an `ask_which:` line, ask which they mean first.
+`<app>` is the app you run in: `claude-code`, `copilot-vscode`, `copilot-jetbrains`, `codex`, `opencode`, `gemini-cli` or `junie`; in any other, its own name in that form. Never pass another app's name. `--refresh` first updates the sources this computer follows (`roj add <source> --follow`), scripts included, within five seconds; tell the user what a `refresh:` line says. With a `named:` line, those skills are the whole plan: load each in the order given and offer no playbook. With an `ask_which:` line, ask which they mean first. With a `known_fix:` line, read `known-fix.md` beside this file before you plan: a search for a known fix is step 1.
 Otherwise it gives at most five skills with reasons, a playbook if one fits, tools, `none_fits` and `ask`, the setting for when Roj waits (`never`, `chains` or `always`). If none fits, say so and offer to answer without a skill. When one candidate's description does the whole job, offer it as a one-step plan and name the playbook as the other way; else the playbook's steps are the plan.
 
 ## 2. Pick the mode

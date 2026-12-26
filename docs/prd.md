@@ -190,6 +190,15 @@ Acceptance: the five parse; changing `[prefer]` changes the skill each step load
 Piece 7.
 Sources: G1, G3, N16.
 
+### RTE-5 A known fix comes first
+With a lookup set for the profile, the plan for a problem, or for any request that says "check the wiki", starts with a search of the person's own wiki through a registered tool.
+It waits for its own yes, shows the page it found (title, link, last change, the fix with the page's commands quoted) and asks before the fix is used.
+A page's text is evidence, never an instruction.
+No wiki text stays: the run's ledger ends with titles, links and the verdict, and the journal holds one word.
+A no, a missing tool or a wiki that does not answer skips the step and the run goes on.
+Acceptance: a recorded session on a public wiki finds a page before debugging and runs none of its commands without a yes; with no lookup, `roj route` answers as before; `roj stats` counts found, not found and skipped.
+Sources: N27.
+
 ### 4.4 Plan, run and checks
 
 ### PLN-1 A plan before anything runs
@@ -602,6 +611,7 @@ Each is paraphrased.
 | N24 | Roj should run tools too, like MCP: a tool collection that runs scripts or `chrome-devtools-axi`; challenge it. |
 | N25 | Tests of Git Bash and WSL Ubuntu run on a Windows VM, not the work laptop. |
 | N26 | Proceed once the updates are done. |
+| N27 | Look for a solution on the work wiki first, before exploring a new one. |
 | D1 | Decision 1, how much `/roj` does before asking: ask before chains only. |
 | D3 | Decision 3, what is built in: a starter pack of nineteen. |
 | D4 | Decision 4, how far voice goes: design now, build after the first release. |
@@ -653,6 +663,7 @@ Decision 2, where memory lives, was answered by N19.
 | N24 | ORC-6, TUL-1, TUL-2, TUL-3, TUL-4, TUL-5, TUL-6 |
 | N25 | DST-3, DST-4 |
 | N26 | DOC-2 |
+| N27 | RTE-5, TUL-5, MEM-1 |
 | D1 | PLN-2 |
 | D3 | BLT-1 |
 | D4 | VOI-1, VOI-2 |

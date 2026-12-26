@@ -174,6 +174,53 @@ fn run_refuses_a_tool_that_acts_outside_this_machine_and_starts_nothing() {
     assert!(client.finish().success());
 }
 
+/// Source: ADR-0046, "the search never starts without its own recorded yes, the MCP mode
+/// included": the tool a lookup names is refused here even when nobody marked it as outside.
+#[test]
+fn run_refuses_the_tool_a_lookup_searches_with_and_starts_nothing() {
+    let h = Home::new();
+    let mark = h.dir.path().join("started");
+    roj_probe(&h)
+        .args(["tool", "add", "probe", "--use", "search the wiki"])
+        .assert()
+        .success();
+    append_machine_config(&h, "\n[lookup]\ntool = \"probe\"\n");
+    let mut client = Client::start(&h, h.dir.path(), Some(&mark));
+    let (failed, refused) = client.tool("run", &json!({"tool": "probe", "args": ["0"]}));
+    assert!(failed);
+    assert_eq!(
+        refused["error"]["message"],
+        "probe acts outside this machine, and a host with no terminal cannot record a yes"
+    );
+    assert!(!mark.exists());
+    assert!(client.finish().success());
+}
+
+/// Source: ADR-0046, "a no, a missing tool or a wiki that does not answer skips the step": an
+/// app with no terminal can never search, so it hears why and goes on to load the skill.
+#[test]
+fn route_says_the_search_cannot_run_here_and_still_loads_the_skill() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    roj_probe(&h)
+        .args(["tool", "add", "probe", "--use", "search the wiki"])
+        .assert()
+        .success();
+    append_machine_config(&h, "\n[lookup]\ntool = \"probe\"\n");
+    let mut client = Client::start(&h, h.dir.path(), None);
+    let need = json!({"need": "check the wiki, then run systematic-debugging", "kind": "bug"});
+    let (failed, routed) = client.tool("route", &need);
+    assert!(!failed, "{routed}");
+    assert_eq!(routed["known_fix"]["ready"], false, "{routed}");
+    assert_eq!(
+        routed["known_fix"]["not_ready"],
+        "an app with no terminal cannot record the yes a search needs"
+    );
+    assert_eq!(routed["next"], "roj load pack/systematic-debugging");
+    assert!(!routed.to_string().contains("known-fix.md"), "{routed}");
+    assert!(client.finish().success());
+}
+
 /// Source: the brief, "route, load, done": the three calls go through one run.
 #[test]
 fn route_load_and_done_answer_as_the_commands_do() {

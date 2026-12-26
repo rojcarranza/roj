@@ -4,11 +4,12 @@
 use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::journal::Journal;
+use crate::lookup;
 use crate::output::Report;
 use crate::profile;
 use crate::registry::{Ctx, skills_in};
 use crate::tool;
-use crate::usage::{self, Use};
+use crate::usage::{self, Lookups, Use};
 use crate::view::{Cell, Mark, Row, View, friendly_date, plural};
 use serde::Serialize;
 
@@ -45,6 +46,9 @@ pub struct StatsResult {
     /// Only for `--unused`: what was not used in the window.
     pub unused: Option<Vec<UnusedRow>>,
     pub days: Option<u32>,
+    /// How the searches for a known fix ended, once this profile has a lookup or a count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<Lookups>,
 }
 
 pub fn stats(ctx: &Ctx, args: &StatsArgs) -> Result<StatsResult> {
@@ -92,7 +96,10 @@ pub fn stats(ctx: &Ctx, args: &StatsArgs) -> Result<StatsResult> {
     }
     used.sort_by(|a, b| b.runs.cmp(&a.runs).then_with(|| a.name.cmp(&b.name)));
     unused.sort_by(|a, b| a.name.cmp(&b.name));
+    let counted = usage.lookups != Lookups::default();
+    let lookup = (counted || lookup::of_profile(ctx, &profile)?.is_some()).then_some(usage.lookups);
     Ok(StatsResult {
+        lookup,
         profile,
         used,
         unused: args.unused.then_some(unused),
@@ -106,6 +113,31 @@ fn row(name: &str, kind: &str, u: Option<&Use>) -> UseRow {
         kind: kind.into(),
         runs: u.map_or(0, |u| u.runs),
         last_used: u.map(|u| clock::rfc3339(u.last)),
+    }
+}
+
+impl StatsResult {
+    /// What was never used, under its source.
+    fn never_used(&self) -> std::collections::BTreeMap<String, Vec<String>> {
+        let mut never: std::collections::BTreeMap<String, Vec<String>> =
+            std::collections::BTreeMap::new();
+        for u in self.used.iter().filter(|u| u.runs == 0) {
+            match (u.kind.as_str(), u.name.split_once('/')) {
+                ("skill", Some((source, skill))) => never
+                    .entry(source.to_string())
+                    .or_default()
+                    .push(skill.to_string()),
+                ("skill", None) => never
+                    .entry("other".into())
+                    .or_default()
+                    .push(u.name.clone()),
+                _ => never
+                    .entry("tools".into())
+                    .or_default()
+                    .push(u.name.clone()),
+            }
+        }
+        never
     }
 }
 
@@ -183,28 +215,18 @@ impl Report for StatsResult {
                 })
                 .collect(),
         );
-        let mut never: std::collections::BTreeMap<String, Vec<String>> =
-            std::collections::BTreeMap::new();
-        for u in self.used.iter().filter(|u| u.runs == 0) {
-            match (u.kind.as_str(), u.name.split_once('/')) {
-                ("skill", Some((source, skill))) => never
-                    .entry(source.to_string())
-                    .or_default()
-                    .push(skill.to_string()),
-                ("skill", None) => never
-                    .entry("other".into())
-                    .or_default()
-                    .push(u.name.clone()),
-                _ => never
-                    .entry("tools".into())
-                    .or_default()
-                    .push(u.name.clone()),
-            }
-        }
+        let never = self.never_used();
         let count: usize = never.values().map(Vec::len).sum();
         if count > 0 {
             v.section(format!("Never used ({count})"));
             v.groups(never.into_iter().collect());
+        }
+        if let Some(l) = &self.lookup {
+            v.section("Known fixes looked up").pairs(vec![
+                ("Found", l.hit.to_string()),
+                ("Not found", l.miss.to_string()),
+                ("Skipped", l.skipped.to_string()),
+            ]);
         }
     }
 
@@ -235,6 +257,12 @@ impl Report for StatsResult {
                 u.last_used.as_deref().unwrap_or("never")
             )
         }));
+        if let Some(l) = &self.lookup {
+            lines.push(format!(
+                "lookup: hit {} miss {} skipped {}",
+                l.hit, l.miss, l.skipped
+            ));
+        }
         lines
     }
 

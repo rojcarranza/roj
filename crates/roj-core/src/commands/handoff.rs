@@ -170,6 +170,7 @@ fn handoff_line(
         skills: Vec::new(),
         tools: Vec::new(),
         outcome: "started".into(),
+        lookup: None,
         note: None,
     }
 }
