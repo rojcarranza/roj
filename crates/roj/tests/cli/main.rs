@@ -5,6 +5,7 @@
 #![allow(clippy::disallowed_methods)]
 
 mod add_whole;
+mod addresses;
 mod adopt;
 mod again;
 mod agent_lines;

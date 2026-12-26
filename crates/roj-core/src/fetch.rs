@@ -95,12 +95,14 @@ pub(crate) fn fetch_by(
     Ok(head)
 }
 
-/// The address `git` fetches for a source's `repo` value, and whether it is a folder on
-/// this machine. `owner/repo` means GitHub. A path from the root stays a folder after the
-/// folder is gone, so its fetch fails here instead of asking GitHub for a made-up name.
+/// The address `git` fetches for a saved `repo` value, and whether it is a folder on this machine.
+/// `owner/repo` means GitHub, and nothing here looks for a folder of that name: `roj` runs in any
+/// folder, and a saved address must mean the same in all of them. `index::parse_target` reads what
+/// a person typed, and saves a folder as its path from the root. A path from the root, or one with
+/// a leading `.`, stays a folder when there is none, so its fetch fails here instead of asking
+/// GitHub for a made-up name.
 pub(crate) fn address(repo: &str) -> (String, bool) {
-    let path = Path::new(repo);
-    let local = path.is_dir() || path.has_root();
+    let local = Path::new(repo).has_root() || repo.starts_with('.');
     if local || repo.contains("://") || repo.starts_with("git@") {
         (repo.to_string(), local)
     } else {
