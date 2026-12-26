@@ -1,6 +1,7 @@
 //! `roj doctor`: reports what is wrong and the way out; `--fix` repairs what
 //! has one safe fix, after a backup.
 
+use crate::again;
 use crate::atomic_file;
 use crate::clock;
 use crate::error::Result;
@@ -136,7 +137,7 @@ fn followed_rows(ctx: &Ctx, warnings: &mut Vec<String>) -> Result<Vec<String>> {
                 warnings.push(format!(
                     "{} is not followed: following needs the whole collection. To follow it: {}",
                     s.name,
-                    follow::again(&s)
+                    follow::again(ctx, &s)
                 ));
             }
         }
@@ -169,10 +170,11 @@ fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Optio
                 None => warnings.push(format!("{what}; install it, then run roj doctor again")),
             }
         }
-        if let (false, Some(source)) = (t.stored, &t.source) {
+        if let (false, Some(source)) = (t.stored, &t.registered) {
             warnings.push(format!(
-                "tool {}: its stored copy is missing or changed; roj remove {source}, then roj add {source}",
-                t.name
+                "tool {}: its stored copy is missing or changed; {}",
+                t.name,
+                again::for_tool(ctx, t.scope, source)
             ));
         }
     }

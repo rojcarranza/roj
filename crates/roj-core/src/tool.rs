@@ -6,7 +6,7 @@ use crate::allow::{AllowList, Allowed};
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::lock::{Lock, ToolEntry, safe_rel_path};
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, Source};
 use crate::paths::{Scope, ScopeKind};
 use crate::registry::Ctx;
 use crate::skill::{self, ensure_clean_name};
@@ -256,6 +256,8 @@ pub(crate) struct ToolInfo {
     pub scope: ScopeKind,
     /// The collection that brought it; none for a `[[tool]]` line.
     pub source: Option<String>,
+    /// That collection as `roj.toml` registers it.
+    pub registered: Option<Source>,
     pub commit: Option<String>,
     pub use_line: String,
     pub outside: bool,
@@ -302,6 +304,7 @@ impl ToolInfo {
 pub(crate) fn tools_in(ctx: &Ctx, scope: &Scope, allow: &AllowList) -> Result<Vec<ToolInfo>> {
     let manifest = Manifest::load(&scope.manifest)?;
     let lock = Lock::load(&scope.lock)?;
+    let sources = manifest.sources();
     let mut out: Vec<ToolInfo> = manifest
         .tools()
         .into_iter()
@@ -312,6 +315,7 @@ pub(crate) fn tools_in(ctx: &Ctx, scope: &Scope, allow: &AllowList) -> Result<Ve
             kind: ToolKind::Program,
             scope: scope.kind,
             source: None,
+            registered: None,
             commit: None,
             use_line: t.use_line,
             outside: t.outside,
@@ -327,7 +331,19 @@ pub(crate) fn tools_in(ctx: &Ctx, scope: &Scope, allow: &AllowList) -> Result<Ve
         })
         .collect();
     for entry in &lock.tools {
-        out.push(collection_tool(ctx, scope, entry, allow));
+        // A person can take the source's table out of `roj.toml` and leave its lock lines.
+        let source = sources
+            .iter()
+            .find(|s| s.name == entry.source())
+            .cloned()
+            .unwrap_or_else(|| Source {
+                name: entry.source().to_string(),
+                repo: entry.repo.clone(),
+                git_ref: entry.git_ref.clone(),
+                skills: vec!["*".to_string()],
+                follow: false,
+            });
+        out.push(collection_tool(ctx, scope, entry, source, allow));
     }
     // By name, as `roj list` orders skills.
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -381,7 +397,13 @@ pub(crate) fn find_tool<'a>(tools: &'a [ToolInfo], name: &str) -> Result<&'a Too
     }
 }
 
-fn collection_tool(ctx: &Ctx, scope: &Scope, entry: &ToolEntry, allow: &AllowList) -> ToolInfo {
+fn collection_tool(
+    ctx: &Ctx,
+    scope: &Scope,
+    entry: &ToolEntry,
+    registered: Source,
+    allow: &AllowList,
+) -> ToolInfo {
     let dir = ctx.store().tools(&scope.id, entry.source());
     // An entry edited so it no longer runs the script its lock line names counts as changed.
     let def = read_def(&dir, &entry.path)
@@ -415,6 +437,7 @@ fn collection_tool(ctx: &Ctx, scope: &Scope, entry: &ToolEntry, allow: &AllowLis
         kind,
         scope: scope.kind,
         source: Some(entry.source().to_string()),
+        registered: Some(registered),
         commit: Some(entry.commit.clone()),
         use_line: def.as_ref().map(|d| d.use_line.clone()).unwrap_or_default(),
         outside: def.as_ref().is_some_and(|d| d.outside),
