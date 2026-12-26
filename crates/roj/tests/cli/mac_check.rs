@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
@@ -14,6 +14,18 @@ use crate::support::NO_GIT_SETTINGS;
 
 /// The job's steps, in the order it runs them.
 const STEPS: [&str; 5] = ["fmt", "clippy", "nextest", "intent", "install"];
+/// The programs the job takes from the Mac.
+const TOOLS: [&str; 5] = [
+    "cargo",
+    "cargo-nextest",
+    "cargo-clippy",
+    "cargo-fmt",
+    "rustc",
+];
+/// Where a Mac keeps them by default, under the scratch folder.
+const CARGO_BIN: &str = "cargo-home/bin";
+/// A folder on the caller's `PATH`, as a Nix profile or Homebrew folder is.
+const PATH_BIN: &str = "profile/bin";
 
 /// A repository holding the two real scripts, with stand-ins for every tool and step they
 /// start: each notes that it ran and fails when its name is in the `fail` file.
@@ -26,15 +38,15 @@ impl Mac {
         let mac = Mac {
             dir: TempDir::new().unwrap(),
         };
+        // `not-needed` is a caller's program the job must not see; if it does, its path
+        // turns up among the steps run.
         let step = |name: &str| {
-            format!("echo {name} >>\"$CARGO_HOME/ran\"\n! grep -qx {name} \"$CARGO_HOME/fail\"\n")
+            format!(
+                "command -v not-needed >>\"$CARGO_HOME/ran\"\n\
+                 echo {name} >>\"$CARGO_HOME/ran\"\n! grep -qx {name} \"$CARGO_HOME/fail\"\n"
+            )
         };
-        mac.program(
-            "cargo-home/bin/cargo",
-            "case $1 in --version) exit 0 ;; esac\necho $1 >>\"$CARGO_HOME/ran\"\n\
-             ! grep -qx $1 \"$CARGO_HOME/fail\"\n",
-        );
-        mac.program("cargo-home/bin/cargo-nextest", "exit 0\n");
+        mac.rustup(CARGO_BIN);
         mac.program("cargo-home/bin/dist", "echo 'cargo-dist 0.34.0'\n");
 
         let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
@@ -66,6 +78,24 @@ impl Mac {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
+    /// Puts the tools in `folder` as rustup installs them: links to one program that goes by
+    /// the name it was started as.
+    fn rustup(&self, folder: &str) {
+        self.program(
+            &format!("{folder}/rustup"),
+            "case ${0##*/} in rustup) exit 97 ;; cargo) ;; *) exit 0 ;; esac\n\
+             case $1 in --version) exit 0 ;; esac\necho $1 >>\"$CARGO_HOME/ran\"\n\
+             ! grep -qx $1 \"$CARGO_HOME/fail\"\n",
+        );
+        for tool in TOOLS {
+            symlink("rustup", self.dir.path().join(folder).join(tool)).unwrap();
+        }
+    }
+
+    fn remove(&self, folder: &str, tool: &str) {
+        fs::remove_file(self.dir.path().join(folder).join(tool)).unwrap();
+    }
+
     fn git(&self, args: &[&str]) {
         fs::create_dir_all(self.repo()).unwrap();
         let status = Command::new("git")
@@ -92,6 +122,14 @@ impl Mac {
             .arg("scripts/mac-check.sh")
             .envs(NO_GIT_SETTINGS)
             .env("CARGO_HOME", &cargo_home)
+            // Without the test runner's own folders, so no tool of this computer is found.
+            .env(
+                "PATH",
+                format!(
+                    "{}:/usr/bin:/bin:/usr/sbin:/sbin",
+                    self.dir.path().join(PATH_BIN).display()
+                ),
+            )
             .current_dir(self.repo())
             .output()
             .unwrap();
@@ -141,4 +179,51 @@ fn a_commit_on_no_branch_of_origin_is_not_run() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
     assert_eq!(ran, Vec::<String>::new());
+}
+
+// Intent: the check runs on a Mac whose rustup comes from Nix or Homebrew, where
+// `$CARGO_HOME/bin` holds no tools, and takes nothing else from the caller's folders.
+#[test]
+fn tools_only_on_the_callers_path_run_the_job_without_the_rest_of_that_folder() {
+    let mac = Mac::new();
+    for tool in TOOLS {
+        mac.remove(CARGO_BIN, tool);
+    }
+    mac.rustup(PATH_BIN);
+    mac.program("profile/bin/not-needed", "exit 0\n");
+    let (output, ran) = mac.check(&[]);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+    assert_eq!(ran, STEPS);
+}
+
+// Intent: a tool in `$CARGO_HOME/bin` is used before one on the caller's `PATH`.
+#[test]
+fn a_tool_in_cargo_home_wins_over_one_on_the_path() {
+    let mac = Mac::new();
+    for tool in TOOLS {
+        mac.program(&format!("{PATH_BIN}/{tool}"), "exit 1\n");
+    }
+    let (output, ran) = mac.check(&[]);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+    assert_eq!(ran, STEPS);
+}
+
+// Intent: a Mac without a tool gives nothing to record, rather than a failed job.
+#[test]
+fn a_tool_found_nowhere_stops_the_check_before_the_job() {
+    for tool in TOOLS {
+        let mac = Mac::new();
+        mac.remove(CARGO_BIN, tool);
+        let (output, ran) = mac.check(&[]);
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{tool}: {errors}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "", "{tool}");
+        assert!(
+            errors.contains(&format!("{tool} is not in ")),
+            "{tool}: {errors}"
+        );
+        assert_eq!(ran, Vec::<String>::new(), "{tool}");
+    }
 }

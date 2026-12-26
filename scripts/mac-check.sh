@@ -18,8 +18,15 @@ cannot() {
 [ "$(uname -s)" = Darwin ] || cannot "this is not a Mac"
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
-for tool in cargo cargo-nextest; do
-  [ -x "$cargo_home/bin/$tool" ] || cannot "$tool is not in $cargo_home/bin"
+# The job's PATH gets these tools and no folder of yours. rustup from Homebrew or Nix leaves
+# them outside CARGO_HOME, so one missing there comes from your PATH.
+tools=()
+for tool in cargo cargo-nextest cargo-clippy cargo-fmt rustc; do
+  path=$cargo_home/bin/$tool
+  [ -x "$path" ] || path=$(type -P "$tool") || cannot "$tool is not in $cargo_home/bin or on PATH"
+  # A link to a relative path would be read from the link's own folder.
+  [[ $path = /* ]] || path=$PWD/$path
+  tools+=("$path")
 done
 
 git fetch --quiet --prune origin || cannot "could not fetch origin"
@@ -39,7 +46,11 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 2' INT TERM HUP
-mkdir -p "$scratch/home" "$scratch/tmp" "$scratch/dist"
+mkdir -p "$scratch/home" "$scratch/tmp" "$scratch/dist" "$scratch/bin"
+# Each link keeps the tool's name, not its target's: rustup picks the tool by that name.
+for path in "${tools[@]}"; do
+  ln -s "$path" "$scratch/bin/"
+done
 
 # GitHub tests a pull request merged into main, so this does too.
 git worktree add --quiet --detach "$tree" "$base"
@@ -62,16 +73,16 @@ if [ "$("$cargo_home/bin/dist" --version 2>/dev/null)" != "cargo-dist $dist_vers
   echo "$sum  $scratch/dist/$name.tar.xz" | shasum -a 256 --check --status ||
     cannot "the downloaded dist does not match its checksum"
   tar -xf "$scratch/dist/$name.tar.xz" -C "$scratch/dist"
-  dist_dir="$scratch/dist/$name"
+  ln -s "$scratch/dist/$name/dist" "$scratch/bin/"
 else
-  dist_dir="$cargo_home/bin"
+  ln -s "$cargo_home/bin/dist" "$scratch/bin/"
 fi
 
 # A clean environment, as on a runner: no tokens, git settings or other tools of yours.
 clean() {
   env -i CI=true HOME="$scratch/home" TMPDIR="$scratch/tmp" \
     CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" RUSTUP_AUTO_INSTALL=0 \
-    PATH="$dist_dir:$cargo_home/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@"
+    PATH="$scratch/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@"
 }
 cd "$tree"
 clean cargo --version ||
