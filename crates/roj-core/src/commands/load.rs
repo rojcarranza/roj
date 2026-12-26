@@ -117,27 +117,24 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
     let names: Vec<String> = loaded.iter().map(|l| l.name.clone()).collect();
-    let seeded = match args.run.as_deref() {
+    let host = args.host.as_deref();
+    let planned = match args.run.as_deref() {
         Some(id) => ledger::find_ledger(ctx, id)?,
         None => None,
     };
+    let first = planned
+        .map(|led| led.first_line(ctx, &memory.profile, host))
+        .transpose()?;
     let line = journal.append(args.run.as_deref(), |previous| {
-        match (&args.run, previous) {
+        match (&args.run, previous, first) {
             // A ledger's id is also its run's id: the run opens on its first load.
-            (Some(id), None) if seeded.is_some() => seeded.as_ref().map_or_else(
-                || Err(Error::new(Kind::NotFound, format!("no run {id}"))),
-                |led| {
-                    let mut line = started(ctx, args, &memory.profile, &names);
-                    line.id.clone_from(id);
-                    line.kind.clone_from(&led.kind);
-                    line.need.clone_from(&led.words);
-                    if args.mode.is_none() {
-                        line.mode.clone_from(&led.mode);
-                    }
-                    Ok(line)
-                },
-            ),
-            (Some(id), None) => Err(Error::new(
+            (Some(_), None, Some(first)) => Ok(Line {
+                playbook: args.playbook.clone(),
+                mode: args.mode.clone().unwrap_or(first.mode),
+                skills: names,
+                ..first
+            }),
+            (Some(id), None, None) => Err(Error::new(
                 Kind::NotFound,
                 format!(
                     "no run {id} in the {} journal of this machine",
@@ -145,7 +142,7 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
                 ),
             )
             .next("roj load <skill> starts a run and prints its id")),
-            (_, Some(prev)) => {
+            (_, Some(prev), _) => {
                 let mut next = prev.clone();
                 next.seq += 1;
                 next.t = clock::now();
@@ -160,11 +157,11 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
                     next.playbook.clone_from(&args.playbook);
                 }
                 if next.host == "unknown" {
-                    next.host = infinitary::resolve_host(args.host.as_deref());
+                    next.host = infinitary::resolve_host(host);
                 }
                 Ok(next)
             }
-            (None, None) => Ok(started(ctx, args, &memory.profile, &names)),
+            (None, None, _) => Ok(started(ctx, args, &memory.profile, &names)),
         }
     })?;
     Ok(LoadResult {

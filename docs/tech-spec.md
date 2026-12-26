@@ -369,6 +369,14 @@ Each machine appends only to its own shard in a sync clone, so ordinary writes n
 A run is written by one machine, so this is how a merge keeps every run once.
 The notes files sit in the clone's root, and `roj sync` commits them with the shard; when two machines changed the same notes file, each file is merged by line: the lines this machine added stay, the lines this machine deleted stay deleted, and so do the lines the other machine deleted.
 
+### A run stays in its profile
+
+A ledger names the profile that made its plan, and only that profile's journal takes the run's words.
+Given in another profile, `roj load --run`, `roj run --run` and a `roj ledger step` that records a verdict are `refused`, exit `3`, before a file changes or a tool starts.
+The error names both profiles, and `next:` gives the way on: `roj --profile <name> <the same command>`.
+`roj done` answers `not-found` for a run its journal does not hold, whichever profile planned it.
+A line that Roj 1.3.0 or older wrote to another profile's journal stays there until `roj forget` removes it.
+
 **`roj sync`.**
 For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) drop from this machine's shard every run a forget rule covers, taking the rules of the fetched branch as well as the clone's own, then commit the machine's shard, its rule file and the notes files (`ENTRY.md`, `OPINIONS.md`, `TOOLS.md`, `VOICE.md`, `AGENTS.md`, `CLAUDE.md`) that exist; (3) `git pull --rebase`; if it stops on a conflict, which only two machines changing the same notes file can cause, abort the rebase, move the branch to the remote's and merge each notes file by line against the commit both sides share, keep this machine's shard and rule file as they are, and commit; (4) `git push`, retried once after another pull if the host rejects it.
 Committing first keeps the rebase clean, and ordinary appends to a machine's own shard do not conflict.
@@ -836,7 +844,7 @@ For each skill, the path in the store's working copy, the file list and the skil
 The host agent reads the files by path.
 Writes one journal line to the current profile's store with `outcome: "started"`.
 A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
-**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue); `io`.
+**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue, or [another profile planned it](#a-run-stays-in-its-profile)); `io`.
 **Built so far.**
 Built: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one; the journal line (a new run id on every load, or `--run` to add skills to a run that exists), `--need`, `--kind`, `--host`, `--playbook` and `--mode`, with `ROJ_HOST` standing for `--host`.
 There is no `--step`: a ledger step's state is set with `roj ledger step`.
@@ -905,6 +913,7 @@ A step moves to `running` or `done` only with the yes it needs; skipping or fail
 A step whose job is `known-fix` always acts outside the machine, whatever the plan or the tool's entry says; it lists no checks, and a plan has one at most.
 It moves to `done` only with `--lookup hit` (the proof names the page) or `--lookup miss`; `skipped` records `skipped`; the verdict goes to the ledger first and then to the journal.
 Once it is `done` or `skipped` it takes only that same state and verdict again (with new proof, or none to keep the old); anything else is refused with `state`, and another search needs a new run.
+A step that would record a verdict is refused, with nothing saved, when [another profile planned the run](#a-run-stays-in-its-profile).
 **Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers; with `--rev <n>` it refuses with `state` when the plan is no longer at revision `n`, so a plan revised after it was shown is never approved unseen, and every change to a ledger re-reads it under a lock, so one command never saves over another's change: a `roj check` that ends after the user stopped the run writes nothing to it, and a plan revised meanwhile stays revised.
 A step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
 The `ask` and `[safety] approve` settings take the strictest value found in the project's and the machine's `roj.toml`, so a project never loosens what the machine asks for.
@@ -1101,6 +1110,7 @@ A registered tool or script name; the ledger and step whose yes applies; the too
 **Output.**
 Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, as every tool a lookup names does, and for any step the plan marks as acting outside, checks that the ledger step has a yes; for a `known-fix` step, checks that it is `running`; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
 **Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow <name> --version <version>`), or an outside tool or step with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names the [commands that store it again](#roj-add)), or whose script changed between the early check and the private copy (`changed while it was starting`; run it again), or a `known-fix` step that is not running. `io`: the tool cannot start (not found on the path, or the interpreter is missing).
+A run that [another profile planned](#a-run-stays-in-its-profile) is `refused`, exit `3`, before the tool starts; a call is recorded in the profile it started in, whatever the settings name by the time the tool ends.
 A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
 A tool's own failure is its own exit code.
 **Agent output.**

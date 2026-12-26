@@ -246,9 +246,22 @@ impl Ledger {
         });
     }
 
-    /// The first journal line of this run, for a command that records it before any load.
-    pub(crate) fn first_line(&self, ctx: &Ctx, profile: &str, host: Option<&str>) -> Line {
-        Line {
+    /// The first journal line of this run, for a command that finds none in the journal of
+    /// `profile`. The line holds the person's words, so every profile but the one that made the
+    /// plan is refused (ADR-0014). A command that saves or starts something asks for the line
+    /// before it does.
+    pub(crate) fn first_line(&self, ctx: &Ctx, profile: &str, host: Option<&str>) -> Result<Line> {
+        if self.profile != profile {
+            return Err(Error::new(
+                Kind::Refused,
+                format!(
+                    "run {} was planned in the {} profile, and this is the {profile} profile",
+                    self.id, self.profile
+                ),
+            )
+            .next(format!("roj --profile {} <the same command>", self.profile)));
+        }
+        Ok(Line {
             id: self.id.clone(),
             seq: 1,
             t: clock::now(),
@@ -265,7 +278,7 @@ impl Ledger {
             lookup: None,
             wiki: None,
             note: None,
-        }
+        })
     }
 
     /// Whether what a tool printed for step `n` is kept. A search for a known fix keeps it only

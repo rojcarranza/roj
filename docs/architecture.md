@@ -442,6 +442,7 @@ On a sync profile, `roj forget` records a forget rule that every machine applies
 A profile is a name such as `work` or `personal`, and the user can add others. `roj setup --profile work` sets a machine's profile; a project's `roj.toml` can name a different one.
 Each profile has its own journal.
 Routing reads only the current profile's journal, so what was done on personal projects never ranks a skill at work. `roj history` shows the current profile, `--profile personal` shows another and `--all` shows each under its own heading. `roj forget --profile work` removes one profile's history and nothing else.
+A run stays in the profile that made its plan: loading a skill, running a tool or ending a search for it from another profile is refused.
 See ADR-0014.
 
 ### Three stores, one per profile

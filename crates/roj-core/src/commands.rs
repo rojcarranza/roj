@@ -39,4 +39,6 @@ mod named_is_the_plan;
 #[cfg(test)]
 mod questions_hold_no_lock;
 #[cfg(test)]
+mod run_words_stay_apart;
+#[cfg(test)]
 mod wikis_stay_apart;

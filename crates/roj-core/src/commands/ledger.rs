@@ -10,7 +10,7 @@ use crate::atomic_file;
 use crate::clock;
 use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
-use crate::journal::{self, Journal};
+use crate::journal::{self, Journal, Line};
 use crate::ledger::{self, Approval, Event, Ledger, RunState, Step, StepState};
 use crate::lookup::{self, Verdict};
 use crate::manifest::Manifest;
@@ -392,7 +392,7 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
         })
         .transpose()?;
     let n = args.step;
-    let (led, _, verdict) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
+    let (led, _, word) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
         if n == 0 || n > led.steps.len() {
             return Err(Error::new(
                 Kind::NotFound,
@@ -441,7 +441,7 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
                 }
                 // The same word again, with no new proof: the reason kept with it stays.
                 if kept.is_some() && args.proof.as_deref().is_none_or(|p| p.trim().is_empty()) {
-                    return Ok(end.verdict);
+                    return word_for(ctx, led, end.verdict);
                 }
             }
             if let Some(p) = &end.proof {
@@ -460,16 +460,30 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
         } else if let Some(p) = &args.proof {
             led.set_proof(n, p);
         }
+        let word = word_for(ctx, led, verdict)?;
         led.steps[n - 1].state = to;
         led.push_event(&format!("step {n} {}", to.name()), None);
-        Ok(verdict)
+        Ok(word)
     })?;
-    if let Some(v) = verdict {
-        let memory = profile::memory(ctx, &profile::current(ctx)?)?;
-        let first = led.first_line(ctx, &memory.profile, None);
-        Journal::open(ctx, &memory)?.record_lookup(first, v)?;
+    if let Some((journal, first, v)) = word {
+        journal.record_lookup(first, v)?;
     }
     Ok(LedgerResult::of(&led, true, false))
+}
+
+/// The journal a search's word goes to and the run's first line there, found before the step is
+/// saved: a run of another profile is refused with its ledger as it was.
+fn word_for(
+    ctx: &Ctx,
+    led: &Ledger,
+    verdict: Option<Verdict>,
+) -> Result<Option<(Journal, Line, Verdict)>> {
+    let Some(word) = verdict else {
+        return Ok(None);
+    };
+    let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+    let first = led.first_line(ctx, &memory.profile, None)?;
+    Ok(Some((Journal::open(ctx, &memory)?, first, word)))
 }
 
 pub struct LedgerStateArgs {

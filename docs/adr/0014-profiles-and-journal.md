@@ -19,6 +19,7 @@ One journal with a profile column; separate installs per world.
 ## Consequences
 
 History does not cross worlds, by design.
+A run belongs to the profile that made its plan: a command that would record it with another profile current is refused, so its words stay in one journal (added 26 December 2026).
 
 ## Traces to
 

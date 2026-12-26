@@ -1,12 +1,14 @@
 //! Intent: one journal per profile and routing that reads only the current one (the captain's
 //! words: "we should separate the history by profile"; ADR-0014): work history never ranks a
 //! skill in personal, a work preference never applies in personal, `history` and `forget`
-//! take `--profile`, and the project's `roj.toml` can name another profile.
+//! take `--profile`, the project's `roj.toml` can name another profile, and a run's words stay in
+//! the profile that made its plan.
 //! Layer: end to end, because the facts are what the real program routes and prints.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::support::*;
 use serde_json::Value;
+use std::path::{Path, PathBuf};
 
 fn candidate(out: &Value, name: &str) -> Value {
     out["candidates"]
@@ -230,4 +232,124 @@ fn a_project_store_shared_by_two_profiles_shows_each_only_its_own_runs() {
         candidate(&route, "pack/refactoring")["used_here"]["runs"],
         0
     );
+}
+
+const WORDS: &str = "Maven fails with java.lang.OutOfMemoryError: Java heap space";
+
+/// A run planned in `work`, its search for a known fix approved and under way, that has no
+/// journal line yet.
+fn planned_at_work(h: &Home) -> (PathBuf, String) {
+    register(h, &real_pack(h));
+    roj_probe(h)
+        .args(["tool", "add", "probe", "--use", "search the wiki"])
+        .assert()
+        .success();
+    let dir = project(h, "app");
+    let plan = r#"{"steps":[
+        {"job":"known-fix","tool":"probe"},
+        {"job":"debug","skill":"pack/systematic-debugging"}]}"#;
+    let made = ledger_new(h, &dir, "bug", WORDS, plan);
+    let id = made["id"].as_str().unwrap().to_string();
+    for args in [
+        &["approve", &id, "--rev", "1"][..],
+        &["approve", &id, "--rev", "1", "--step", "1"],
+        &["state", &id, "--to", "running"],
+        &["step", &id, "1", "--state", "running"],
+    ] {
+        ok_json(roj_in(h, &dir, "work").arg("ledger").args(args));
+    }
+    (dir, id)
+}
+
+/// Gives `args` in `personal`, where they must be refused with the way out and change nothing,
+/// and then in `work`, whose journal alone gains the words.
+fn only_work_takes(h: &Home, dir: &Path, args: &[&str]) {
+    let before = snapshot(&h.data());
+    let given_in = |profile: &str| {
+        let mut cmd = roj_probe(h);
+        cmd.current_dir(dir).env("ROJ_PROFILE", profile).args(args);
+        cmd
+    };
+    let (exit, said) = fails(&mut given_in("personal"));
+    assert_eq!((exit, &said["error"]["kind"]), (3, &"refused".into()));
+    let next = said["error"]["next"].as_str().unwrap();
+    assert!(next.contains("--profile work"), "{said}");
+    assert_unchanged(&before, &snapshot(&h.data()));
+
+    given_in("work").assert().success();
+    let journal = h.data().join("journal");
+    let lines = journal_lines(&journal.join("work.jsonl"));
+    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        (&lines[0]["need"], &lines[0]["profile"]),
+        (&WORDS.into(), &"work".into())
+    );
+    assert!(!journal.join("personal.jsonl").exists());
+}
+
+/// Source: ADR-0014, "each has its own journal", and the review of ADR-0047's change: a step
+/// given in another profile copied the run's words into that profile's journal.
+#[test]
+fn a_search_of_another_profiles_run_ends_only_in_its_own() {
+    let h = Home::new();
+    let (dir, id) = planned_at_work(&h);
+    let step = ["ledger", "step", &id, "1", "--state", "done"];
+    only_work_takes(&h, &dir, &[&step[..], &["--lookup", "miss"]].concat());
+}
+
+/// Source: as above, for the first load of a run.
+#[test]
+fn a_skill_for_another_profiles_run_loads_only_in_its_own() {
+    let h = Home::new();
+    let (dir, id) = planned_at_work(&h);
+    only_work_takes(
+        &h,
+        &dir,
+        &["load", "pack/systematic-debugging", "--run", &id],
+    );
+}
+
+/// Source: as above, for a tool, which is refused before it starts: an answer that is not the
+/// error alone would fail to parse.
+#[test]
+fn a_tool_for_another_profiles_run_starts_only_in_its_own() {
+    let h = Home::new();
+    let (dir, id) = planned_at_work(&h);
+    only_work_takes(
+        &h,
+        &dir,
+        &["run", "--run", &id, "--step", "1", "probe", "0"],
+    );
+}
+
+/// Source: as above. A tool can run for minutes, and the project's `roj.toml` may name another
+/// profile by the time it ends.
+#[test]
+fn a_tool_is_recorded_in_the_profile_it_started_in() {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    let h = Home::new();
+    let (dir, id) = planned_at_work(&h);
+    write(&dir, "roj.toml", "version = 1\nprofile = \"work\"\n");
+    let mut tool = h
+        .command()
+        .current_dir(&dir)
+        .env("PATH", path_with_git(probe_dir()))
+        .env("PROBE_PAUSE", "1")
+        .args(["run", "--run", &id, "--step", "1", "probe", "0"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = BufReader::new(tool.stdout.take().unwrap());
+    let mut line = String::new();
+    said.read_line(&mut line).unwrap();
+    assert_eq!(line.trim_end(), "started");
+    write(&dir, "roj.toml", "version = 1\nprofile = \"personal\"\n");
+    tool.stdin.take().unwrap().write_all(b"go on\n").unwrap();
+    std::io::copy(&mut said, &mut std::io::sink()).unwrap();
+    assert!(tool.wait().unwrap().success());
+
+    let journal = h.data().join("journal");
+    assert!(!journal.join("personal.jsonl").exists());
+    assert_eq!(journal_lines(&journal.join("work.jsonl"))[0]["need"], WORDS);
 }

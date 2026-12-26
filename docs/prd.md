@@ -331,7 +331,8 @@ Sources: G5, N4, N8.
 A profile is a name such as `work` or `personal`.
 Each has its own journal.
 Routing reads only the current profile's file. `roj history` shows the current profile; `--profile` shows another; `--all` shows each under its own heading. `roj forget` removes history by project, date range or profile.
-Acceptance: work history never ranks a skill in the personal profile.
+A run is recorded only in the profile that made its plan.
+Acceptance: work history never ranks a skill in the personal profile; a run planned in the work profile adds nothing to the personal journal, and a command that would do so is refused before it changes anything.
 Piece 6.
 Sources: G5, N8.
 

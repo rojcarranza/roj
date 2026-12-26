@@ -38,12 +38,10 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
     // The journal line is the run's last word, so a run the journal does not know is refused
     // before the ledger ends: nothing is left half done.
     // A plan that only used a page of the wiki loaded no skill, so its ledger is all there is
-    // of it so far, and the word about the wiki is worth a line. Only in the profile that made
-    // the plan: the line holds the need's words.
+    // of it so far, and the word about the wiki is worth a line. Another profile's plan gives
+    // none, so its run counts as one this journal does not know.
     let first = match (wiki, find_ledger(ctx, &args.run)?) {
-        (Some(_), Some(led)) if led.profile == memory.profile => {
-            Some(led.first_line(ctx, &memory.profile, None))
-        }
+        (Some(_), Some(led)) => led.first_line(ctx, &memory.profile, None).ok(),
         _ => None,
     };
     if first.is_none() && !journal.has_own_run(&args.run)? {
