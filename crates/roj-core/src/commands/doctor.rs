@@ -9,6 +9,7 @@ use crate::fetch::{self, Rev};
 use crate::follow;
 use crate::jobs;
 use crate::lock::Lock;
+use crate::lookup;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::paths::{Scope, ScopeKind, display};
@@ -17,7 +18,7 @@ use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
 use crate::state::State;
 use crate::store::Meta;
-use crate::tool::{self, ToolKind};
+use crate::tool::{self, ToolInfo, ToolKind};
 use crate::view::{Cell, Mark, Row, View, friendly_date, friendly_path, plural};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -145,16 +146,45 @@ fn followed_rows(ctx: &Ctx, warnings: &mut Vec<String>) -> Result<Vec<String>> {
     Ok(follow::sources(ctx)?.into_iter().map(|s| s.name).collect())
 }
 
+/// Lookups whose tool cannot search, and a project's own, which is not read. A tool that is
+/// registered but not installed is named by its lookup alone, not a second time as a tool.
+fn lookup_warnings(ctx: &Ctx, tools: &[ToolInfo]) -> Result<Vec<(String, Option<String>)>> {
+    let mut out = Vec::new();
+    for scope in ctx.scopes() {
+        for (label, l) in Manifest::load(&scope.manifest)?.lookups() {
+            if scope.kind == ScopeKind::Project {
+                out.push((
+                    format!(
+                        "[{label}] in {} is ignored: only the computer's own roj.toml sets a lookup",
+                        display(&scope.manifest)
+                    ),
+                    None,
+                ));
+            } else if let Some(p) = lookup::problem(&l, tools) {
+                out.push((format!("[{label}] {}", p.said()), p.way_out));
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Tools that cannot start, jobs with several candidates and no preference, and preferences
 /// that name a skill not registered here. The way out is the first open job's preference
 /// when a job is open, as the tech spec's doctor example shows, else the first problem's.
 fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Option<String>)> {
     let mut warnings = Vec::new();
     let mut next: Option<String> = None;
-    for t in tool::all_tools(ctx)? {
+    let tools = tool::all_tools(ctx)?;
+    for (warning, way_out) in lookup_warnings(ctx, &tools)? {
+        warnings.push(warning);
+        next = next.or(way_out);
+    }
+    let searches = lookup::tools(ctx)?;
+    for t in tools {
+        let named = searches.iter().any(|s| *s == t.name || *s == t.short());
         // A script's interpreter is read from its stored copy, so a copy that is missing or
         // changed names no interpreter worth looking for; the line below reports the copy.
-        if t.found.is_none() && t.stored {
+        if t.found.is_none() && t.stored && !named {
             let what = match t.kind {
                 ToolKind::Program => format!("tool {} missing", t.name),
                 ToolKind::Script => format!(

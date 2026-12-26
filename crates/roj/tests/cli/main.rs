@@ -24,6 +24,7 @@ mod journal;
 mod ledger;
 mod ledger_races;
 mod licence;
+mod lookup;
 mod mac_check;
 mod mcp;
 mod merge_oracle;

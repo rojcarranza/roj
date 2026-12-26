@@ -2,6 +2,8 @@
 
 use crate::clock;
 use crate::journal::Read;
+use crate::lookup::Verdict;
+use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -15,6 +17,15 @@ pub(crate) struct Use {
 pub(crate) struct Usage {
     pub skills: BTreeMap<String, Use>,
     pub tools: BTreeMap<String, Use>,
+    pub lookups: Lookups,
+}
+
+/// How many runs' searches for a known fix ended each way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Lookups {
+    pub hit: u32,
+    pub miss: u32,
+    pub skipped: u32,
 }
 
 pub(crate) fn of(read: &Read) -> Usage {
@@ -26,6 +37,12 @@ pub(crate) fn of(read: &Read) -> Usage {
             u.runs += 1;
             u.last = u.last.max(at);
         };
+        match run.latest.lookup {
+            Some(Verdict::Hit) => usage.lookups.hit += 1,
+            Some(Verdict::Miss) => usage.lookups.miss += 1,
+            Some(Verdict::Skipped) => usage.lookups.skipped += 1,
+            None => {}
+        }
         for s in &run.latest.skills {
             note(&mut usage.skills, s);
         }

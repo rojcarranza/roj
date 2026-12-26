@@ -77,6 +77,9 @@ pub(crate) struct Step {
     /// What shows the step is done
     #[arg(long)]
     proof: Option<String>,
+    /// How a known-fix step's search ended: hit, miss or skipped
+    #[arg(long, value_name = "VERDICT")]
+    lookup: Option<String>,
 }
 
 #[derive(clap::Args)]
@@ -175,6 +178,7 @@ impl Step {
             step: self.n,
             state: self.state.clone(),
             proof: self.proof.clone(),
+            lookup: self.lookup.clone(),
         }
     }
 }

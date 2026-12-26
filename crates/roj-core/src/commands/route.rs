@@ -10,6 +10,7 @@ use crate::follow;
 use crate::infinitary;
 use crate::jobs::{self, Preference};
 use crate::journal::{self, Journal};
+use crate::lookup::{self, KnownFix};
 use crate::manifest::Manifest;
 use crate::naming::{self, Named};
 use crate::output::Report;
@@ -124,6 +125,10 @@ pub struct RouteResult {
     /// Named skills that share a name across sources, one of which the person must pick.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ask_which: Vec<String>,
+    /// The search for a known fix, which is step 1 of the plan when the profile sets a lookup
+    /// that covers this request; the playbook's steps then count from 2.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known_fix: Option<KnownFix>,
     pub playbook: Option<PlaybookPick>,
     pub candidates: Vec<Candidate>,
     pub tools: Vec<ToolCandidate>,
@@ -161,27 +166,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let prefs = jobs::preferences(ctx)?;
     let uses = history(ctx, &memory, &project)?;
 
-    // Skills
-    let texts: Vec<String> = skills
-        .iter()
-        .map(|s| {
-            format!(
-                "{} {} {}",
-                words_of_name(&s.name),
-                s.description,
-                words_of_name(&jobs::job_of(&prefs, &s.name))
-            )
-        })
-        .collect();
-    let mut candidates: Vec<Candidate> = rank(&texts, &args.need)
-        .into_iter()
-        .map(|r| candidate(&skills[r.index], &r, &prefs, &uses))
-        .collect();
-    candidates.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    let mut candidates = ranked_skills(&skills, &args.need, &prefs, &uses);
     candidates.truncate(limit);
     let Named {
         skills: named,
@@ -202,9 +187,16 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
                 .filter(|n| KINDS.contains(&n.as_str()))
         })
         .unwrap_or_else(|| "other".into());
+    let names_a_skill = !(named.is_empty() && ask_which.is_empty());
+    let known_fix = known_fix(ctx, &profile, &kind, &args.need, names_a_skill)?;
     let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
     let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses));
-    let playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
+    let mut playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
+    if known_fix.is_some() {
+        for s in playbook.iter_mut().flat_map(|p| &mut p.steps) {
+            s.n += 1;
+        }
+    }
     if let Some(p) = &playbook {
         for c in &mut candidates {
             c.in_playbook = p.steps.iter().any(|s| s.skill.as_deref() == Some(&c.name));
@@ -214,7 +206,10 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     // Tools
     let tools = candidate_tools(ctx, &args.need, limit)?;
 
-    let none_fits = candidates.is_empty() && tools.is_empty() && playbook.is_none();
+    let none_fits = candidates.is_empty()
+        && tools.is_empty()
+        && playbook.is_none()
+        && !known_fix.as_ref().is_some_and(|k| k.ready);
     let next_step = next_step(
         &ask_which,
         &named,
@@ -232,6 +227,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         refresh,
         named,
         ask_which,
+        known_fix,
         playbook,
         candidates,
         tools,
@@ -239,6 +235,25 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         ask: strictest(ctx, Manifest::ask, ask_strictness)?.unwrap_or_else(|| "chains".into()),
         next_step,
     })
+}
+
+/// The search this request starts with: the profile's lookup covers its kind, or the words ask
+/// for the wiki. A named skill is the whole plan (ADR-0045), so then only the words count.
+fn known_fix(
+    ctx: &Ctx,
+    profile: &str,
+    kind: &str,
+    need: &str,
+    names_a_skill: bool,
+) -> Result<Option<KnownFix>> {
+    let Some(l) = lookup::of_profile(ctx, profile)? else {
+        return Ok(None);
+    };
+    let covered = !names_a_skill && l.kinds.iter().any(|k| k == kind);
+    if !covered && !lookup::asked_for(need) {
+        return Ok(None);
+    }
+    Ok(Some(KnownFix::new(&l, &tool::all_tools(ctx)?)))
 }
 
 /// The one command to run after this answer.
@@ -266,6 +281,36 @@ fn next_step(
     } else {
         "answer without a skill, and say that none fits".into()
     }
+}
+
+/// Every skill whose text has words of the need, best first.
+fn ranked_skills(
+    skills: &[SkillInfo],
+    need: &str,
+    prefs: &[Preference],
+    uses: &BTreeMap<String, Uses>,
+) -> Vec<Candidate> {
+    let texts: Vec<String> = skills
+        .iter()
+        .map(|s| {
+            format!(
+                "{} {} {}",
+                words_of_name(&s.name),
+                s.description,
+                words_of_name(&jobs::job_of(prefs, &s.name))
+            )
+        })
+        .collect();
+    let mut candidates: Vec<Candidate> = rank(&texts, need)
+        .into_iter()
+        .map(|r| candidate(&skills[r.index], &r, prefs, uses))
+        .collect();
+    candidates.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    candidates
 }
 
 /// The named skills as candidates, in the order the ask names them, however their text matches.
@@ -560,6 +605,26 @@ fn step_rows(p: &PlaybookPick) -> Vec<Row> {
         .collect()
 }
 
+fn tool_rows(tools: &[ToolCandidate]) -> Vec<Row> {
+    tools
+        .iter()
+        .map(|t| {
+            let mut notes: Vec<&str> = Vec::new();
+            if t.asks_first {
+                notes.push("asks first");
+            }
+            if !t.ready {
+                notes.push("not found");
+            }
+            Row::new(vec![
+                Cell::name(t.name.clone()),
+                Cell::dim(notes.join(", ")),
+                Cell::prose(t.use_line.clone()),
+            ])
+        })
+        .collect()
+}
+
 impl Report for RouteResult {
     fn view(&self, v: &mut View) {
         let also: Vec<&Candidate> = self.candidates.iter().filter(|c| !c.in_playbook).collect();
@@ -578,13 +643,20 @@ impl Report for RouteResult {
                 v.answer(
                     Mark::Plain,
                     format!(
-                        "{} · the {} playbook, {} steps",
+                        "{} · {}the {} playbook, {} steps",
                         capitalised(&self.kind),
+                        if self.known_fix.is_some() {
+                            "a known fix first, then "
+                        } else {
+                            ""
+                        },
                         p.name,
                         p.steps.len()
                     ),
                 );
-                v.table(step_rows(p));
+                let mut rows: Vec<Row> = self.known_fix.iter().map(KnownFix::row).collect();
+                rows.extend(step_rows(p));
+                v.table(rows);
             }
             None if self.none_fits => {
                 v.answer(
@@ -595,6 +667,9 @@ impl Report for RouteResult {
             None => {
                 v.answer(Mark::Plain, format!("Best fits for \"{}\"", self.need));
             }
+        }
+        if let (Some(k), None) = (&self.known_fix, &self.playbook) {
+            v.section("First").table(vec![k.row()]);
         }
         if !also.is_empty() {
             let heading = if self.playbook.is_some() {
@@ -614,25 +689,7 @@ impl Report for RouteResult {
             );
         }
         if !self.tools.is_empty() {
-            v.section("Tools").table(
-                self.tools
-                    .iter()
-                    .map(|t| {
-                        let mut notes: Vec<&str> = Vec::new();
-                        if t.asks_first {
-                            notes.push("asks first");
-                        }
-                        if !t.ready {
-                            notes.push("not found");
-                        }
-                        Row::new(vec![
-                            Cell::name(t.name.clone()),
-                            Cell::dim(notes.join(", ")),
-                            Cell::prose(t.use_line.clone()),
-                        ])
-                    })
-                    .collect(),
-            );
+            v.section("Tools").table(tool_rows(&self.tools));
         }
         let ask = match self.ask.as_str() {
             "chains" => Some("asks first for a chain"),
@@ -650,8 +707,9 @@ impl Report for RouteResult {
         if let Some(line) = &self.refresh {
             v.context(line.clone());
         }
-        // "Answer without a skill" is advice to the agent; a person has nothing to run.
-        if !self.none_fits {
+        // "Answer without a skill" and a search that starts inside /roj are the agent's to do;
+        // a person has nothing to run.
+        if !self.none_fits && self.known_fix.is_none() {
             v.next(self.next_step.clone(), None);
         }
     }
@@ -669,6 +727,9 @@ impl Report for RouteResult {
         }
         if !self.ask_which.is_empty() {
             lines.push(format!("ask_which: {}", self.ask_which.join(" ")));
+        }
+        if let Some(k) = &self.known_fix {
+            lines.push(k.line());
         }
         if let Some(p) = &self.playbook {
             lines.push(format!("playbook: {} ({} steps)", p.name, p.steps.len()));
@@ -717,6 +778,13 @@ impl Report for RouteResult {
     }
 
     fn next(&self) -> Option<String> {
+        // Loading a skill comes after the search, so the agent is not sent there first.
+        if self.known_fix.is_some() && self.ask_which.is_empty() {
+            return Some(
+                "read known-fix.md beside the skill, show the plan with its step 1 and wait for a yes"
+                    .into(),
+            );
+        }
         Some(self.next_step.clone())
     }
 }
@@ -741,6 +809,7 @@ mod tests {
             refresh: None,
             named: Vec::new(),
             ask_which: Vec::new(),
+            known_fix: None,
             playbook: None,
             candidates: Vec::new(),
             tools: Vec::new(),

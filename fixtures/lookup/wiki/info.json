@@ -1,0 +1,33 @@
+{
+  "id": "4588986",
+  "title": "OutOfMemoryError",
+  "type": "page",
+  "status": "current",
+  "space": {
+    "key": "MAVEN",
+    "name": "Apache Maven"
+  },
+  "spaceKey": "MAVEN",
+  "parentId": "4588981",
+  "version": 10,
+  "url": "https://cwiki.apache.org/confluence/spaces/MAVEN/pages/4588986/OutOfMemoryError",
+  "ancestors": [
+    {
+      "id": "2329841",
+      "type": "page",
+      "title": "Index"
+    },
+    {
+      "id": "2853526",
+      "type": "page",
+      "title": "Maven 3.x"
+    },
+    {
+      "id": "4588981",
+      "type": "page",
+      "title": "Errors and Solutions"
+    }
+  ],
+  "createdAt": "2009-10-15T10:15:13.000Z",
+  "updatedAt": "2011-08-02T05:16:03.000Z"
+}

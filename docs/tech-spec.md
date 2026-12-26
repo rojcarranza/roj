@@ -121,6 +121,14 @@ remote = "github.com/<you>/roj-memory"   # private
 [profiles.work]
 memory = "local"
 
+[lookup]                          # optional, this computer's file only: search a wiki before a problem
+tool   = "confluence"             # a registered tool
+kinds  = ["bug"]                  # which kinds of request search first (default bug)
+spaces = ["OPS"]                  # optional: searched before the whole wiki
+
+[profiles.work.lookup]            # replaces the whole table while the profile is work
+tool   = "confluence"
+
 [memory]                          # in a project's own file, only if its team wants it
 store = "project"
 
@@ -140,6 +148,7 @@ approve = "record"                # record | tty
 ```
 
 Precedence for a job's skill: the project's `roj.toml`, then `[profiles.<current>.prefer]`, then `[prefer]`, then the starter pack.
+A lookup with a missing tool name, an unknown kind or a space that is no plain key is a `parse` error naming its table; a project's own lookup is not read, and `roj doctor` says so (ADR-0046).
 Unknown keys are kept and reported by `roj doctor`, never dropped. `toml_edit` keeps the user's comments when Roj changes the file.
 
 ### The lock, `roj.lock`
@@ -197,8 +206,10 @@ Reading a run's latest snapshot and appending the next `seq` happen under the sa
 | `skills` | array | Source-qualified skills chosen |
 | `tools` | array | Objects `{name, count}` |
 | `outcome` | string | `started` while the run is open, then `done`, `partial` or `dropped` |
+| `lookup` | string, absent when there was no search | How the search for a known fix ended: `hit`, `miss` or `skipped`; never what the wiki said |
 
-`id` is the run's id and `seq` counts the run's lines from 1. Every line is a full snapshot of the run so far: all its skills and tools, not only what changed. `roj load` writes a line with `outcome: "started"`, a later `roj load --run`, each tool's count from `roj run` and `roj done` each write a new snapshot with the next `seq`.
+`id` is the run's id and `seq` counts the run's lines from 1. Every line is a full snapshot of the run so far: all its skills and tools, not only what changed. `roj load` writes a line with `outcome: "started"`, a later `roj load --run`, each tool's count from `roj run`, the end of a `known-fix` step and `roj done` each write a new snapshot with the next `seq`.
+A run that searched first has a line before its first load, which then fills in the playbook and, when unknown, the host.
 Readers keep the line with the highest `seq` per `id`.
 A run is written by one machine only, so shards never disagree about a run.
 Lines are never rewritten; `roj forget` rewrites a file only by removing whole lines.
@@ -239,6 +250,7 @@ outside: no
 
 The front matter is the machine-read part; the rest is for people and subagents.
 Output kept in a ledger is capped at 64 KiB per entry, with a note when cut.
+A `known-fix` step keeps the tool's output only while it is `running`; its end, or the end of the run, replaces it with `lookup: <verdict>` and the proof given, at most 4 KiB.
 Closed ledgers are kept for 30 days and then pruned by `roj forget --closed`.
 
 ### Tool entries
@@ -737,6 +749,15 @@ A need that names registered skills returns them in `named`, with them as the on
 A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before it; hyphens may be spaces in the last three, and a name inside a longer hyphenated word does not count.
 Git Bash can hand words that start with a slash to a Windows program as a path under Git's own folder; every command that takes a need (`route`, `load`, `advise`, `ledger new`, `handoff`) gives the slash back first.
 A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
+**Known fix** (ADR-0046).
+When the profile has a lookup, and the kind is one of its `kinds` or the need says "check the wiki", the result's `known_fix` holds step 1 of the plan: `n`, `job`, `tool`, `spaces`, `asks_first`, `ready` and `not_ready` (why the tool cannot search, with the way out).
+A need that names a skill gets it only with those words, because the skill is the whole plan (ADR-0045).
+The playbook's own steps are then counted from 2, and `next:` says to read the search's instructions beside the skill and show the plan.
+Without a lookup the key and the line are absent and the answer is unchanged.
+```text
+kind: bug  project: acme/web  host: claude-code  profile: work
+known_fix: step 1  tool confluence  spaces OPS  asks first
+```
 **Refresh** (ADR-0045).
 `--refresh` first updates the sources the computer's `roj.toml` follows, as `roj update` would and with its undo record, changed scripts included, within five seconds.
 The result's `refresh` line says what changed, which edited copy was kept, which skills their source no longer has or why nothing was refreshed; it is absent when there is nothing to say.
@@ -857,10 +878,12 @@ next: after the user's yes: roj handoff begin --need "<their words>", then /Appl
 
 ### `roj ledger`
 
-`roj ledger new --need "<text>" --kind <kind> [--design <file>] < plan.json` ; `roj ledger show <id>` ; `roj ledger step <id> <n> --state <s> [--proof "<text>"]` ; `roj ledger state <id> --to <state> [--reason "<text>"]` ; `roj ledger revise <id> < plan.json` ; `roj ledger design <id> --file <file>` ; `roj ledger approve <id> [--rev <n>] [--step <n>] [--by-setting]` ; `roj ledger page <id>` ; `roj ledger list [--open]`
+`roj ledger new --need "<text>" --kind <kind> [--design <file>] < plan.json` ; `roj ledger show <id>` ; `roj ledger step <id> <n> --state <s> [--proof "<text>"] [--lookup <verdict>]` ; `roj ledger state <id> --to <state> [--reason "<text>"]` ; `roj ledger revise <id> < plan.json` ; `roj ledger design <id> --file <file>` ; `roj ledger approve <id> [--rev <n>] [--step <n>] [--by-setting]` ; `roj ledger page <id>` ; `roj ledger list [--open]`
 
 **Inputs.** `new`: the user's words, the kind and the plan (jobs, skills or tools, touches, outside flag) as JSON on standard input; optionally a design file. `show`, `page`: a ledger id. `step`: a step number and one of `planned`, `running`, `done`, `failed`, `skipped`. `state`: a target run state. `revise`: the whole plan again; steps that have started stay as they were and later ones are replaced. `design`: the saved design for the plan step. `approve`: the user's yes for a ledger, or for one step that acts outside the machine; `--by-setting` stands in for the yes only for a one-step playbook that stays on the machine with no crew step, and for a chain without crew steps only when `ask = never`; a crew or handoff plan, a plan with an outside step and `ask = always` always wait for the user's own yes.
 A step moves to `running` or `done` only with the yes it needs; skipping or failing a step needs none.
+A step whose job is `known-fix` always acts outside the machine, whatever the plan or the tool's entry says, and a plan has one at most.
+It moves to `done` only with `--lookup hit` (the proof names the page) or `--lookup miss`; `skipped` records `skipped`; the verdict goes to the ledger first and then to the journal.
 **Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers; with `--rev <n>` it refuses with `state` when the plan is no longer at revision `n`, so a plan revised after it was shown is never approved unseen, and every change to a ledger re-reads it under a lock, so one command never saves over another's change: a `roj check` that ends after the user stopped the run writes nothing to it, and a plan revised meanwhile stays revised.
 A step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
 The `ask` and `[safety] approve` settings take the strictest value found in the project's and the machine's `roj.toml`, so a project never loosens what the machine asks for.
@@ -930,7 +953,7 @@ profile: work  acme/web  runs: 14  hosts: copilot-vscode 12, claude-code 2
 
 **Inputs.** `--unused` with a number of days (default 60).
 **Output.**
-Use counts per registered skill and tool; with `--unused`, the registered ones never used in that window, with their approximate context cost in tokens.
+Use counts per registered skill and tool; with a lookup set or counted, `lookup: hit <n> miss <n> skipped <n>`, one count per run; with `--unused`, the registered ones never used in that window, with their approximate context cost in tokens.
 **Failures.** `not-found` (profile); `io`.
 **Agent output.**
 ```text
@@ -996,6 +1019,7 @@ A host with no terminal (`claude-desktop-chat`) gets no skill: Roj merges a `roj
 `claude-duet` reads no folder on the computer, so it is never found and only a named run writes it: `--dir` names a folder, Roj writes `call-roj/SKILL.md` into it, and the output says what is left (zip the `call-roj` folder, add the zip in Claude under Customize, Skills).
 This is the offline way; the usual way is the `roj` plugin marketplace in the repository, which serves the same file. `claude-duet` without `--dir`, or `--dir` without it, is a `usage` error.
 Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write.
+`known-fix.md`, the instructions of a wiki search, is written beside each `SKILL.md`; the skill reads it only when route printed a `known_fix:` line.
 The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`; the shared-agents hosts: the project's `AGENTS.md`; none for the chat tab) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
 The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
@@ -1016,7 +1040,7 @@ checks-proposed[3]: format, lint, test  confirm with --yes
 
 **Inputs.** `--fix` repairs what has one safe fix: a `behind` copy moved forward, a `missing` copy refetched, an `unmanaged` copy removed, each after a backup.
 **Output.**
-The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open; the followed sources (`followed`), with a warning for a follow in a project's `roj.toml` or on a source no longer registered whole (ADR-0045).
+The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; a lookup whose tool is not registered, not installed or not allowed, with the way out, and a project's own lookup, which is ignored; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open; the followed sources (`followed`), with a warning for a follow in a project's `roj.toml` or on a source no longer registered whole (ADR-0045).
 Tools and jobs are checked once every scope's files read; an unreadable one is reported first.
 **Failures.** `parse`; `io`; exit `0` when only warnings, `1` when any error is found.
 **Agent output.**
@@ -1052,7 +1076,7 @@ Roj's own flags go before the name; everything after the name is the tool's.
 **Inputs.**
 A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
 **Output.**
-Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
+Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, as every tool a lookup names does, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
 **Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow <name> --version <version>`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names the [commands that store it again](#roj-add)), or whose script changed between the early check and the private copy (`changed while it was starting`; run it again). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
 A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
 A tool's own failure is its own exit code.

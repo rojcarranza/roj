@@ -1,0 +1,223 @@
+$ agent: route Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: bug  project: app  host: unknown  profile: work  ask: chains
+playbook: bug (3 steps)
+  1 debug  pack/systematic-debugging
+  2 tdd  pack/test-driven-development  crew
+  3 verify  pack/requesting-code-review  gate: evidence
+also[0]:
+tools[0]:
+none_fits: false
+next: roj load pack/systematic-debugging
+$ text: route Maven fails with java.lang.OutOfMemoryError: Java heap space
+Bug · the bug playbook, 3 steps
+
+  1  debug   pack/systematic-debugging
+  2  tdd     pack/test-driven-development  by a subagent
+  3  verify  pack/requesting-code-review   gate: evidence
+
+app · unknown · profile work · asks first for a chain
+Next: roj load pack/systematic-debugging
+$ json: route Maven fails with java.lang.OutOfMemoryError: Java heap space
+{"need":"Maven fails with java.lang.OutOfMemoryError: Java heap space","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"text match","used_here":0,"crew":true,"gate":null,"optional":false},{"n":3,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"candidates":[],"tools":[],"none_fits":false,"ask":"chains","next":"roj load pack/systematic-debugging"}
+$ agent: route --kind idea Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: idea  project: app  host: unknown  profile: work  ask: chains
+playbook: idea (2 steps)
+  1 brainstorm  pack/brainstorming
+  2 plan  pack/writing-plans  gate: evidence
+also[0]:
+tools[0]:
+none_fits: false
+next: roj load pack/brainstorming
+$ agent: route --kind feature Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: feature  project: app  host: unknown  profile: work  ask: chains
+playbook: feature (6 steps)
+  1 spec  pack/writing-plans
+  2 plan  pack/writing-plans
+  3 tdd  pack/test-driven-development  crew
+  4 review  pack/requesting-code-review  crew
+  5 verify  pack/requesting-code-review  gate: evidence
+  6 land  pack/requesting-code-review  optional
+also[0]:
+tools[0]:
+none_fits: false
+next: roj load pack/writing-plans
+$ agent: route --kind bug Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: bug  project: app  host: unknown  profile: work  ask: chains
+playbook: bug (3 steps)
+  1 debug  pack/systematic-debugging
+  2 tdd  pack/test-driven-development  crew
+  3 verify  pack/requesting-code-review  gate: evidence
+also[0]:
+tools[0]:
+none_fits: false
+next: roj load pack/systematic-debugging
+$ agent: route --kind refactor Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: refactor  project: app  host: unknown  profile: work  ask: chains
+playbook: refactor (5 steps)
+  1 plan  pack/writing-plans
+  2 tdd  pack/test-driven-development
+  3 execute  pack/writing-plans  crew
+  4 review  pack/requesting-code-review  crew
+  5 verify  pack/requesting-code-review  gate: evidence
+also[0]:
+tools[0]:
+none_fits: false
+next: roj load pack/writing-plans
+$ agent: route --kind review Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: review  project: app  host: unknown  profile: work  ask: chains
+playbook: review (2 steps)
+  1 checks  the project's own commands  gate: evidence
+  2 review  pack/requesting-code-review
+also[0]:
+tools[0]:
+none_fits: false
+next: roj load pack/requesting-code-review
+$ agent: route --kind research Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: research  project: app  host: unknown  profile: work  ask: chains
+also[0]:
+tools[0]:
+none_fits: true
+next: answer without a skill, and say that none fits
+$ agent: route --kind docs Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: docs  project: app  host: unknown  profile: work  ask: chains
+also[0]:
+tools[0]:
+none_fits: true
+next: answer without a skill, and say that none fits
+$ agent: route --kind other Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: other  project: app  host: unknown  profile: work  ask: chains
+also[0]:
+tools[0]:
+none_fits: true
+next: answer without a skill, and say that none fits
+$ agent: route --kind act Maven fails with java.lang.OutOfMemoryError: Java heap space
+kind: act  project: app  host: unknown  profile: work  ask: chains
+also[0]:
+tools[0]:
+none_fits: true
+next: answer without a skill, and say that none fits
+$ agent: route check the wiki before you fix the login test
+kind: bug  project: app  host: unknown  profile: work  ask: chains
+playbook: bug (3 steps)
+  1 debug  pack/systematic-debugging
+  2 tdd  pack/test-driven-development  crew
+  3 verify  pack/requesting-code-review  gate: evidence
+also[0]:
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/systematic-debugging
+$ text: route check the wiki before you fix the login test
+Bug · the bug playbook, 3 steps
+
+  1  debug   pack/systematic-debugging
+  2  tdd     pack/test-driven-development  by a subagent
+  3  verify  pack/requesting-code-review   gate: evidence
+
+Tools
+  confluence  asks first, not found  Search and read our Confluence wiki
+
+app · unknown · profile work · asks first for a chain
+Next: roj load pack/systematic-debugging
+$ json: route check the wiki before you fix the login test
+{"need":"check the wiki before you fix the login test","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"text match","used_here":0,"crew":true,"gate":null,"optional":false},{"n":3,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"candidates":[{"name":"pack/systematic-debugging","state":"current","scope":"machine","score":2.54,"text_match":0.4,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.40, never used here"},{"name":"pack/test-driven-development","state":"current","scope":"machine","score":1.41,"text_match":0.2,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.20, never used here"}],"tools":[{"name":"confluence","use_line":"Search and read our Confluence wiki","asks_first":true,"ready":false,"text_match":0.2}],"none_fits":false,"ask":"chains","next":"roj load pack/systematic-debugging"}
+$ agent: route --kind idea check the wiki before you fix the login test
+kind: idea  project: app  host: unknown  profile: work  ask: chains
+playbook: idea (2 steps)
+  1 brainstorm  pack/brainstorming
+  2 plan  pack/writing-plans  gate: evidence
+also[2]:
+  pack/systematic-debugging  text match 0.40, never used here
+  pack/test-driven-development  text match 0.20, never used here
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/brainstorming
+$ agent: route --kind feature check the wiki before you fix the login test
+kind: feature  project: app  host: unknown  profile: work  ask: chains
+playbook: feature (6 steps)
+  1 spec  pack/writing-plans
+  2 plan  pack/writing-plans
+  3 tdd  pack/test-driven-development  crew
+  4 review  pack/requesting-code-review  crew
+  5 verify  pack/requesting-code-review  gate: evidence
+  6 land  pack/requesting-code-review  optional
+also[1]:
+  pack/systematic-debugging  text match 0.40, never used here
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/writing-plans
+$ agent: route --kind bug check the wiki before you fix the login test
+kind: bug  project: app  host: unknown  profile: work  ask: chains
+playbook: bug (3 steps)
+  1 debug  pack/systematic-debugging
+  2 tdd  pack/test-driven-development  crew
+  3 verify  pack/requesting-code-review  gate: evidence
+also[0]:
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/systematic-debugging
+$ agent: route --kind refactor check the wiki before you fix the login test
+kind: refactor  project: app  host: unknown  profile: work  ask: chains
+playbook: refactor (5 steps)
+  1 plan  pack/writing-plans
+  2 tdd  pack/test-driven-development
+  3 execute  pack/writing-plans  crew
+  4 review  pack/requesting-code-review  crew
+  5 verify  pack/requesting-code-review  gate: evidence
+also[1]:
+  pack/systematic-debugging  text match 0.40, never used here
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/writing-plans
+$ agent: route --kind review check the wiki before you fix the login test
+kind: review  project: app  host: unknown  profile: work  ask: chains
+playbook: review (2 steps)
+  1 checks  the project's own commands  gate: evidence
+  2 review  pack/requesting-code-review
+also[2]:
+  pack/systematic-debugging  text match 0.40, never used here
+  pack/test-driven-development  text match 0.20, never used here
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/requesting-code-review
+$ agent: route --kind research check the wiki before you fix the login test
+kind: research  project: app  host: unknown  profile: work  ask: chains
+also[2]:
+  pack/systematic-debugging  text match 0.40, never used here
+  pack/test-driven-development  text match 0.20, never used here
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/systematic-debugging
+$ agent: route --kind docs check the wiki before you fix the login test
+kind: docs  project: app  host: unknown  profile: work  ask: chains
+also[2]:
+  pack/systematic-debugging  text match 0.40, never used here
+  pack/test-driven-development  text match 0.20, never used here
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/systematic-debugging
+$ agent: route --kind other check the wiki before you fix the login test
+kind: other  project: app  host: unknown  profile: work  ask: chains
+also[2]:
+  pack/systematic-debugging  text match 0.40, never used here
+  pack/test-driven-development  text match 0.20, never used here
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/systematic-debugging
+$ agent: route --kind act check the wiki before you fix the login test
+kind: act  project: app  host: unknown  profile: work  ask: chains
+also[2]:
+  pack/systematic-debugging  text match 0.40, never used here
+  pack/test-driven-development  text match 0.20, never used here
+tools[1]:
+  confluence  Search and read our Confluence wiki  asks first  not found
+none_fits: false
+next: roj load pack/systematic-debugging

@@ -2,8 +2,10 @@
 //! user's comments and unknown keys survive (tech spec, chapter 2).
 
 use crate::atomic_file;
+use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
 use crate::lock::safe_address;
+use crate::lookup::Lookup;
 use crate::paths::display;
 use crate::skill::ensure_clean_name;
 use std::path::{Path, PathBuf};
@@ -127,6 +129,9 @@ impl Manifest {
             if mem.remote.as_deref().is_some_and(|r| !safe_address(r)) {
                 return Err(format!("profile {name}: remote is not safe"));
             }
+        }
+        for (label, item) in self.lookup_items() {
+            check_lookup(item).map_err(|m| format!("[{label}]: {m}"))?;
         }
         Ok(())
     }
@@ -350,6 +355,41 @@ impl Manifest {
         Ok(())
     }
 
+    /// Every lookup table as written, with its name: `lookup`, then `profiles.<name>.lookup`.
+    fn lookup_items(&self) -> Vec<(String, &Item)> {
+        let mut out: Vec<(String, &Item)> = Vec::new();
+        out.extend(self.doc.get("lookup").map(|i| ("lookup".to_string(), i)));
+        if let Some(profiles) = self.doc.get("profiles").and_then(Item::as_table_like) {
+            for (profile, item) in profiles.iter() {
+                out.extend(
+                    item.get("lookup")
+                        .map(|i| (format!("profiles.{profile}.lookup"), i)),
+                );
+            }
+        }
+        out
+    }
+
+    /// Every lookup this file sets, with the name of its table.
+    pub(crate) fn lookups(&self) -> Vec<(String, Lookup)> {
+        self.lookup_items()
+            .into_iter()
+            .filter_map(|(label, item)| Some((label, read_lookup(item)?)))
+            .collect()
+    }
+
+    /// The named profile's own lookup, else the file's general one. A profile's table replaces
+    /// the general one whole, so a space or a kind of one never mixes with the other's tool.
+    pub(crate) fn lookup(&self, profile: &str) -> Option<Lookup> {
+        let own = format!("profiles.{profile}.lookup");
+        let mut all = self.lookups();
+        let at = all
+            .iter()
+            .position(|(label, _)| *label == own)
+            .or_else(|| all.iter().position(|(label, _)| label == "lookup"))?;
+        Some(all.swap_remove(at).1)
+    }
+
     pub(crate) fn tools(&self) -> Vec<ToolLine> {
         let Some(tables) = self.doc.get("tool").and_then(Item::as_array_of_tables) else {
             return Vec::new();
@@ -449,8 +489,70 @@ impl Manifest {
             .iter()
             .map(|(k, _)| k.to_string())
             .filter(|k| !KNOWN_KEYS.contains(&k.as_str()))
+            .chain(self.lookup_items().into_iter().flat_map(|(label, item)| {
+                item.as_table_like()
+                    .into_iter()
+                    .flat_map(|t| t.iter())
+                    .filter(|(k, _)| !LOOKUP_KEYS.contains(k))
+                    .map(|(k, _)| format!("{label}.{k}"))
+                    .collect::<Vec<_>>()
+            }))
             .collect()
     }
+}
+
+const LOOKUP_KEYS: &[&str] = &["tool", "kinds", "spaces"];
+
+/// A lookup table with one bad value is refused whole: read past it, the search would run with
+/// a setting the person did not write.
+fn check_lookup(item: &Item) -> std::result::Result<(), String> {
+    let table = item.as_table_like().ok_or("write it as a table")?;
+    let tool = table
+        .get("tool")
+        .and_then(Item::as_str)
+        .ok_or("tool names the registered tool that searches")?;
+    if tool.split('/').count() > 2 || tool.split('/').any(|p| ensure_clean_name(p).is_err()) {
+        return Err(format!("tool name {tool} is not safe"));
+    }
+    for key in ["kinds", "spaces"] {
+        let Some(item) = table.get(key) else { continue };
+        let words = strings(item).ok_or(format!("{key} is a list of words in quotes"))?;
+        for w in words {
+            if key == "kinds" && !KINDS.contains(&w.as_str()) {
+                return Err(format!(
+                    "kinds holds {w}; a kind is one of {}",
+                    KINDS.join(", ")
+                ));
+            }
+            // A space's key goes into a search query, so it holds nothing a query gives meaning.
+            let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '~' | '_' | '-' | '.');
+            if key == "spaces" && (w.is_empty() || !w.chars().all(plain)) {
+                return Err(format!(
+                    "spaces holds {w:?}; a space is its key, as in the page's address"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every string of a list; none when it is no list or holds anything else.
+fn strings(item: &Item) -> Option<Vec<String>> {
+    item.as_array()?
+        .iter()
+        .map(|v| v.as_str().map(str::to_string))
+        .collect()
+}
+
+fn read_lookup(item: &Item) -> Option<Lookup> {
+    Some(Lookup {
+        tool: item.get("tool")?.as_str()?.to_string(),
+        kinds: item
+            .get("kinds")
+            .and_then(strings)
+            .unwrap_or_else(|| vec!["bug".into()]),
+        spaces: item.get("spaces").and_then(strings).unwrap_or_default(),
+    })
 }
 
 fn collect_prefer(item: Option<&Item>, label: &str, out: &mut Vec<PreferLine>) {
@@ -504,5 +606,5 @@ fn read_source(t: &Table) -> Option<Source> {
 
 const KNOWN_KEYS: &[&str] = &[
     "version", "ask", "profile", "source", "tool", "prefer", "profiles", "memory", "plan",
-    "checks", "advise", "safety",
+    "checks", "advise", "safety", "lookup",
 ];

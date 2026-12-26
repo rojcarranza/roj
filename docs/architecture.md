@@ -207,6 +207,9 @@ It can answer `none_fits`.
 Skills the need names are the whole plan instead, and `--refresh` first updates the followed sources (ADR-0045).
 See ADR-0013.
 
+With a lookup set for the profile, a problem, or any need that says "check the wiki", starts the plan with a `known-fix` step: a search of the person's own wiki through a registered tool (ADR-0046).
+Route names the step and searches nothing itself, so it stays offline.
+
 The list is short on purpose and never forced.
 Other tools' measurements show why: scoring every skill against every prompt sent 17 of 32 unrelated prompts to a skill in one published test.
 The agent picks from the list, says why, and may answer with no skill.
@@ -264,6 +267,7 @@ See ADR-0009.
 | One skill, touches only the project | A one-line plan, then the work starts |
 | A chain, or a crew run | The plan is shown and Roj waits for a yes |
 | A step that signs in, sends, pays or deletes | Roj always waits, whatever the setting |
+| A search of the person's wiki for a known fix | Roj always waits, because words of the problem leave the machine |
 | A handoff to Infinitary | Roj always waits |
 
 The setting `ask = "chains"` (default; `never`, `always`) moves the first two rows only.
@@ -281,6 +285,7 @@ The plan becomes the run ledger: one Markdown file holding the user's words, the
 It lives outside the chat so a run continues after a compaction, a crash or a new chat, and each subagent reads its step and the user's words from it.
 A one-skill request writes none.
 Closed ledgers are kept for 30 days by default and then pruned by `roj forget --closed`.
+A search for a known fix keeps the tool's output only while it runs: once the step or the run ends, titles, links and the verdict take its place (ADR-0046).
 
 ### Brainstorm first, for an idea
 
@@ -415,9 +420,9 @@ Without it a three-step run that loses its chat would start over, or skip a step
 
 | File | What it holds | Without it |
 |---|---|---|
-| `journal/<profile>.jsonl` | One line per use: when, project, host, profile, kind, need, playbook, mode, skills, tools, outcome | No memory; every skill ranks as new |
+| `journal/<profile>.jsonl` | One line per use: when, project, host, profile, kind, need, playbook, mode, skills, tools, how a search for a known fix ended, outcome | No memory; every skill ranks as new |
 | run ledger (Markdown) | The words, the plan, the state of each step, the proof | A run cannot continue after a compaction or a crash |
-| `roj.toml` | Sources, skills, tools, preferences, advisers, checks, profile, stores, plan review tool, the ask setting | The same setup could not be rebuilt on another machine |
+| `roj.toml` | Sources, skills, tools, preferences, the wiki lookup, advisers, checks, profile, stores, plan review tool, the ask setting | The same setup could not be rebuilt on another machine |
 | `roj.lock` | Exact commit and content hash of each skill | A skill could change without telling you |
 | skill store | Skill files, a collection's tool scripts and the untouched copy of each as installed | Every skill would sit in every host's folder |
 | `playbooks/*.toml` | Named chains of jobs | Multi-step work re-invented each time |
@@ -861,6 +866,7 @@ Each limit is a decision.
    The host's permission prompt is the guard; Roj's checks apply to `roj run` only.
 6. **Roj cannot hear the user.** `approved` is a record the skill writes; the optional terminal confirmation is the strict setting.
 7. **Roj stores no password and types none.**
+   The wiki's token is kept by the tool that searches it.
 8. **Roj installs no hooks and registers skill files only.**
    A skill's own hooks or start rule are not installed.
 9. **Roj cannot detect two skills that give opposite instructions.**
@@ -884,4 +890,7 @@ Each limit is a decision.
     A host marked untested is not promised until a test shows it working; piece 23 holds the tests still owed.
 18. **No skill authoring tooling beyond the starter pack's `skill-creator`.**
     Roj is not a marketplace.
-19. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
+19. **Roj keeps no copy of a wiki** and builds no index or graph of one.
+    It searches live, through a tool the user registered, writes nothing to the wiki, and finds a page by its words, not its meaning.
+    It cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
+20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.

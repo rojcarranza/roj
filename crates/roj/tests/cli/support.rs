@@ -583,55 +583,101 @@ pub fn ledger_file(h: &Home, id: &str) -> PathBuf {
     panic!("no ledger {id}");
 }
 
-/// The folder holding `probe`, a real program (see `probe_program.rs`), and `shim`, a command
-/// that starts it, in the folder cargo keeps for integration tests.
+/// Compiles a program of the tests into `folder` of the one cargo keeps for integration tests,
+/// then lets `lay_out` put a command beside it.
 ///
 /// A runner such as nextest starts every test in its own process, so the build is guarded by a
-/// file lock and skipped when the files are newer than their source: rewriting a program that
-/// another test is running fails on Windows, and fails with "text file busy" on Linux. A new
-/// file is written under another name and renamed, so a reader never sees half of one.
+/// file lock and skipped when the program is newer than what it is made from: rewriting a
+/// program that another test is running fails on Windows, and fails with "text file busy" on
+/// Linux. A new file is written under another name and renamed, so a reader never sees half of
+/// one, and the program comes last, so a build cut short is done again.
+fn built(folder: &str, name: &str, made_from: &[&str], lay_out: impl Fn(&Path, &Path)) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    let lock = std::fs::File::create(dir.join("build.lock")).unwrap();
+    lock.lock().unwrap();
+    let exe = dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let from: Vec<PathBuf> = made_from
+        .iter()
+        .map(|f| Path::new(env!("CARGO_MANIFEST_DIR")).join(f))
+        .collect();
+    let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let fresh = modified(&exe).is_some() && from.iter().all(|f| modified(&exe) >= modified(f));
+    if !fresh {
+        let building = dir.join(format!("{name}-new{}", std::env::consts::EXE_SUFFIX));
+        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+        let status = Std::new(rustc)
+            .args(["--edition", "2021", "-O", "-o"])
+            .arg(&building)
+            .arg(&from[0])
+            .status()
+            .unwrap();
+        assert!(status.success(), "{} did not compile", made_from[0]);
+        lay_out(&dir, &exe);
+        std::fs::rename(&building, &exe).unwrap();
+    }
+    dir
+}
+
+/// Writes a command file under another name, then moves it to its own.
+fn put_command(file: &Path, text: &str) {
+    let writing = file.with_extension("new");
+    std::fs::write(&writing, text).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&writing, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    std::fs::rename(&writing, file).unwrap();
+}
+
+/// The folder holding `probe`, a real program (see `probe_program.rs`), and `shim`, a command
+/// that starts it.
 pub fn probe_dir() -> &'static Path {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("probe");
-        std::fs::create_dir_all(&dir).unwrap();
-        let lock = std::fs::File::create(dir.join("build.lock")).unwrap();
-        lock.lock().unwrap();
-        let exe = dir.join(if cfg!(windows) { "probe.exe" } else { "probe" });
-        let shim = dir.join(if cfg!(windows) { "shim.cmd" } else { "shim" });
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cli/probe_program.rs");
-        let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-        let fresh = |p: &Path| modified(p) >= modified(&source) && modified(p).is_some();
-        if !(fresh(&exe) && fresh(&shim)) {
-            let building = dir.join(if cfg!(windows) {
-                "probe-new.exe"
-            } else {
-                "probe-new"
-            });
-            let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-            let status = Std::new(rustc)
-                .args(["--edition", "2021", "-O", "-o"])
-                .arg(&building)
-                .arg(&source)
-                .status()
-                .unwrap();
-            assert!(status.success(), "the probe program did not compile");
-            std::fs::rename(&building, &exe).unwrap();
-            let text = if cfg!(windows) {
-                format!("@echo off\r\n\"{}\" %*\r\n", exe.display())
-            } else {
-                format!("#!/bin/sh\nexec '{}' \"$@\"\n", exe.display())
-            };
-            let writing = dir.join("shim-new");
-            std::fs::write(&writing, text).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&writing, std::fs::Permissions::from_mode(0o755)).unwrap();
+        built(
+            "probe",
+            "probe",
+            &["tests/cli/probe_program.rs"],
+            |dir, exe| {
+                if cfg!(windows) {
+                    let text = format!("@echo off\r\n\"{}\" %*\r\n", exe.display());
+                    put_command(&dir.join("shim.cmd"), &text);
+                } else {
+                    let text = format!("#!/bin/sh\nexec '{}' \"$@\"\n", exe.display());
+                    put_command(&dir.join("shim"), &text);
+                }
+            },
+        )
+    })
+}
+
+/// The folder to put on the PATH for `confluence`, the wiki tool the lookup tests start (see
+/// `confluence_program.rs`). On Windows it holds what npm puts there: a shell script under the
+/// bare name, which Windows cannot start, beside the `.cmd` it can.
+pub fn wiki_dir() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let made_from = [
+            "tests/cli/confluence_program.rs",
+            "../../fixtures/lookup/wiki/search-hit.txt",
+            "../../fixtures/lookup/wiki/search-miss.txt",
+            "../../fixtures/lookup/wiki/page.md",
+            "../../fixtures/lookup/wiki/page-storage.xml",
+            "../../fixtures/lookup/wiki/info.json",
+        ];
+        let dir = built("wiki", "answers", &made_from, |dir, exe| {
+            let bin = dir.join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            let script = format!("#!/bin/sh\nexec '{}' \"$@\"\n", path_arg(exe));
+            put_command(&bin.join("confluence"), &script);
+            if cfg!(windows) {
+                let text = format!("@echo off\r\n\"{}\" %*\r\n", exe.display());
+                put_command(&bin.join("confluence.cmd"), &text);
             }
-            std::fs::rename(&writing, &shim).unwrap();
-        }
-        dir
+        });
+        dir.join("bin")
     })
 }
 

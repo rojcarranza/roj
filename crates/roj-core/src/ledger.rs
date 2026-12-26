@@ -6,7 +6,9 @@
 use crate::atomic_file;
 use crate::clock;
 use crate::error::{Error, Kind, Result};
-use crate::journal;
+use crate::infinitary;
+use crate::journal::{self, Line};
+use crate::lookup;
 use crate::paths::display;
 use crate::registry::Ctx;
 use serde::{Deserialize, Serialize};
@@ -241,6 +243,44 @@ impl Ledger {
             t: clock::now(),
             reason: reason.map(str::to_string),
         });
+    }
+
+    /// The first journal line of this run, for a command that records it before any load.
+    pub(crate) fn first_line(&self, ctx: &Ctx, profile: &str, host: Option<&str>) -> Line {
+        Line {
+            id: self.id.clone(),
+            seq: 1,
+            t: clock::now(),
+            project: journal::project_id(ctx),
+            host: infinitary::resolve_host(host),
+            profile: profile.to_string(),
+            kind: self.kind.clone(),
+            need: self.words.clone(),
+            playbook: None,
+            mode: self.mode.clone(),
+            skills: Vec::new(),
+            tools: Vec::new(),
+            outcome: "started".into(),
+            lookup: None,
+            note: None,
+        }
+    }
+
+    /// Whether what a tool printed for step `n` is kept. A search for a known fix keeps it only
+    /// while the step runs: once it ended, its titles, links and verdict have taken its place.
+    pub(crate) fn keeps_output(&self, n: usize) -> bool {
+        self.steps
+            .get(n.wrapping_sub(1))
+            .is_some_and(|s| s.job != lookup::KNOWN_FIX || s.state == StepState::Running)
+    }
+
+    /// Drops what a search printed when the run ends before the search did.
+    pub(crate) fn drop_unfinished_search(&mut self) {
+        for (step, proof) in self.steps.iter().zip(&mut self.proofs) {
+            if step.job == lookup::KNOWN_FIX && !step.state.finished() {
+                proof.clear();
+            }
+        }
     }
 
     /// Saves proof for a step, keeping the end of what is too long and saying so.

@@ -154,6 +154,14 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
                         next.skills.push(n.clone());
                     }
                 }
+                // A run that began with a search has a line before its first load, which is the
+                // first command that knows the playbook and, after a skipped search, the host.
+                if next.playbook.is_none() {
+                    next.playbook.clone_from(&args.playbook);
+                }
+                if next.host == "unknown" {
+                    next.host = infinitary::resolve_host(args.host.as_deref());
+                }
                 Ok(next)
             }
             (None, None) => Ok(started(ctx, args, &memory.profile, &names)),
@@ -189,6 +197,7 @@ fn started(ctx: &Ctx, args: &LoadArgs, profile: &str, names: &[String]) -> Line 
         skills: names.to_vec(),
         tools: Vec::new(),
         outcome: "started".into(),
+        lookup: None,
         note: None,
     }
 }

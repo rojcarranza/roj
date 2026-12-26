@@ -174,6 +174,28 @@ fn run_refuses_a_tool_that_acts_outside_this_machine_and_starts_nothing() {
     assert!(client.finish().success());
 }
 
+/// Source: ADR-0046, "the search never starts without its own recorded yes, the MCP mode
+/// included": the tool a lookup names is refused here even when nobody marked it as outside.
+#[test]
+fn run_refuses_the_tool_a_lookup_searches_with_and_starts_nothing() {
+    let h = Home::new();
+    let mark = h.dir.path().join("started");
+    roj_probe(&h)
+        .args(["tool", "add", "probe", "--use", "search the wiki"])
+        .assert()
+        .success();
+    append_machine_config(&h, "\n[lookup]\ntool = \"probe\"\n");
+    let mut client = Client::start(&h, h.dir.path(), Some(&mark));
+    let (failed, refused) = client.tool("run", &json!({"tool": "probe", "args": ["0"]}));
+    assert!(failed);
+    assert_eq!(
+        refused["error"]["message"],
+        "probe acts outside this machine, and a host with no terminal cannot record a yes"
+    );
+    assert!(!mark.exists());
+    assert!(client.finish().success());
+}
+
 /// Source: the brief, "route, load, done": the three calls go through one run.
 #[test]
 fn route_load_and_done_answer_as_the_commands_do() {

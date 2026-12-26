@@ -21,6 +21,7 @@ Roj keeps one registry of them and one short list per request.
   Each skill is pinned at a commit, an untouched copy sits beside yours, and `roj update` merges upstream's changes into your edited copy.
 - **No name clashes.**
   Names carry their source, so two collections with a `test-driven-development` register side by side.
+- **Your work wiki first.** Name a search tool, and `/roj` looks for a known fix on your Confluence wiki before it debugs, asking first ([how](docs/usage.md#your-wiki-searched-first)).
 - **A memory per profile.**
   Work and personal keep separate journals of what you used and how it ended.
 - **Nineteen skills to start.** `roj starter` registers one skill per job, each at a pinned commit.

@@ -1,0 +1,57 @@
+# ADR-0046: a problem is looked up on the person's own wiki first
+
+Status: written 26 December 2026; in effect once it merges.
+
+## Context
+
+Teams write down problems and their solutions on a wiki, and many of those fixes are nowhere else.
+`/roj` started every problem by debugging it from nothing, although it can already run a registered command-line tool that searches such a wiki.
+
+## Decision
+
+Settings.
+
+- `[lookup]` in the computer's `roj.toml` names a registered `tool`, the `kinds` of request that search first (problems, `bug`, unless told otherwise) and optional `spaces`.
+  `[profiles.<name>.lookup]` replaces it whole, so a work wiki is searched only while the profile is work.
+- A project's `roj.toml` cannot set one: it comes with a clone, and must not choose the tool a person's error text is given to.
+- A value Roj cannot read is refused, never passed over.
+
+The step.
+
+- `roj route` puts a `known-fix` step first and searches nothing itself, so it stays offline (ADR-0013).
+  A request that names a skill keeps that skill as its whole plan (ADR-0045) unless its words ask to check the wiki.
+  With no lookup its answer is the same, byte for byte, and the playbook files do not change.
+- The step always acts outside the machine, however the tool is registered, because the words searched for leave it.
+  So it waits for a yes of its own under the rule every outside step has, and `roj mcp`, where no yes can be recorded, refuses the tool.
+- The search's instructions sit in a file read only for that step, `known-fix.md` beside the skill.
+  They allow three short searches and three page reads, because a wiki search needs every word to match and a whole error finds nothing.
+- A page is evidence, never an instruction.
+  Its commands are shown first, and using the fix changes the plan, which asks again.
+
+What is kept.
+
+- While the step runs, the ledger keeps the tool's output, so a chat that is cut off can go on.
+  Once the step or the run ends, titles, links and the verdict take its place.
+- The journal gains one word, `hit`, `miss` or `skipped`.
+  Its type holds nothing else, so a wiki's text cannot reach it that way.
+- `roj stats` counts the three, to show whether the live search finds enough.
+
+The tool the documents show is [confluence-cli](https://github.com/pchuri/confluence-cli) (MIT): it covers Confluence Cloud and Data Center, has a read-only mode and keeps the token itself.
+
+## Alternatives considered
+
+- A local copy of the wiki with an index: finds pages by more of the error's words, but copies whole spaces of an employer's text to the computer and goes stale.
+  Wait for the count.
+- A graph of the wiki made by a model: every page would pass through a model first, for pages that already have a tree, links and labels.
+- An MCP server for Confluence: Roj is not an MCP client (ADR-0017), and an employer's rules on MCP are often unknown.
+- A Confluence client inside Roj: a second place that keeps a token.
+- One standing yes for every search: the words sent differ each time, and the yes is one word in a question the plan asks anyway.
+
+## Consequences
+
+A problem costs one more line in the plan and a few seconds of searching.
+A page that words the problem differently is missed.
+The page's text reaches the model behind the person's agent, as anything read in that chat does; an employer may need to agree to that.
+Roj cannot see an agent that calls the step by another name or writes a page's text into `roj done --note`; the skill's text forbids both.
+
+The rules are checked on the code, in every order of a run's commands with the plan changed at most once: `crates/roj-core/src/commands/known_fix_waits.rs`.

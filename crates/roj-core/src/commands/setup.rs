@@ -173,7 +173,10 @@ enum Target {
         skill_file: std::path::PathBuf,
         skill: String,
         skill_plan: Write,
-        crew: Option<(std::path::PathBuf, String, Write)>,
+        /// The files that go with the skill, each with its text: the search instructions and,
+        /// where the host has one, the crew agent.
+        beside: Vec<(PathBuf, String, Write)>,
+        crew_file: Option<PathBuf>,
         /// An earlier host in this run already writes this folder, so this one writes nothing.
         shared_with: Option<&'static str>,
     },
@@ -193,6 +196,7 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
     let roj = std::env::current_exe().map_err(|e| Error::io("Roj's own program", &e))?;
     let skill = host::skill_text(&roj);
     let crew = host::crew_text();
+    let known_fix = host::known_fix_text();
     let mut plans: Vec<HostPlan> = Vec::new();
     let chosen = chosen_hosts(args, home)?;
     if args.dir.is_some() && !chosen.iter().any(|h| h.via == Via::Upload) {
@@ -257,20 +261,22 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
             _ => None,
         });
         let skill_plan = host::plan_write(&skill_file, &skill)?;
-        let crew = match h.crew_path(home) {
-            Some(f) => {
-                let plan = host::plan_write(&f, &crew)?;
-                Some((f, crew.clone(), plan))
-            }
-            None => None,
-        };
+        let crew_file = h.crew_path(home);
+        let mut beside = Vec::new();
+        for (file, text) in std::iter::once((host::known_fix_file(&skill_file), &known_fix))
+            .chain(crew_file.clone().map(|f| (f, &crew)))
+        {
+            let plan = host::plan_write(&file, text)?;
+            beside.push((file, text.clone(), plan));
+        }
         plans.push(HostPlan {
             host: h,
             target: Target::Folder {
                 skill_file,
                 skill: skill.clone(),
                 skill_plan,
-                crew,
+                beside,
+                crew_file,
                 shared_with,
             },
         });
@@ -286,7 +292,8 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                 skill_file,
                 skill,
                 skill_plan,
-                crew,
+                beside,
+                crew_file,
                 shared_with,
             } => {
                 let mut written = label(*skill_plan);
@@ -294,9 +301,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     if *skill_plan != Write::Same {
                         atomic_file::write_atomic(skill_file, skill)?;
                     }
-                    if let Some((f, text, plan)) = crew
-                        && *plan != Write::Same
-                    {
+                    for (f, text, plan) in beside.iter().filter(|b| b.2 != Write::Same) {
                         atomic_file::write_atomic(f, text)?;
                         if written == "unchanged" {
                             written = label(*plan);
@@ -310,7 +315,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     via: "folder",
                     skill: Some(display(skill_file)),
                     mcp_config: None,
-                    crew_file: crew.as_ref().map(|(f, _, _)| display(f)),
+                    crew_file: crew_file.as_deref().map(display),
                     shared_with: *shared_with,
                     written,
                     steps: Vec::new(),

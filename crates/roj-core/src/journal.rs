@@ -8,6 +8,7 @@ use crate::atomic_file;
 use crate::clock;
 use crate::error::{Error, Kind, Result};
 use crate::forgotten::{self, Rule};
+use crate::lookup::Verdict;
 use crate::paths::display;
 use crate::profile::{Memory, StoreKind};
 use crate::registry::Ctx;
@@ -40,6 +41,9 @@ pub(crate) struct Line {
     pub tools: Vec<ToolUse>,
     /// `started` while the run is open, then `done`, `partial` or `dropped`.
     pub outcome: String,
+    /// How the search for a known fix ended; one word, never what the wiki said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<Verdict>,
     /// The words given to `roj done --note`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -214,6 +218,29 @@ impl Journal {
     /// Whether this machine's own file has a line for the run, the file `append` continues.
     pub(crate) fn has_own_run(&self, id: &str) -> Result<bool> {
         Ok(self.latest_in_own(id)?.is_some())
+    }
+
+    /// Records how a run's search for a known fix ended, on the run's line or, for a run that
+    /// has none yet, on `first`. The same verdict again writes nothing, so a step command that
+    /// was cut short between the ledger and the journal can be given again.
+    pub(crate) fn record_lookup(&self, first: Line, verdict: Verdict) -> Result<()> {
+        let id = first.id.clone();
+        if self
+            .latest_in_own(&id)?
+            .is_some_and(|l| l.lookup == Some(verdict))
+        {
+            return Ok(());
+        }
+        self.append(Some(&id), |previous| {
+            let mut line = previous.map_or(first, |prev| Line {
+                seq: prev.seq + 1,
+                t: clock::now(),
+                ..prev.clone()
+            });
+            line.lookup = Some(verdict);
+            Ok(line)
+        })?;
+        Ok(())
     }
 
     /// The newest snapshot of `id` in this machine's own file.
@@ -488,6 +515,7 @@ mod tests {
             skills: vec![],
             tools: vec![],
             outcome: outcome.into(),
+            lookup: None,
             note: None,
         }
     }
