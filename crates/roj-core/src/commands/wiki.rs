@@ -1,6 +1,7 @@
 //! `roj wiki add`, `update`, `list`, `remove`, `search` and `read` (tech spec, `roj wiki`;
-//! ADR-0047). A wiki is a folder the person owns: Roj reads it and never writes in it.
-//! Only a copy of a Confluence space holds a file of Roj's, its search lines (ADR-0048).
+//! ADR-0047). A wiki is a folder the person owns, which Roj reads and never writes in, or a
+//! Confluence space, which `update` copies (ADR-0049). Only a copy holds a file of Roj's, its
+//! search lines (ADR-0048).
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
@@ -12,16 +13,29 @@ use crate::registry::Ctx;
 use crate::search_lines;
 use crate::skill::ensure_clean_name;
 use crate::view::{Cell, Mark, Row, View, friendly_date, friendly_path, plural};
-use crate::wiki::{self, Opened, Wiki, WikiPages};
+use crate::wiki::{self, Opened, Wiki, WikiOffer, WikiPages};
+use crate::wiki_copy::{self, Outcome, Source};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 pub struct WikiAddArgs {
     pub name: String,
-    pub folder: PathBuf,
+    pub from: WikiFrom,
 }
 
-/// Names a folder as a wiki of the current profile, and reads its pages.
+/// Where a wiki's pages come from.
+pub enum WikiFrom {
+    Folder(PathBuf),
+    Space {
+        key: String,
+        repo: String,
+        /// The registered tool that reads the wiki; the lookup's when left out.
+        tool: Option<String>,
+    },
+}
+
+/// Names a folder or a space as a wiki of the current profile. A folder's pages are read, and a
+/// space is copied only by `roj wiki update`.
 pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
     if ensure_clean_name(&args.name).is_err() {
         return Err(
@@ -29,19 +43,29 @@ pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
                 .next("use letters, digits and dashes, such as notes"),
         );
     }
-    let folder = atomic_file::canonicalize(&args.folder)?;
-    if !folder.is_dir() {
-        return Err(
-            Error::new(Kind::Usage, format!("{} is not a folder", display(&folder)))
-                .next("name the folder that holds the Markdown files"),
-        );
-    }
-    let wiki = Wiki {
-        name: args.name.clone(),
-        folder: display(&folder),
-        copy: false,
-    };
     let profile = profile::current(ctx)?;
+    let wiki = match &args.from {
+        WikiFrom::Folder(folder) => {
+            let folder = atomic_file::canonicalize(folder)?;
+            if !folder.is_dir() {
+                return Err(Error::new(
+                    Kind::Usage,
+                    format!("{} is not a folder", display(&folder)),
+                )
+                .next("name the folder that holds the Markdown files"));
+            }
+            Wiki {
+                name: args.name.clone(),
+                folder: display(&folder),
+                copy: None,
+            }
+        }
+        WikiFrom::Space { key, repo, tool } => Wiki {
+            name: args.name.clone(),
+            folder: String::new(),
+            copy: Some(source(ctx, &profile, key, repo, tool.as_deref())?),
+        },
+    };
     let _registry = ctx.registry_lock()?;
     let mut manifest = Manifest::load(&ctx.machine().manifest)?;
     let old = manifest
@@ -51,20 +75,56 @@ pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
     if let Some(old) = old.as_ref().filter(|w| w.folder != wiki.folder) {
         return Err(Error::new(
             Kind::Conflict,
-            format!("wiki {} is already the folder {}", old.name, old.folder),
+            match &old.copy {
+                None => format!("wiki {} is already the folder {}", old.name, old.folder),
+                Some(c) => format!("wiki {} is already a copy of space {}", old.name, c.space),
+            },
         )
         .next(format!("roj wiki remove {}, then add it again", old.name)));
     }
     // Read before it is saved, so a folder that cannot be read never becomes a setting.
-    let opened = wiki::open(ctx, &profile, old.as_ref().unwrap_or(&wiki), false)?;
+    let row = match &wiki.copy {
+        None => WikiRow::of(&wiki::open(ctx, &profile, &wiki, false)?),
+        Some(_) => WikiRow::read(ctx, &profile, wiki.clone()),
+    };
     if old.is_none() {
         manifest.put_wiki(&profile, &wiki)?;
         manifest.save()?;
     }
     Ok(WikiAddResult {
-        row: WikiRow::of(&opened),
+        row,
         profile,
         already: old.is_some(),
+    })
+}
+
+/// The settings of a space to copy, once each of them can be used.
+fn source(ctx: &Ctx, profile: &str, key: &str, repo: &str, tool: Option<&str>) -> Result<Source> {
+    let usage = |why: String| Error::new(Kind::Usage, why);
+    if let Some(why) = wiki_copy::space_problem(key) {
+        return Err(usage(why).next("name a team's space by its key"));
+    }
+    if let Some(why) = wiki_copy::address_problem(repo) {
+        return Err(usage(why).next("--repo https://<host>/<your private, empty repository>"));
+    }
+    let tool = match tool {
+        Some(tool) => tool.to_string(),
+        None => {
+            crate::lookup::of_profile(ctx, profile)?
+                .ok_or_else(|| {
+                    usage("no tool is named that reads the wiki".into())
+                        .next("--tool confluence, once it is registered with roj tool add")
+                })?
+                .tool
+        }
+    };
+    let tool = wiki_copy::wiki_tool(ctx, &tool)?.name;
+    Ok(Source {
+        tool,
+        space: key.to_string(),
+        repo: repo.to_string(),
+        offer_after_days: wiki_copy::OFFER_AFTER,
+        stop_after_days: wiki_copy::STOP_AFTER,
     })
 }
 
@@ -72,7 +132,16 @@ pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
 #[derive(Debug, Serialize)]
 pub struct WikiRow {
     pub name: String,
+    /// Empty for a space that was not copied yet.
     pub folder: String,
+    /// The Confluence space it is a copy of, and the day it was last copied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copied: Option<String>,
+    /// What to do about a copy that is old or missing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offer: Option<WikiOffer>,
     pub pages: usize,
     pub sections: usize,
     /// How many pages have a search line written for them as they are now.
@@ -88,6 +157,9 @@ impl WikiRow {
         WikiRow {
             name: opened.wiki.name.clone(),
             folder: opened.wiki.folder.clone(),
+            space: opened.wiki.copy.as_ref().map(|c| c.space.clone()),
+            copied: None,
+            offer: None,
             pages: opened.index.pages().count(),
             sections: opened.index.pages().map(roj_wiki::Page::sections).sum(),
             lines: opened.index.pages().count() - opened.lines_due(),
@@ -102,6 +174,33 @@ impl WikiRow {
                 .as_ref()
                 .map(|why| format!("its index was not kept: {why}"))
                 .or_else(|| opened.lines_problem.clone()),
+        }
+    }
+
+    /// The wiki as it is now, a copy with its age.
+    fn read(ctx: &Ctx, profile: &str, wiki: Wiki) -> WikiRow {
+        let held = wiki::held(ctx, profile, &wiki);
+        let offer = WikiOffer::of(&wiki, held.as_ref());
+        let row = if wiki.copy.is_some() && held.is_none() {
+            WikiRow::unread(wiki, None)
+        } else {
+            wiki::open(ctx, profile, &wiki, false).map_or_else(
+                |e| WikiRow::unread(wiki, Some(e.message)),
+                |o| WikiRow::of(&o),
+            )
+        };
+        WikiRow {
+            copied: held.map(|h| h.day()),
+            offer,
+            ..row
+        }
+    }
+
+    fn where_from(&self) -> String {
+        match (&self.space, &self.copied) {
+            (None, _) => self.folder.clone(),
+            (Some(s), Some(day)) => format!("space {s}, copied {day}"),
+            (Some(s), None) => format!("space {s}, not copied yet"),
         }
     }
 
@@ -120,8 +219,17 @@ impl WikiRow {
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
             "  {}  {}  pages: {}  sections: {}  search lines: {}",
-            self.name, self.folder, self.pages, self.sections, self.lines
+            self.name,
+            self.where_from(),
+            self.pages,
+            self.sections,
+            self.lines
         )];
+        lines.extend(
+            self.offer
+                .iter()
+                .map(|o| format!("    offer: {}", o.command())),
+        );
         lines.extend(self.problem.iter().map(|p| format!("    problem: {p}")));
         lines.extend(self.skipped.iter().map(|s| format!("    skipped {s}")));
         lines
@@ -129,16 +237,21 @@ impl WikiRow {
 
     fn row(&self) -> Row {
         let mut detail: Vec<String> = self.problem.iter().cloned().collect();
+        detail.extend(self.offer.iter().map(WikiOffer::command));
         detail.extend(self.skipped.iter().map(|s| format!("skipped {s}")));
         Row::new(vec![
-            Cell::Mark(if self.problem.is_some() {
+            Cell::Mark(if self.problem.is_some() || self.offer.is_some() {
                 Mark::Attention
             } else {
                 Mark::Ok
             }),
             Cell::name(self.name.clone()),
             Cell::name(self.counted()),
-            Cell::dim(friendly_path(&self.folder)),
+            Cell::dim(if self.space.is_some() {
+                self.where_from()
+            } else {
+                friendly_path(&self.folder)
+            }),
         ])
         .detail(detail)
     }
@@ -178,8 +291,13 @@ impl Report for WikiAddResult {
         );
         v.table(vec![self.row.row()]);
         v.context(format!(
-            "profile {} · its files are only read",
-            self.profile
+            "profile {} · {}",
+            self.profile,
+            if self.row.space.is_some() {
+                "the wiki is only read"
+            } else {
+                "its files are only read"
+            }
         ));
         if self.wants_lines() {
             v.paragraph(format!("In your AI: {ASK_FOR_LINES}"));
@@ -208,7 +326,9 @@ impl Report for WikiAddResult {
     }
 
     fn next(&self) -> Option<String> {
-        Some(if self.row.pages == 0 {
+        Some(if let Some(offer) = &self.row.offer {
+            offer.command()
+        } else if self.row.pages == 0 {
             format!("put .md files in {}", self.row.folder)
         } else {
             "roj wiki search \"<a problem>\"".into()
@@ -221,24 +341,24 @@ pub fn wiki_list(ctx: &Ctx) -> Result<WikiListResult> {
     let profile = profile::current(ctx)?;
     let wikis = wiki::of_profile(ctx, &profile)?
         .into_iter()
-        .map(|w| {
-            wiki::open(ctx, &profile, &w, false)
-                .map_or_else(|e| WikiRow::unread(w, e.message), |o| WikiRow::of(&o))
-        })
+        .map(|w| WikiRow::read(ctx, &profile, w))
         .collect();
     Ok(WikiListResult { profile, wikis })
 }
 
 impl WikiRow {
-    fn unread(wiki: Wiki, why: String) -> WikiRow {
+    fn unread(wiki: Wiki, why: Option<String>) -> WikiRow {
         WikiRow {
             name: wiki.name,
             folder: wiki.folder,
+            space: wiki.copy.map(|c| c.space),
+            copied: None,
+            offer: None,
             pages: 0,
             sections: 0,
             lines: 0,
             skipped: Vec::new(),
-            problem: Some(why),
+            problem: why,
         }
     }
 }
@@ -311,8 +431,9 @@ pub(crate) fn named(ctx: &Ctx, profile: &str, name: &str) -> Result<Wiki> {
         })
 }
 
-/// Reads every page of one wiki, or of all, again. A search already reads the files whose size
-/// or time changed; this is for one that changed and kept both.
+/// Reads every page of one wiki, or of all, again, and copies a space first. A search already
+/// reads the files whose size or time changed; for a folder this is for one that changed and
+/// kept both.
 pub fn wiki_update(ctx: &Ctx, name: Option<&str>) -> Result<WikiUpdateResult> {
     let profile = profile::current(ctx)?;
     let wikis = match name {
@@ -324,12 +445,29 @@ pub fn wiki_update(ctx: &Ctx, name: Option<&str>) -> Result<WikiUpdateResult> {
     }
     let mut updated = Vec::new();
     for w in &wikis {
-        let opened = wiki::open(ctx, &profile, w, true)?;
-        updated.push(WikiUpdated {
-            added: opened.changes.added,
-            changed: opened.changes.changed,
-            removed: opened.changes.removed,
-            row: WikiRow::of(&opened),
+        updated.push(match &w.copy {
+            None => {
+                let opened = wiki::open(ctx, &profile, w, true)?;
+                WikiUpdated {
+                    added: opened.changes.added,
+                    changed: opened.changes.changed,
+                    removed: opened.changes.removed,
+                    row: WikiRow::of(&opened),
+                    copy: None,
+                }
+            }
+            Some(source) => {
+                let done = wiki_copy::update(ctx, &profile, &w.name, source)?;
+                // Its index is made now, so the first search does not wait for it.
+                let now = named(ctx, &profile, &w.name)?;
+                WikiUpdated {
+                    added: done.added,
+                    changed: done.changed,
+                    removed: done.removed,
+                    row: WikiRow::read(ctx, &profile, now),
+                    copy: Some(WikiCopied::of(done)),
+                }
+            }
         });
     }
     Ok(WikiUpdateResult {
@@ -345,6 +483,54 @@ pub struct WikiUpdated {
     pub added: usize,
     pub changed: usize,
     pub removed: usize,
+    /// What copying a space left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy: Option<WikiCopied>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiCopied {
+    /// How many pages' text was read from the wiki.
+    pub read: usize,
+    /// Pages with a read restriction, their own or from a page above.
+    pub restricted: usize,
+    /// Pages whose restriction the wiki did not say.
+    pub unknown: usize,
+    /// Titles of the pages in which a secret was found.
+    pub secrets: Vec<String>,
+    /// Titles of the pages that could not be written, each with the reason.
+    pub unreadable: Vec<String>,
+}
+
+impl WikiCopied {
+    fn of(done: Outcome) -> WikiCopied {
+        WikiCopied {
+            read: done.read,
+            restricted: done.restricted,
+            unknown: done.unknown,
+            secrets: done.secrets,
+            unreadable: done.unreadable,
+        }
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!("read from the wiki: {}", self.read)];
+        if self.restricted > 0 {
+            lines.push(format!("left out, restricted: {}", self.restricted));
+        }
+        if self.unknown > 0 {
+            lines.push(format!(
+                "left out, the wiki did not say who may read it: {}",
+                self.unknown
+            ));
+        }
+        let titled = |why: &str, titles: &[String]| -> Vec<String> {
+            titles.iter().map(|t| format!("{why}: {t}")).collect()
+        };
+        lines.extend(titled("left out, it may hold a secret", &self.secrets));
+        lines.extend(titled("left out", &self.unreadable));
+        lines
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -374,6 +560,7 @@ impl Report for WikiUpdateResult {
                 .iter()
                 .map(|w| {
                     let mut detail = vec![w.changes()];
+                    detail.extend(w.copy.iter().flat_map(WikiCopied::lines));
                     detail.extend(w.row.problem.clone());
                     detail.extend(w.row.skipped.iter().map(|s| format!("skipped {s}")));
                     Row::new(vec![
@@ -396,17 +583,23 @@ impl Report for WikiUpdateResult {
         for w in &self.wikis {
             lines.extend(w.row.lines());
             lines.push(format!("    {}", w.changes()));
+            let copied = w.copy.iter().flat_map(WikiCopied::lines);
+            lines.extend(copied.map(|l| format!("    {l}")));
         }
         lines
     }
 }
 
-/// Forgets a wiki: its setting, its index and the search lines kept beside it. The folder stays
-/// as it is, with the lines of a copy in it.
+/// Forgets a wiki: its setting, its index, the search lines kept beside it and a space's copy on
+/// this computer. A folder and a repository are the person's and stay.
 pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
     let profile = profile::current(ctx)?;
     let _registry = ctx.registry_lock()?;
     let wiki = named(ctx, &profile, name)?;
+    // Deleted first: a setting that is gone would leave a copy nobody finds.
+    if wiki.copy.is_some() {
+        wiki_copy::remove(ctx, &profile, name)?;
+    }
     let mut manifest = Manifest::load(&ctx.machine().manifest)?;
     manifest.remove_wiki(&profile, name)?;
     manifest.save()?;
@@ -415,7 +608,7 @@ pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
         atomic_file::remove_file(&index)?;
     }
     let mut lines_removed = false;
-    if !wiki.copy {
+    if wiki.copy.is_none() {
         let _lines = search_lines::lock(ctx)?;
         let lines = search_lines::file(ctx, &profile, &wiki);
         if lines.exists() {
@@ -425,7 +618,7 @@ pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
     }
     Ok(WikiRemoveResult {
         removed: wiki.name,
-        folder: wiki.folder,
+        kept: wiki.copy.map_or(wiki.folder, |c| c.repo),
         profile,
         lines_removed,
     })
@@ -434,7 +627,9 @@ pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
 #[derive(Debug, Serialize)]
 pub struct WikiRemoveResult {
     pub removed: String,
-    pub folder: String,
+    /// The person's own folder, or the repository of a copy.
+    #[serde(rename = "folder")]
+    pub kept: String,
     pub profile: String,
     /// It had search lines, which went with it.
     pub lines_removed: bool,
@@ -455,7 +650,7 @@ impl Report for WikiRemoveResult {
         v.answer(Mark::Ok, format!("Removed wiki {}", self.removed))
             .context(format!(
                 "{} is untouched{}",
-                friendly_path(&self.folder),
+                friendly_path(&self.kept),
                 self.lines_too()
             ));
     }
@@ -465,7 +660,7 @@ impl Report for WikiRemoveResult {
             "removed wiki: {}  profile: {}  {} is untouched{}",
             self.removed,
             self.profile,
-            self.folder,
+            self.kept,
             self.lines_too()
         )]
     }
@@ -489,8 +684,15 @@ pub fn wiki_search(ctx: &Ctx, args: &WikiSearchArgs) -> Result<WikiSearchResult>
     }
     let found = wiki::find(ctx, &profile, &args.need, &args.words)?;
     if found.wikis.is_empty() {
-        return Err(Error::new(Kind::NotFound, found.problems.join("; "))
-            .next("bring the folder back, or roj wiki remove <name>"));
+        // A copy that is too old or missing has one way out, and a folder that is gone another.
+        return Err(match found.offers.first() {
+            Some(offer) if found.problems.is_empty() => {
+                let said: Vec<String> = found.offers.iter().map(WikiOffer::said).collect();
+                Error::new(Kind::State, said.join("; ")).next(offer.command())
+            }
+            _ => Error::new(Kind::NotFound, found.problems.join("; "))
+                .next("bring the folder back, or roj wiki remove <name>"),
+        });
     }
     Ok(WikiSearchResult { profile, found })
 }

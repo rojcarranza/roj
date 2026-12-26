@@ -50,6 +50,7 @@ mod typed;
 mod usage;
 mod view;
 mod wiki;
+mod wiki_copy;
 
 pub use allow::Allowed;
 pub use ask::Ask;
@@ -111,9 +112,9 @@ pub use commands::update::undo::{KeptCopy, UpdateUndoResult, update_undo};
 pub use commands::update::{UpdateArgs, update};
 pub use commands::version::{VersionResult, version};
 pub use commands::wiki::{
-    WikiAddArgs, WikiAddResult, WikiListResult, WikiReadArgs, WikiReadResult, WikiRemoveResult,
-    WikiRow, WikiSearchArgs, WikiSearchResult, WikiUpdateResult, wiki_add, wiki_list, wiki_read,
-    wiki_remove, wiki_search, wiki_update,
+    WikiAddArgs, WikiAddResult, WikiCopied, WikiFrom, WikiListResult, WikiReadArgs, WikiReadResult,
+    WikiRemoveResult, WikiRow, WikiSearchArgs, WikiSearchResult, WikiUpdateResult, wiki_add,
+    wiki_list, wiki_read, wiki_remove, wiki_search, wiki_update,
 };
 pub use commands::wiki_lines::{
     DuePage, RefusedLine, WikiLinesNextArgs, WikiLinesNextResult, WikiLinesSaveResult,
@@ -133,4 +134,4 @@ pub use tool::ToolKind;
 pub use typed::as_typed;
 pub use usage::{Lookups, WikiUses};
 pub use view::{Cell, Color, Line, Mark, Row, Span, Style, View, error_lines, plain};
-pub use wiki::{WikiHit, WikiPages};
+pub use wiki::{CopiedPage, WikiHit, WikiOffer, WikiPages};

@@ -17,7 +17,7 @@ const IN_A_COPY: &str = "search-lines.jsonl";
 /// folder. A copy is Roj's to fill, and its lines go where the copy goes. No wiki's index can
 /// have the name of another's lines: an index always ends in `.jsonl`.
 pub(crate) fn file(ctx: &Ctx, profile: &str, wiki: &Wiki) -> PathBuf {
-    if wiki.copy {
+    if wiki.copy.is_some() {
         Path::new(&wiki.folder).join(IN_A_COPY)
     } else {
         let folder = ctx.dirs.data.join("wiki").join(profile);
@@ -29,7 +29,7 @@ pub(crate) fn file(ctx: &Ctx, profile: &str, wiki: &Wiki) -> PathBuf {
 /// others may write to, and theirs could lead to any file of this computer.
 pub(crate) fn read(ctx: &Ctx, profile: &str, wiki: &Wiki) -> Result<String> {
     let file = file(ctx, profile, wiki);
-    if wiki.copy && file.is_symlink() {
+    if wiki.copy.is_some() && file.is_symlink() {
         let why = format!("{} is a link, and links are not followed", display(&file));
         return Err(Error::new(Kind::Refused, why));
     }

@@ -1,0 +1,97 @@
+{
+ "id": "4588986",
+ "type": "page",
+ "status": "current",
+ "title": "OutOfMemoryError",
+ "space": {
+  "id": 2686985,
+  "key": "MAVEN",
+  "name": "Apache Maven",
+  "status": "current",
+  "type": "global",
+  "creationDate": "2009-08-05T19:28:53.000Z",
+  "lastModificationDate": "2009-08-14T05:45:15.000Z",
+  "_links": {
+   "webui": "/spaces/MAVEN/overview"
+  }
+ },
+ "version": {
+  "when": "2011-08-02T05:16:03.000Z",
+  "message": "Migrated to Confluence 5.3",
+  "number": 10,
+  "minorEdit": false,
+  "hidden": false,
+  "_links": {}
+ },
+ "ancestors": [
+  {
+   "id": "2329841",
+   "type": "page",
+   "status": "current",
+   "title": "Index",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/2329841/Index"
+   }
+  },
+  {
+   "id": "2853526",
+   "type": "page",
+   "status": "current",
+   "title": "Maven 3.x",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/2853526/Maven+3.x"
+   }
+  },
+  {
+   "id": "4588981",
+   "type": "page",
+   "status": "current",
+   "title": "Errors and Solutions",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/4588981/Errors+and+Solutions"
+   }
+  }
+ ],
+ "body": {
+  "storage": {
+   "value": "<p>Well, this error signals that the JVM running Maven has run out of memory. This could have various causes, e.g.</p>\n<ol>\n\t<li>You are building a very big multi-module project, each module requires a certain amount of memory so with increasing number of modules the amount of required memory increases as well until the JVM finally runs out of &quot;Java heap space&quot;.</li>\n\t<li>You are using some plugins that perform memory-intensive operations like analyzing the class files of all project dependencies.</li>\n\t<li>You are using the Maven Compiler Plugin with the option <a href=\"http://maven.apache.org/plugins/maven-compiler-plugin/compile-mojo.html#fork\">fork=false</a> (default) and your project has a lot of source files to compile. When using the Java compiler in embedded mode, each compiled class will consume heap memory and depending on the JDK being used this memory is not subject to gargabe collection, i.e. the memory allocated for the compiled classes will not be freed. The resultant error message typically says &quot;PermGen space&quot;.</li>\n</ol>\n\n\n<p>Fixing this error is usually just a matter of assigning more memory to the JVM. If you run from the command line, this can be done by means of the environment variable <code>MAVEN_OPTS</code>. This variable can be used to specify options for the JVM itself. In case of &quot;Java heap space&quot;, the option of interest is <code>-Xmx</code>, in case of &quot;PermGen space&quot; it's usually <code>-XX:MaxPermSize</code>. For example, on Windows you would use</p>\n<ac:structured-macro ac:macro-id=\"32b62fb4-dc4a-4f39-a528-2542bd5ab6a0\" ac:name=\"noformat\" ac:schema-version=\"1\"><ac:plain-text-body><![CDATA[\nset MAVEN_OPTS=-Xmx512m -XX:MaxPermSize=128m\n]]></ac:plain-text-body></ac:structured-macro>\n<p>or on a Unix-like system</p>\n<ac:structured-macro ac:macro-id=\"cdf2d773-48b0-4f23-8f9e-fd5125db4584\" ac:name=\"noformat\" ac:schema-version=\"1\"><ac:plain-text-body><![CDATA[\nexport MAVEN_OPTS=\"-Xmx512m -XX:MaxPermSize=128m\"\n]]></ac:plain-text-body></ac:structured-macro>\n<p>For the special case of the Maven Compiler Plugin, you also have the option to configure the plugin to use <code>fork=true</code>.</p>",
+   "representation": "storage"
+  }
+ },
+ "metadata": {
+  "labels": {
+   "results": [],
+   "start": 0,
+   "limit": 200,
+   "size": 0,
+   "_links": {}
+  }
+ },
+ "restrictions": {
+  "read": {
+   "operation": "read",
+   "restrictions": {
+    "user": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    },
+    "group": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    }
+   },
+   "_links": {}
+  },
+  "_links": {}
+ },
+ "_links": {
+  "webui": "/spaces/MAVEN/pages/4588986/OutOfMemoryError",
+  "collection": "/rest/api/content",
+  "base": "https://cwiki.apache.org/confluence",
+  "context": "/confluence"
+ }
+}

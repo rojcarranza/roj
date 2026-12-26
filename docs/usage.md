@@ -255,6 +255,50 @@ After that it only ever covers new and changed pages, and offers so at the end o
 With a lookup set too ([above](#your-wiki-searched-first)), your own pages come first and the live search stays a step of the plan.
 The search works best in English: words in other languages match only as they are written.
 
+## A copy of your Confluence space
+
+Roj can keep the text of one Confluence space in a private Git repository of yours and on your computer.
+`/roj` then searches it as it searches [your own documentation](#your-own-documentation), before the live wiki and without sending a word of the problem.
+Where an employer owns the wiki, ask them first: its text goes into that repository, and a page that is opened reaches the AI model behind your agent.
+
+1. Connect the wiki as in [steps 1 to 3 above](#your-wiki-searched-first); step 4 is optional and lets `/roj` check a page that fits against the live one.
+2. Install [gitleaks](https://github.com/gitleaks/gitleaks), which looks for passwords and tokens before anything is saved.
+   Without it nothing is copied.
+3. Make an empty, private repository for this copy alone, for example on Bitbucket, without a first file.
+   Run `git ls-remote <its address>` once, so that Git has its sign-in; push nothing to it.
+   Its settings must let you rewrite the history of `main`, because each update replaces the one commit.
+4. Name the space and the repository, then copy:
+
+   ```sh
+   roj wiki add team --space OPS --repo https://bitbucket.org/you/wiki-copy.git --profile work
+   roj wiki update team --profile work
+   ```
+
+   A space is named by its key, the short word after `/spaces/` or `/display/` in a page's address.
+
+An update reads the list of pages and the text of the ones that changed, and says what it added, changed, removed and left out.
+
+- **Copied:** each page's text with its code blocks, title, link, version, day of its last change and labels.
+- **Never copied:** a page with a read restriction, its own or from a page above, or one the wiki does not say it about; pictures, attachments, comments, older versions, author names and personal spaces.
+  E-mail addresses in the text are replaced by `[e-mail address]`, and so is anything that looks like one, such as `user@host.example.com` in a command.
+  A name that someone typed into a page stays.
+- **Secrets:** a page in which `gitleaks` finds something is left out, and you see its title.
+  It cannot know every secret: look at the copy before you share the repository with anyone.
+- **All or nothing:** when a request fails, the sign-in has ended or the list of pages is not whole, both copies stay as they were.
+- Roj writes only to a repository that is empty or already holds this copy, and never to one that answers without a sign-in.
+  It uses the sign-ins your wiki tool and Git already have, and keeps none.
+- The server may keep replaced commits for a while, until it cleans up.
+- After 7 days `/roj` offers an update, and after 45 it stops using the copy.
+  Change either in `roj.toml`, under the wiki's table, with `offer_after_days` and `stop_after_days`.
+- On another computer, give the same `roj wiki add` and `roj wiki update`: it starts from the copy in the repository.
+- `roj doctor` names a missing `gitleaks`, an old copy and the reason the last update failed.
+- `roj wiki remove team` deletes the copy on this computer; you delete the repository yourself.
+
+To try it without a wiki of your own, set the variables for Apache's public one [above](#your-wiki-searched-first), take `--space MAVEN` and use a local repository: `git init --bare ~/copy.git` and `--repo ~/copy.git`.
+
+It was tried on Confluence Data Center.
+For Confluence Cloud the requests follow Atlassian's published interface and were not tried on a real site.
+
 ## Runs, checks and handoff
 
 `/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
@@ -293,4 +337,5 @@ A journal kept in the project takes only the runs that project planned, since ev
 - The store (`~/.local/share/roj` on Linux and macOS, `%LOCALAPPDATA%/roj` on Windows) holds both copies of each skill.
 - `wiki/` in the data folder holds the index of each folder you named with `roj wiki add`, and its search lines.
   The index is made again when it is missing; the lines are not.
+- `wiki-copies/` in the data folder holds the copies of Confluence spaces, each with its search lines.
 - `ROJ_HOME` replaces both folders, which tests use for a scratch home.

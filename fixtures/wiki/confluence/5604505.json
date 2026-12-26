@@ -1,0 +1,97 @@
+{
+ "id": "5604505",
+ "type": "page",
+ "status": "current",
+ "title": "LifecyclePhaseNotFoundException",
+ "space": {
+  "id": 2686985,
+  "key": "MAVEN",
+  "name": "Apache Maven",
+  "status": "current",
+  "type": "global",
+  "creationDate": "2009-08-05T19:28:53.000Z",
+  "lastModificationDate": "2009-08-14T05:45:15.000Z",
+  "_links": {
+   "webui": "/spaces/MAVEN/overview"
+  }
+ },
+ "version": {
+  "when": "2009-11-04T11:55:17.000Z",
+  "message": "Migrated to Confluence 5.3",
+  "number": 3,
+  "minorEdit": false,
+  "hidden": false,
+  "_links": {}
+ },
+ "ancestors": [
+  {
+   "id": "2329841",
+   "type": "page",
+   "status": "current",
+   "title": "Index",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/2329841/Index"
+   }
+  },
+  {
+   "id": "2853526",
+   "type": "page",
+   "status": "current",
+   "title": "Maven 3.x",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/2853526/Maven+3.x"
+   }
+  },
+  {
+   "id": "4588981",
+   "type": "page",
+   "status": "current",
+   "title": "Errors and Solutions",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/4588981/Errors+and+Solutions"
+   }
+  }
+ ],
+ "body": {
+  "storage": {
+   "value": "<p>This error is generated if you try to invoke a build command that Maven does not understand. In general, you have the following options to perform build steps:</p>\n\n<ol>\n\t<li>Invoke a lifecycle phase, e.g.\n<ac:structured-macro ac:macro-id=\"d3ea3bfe-dbe3-46f3-8274-594773c72ccf\" ac:name=\"noformat\" ac:schema-version=\"1\"><ac:plain-text-body><![CDATA[\nmvn install\n]]></ac:plain-text-body></ac:structured-macro>\nThis runs the lifecycle phase <code>install</code> and all its predecessor phases like <code>compile</code> and <code>test</code>. Please see <a href=\"http://maven.apache.org/guides/introduction/introduction-to-the-lifecycle.html\">Introduction to the Build Lifecycle</a> for more information about available lifecycle phases.</li>\n\t<li>Invoke a plugin goal via the plugin prefix, e.g.\n<ac:structured-macro ac:macro-id=\"0f4e82a1-84cc-4461-b8f3-8c7e7cab2605\" ac:name=\"noformat\" ac:schema-version=\"1\"><ac:plain-text-body><![CDATA[\nmvn compiler:compile\n]]></ac:plain-text-body></ac:structured-macro>\nEventually, the plugin prefix translates to a group id and artifact id of a plugin. Maven resolves plugin prefixes by first looking at the plugins of the current project's POM and next by checking the metadata of user-defined <a href=\"http://maven.apache.org/settings.html#Plugin_Groups\">plugin groups</a>.</li>\n\t<li>Invoke a plugin goal via the versionless plugin coordinates, e.g.\n<ac:structured-macro ac:macro-id=\"c84e40ea-8130-47d9-b77e-aa0ac169f3ee\" ac:name=\"noformat\" ac:schema-version=\"1\"><ac:plain-text-body><![CDATA[\nmvn org.apache.maven.plugins:maven-compiler-plugin:compile\n]]></ac:plain-text-body></ac:structured-macro>\nTo resolve the plugin version, Maven will first check the project's POM and fallback to the latest release version of the plugin that was deployed to the configured plugin repositories.</li>\n\t<li>Invoke a plugin goal via the fully qualified plugin coordinates, e.g.\n<ac:structured-macro ac:macro-id=\"2978bed2-45fe-40a4-9fd0-935d0d7fb624\" ac:name=\"noformat\" ac:schema-version=\"1\"><ac:plain-text-body><![CDATA[\nmvn org.apache.maven.plugins:maven-compiler-plugin:2.0.2:compile\n]]></ac:plain-text-body></ac:structured-macro></li>\n</ol>\n\n\n<p>You can freely mix all of these styles within a single command line.</p>\n\n<p>The error described here is usually caused by typo in the command so be sure to check you specified a valid lifecycle phase.</p>",
+   "representation": "storage"
+  }
+ },
+ "metadata": {
+  "labels": {
+   "results": [],
+   "start": 0,
+   "limit": 200,
+   "size": 0,
+   "_links": {}
+  }
+ },
+ "restrictions": {
+  "read": {
+   "operation": "read",
+   "restrictions": {
+    "user": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    },
+    "group": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    }
+   },
+   "_links": {}
+  },
+  "_links": {}
+ },
+ "_links": {
+  "webui": "/spaces/MAVEN/pages/5604505/LifecyclePhaseNotFoundException",
+  "collection": "/rest/api/content",
+  "base": "https://cwiki.apache.org/confluence",
+  "context": "/confluence"
+ }
+}

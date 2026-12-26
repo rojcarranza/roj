@@ -1,7 +1,7 @@
 //! Intent: the approved plan: "no profile sees another's wiki", and "a profile in the
 //! computer's own roj.toml names wikis, and a project's file cannot", for the pages and for
-//! their search lines (ADR-0048). A bounded check: every way of giving two profiles two wikis,
-//! one of them a copy, in the two files. Layer: unit, on the commands
+//! their search lines (ADR-0048), also of a copied space (ADR-0049). A bounded check: every way
+//! of giving two profiles two wikis in the two files. Layer: unit, on the commands
 //! themselves, because the end-to-end tests run the program once per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -9,6 +9,8 @@ use crate::commands::route::{RouteArgs, route};
 use crate::commands::wiki::{WikiReadArgs, WikiSearchArgs, wiki_list, wiki_read, wiki_search};
 use crate::paths::Dirs;
 use crate::registry::Ctx;
+use crate::wiki_copy::marker::Marker;
+use serde_json::json;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -16,8 +18,6 @@ use std::path::Path;
 const FILES: [&str; 2] = ["machine", "project"];
 const PROFILES: [&str; 2] = ["work", "personal"];
 const NAMES: [&str; 2] = ["notes", "ops"];
-/// A copy of a Confluence space keeps its search lines in its folder, an own one in Roj's.
-const COPY: &str = "ops";
 const NEED: &str = "the login answers 401 after a password reset";
 
 /// The title of the one page behind a table; no two tables lead to the same page.
@@ -25,6 +25,7 @@ fn title(file: &str, profile: &str, name: &str) -> String {
     format!("Login of {file} {profile} {name}")
 }
 
+/// A word that only the search lines of this profile's pages have.
 fn word(profile: &str) -> String {
     format!("flamingo{profile}")
 }
@@ -65,29 +66,64 @@ fn args(kind: &str, no_terminal: bool) -> RouteArgs {
     }
 }
 
-/// Every one of the 256 ways to have or leave out a table for two profiles and two names in the
-/// computer's file and a project's, seen from both profiles in turn over one data folder.
+fn lines(profile: &str, page: &str) -> String {
+    let line = json!({"page": page, "version": "", "phrases": [], "words": [word(profile)]});
+    format!("{line}\n")
+}
+
+/// What a wiki's table says of it, once its one page and that page's search line are there.
+type Table = fn(base: &Path, slot: [&str; 3]) -> String;
+
+fn folder_of_pages(base: &Path, [file, profile, name]: [&str; 3]) -> String {
+    let folder = base.join("pages").join(file).join(profile).join(name);
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = format!("# {}\n\n{NEED}\n", title(file, profile, name));
+    std::fs::write(folder.join("login.md"), text).unwrap();
+    let kept = base.join("data/wiki").join(profile);
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(
+        kept.join(format!("{name}.lines")),
+        lines(profile, "login.md"),
+    )
+    .unwrap();
+    let folder = toml_edit::value(folder.to_string_lossy().into_owned());
+    format!("folder = {folder}\n")
+}
+
+/// A space and, for the computer's own table, the copy an update would have left of it.
+fn copied_space(base: &Path, [file, profile, name]: [&str; 3]) -> String {
+    let home = base.join("data/wiki-copies").join(profile).join(name);
+    let folder = home.join("copies/c1");
+    if file == "machine" {
+        std::fs::create_dir_all(folder.join("OPS")).unwrap();
+        let marker = Marker::new("OPS", "https://wiki.example.com", 1);
+        std::fs::write(folder.join("roj-wiki.toml"), marker.text().unwrap()).unwrap();
+        let text = format!("# {}\n\n{NEED}\n", title(file, profile, name));
+        std::fs::write(folder.join("OPS/login.md"), text).unwrap();
+        let lines = lines(profile, "OPS/login.md");
+        std::fs::write(folder.join("search-lines.jsonl"), lines).unwrap();
+        std::fs::write(home.join("current"), "c1").unwrap();
+    }
+    "tool = \"confluence\"\nspace = \"OPS\"\nrepo = \"https://git.example.com/copy.git\"\n".into()
+}
+
 #[test]
 fn a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it() {
+    every_layout(folder_of_pages, "login.md");
+}
+
+#[test]
+fn a_profile_finds_lists_and_opens_only_the_copies_the_computer_gives_it() {
+    every_layout(copied_space, "OPS/login.md");
+}
+
+/// Every one of the 256 ways to have or leave out a table for two profiles and two names in the
+/// computer's file and a project's, seen from both profiles in turn over one data folder.
+fn every_layout(table: Table, file_name: &str) {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path();
     let slots = slots();
-    for [file, profile, name] in &slots {
-        let folder = base.join("pages").join(file).join(profile).join(name);
-        std::fs::create_dir_all(&folder).unwrap();
-        let text = format!("# {}\n\n{NEED}\n", title(file, profile, name));
-        std::fs::write(folder.join("login.md"), text).unwrap();
-        // The search line of each profile's page has a word that no page has.
-        let line = serde_json::json!({"page": "login.md", "version": "", "phrases": [], "words": [word(profile)]});
-        let lines = if *name == COPY {
-            folder.join("search-lines.jsonl")
-        } else {
-            let kept = base.join("data/wiki").join(profile);
-            std::fs::create_dir_all(&kept).unwrap();
-            kept.join(format!("{name}.lines"))
-        };
-        std::fs::write(lines, format!("{line}\n")).unwrap();
-    }
+    let tables: Vec<String> = slots.iter().map(|slot| table(base, *slot)).collect();
     for dir in FILES {
         std::fs::create_dir_all(base.join(dir)).unwrap();
     }
@@ -97,18 +133,8 @@ fn a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it() {
             let mut text = String::from("version = 1\n");
             for (i, [f, profile, name]) in slots.iter().enumerate() {
                 if *f == file && has(i) {
-                    let folder = base.join("pages").join(f).join(profile).join(name);
-                    let folder = toml_edit::value(folder.to_string_lossy().into_owned());
-                    write!(
-                        text,
-                        "[profiles.{profile}.wikis.{name}]\nfolder = {folder}\n{}",
-                        if *name == COPY {
-                            "space = \"OPS\"\n"
-                        } else {
-                            ""
-                        }
-                    )
-                    .unwrap();
+                    let table = &tables[i];
+                    write!(text, "[profiles.{profile}.wikis.{name}]\n{table}").unwrap();
                 }
             }
             std::fs::write(base.join(file).join("roj.toml"), text).unwrap();
@@ -152,7 +178,7 @@ fn a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it() {
                 "list, {at}"
             );
             for name in NAMES {
-                let page = format!("{name}:login.md");
+                let page = format!("{name}:{file_name}");
                 let read = wiki_read(&ctx, &WikiReadArgs { page }).ok();
                 let want = Some(title("machine", profile, name)).filter(|t| own.contains(t));
                 assert_eq!(read.map(|r| r.title), want, "read {name}, {at}");

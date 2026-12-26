@@ -1,6 +1,6 @@
 //! `roj wiki` subcommands and their conversion into the core's arguments.
 
-use roj_core::{Error, WikiAddArgs, WikiLinesNextArgs, WikiReadArgs, WikiSearchArgs};
+use roj_core::{Error, WikiAddArgs, WikiFrom, WikiLinesNextArgs, WikiReadArgs, WikiSearchArgs};
 use std::path::PathBuf;
 
 #[derive(clap::Args)]
@@ -11,7 +11,7 @@ pub(crate) struct Args {
 
 #[derive(clap::Subcommand)]
 pub(crate) enum WikiCmd {
-    /// Name a folder of Markdown files as a wiki of this profile; its files are only read
+    /// Name a folder of Markdown files, or a Confluence space to copy, as a wiki of this profile
     Add(AddArgs),
     /// Find the five sections that fit a need best, offline
     Search(SearchArgs),
@@ -19,9 +19,9 @@ pub(crate) enum WikiCmd {
     Read(ReadArgs),
     /// Show this profile's wikis and how many pages each has
     List,
-    /// Read every page again; a search already picks up files that changed
+    /// Copy a space again, or read a folder's pages again; a search already picks up changed files
     Update(UpdateArgs),
-    /// Forget a wiki; its folder stays as it is
+    /// Forget a wiki and delete a space's copy here; your folder and repository stay as they are
     Remove(RemoveArgs),
     /// Give each page the words people type when they need it; your AI writes them
     Lines(LinesArgs),
@@ -55,8 +55,17 @@ pub(crate) struct AddArgs {
     /// A short name for it, such as notes
     name: String,
     /// The folder that holds the .md files, in folders of its own if you like
-    #[arg(long, value_name = "DIR")]
-    folder: PathBuf,
+    #[arg(long, value_name = "DIR", required_unless_present = "space")]
+    folder: Option<PathBuf>,
+    /// The key of a Confluence space to copy, as in the address of its pages
+    #[arg(long, value_name = "KEY", conflicts_with = "folder", requires = "repo")]
+    space: Option<String>,
+    /// The address of an empty private Git repository for the copy
+    #[arg(long, value_name = "ADDRESS", requires = "space")]
+    repo: Option<String>,
+    /// The registered tool that reads the wiki; the lookup's when left out
+    #[arg(long, value_name = "TOOL", requires = "space")]
+    tool: Option<String>,
 }
 
 #[derive(clap::Args)]
@@ -91,7 +100,14 @@ impl AddArgs {
     pub(crate) fn to_core(&self) -> WikiAddArgs {
         WikiAddArgs {
             name: self.name.clone(),
-            folder: self.folder.clone(),
+            from: match (&self.folder, &self.space) {
+                (_, Some(key)) => WikiFrom::Space {
+                    key: key.clone(),
+                    repo: self.repo.clone().unwrap_or_default(),
+                    tool: self.tool.clone(),
+                },
+                (folder, None) => WikiFrom::Folder(folder.clone().unwrap_or_default()),
+            },
         }
     }
 }

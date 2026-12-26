@@ -1,0 +1,88 @@
+{
+ "id": "34015941",
+ "type": "page",
+ "status": "current",
+ "title": "WebHCat Reference Status",
+ "space": {
+  "id": 27721733,
+  "key": "Hive",
+  "name": "Apache Hive",
+  "status": "archived",
+  "type": "global",
+  "creationDate": "2011-06-24T22:23:18.000Z",
+  "lastModificationDate": "2024-12-19T10:32:56.000Z",
+  "_links": {
+   "webui": "/spaces/Hive/overview"
+  }
+ },
+ "version": {
+  "when": "2018-12-16T23:04:07.000Z",
+  "message": "remove broken link to old doc",
+  "number": 9,
+  "minorEdit": false,
+  "hidden": false,
+  "_links": {}
+ },
+ "ancestors": [
+  {
+   "id": "33299069",
+   "type": "page",
+   "status": "current",
+   "title": "WebHCat",
+   "_links": {
+    "webui": "/spaces/Hive/pages/33299069/WebHCat"
+   }
+  },
+  {
+   "id": "34015762",
+   "type": "page",
+   "status": "current",
+   "title": "WebHCat Reference",
+   "_links": {
+    "webui": "/spaces/Hive/pages/34015762/WebHCat+Reference"
+   }
+  }
+ ],
+ "body": {
+  "storage": {
+   "value": "<h1>Current Status — GET status</h1><p><ac:structured-macro ac:name=\"toc\" ac:schema-version=\"1\" ac:macro-id=\"024ee7fc-e7a9-47e1-b9ea-8b28dda5ecab\" /></p><h2>Description</h2><p>Returns the current status of the WebHCat (Templeton) server. Useful for heartbeat monitoring.</p><h2>URL</h2><p><code>http://</code><em>www.myserver.com</em><code>/templeton/v1/status</code></p><h2>Parameters</h2><p>Only the <ac:link ac:anchor=\"Standard+Parameters\"><ri:page ri:content-title=\"WebHCat UsingWebHCat\" /><ac:plain-text-link-body><![CDATA[standard parameters]]></ac:plain-text-link-body></ac:link> are accepted.</p><h2>Results</h2><table><colgroup><col /><col /></colgroup><tbody><tr><th><p>Name</p></th><th><p>Description</p></th></tr><tr><td><p><strong>status</strong></p></td><td><p>&quot;ok&quot; if the WebHCat server was contacted.</p></td></tr><tr><td><p><strong>version</strong></p></td><td><p>String containing the version number similar to &quot;v1&quot;.</p></td></tr></tbody></table><h2>Example</h2><h3>Curl Command</h3><ac:structured-macro ac:name=\"noformat\" ac:schema-version=\"1\" ac:macro-id=\"4e64d103-38b2-4dbb-a178-f7d74e7e97d1\"><ac:plain-text-body><![CDATA[\n% curl -s 'http://localhost:50111/templeton/v1/status'\n]]></ac:plain-text-body></ac:structured-macro><h3>JSON Output</h3><ac:structured-macro ac:name=\"noformat\" ac:schema-version=\"1\" ac:macro-id=\"86f8c876-5f8f-4ad7-bcb3-24f06ba86ed6\"><ac:plain-text-body><![CDATA[\n{\n \"status\": \"ok\",\n \"version\": \"v1\"\n}\n]]></ac:plain-text-body></ac:structured-macro><p><br /></p><ac:structured-macro ac:name=\"panel\" ac:schema-version=\"1\" ac:macro-id=\"b9f1e5a6-caf0-42ee-8629-122cb269f2df\"><ac:parameter ac:name=\"titleColor\">indigo</ac:parameter><ac:parameter ac:name=\"titleBGColor\">silver</ac:parameter><ac:parameter ac:name=\"title\">Navigation Links</ac:parameter><ac:rich-text-body><p><span>Previous:</span> <ac:link><ri:page ri:content-title=\"WebHCat Reference ResponseTypes\" /><ac:link-body>Response Types (GET :version)<br /></ac:link-body></ac:link><span>Next:</span> <ac:link><ri:page ri:content-title=\"WebHCat Reference Version\" /><ac:plain-text-link-body><![CDATA[GET version]]></ac:plain-text-link-body></ac:link></p><p><span>General:</span> <ac:link><ri:page ri:content-title=\"WebHCat Reference\" /></ac:link> – <ac:link><ri:page ri:content-title=\"WebHCat\" /><ac:plain-text-link-body><![CDATA[WebHCat Manual]]></ac:plain-text-link-body></ac:link> – <ac:link><ri:page ri:content-title=\"HCatalog\" /><ac:plain-text-link-body><![CDATA[HCatalog Manual]]></ac:plain-text-link-body></ac:link> – <ac:link><ri:page ri:content-title=\"Home\" /><ac:plain-text-link-body><![CDATA[Hive Wiki Home]]></ac:plain-text-link-body></ac:link> – <a href=\"http://hive.apache.org/\">Hive Project Site</a></p></ac:rich-text-body></ac:structured-macro><p class=\"auto-cursor-target\"><br /></p>",
+   "representation": "storage"
+  }
+ },
+ "metadata": {
+  "labels": {
+   "results": [],
+   "start": 0,
+   "limit": 200,
+   "size": 0,
+   "_links": {}
+  }
+ },
+ "restrictions": {
+  "read": {
+   "operation": "read",
+   "restrictions": {
+    "user": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    },
+    "group": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    }
+   },
+   "_links": {}
+  },
+  "_links": {}
+ },
+ "_links": {
+  "webui": "/spaces/Hive/pages/34015941/WebHCat+Reference+Status",
+  "collection": "/rest/api/content",
+  "base": "https://cwiki.apache.org/confluence",
+  "context": "/confluence"
+ }
+}

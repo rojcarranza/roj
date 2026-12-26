@@ -51,4 +51,5 @@ mod unshown_question;
 mod update;
 mod usage_errors;
 mod wiki;
+mod wiki_copy;
 mod wiki_lines;
