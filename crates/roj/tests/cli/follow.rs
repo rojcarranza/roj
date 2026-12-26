@@ -400,7 +400,7 @@ fn a_source_that_never_answers_is_given_up_within_the_limit() {
     let took = started.elapsed();
     assert_named(&out, "skills/verify-code", "verify-code");
     let line = out["refresh"].as_str().unwrap();
-    assert!(line.contains("did not answer in time"), "{line}");
+    assert!(line.contains("its fetch did not finish in time"), "{line}");
     // Five seconds for the refresh, and room for a loaded test computer.
     assert!(took < std::time::Duration::from_secs(20), "{took:?}");
     assert!(

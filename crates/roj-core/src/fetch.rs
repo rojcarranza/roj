@@ -220,10 +220,7 @@ fn run_by(dir: &Path, args: &[&str], deadline: Option<Instant>) -> Result<String
         }
     })?;
     let Some(out) = out else {
-        return Err(Error::new(
-            Kind::Git,
-            "network: the source did not answer in time",
-        ));
+        return Err(Error::new(Kind::Git, "its fetch did not finish in time"));
     };
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());

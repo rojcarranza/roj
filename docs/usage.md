@@ -108,7 +108,7 @@ When a new skill can do a job another registered skill already does, `roj add` n
 Follow the repository that holds your skills once: `roj add <owner>/<repo> --follow`.
 Then name any of them after `/roj`, as in `/roj verify-code` or `/roj run new-project for a chord chart app`: the named skill is the whole plan.
 `/roj` takes every new commit of a followed source as it routes, new and changed scripts included, so follow only a repository you trust to run scripts on this computer.
-It waits at most five seconds, uses the copy here when the source cannot be reached, keeps an edit that clashes with upstream's change, and `roj update --undo` takes the last refresh back.
+It waits at most five seconds for all followed sources together, uses the copy here when the source cannot be reached, keeps an edit that clashes with upstream's change, and `roj update --undo` takes the last refresh back.
 The source stays followed, so the next `/roj` brings the change again unless you end following with `roj add <source> --no-follow`.
 Only your computer's `roj.toml` can follow a source; a project's cannot.
 A followed skill takes a step of a playbook only when a preference names it or it has the step's name.

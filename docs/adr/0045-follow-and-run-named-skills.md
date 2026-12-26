@@ -24,6 +24,7 @@ Refreshing.
 - The refresh takes every change, new and changed scripts included, and names the changed scripts in its answer.
 - It plans, locks and applies as `roj update` does, and leaves the same undo record.
 - Fetching and waiting for the registry lock end after five seconds.
+  Several followed sources share them, one after another, so a slow one can leave the later ones for the next route.
 - It never stops a route: a failure is one line, and the copy already here is used.
   An edit that clashes with upstream's change keeps the edit.
 
