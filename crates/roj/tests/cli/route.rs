@@ -73,6 +73,115 @@ fn fixed_real_needs_return_the_playbook_and_skill_that_do_the_job() {
     assert!(idea["candidates"].as_array().unwrap().len() <= 5);
 }
 
+/// Fixture: the starter pack's skills for a playbook's steps and those beside them in the same
+/// three collections, with the descriptions they have at the pack's commits.
+fn register_starter_pack(h: &Home) {
+    let superpowers = [
+        (
+            "brainstorming",
+            "\"You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation).\"",
+        ),
+        (
+            "writing-plans",
+            "Use when you have a spec or requirements for a multi-step task, before touching code",
+        ),
+        (
+            "executing-plans",
+            "Use when executing an implementation plan in the current session as the implementer yourself — your human partner chose inline execution, or no subagent tool is available",
+        ),
+        (
+            "subagent-driven-development",
+            "Use when executing implementation plans with independent tasks in the current session",
+        ),
+        (
+            "test-driven-development",
+            "Use when implementing any feature or bugfix, before writing implementation code",
+        ),
+        (
+            "systematic-debugging",
+            "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+        ),
+        (
+            "receiving-code-review",
+            "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation",
+        ),
+        (
+            "verification-before-completion",
+            "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always",
+        ),
+        (
+            "finishing-a-development-branch",
+            "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work",
+        ),
+    ];
+    let addy = [
+        (
+            "spec-driven-development",
+            "Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when drafting a PRD or requirements document with objectives and scope, or when requirements are unclear, ambiguous, or only exist as a vague idea.",
+        ),
+        (
+            "git-workflow-and-versioning",
+            "Structures git workflow practices. Use when making any code change. Use when committing, branching, resolving conflicts, splitting uncommitted work in a messy working tree into clean atomic commits, opening or reviewing a pull request (PR), pushing to a remote, or when you need to organize work across multiple parallel streams.",
+        ),
+        DOCS,
+    ];
+    let ponytail = [(
+        "ponytail-review",
+        ">\n  Quality review of a change: is the logic right, is it safe, does it hold\n  under real load, is risky code tested, is it fast enough, and is every line\n  needed. Use for \"review this\", \"code review\", \"review my PR\"",
+    )];
+    for (source, skills) in [
+        ("superpowers", &superpowers[..]),
+        ("addy", &addy[..]),
+        ("ponytail", &ponytail[..]),
+    ] {
+        register(h, &collection(h.dir.path(), source, skills));
+    }
+}
+
+/// Source: issue #143; the starter pack's list, one skill per job (architecture, chapter 13); PRD
+/// RTE-3, "the general pick, the starter pack". The plan step named `executing-plans`, whose
+/// text says "plan" more often than the text of the skill that writes one.
+#[test]
+fn with_only_the_starter_pack_each_step_names_the_packs_skill_for_its_job() {
+    let h = Home::new();
+    register_starter_pack(&h);
+    let dir = project(&h, "app");
+    let brainstorm = ("brainstorm", "superpowers/brainstorming");
+    let spec = ("spec", "addy/spec-driven-development");
+    let plan = ("plan", "superpowers/writing-plans");
+    let execute = ("execute", "superpowers/executing-plans");
+    let tdd = ("tdd", "superpowers/test-driven-development");
+    let debug = ("debug", "superpowers/systematic-debugging");
+    let review = ("review", "ponytail/ponytail-review");
+    let verify = ("verify", "superpowers/verification-before-completion");
+    let land = ("land", "superpowers/finishing-a-development-branch");
+    let playbooks = [
+        ("idea", vec![brainstorm, plan]),
+        ("feature", vec![spec, plan, tdd, review, verify, land]),
+        ("bug", vec![debug, tdd, verify]),
+        ("refactor", vec![plan, tdd, execute, review, verify]),
+        ("review", vec![review]),
+    ];
+    for (kind, want) in playbooks {
+        let out = ok_json(roj_in(&h, &dir, "work").args([
+            "route",
+            "--kind",
+            kind,
+            "work on the login page",
+        ]));
+        // A review's `checks` step has no skill; the test below owns that.
+        let named: Vec<(String, String)> = steps(&out)
+            .into_iter()
+            .filter_map(|(job, skill)| Some((job, skill?)))
+            .collect();
+        let want: Vec<(String, String)> = want
+            .iter()
+            .map(|(job, skill)| (job.to_string(), skill.to_string()))
+            .collect();
+        assert_eq!(named, want, "{kind}");
+    }
+}
+
 /// The starter pack's documentation skill, whose text says "check".
 const DOCS: (&str, &str) = (
     "documentation-and-adrs",

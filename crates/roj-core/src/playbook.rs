@@ -66,9 +66,9 @@ pub(crate) fn all(ctx: &Ctx) -> Result<Vec<Playbook>> {
     Ok(out)
 }
 
-/// The words that say what a job is, for a job no preference names yet. Roj reads no skill's
-/// meaning, so it matches these against the registered skills' text; a `[prefer]` line
-/// replaces the guess.
+/// The words that say what a job is, for a job no preference names while the starter pack's
+/// skill for it is not registered. Roj reads no skill's meaning, so it matches these against
+/// the registered skills' text; a `[prefer]` line replaces the guess.
 pub(crate) fn job_words(job: &str) -> String {
     match job {
         "brainstorm" => "brainstorm brainstorming explore ideas design",
