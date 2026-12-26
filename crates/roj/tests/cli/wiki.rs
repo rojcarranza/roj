@@ -289,6 +289,23 @@ fn a_run_that_only_used_a_page_keeps_its_word() {
     assert_eq!(stats["wiki"], serde_json::json!({"hit": 1, "miss": 0}));
 }
 
+/// Source: the independent review of this change; ADR-0047, no profile sees another's wiki, and
+/// `roj done` refuses a run of another profile. With `--wiki` it ended that run and copied the
+/// person's words into this profile's journal.
+#[test]
+fn a_run_of_another_profile_is_refused_and_stays_as_it_was() {
+    let (h, dir, _) = home();
+    let plan = r#"{"steps":[{"job":"apply the fix"}]}"#;
+    let id = ledger_new(&h, &dir, "bug", "a failed build", plan)["id"].clone();
+    let id = id.as_str().unwrap();
+    let before = snapshot(&h.data());
+    let args = ["done", "--run", id, "--outcome", "dropped", "--wiki", "hit"];
+    let (exit, error) = fails(roj_in(&h, &dir, "personal").args(args));
+    assert_eq!(exit, 5, "{error}");
+    assert_unchanged(&before, &snapshot(&h.data()));
+    run(&h, &dir, &args);
+}
+
 fn agent(h: &Home, dir: &Path, args: &[&str]) -> String {
     let out = roj_in(h, dir, "work")
         .env("ROJ_FORMAT", "agent")
