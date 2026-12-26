@@ -59,6 +59,25 @@ pub(crate) const PACK: &[Group] = &[
     },
 ];
 
+/// The pack's skill for each job a built-in playbook names; `checks` has none (ADR-0011).
+/// `execute` is the skill that also works on a host with no subagents, whether or not the step
+/// may run in one.
+pub(crate) const PICKS: &[(&str, &str)] = &[
+    ("brainstorm", "superpowers/brainstorming"),
+    ("spec", "addy/spec-driven-development"),
+    ("plan", "superpowers/writing-plans"),
+    ("execute", "superpowers/executing-plans"),
+    ("tdd", "superpowers/test-driven-development"),
+    ("debug", "superpowers/systematic-debugging"),
+    ("review", "ponytail/ponytail-review"),
+    ("verify", "superpowers/verification-before-completion"),
+    ("land", "superpowers/finishing-a-development-branch"),
+];
+
+pub(crate) fn pick(job: &str) -> Option<&'static str> {
+    PICKS.iter().find(|(j, _)| *j == job).map(|(_, s)| *s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +105,20 @@ mod tests {
     fn every_group_is_a_known_short_name() {
         for g in PACK {
             assert!(crate::index::INDEX.iter().any(|k| k.name == g.source));
+        }
+    }
+
+    /// Source: PRD RTE-3 ends a job's order with the starter pack; a pick the pack does not
+    /// register would leave its step to a guess from text.
+    #[test]
+    fn every_pick_is_a_skill_the_pack_registers() {
+        for (job, pick) in PICKS {
+            let (source, skill) = pick.split_once('/').unwrap_or_default();
+            assert!(
+                PACK.iter()
+                    .any(|g| g.source == source && g.skills.contains(&skill)),
+                "{job}: {pick}"
+            );
         }
     }
 }

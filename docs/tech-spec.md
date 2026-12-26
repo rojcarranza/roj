@@ -736,7 +736,7 @@ An empty registry is success with `none_fits: true` and `next: roj add`.
 `--host` (or `ROJ_HOST`) names the asking agent and is echoed back; in an Infinitary crew task (a shell carrying `INFINITARY_AXI_KEY`) the host is always `infinitary`.
 Ranking is the `bm25` crate with its English tokenizer over each skill's name, description and job; an item that shares no word with the need is left out, so an unrelated need answers `none_fits: true`.
 The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
-A step names the skill that its job's preference gives, else the registered skill named like the job, else the best text match.
+A step names the skill that its job's preference gives, else the registered skill named like the job, else the starter pack's skill for the job when it is registered, else the best text match.
 A `checks` step names no skill and reads `the project's own commands` (ADR-0011), unless a preference names one for it.
 A followed skill fills a step only by preference or by the step's name.
 Offline without `--refresh`: routing reads local files and one local Git setting (the project's `origin`), and starts no fetch.
