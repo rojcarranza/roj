@@ -16,6 +16,7 @@ After updating Roj by any way other than the install line, run `roj setup`, so t
   A `[prefer]` line, or a skill named like the job, still comes first.
 - The review playbook's checks step runs your project's own checks and no longer loads a documentation skill.
 - `roj add`, `roj update` and `roj outdated` work on a local folder that was cloned with `--depth`.
+- `roj outdated` ends, instead of starting Git without end, for a source added by the `file://` address of such a clone.
 - `/roj` no longer sends words to Infinitary's first mate that `/firstmate` already sent in the same chat.
 - `roj forget --before` and `roj history --since` refuse a date that does not exist, and a mistyped date no longer deletes every run.
 - Text from a repository can no longer retitle your terminal, rewrite a line or hide characters: Roj writes such characters out.
