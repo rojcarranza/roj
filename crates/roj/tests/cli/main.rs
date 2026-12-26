@@ -4,6 +4,7 @@
 // Tests set up their fixtures with the standard library; `clippy.toml` holds product code only.
 #![allow(clippy::disallowed_methods)]
 
+mod add_whole;
 mod adopt;
 mod agent_lines;
 mod check;

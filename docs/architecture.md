@@ -740,7 +740,7 @@ A user's own skills stay in the user's repositories and register as usual.
 
 Ponytail's review skill is registered from source as it is, with nothing adapted.
 Its main skill, hooks and status band are not registered by default because a second always-on rule set would compete with `/roj`.
-Its audit and debt skills are available through `roj add ponytail` and are not in the pack.
+Its other skills, audit, debt and the main one among them, come with `roj add ponytail` and are not in the pack; its hooks and status band never come.
 
 ## 14. The field
 
