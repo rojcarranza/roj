@@ -137,49 +137,62 @@ fn replace_one_file(root: &Path) -> Result<()> {
 /// Bounded check of every such pair of steps; an update, which moves its new copies out of a
 /// scratch folder, also with that folder gone, as a failed command removes it.
 fn recovers_from_every_pair(how: Stop) {
-    NO_FLUSH.set(true);
-    let mut cases = 0;
-    for (command, scratch_gone, run) in [
-        ("update", false, update as fn(&Path) -> Result<()>),
+    let commands = [
+        ("update", false, update as Command),
         ("update", true, update),
         ("update --undo", false, update_undo),
         ("one file replaced", false, replace_one_file),
-    ] {
-        let kills = (0..).take_while(|kill| {
-            let tmp = tempfile::tempdir().unwrap();
-            home(tmp.path());
-            stopped(*kill, Stop::Killed, || run(tmp.path())).1
+    ];
+    // A thread for each command: a stop is the thread's own, and most of the time is disk waits.
+    let cases: usize = std::thread::scope(|scope| {
+        let checks = commands.map(|(name, scratch_gone, run)| {
+            scope.spawn(move || {
+                NO_FLUSH.set(true);
+                let kills = (0..).take_while(|kill| {
+                    let tmp = tempfile::tempdir().unwrap();
+                    home(tmp.path());
+                    stopped(*kill, Stop::Killed, || run(tmp.path())).1
+                });
+                // The last one is a kill after every step and before the commit.
+                (1..=kills.count())
+                    .map(|kill| every_stop_after(name, run, kill, scratch_gone, how))
+                    .sum::<usize>()
+            })
         });
-        // The last one is a kill after every step and before the commit.
-        for kill in 1..=kills.count() {
-            for stop in 0.. {
-                let tmp = tempfile::tempdir().unwrap();
-                let root = tmp.path();
-                home(root);
-                let before = files(root);
-                let intent = root.join("registry.intent");
-                let _ = stopped(kill, Stop::Killed, || run(root));
-                if scratch_gone {
-                    std::fs::remove_dir_all(root.join("tmp")).unwrap();
-                }
-                let (first, reached) = stopped(stop, how, || Rollback::recover(&intent));
-                let case = format!(
-                    "{command} killed after {kill} steps, recovery {how:?} after {stop}, scratch gone: {scratch_gone}"
-                );
-                assert_eq!(first.is_err(), intent.exists(), "{case}");
-                if first.is_err() {
-                    Rollback::recover(&intent).unwrap_or_else(|e| panic!("{case}: {e}"));
-                }
-                assert_eq!(files(root), before, "{case}");
-                cases += 1;
-                if !reached {
-                    break;
-                }
-            }
-        }
-    }
+        checks.into_iter().map(|c| c.join().unwrap()).sum()
+    });
     println!("{cases} cases");
     assert!(cases > 300, "only {cases} cases");
+}
+
+type Command = fn(&Path) -> Result<()>;
+
+/// Stops the recovery at each of its steps in turn, and returns how many cases that made.
+fn every_stop_after(name: &str, run: Command, kill: usize, scratch_gone: bool, how: Stop) -> usize {
+    for stop in 0.. {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        home(root);
+        let before = files(root);
+        let intent = root.join("registry.intent");
+        let _ = stopped(kill, Stop::Killed, || run(root));
+        if scratch_gone {
+            std::fs::remove_dir_all(root.join("tmp")).unwrap();
+        }
+        let (first, reached) = stopped(stop, how, || Rollback::recover(&intent));
+        let case = format!(
+            "{name} killed after {kill} steps, recovery {how:?} after {stop}, scratch gone: {scratch_gone}"
+        );
+        assert_eq!(first.is_err(), intent.exists(), "{case}");
+        if first.is_err() {
+            Rollback::recover(&intent).unwrap_or_else(|e| panic!("{case}: {e}"));
+        }
+        assert_eq!(files(root), before, "{case}");
+        if !reached {
+            return stop + 1;
+        }
+    }
+    unreachable!("a recovery has an end")
 }
 
 #[test]
