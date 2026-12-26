@@ -429,9 +429,17 @@ fn outdated_counts_commits_files_and_edits_and_changes_nothing() {
 /// must count that commit and `roj update` take it.
 fn a_shallow_clone_that_pulls_is_outdated_and_updates(address: fn(&Path) -> String) {
     let h = Home::new();
+    let ssh = ssh_to_this_machine(h.dir.path());
     // Git's partial fetch from a shallow repository starts itself without end. With lazy
     // fetching off it fails instead, so a regression fails this test and not the computer.
-    let run = |args: &[&str]| ok_json(h.roj().env("GIT_NO_LAZY_FETCH", "1").args(args));
+    let run = |args: &[&str]| {
+        ok_json(
+            h.roj()
+                .env("GIT_NO_LAZY_FETCH", "1")
+                .env("GIT_SSH_COMMAND", &ssh)
+                .args(args),
+        )
+    };
     let origin = collection(h.dir.path(), "origin", &[("tdd", "Tests first.")]);
     write(&origin, "skills/tdd/SKILL.md", &long_skill("tdd"));
     commit(&origin, "long skill");
@@ -462,6 +470,14 @@ fn a_local_shallow_clone_that_pulled_a_change_is_outdated_and_updates() {
 #[test]
 fn a_shallow_clone_registered_by_file_address_is_outdated_and_updates() {
     a_shallow_clone_that_pulls_is_outdated_and_updates(file_url);
+}
+
+/// Source: `roj outdated` never ended on a `--depth 1` clone that a server hands out over ssh.
+#[test]
+fn a_shallow_clone_served_over_ssh_is_outdated_and_updates() {
+    a_shallow_clone_that_pulls_is_outdated_and_updates(|clone| {
+        format!("git@server.test:{}", path_arg(clone))
+    });
 }
 
 /// Source: tech spec `roj outdated`, whose `upstream` is the commit `roj update` would
