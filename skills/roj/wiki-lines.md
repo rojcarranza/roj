@@ -42,6 +42,7 @@ LINES
 ```
 
 The quoted `'LINES'` keeps the terminal from changing your words. In a terminal without it, such as PowerShell, write the lines to a file in the system's temporary folder, send that file to the command's standard input, and delete it after.
+Never put the lines in a file of the project: they are about your user's own documentation, and a project is shared. If your host allows neither way, stop and ask the user to allow the `roj wiki lines save` command, then run it.
 
 Roj keeps the good lines and names each refused one with the reason. Write that one again without what it names, once; if it is refused again, tell the user and go on.
 A page that changed meanwhile comes back in the next round.
@@ -50,4 +51,4 @@ A page that changed meanwhile comes back in the next round.
 
 Repeat with the command its `next:` line gives, which names the same wiki, until it gives none: every page has its search line then. Everything is kept after each round, so you may stop at any time and go on another day.
 Then tell the user how many lines were kept, how many were refused and why, and what the `secrets:` part said: with gitleaks installed, Roj looked for secrets in every line; without it, only you did.
-Put no page's title or text in a note, a ledger or a run.
+Put no page's title or text and no search line in the project, a note, a ledger or a run.
