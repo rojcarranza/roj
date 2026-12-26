@@ -185,6 +185,17 @@ pub fn shallow_clone(origin: &Path, folder: &str) -> PathBuf {
     clone
 }
 
+/// A `GIT_SSH_COMMAND` that runs the server's side of Git on this machine, whatever host is named.
+pub fn ssh_to_this_machine(base: &Path) -> String {
+    // Git passes the server's command as the last argument.
+    write(
+        base,
+        "ssh.sh",
+        "for last; do :; done\nexec sh -c \"$last\"\n",
+    );
+    format!("sh '{}'", path_arg(&base.join("ssh.sh")))
+}
+
 pub fn head(dir: &Path) -> String {
     git(dir, &["rev-parse", "HEAD"])
 }

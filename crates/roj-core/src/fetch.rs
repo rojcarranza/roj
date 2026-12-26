@@ -21,6 +21,11 @@ pub(crate) enum Rev<'a> {
 /// and leaves `FETCH_HEAD` empty.
 const FROM_SHALLOW: &str = "--update-shallow";
 
+/// Git's number for a depth without limit. Asking for a depth makes the server say where its own
+/// history stops, which nothing else tells before the fetch, so Git does not look for the commits
+/// beyond. `GIT_NO_LAZY_FETCH` would also end that search, but only from Git 2.45.
+const WHOLE_HISTORY: &str = "--depth=2147483647";
+
 pub(crate) fn is_full_commit(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -112,13 +117,13 @@ pub(crate) fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Re
     // A named remote, because older Git refuses a partial fetch from a bare address.
     run(into, &["remote", "add", "origin", url])?;
     let mut args = vec!["fetch", "-q"];
-    // Only a filtered fetch asks for objects it lacks, and from a shallow repository that asking
-    // starts itself again without end. `address` leaves a `file://` source out of `local`.
-    args.push(if local || url.starts_with("file://") {
-        FROM_SHALLOW
+    // A filtered fetch asks for commits it lacks, and from a shallow repository that asking starts
+    // itself again without end. `address` leaves a `file://` source out of `local`.
+    if local || url.starts_with("file://") {
+        args.push(FROM_SHALLOW);
     } else {
-        "--filter=blob:none"
-    });
+        args.extend([WHOLE_HISTORY, "--filter=blob:none"]);
+    }
     args.extend(["--", "origin", spec]);
     run(into, &args)?;
     // An annotated tag fetches as a tag object; the commit it names is what update locks.
