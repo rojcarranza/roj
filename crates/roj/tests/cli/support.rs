@@ -154,6 +154,30 @@ pub fn collection(base: &Path, folder: &str, skills: &[(&str, &str)]) -> PathBuf
     dir
 }
 
+/// A clone of `origin` beside it, made with `--depth 1`.
+pub fn shallow_clone(origin: &Path, folder: &str) -> PathBuf {
+    let base = origin.parent().unwrap();
+    // Git ignores --depth for a folder it can copy from, unless --no-local is given.
+    git(
+        base,
+        &[
+            "clone",
+            "-q",
+            "--no-local",
+            "--depth",
+            "1",
+            &path_arg(origin),
+            folder,
+        ],
+    );
+    let clone = base.join(folder);
+    assert_eq!(
+        git(&clone, &["rev-parse", "--is-shallow-repository"]),
+        "true"
+    );
+    clone
+}
+
 pub fn head(dir: &Path) -> String {
     git(dir, &["rev-parse", "HEAD"])
 }
