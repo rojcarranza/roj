@@ -8,7 +8,7 @@
 
 use super::support::*;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn candidate(out: &Value, name: &str) -> Value {
     out["candidates"]
@@ -232,33 +232,6 @@ fn a_project_store_shared_by_two_profiles_shows_each_only_its_own_runs() {
         candidate(&route, "pack/refactoring")["used_here"]["runs"],
         0
     );
-}
-
-const WORDS: &str = "Maven fails with java.lang.OutOfMemoryError: Java heap space";
-
-/// A run planned in `work`, its search for a known fix approved and under way, that has no
-/// journal line yet.
-fn planned_at_work(h: &Home) -> (PathBuf, String) {
-    register(h, &real_pack(h));
-    roj_probe(h)
-        .args(["tool", "add", "probe", "--use", "search the wiki"])
-        .assert()
-        .success();
-    let dir = project(h, "app");
-    let plan = r#"{"steps":[
-        {"job":"known-fix","tool":"probe"},
-        {"job":"debug","skill":"pack/systematic-debugging"}]}"#;
-    let made = ledger_new(h, &dir, "bug", WORDS, plan);
-    let id = made["id"].as_str().unwrap().to_string();
-    for args in [
-        &["approve", &id, "--rev", "1"][..],
-        &["approve", &id, "--rev", "1", "--step", "1"],
-        &["state", &id, "--to", "running"],
-        &["step", &id, "1", "--state", "running"],
-    ] {
-        ok_json(roj_in(h, &dir, "work").arg("ledger").args(args));
-    }
-    (dir, id)
 }
 
 /// Gives `args` in `personal`, where they must be refused with the way out and change nothing,

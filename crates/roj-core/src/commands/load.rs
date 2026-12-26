@@ -123,7 +123,7 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
         None => None,
     };
     let first = planned
-        .map(|led| led.first_line(ctx, &memory.profile, host))
+        .map(|led| led.first_line(ctx, &memory, host))
         .transpose()?;
     let line = journal.append(args.run.as_deref(), |previous| {
         match (&args.run, previous, first) {

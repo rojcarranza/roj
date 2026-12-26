@@ -438,8 +438,8 @@ fn require_yes(
 }
 
 /// Where a run named with `--run` is recorded. Settled before the tool starts, so a mistyped id
-/// or another profile's run never costs a run of the tool, and a profile that changes while the
-/// tool runs does not move the record.
+/// or a run this journal does not take never costs a run of the tool, and settings that change
+/// while the tool runs do not move the record.
 struct OwnRun {
     memory: Memory,
     /// The line of a run that has a ledger and no journal line yet.
@@ -449,7 +449,7 @@ struct OwnRun {
 fn own_run(ctx: &Ctx, id: &str, led: Option<&Ledger>, host: Option<&str>) -> Result<OwnRun> {
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     if let Some(led) = led {
-        let first = Some(led.first_line(ctx, &memory.profile, host)?);
+        let first = Some(led.first_line(ctx, &memory, host)?);
         return Ok(OwnRun { memory, first });
     }
     let journal = Journal::open(ctx, &memory)?;

@@ -233,6 +233,7 @@ A one-skill request writes none.
 ---
 id: 01JF4Z...
 project: acme/web
+root: "/home/you/code/web"
 profile: work
 state: running
 created: 2026-12-10T09:14:02+01:00
@@ -259,6 +260,7 @@ outside: no
 ```
 
 The front matter is the machine-read part; the rest is for people and subagents.
+`root` is the project's folder when the plan was made, as a JSON string; it tells the plan's own project from [another one](#a-run-stays-out-of-another-projects-shared-journal).
 Output kept in a ledger is capped at 64 KiB per entry, with a note when cut.
 A `known-fix` step keeps the tool's output only while it is `running`; its end, or the end of the run, replaces it with `lookup: <verdict>` and the proof given, at most 4 KiB.
 A save is a copy named `<id>.tmp<process id>` renamed over the ledger, and each save first removes the copies that killed ones left, so no output stays in one after the search ends.
@@ -377,6 +379,17 @@ Given in another profile, `roj load --run`, `roj run --run` and a `roj ledger st
 The error names both profiles, and `next:` gives the way on: `roj --profile <name> <the same command>`.
 `roj done` answers `not-found` for a run its journal does not hold, whichever profile planned it.
 A line that Roj 1.3.0 or older wrote to another profile's journal stays there until `roj forget` removes it.
+
+### A run stays out of another project's shared journal
+
+Roj finds a ledger from every project's folder, so a step can be done in a folder of its own.
+A `project` store is the exception: it takes only the runs its own project planned, because everyone who reads the repository reads its journal.
+In any other project with such a store, `roj load --run`, `roj run --run`, `roj done` and a `roj ledger step` that records a verdict are `refused`, exit `3`, before a file changes or a tool starts, also when the journal already holds a line of the run.
+While the plan's folder is there, `next:` gives a line that works from the folder you are in: `roj --root <that folder> <the same command>`.
+The plan's own project is that folder, also after its repository got another address, and every clone with the `owner/repo` it had.
+A folder with no address is known by its name, and that counts for another folder only once the plan's own is gone.
+A ledger that Roj 1.3.0 or older made names no folder, so its project is compared by name alone.
+A line that such a Roj wrote to another project's journal stays there until `roj forget` removes it, and in the repository's Git history after that.
 
 **`roj sync`.**
 For each profile whose store is `sync`: (1) if no clone exists, clone the remote the profile names; if it does not exist, stop and say to create the private repository first (Roj creates no hosted repository and stores no token; the one-time creation is a step done by hand or by the crew in piece 6 after the user's click); (2) drop from this machine's shard every run a forget rule covers, taking the rules of the fetched branch as well as the clone's own, then commit the machine's shard, its rule file and the notes files (`ENTRY.md`, `OPINIONS.md`, `TOOLS.md`, `VOICE.md`, `AGENTS.md`, `CLAUDE.md`) that exist; (3) `git pull --rebase`; if it stops on a conflict, which only two machines changing the same notes file can cause, abort the rebase, move the branch to the remote's and merge each notes file by line against the commit both sides share, keep this machine's shard and rule file as they are, and commit; (4) `git push`, retried once after another pull if the host rejects it.
@@ -845,7 +858,7 @@ For each skill, the path in the store's working copy, the file list and the skil
 The host agent reads the files by path.
 Writes one journal line to the current profile's store with `outcome: "started"`.
 A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
-**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue, or [another profile planned it](#a-run-stays-in-its-profile)); `io`.
+**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue, or [another profile](#a-run-stays-in-its-profile) planned it, or [another project](#a-run-stays-out-of-another-projects-shared-journal) did and this one shares its journal); `io`.
 **Built so far.**
 Built: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one; the journal line (a new run id on every load, or `--run` to add skills to a run that exists), `--need`, `--kind`, `--host`, `--playbook` and `--mode`, with `ROJ_HOST` standing for `--host`.
 There is no `--step`: a ledger step's state is set with `roj ledger step`.
@@ -873,7 +886,7 @@ With `--wiki`, a run that has a ledger and loaded no skill gets its first journa
 **Output.**
 Appends a new full-snapshot line for the run with the next `seq` and the outcome.
 If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
-**Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue); `state` (the ledger is not in a state that can end this way).
+**Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue, or [another project planned it](#a-run-stays-out-of-another-projects-shared-journal) and this one shares its journal); `state` (the ledger is not in a state that can end this way).
 **Agent output.**
 ```text
 done: 01JF4Z  outcome: done  profile: work
@@ -914,7 +927,7 @@ A step moves to `running` or `done` only with the yes it needs; skipping or fail
 A step whose job is `known-fix` always acts outside the machine, whatever the plan or the tool's entry says; it lists no checks, and a plan has one at most.
 It moves to `done` only with `--lookup hit` (the proof names the page) or `--lookup miss`; `skipped` records `skipped`; the verdict goes to the ledger first and then to the journal.
 Once it is `done` or `skipped` it takes only that same state and verdict again (with new proof, or none to keep the old); anything else is refused with `state`, and another search needs a new run.
-A step that would record a verdict is refused, with nothing saved, when [another profile planned the run](#a-run-stays-in-its-profile).
+A step that would record a verdict is refused, with nothing saved, when [another profile planned the run](#a-run-stays-in-its-profile), or [another project](#a-run-stays-out-of-another-projects-shared-journal) did and this one shares its journal.
 **Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers; with `--rev <n>` it refuses with `state` when the plan is no longer at revision `n`, so a plan revised after it was shown is never approved unseen, and every change to a ledger re-reads it under a lock, so one command never saves over another's change: a `roj check` that ends after the user stopped the run writes nothing to it, and a plan revised meanwhile stays revised.
 A step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
 The `ask` and `[safety] approve` settings take the strictest value found in the project's and the machine's `roj.toml`, so a project never loosens what the machine asks for.
@@ -1111,7 +1124,7 @@ A registered tool or script name; the ledger and step whose yes applies; the too
 **Output.**
 Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, as every tool a lookup names does, and for any step the plan marks as acting outside, checks that the ledger step has a yes; for a `known-fix` step, checks that it is `running`; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
 **Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow <name> --version <version>`), or an outside tool or step with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names the [commands that store it again](#roj-add)), or whose script changed between the early check and the private copy (`changed while it was starting`; run it again), or a `known-fix` step that is not running. `io`: the tool cannot start (not found on the path, or the interpreter is missing).
-A run that [another profile planned](#a-run-stays-in-its-profile) is `refused`, exit `3`, before the tool starts; a call is recorded in the profile it started in, whatever the settings name by the time the tool ends.
+A run that [another profile planned](#a-run-stays-in-its-profile), or [another project](#a-run-stays-out-of-another-projects-shared-journal) where this one shares its journal, is `refused`, exit `3`, before the tool starts; a call is recorded in the profile it started in, whatever the settings name by the time the tool ends.
 A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
 A tool's own failure is its own exit code.
 **Agent output.**

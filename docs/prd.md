@@ -339,7 +339,8 @@ Sources: G5, N8.
 ### MEM-3 Three memory stores, one per profile
 Each profile names where its memory is kept: `local` (this machine only, the default for a new user), `sync` (a private Git repository the user names) or `project` (the project's repository).
 All three are settings.
-Acceptance: a local profile's lines never reach the sync repository; a project store writes `.roj/journal.jsonl`.
+A project store takes only the runs its own project planned.
+Acceptance: a local profile's lines never reach the sync repository; a project store writes `.roj/journal.jsonl`; a run that another project planned adds nothing to it, and a command that would do so is refused before it changes anything.
 Piece 6.
 Sources: N19, G5.
 

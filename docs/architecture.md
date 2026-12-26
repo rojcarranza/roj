@@ -475,6 +475,7 @@ It runs at the end of a run and on `roj sync`, and is skipped offline.
 Sync is switched on per profile and never by default, so a work profile can stay `local` and work project names stay on the work computer.
 Roj creates no hosted repository; the private repository is created once, outside the product, after the user's click in piece 6, and `roj sync` says so if it is missing.
 Sync carries the profile's journal and the user's notes; it does not sync `roj.toml`.
+A project store takes only the runs its own project planned: Roj finds a plan from every folder, and another project's words would be shared with this one's readers.
 See ADR-0015 and [tech-spec.md, chapter 5](tech-spec.md#5-memory-stores-and-sync).
 
 ### The wording

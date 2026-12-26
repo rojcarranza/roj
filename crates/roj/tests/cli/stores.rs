@@ -441,3 +441,43 @@ fn the_project_store_keeps_lines_in_the_project_and_merges_by_union() {
     );
     assert!(!h.data().join("journal").join("work.jsonl").exists());
 }
+
+/// Source: ADR-0015, "a project store shares needs with everyone who reads the repository", and
+/// issue 180: each of these, given in a project that shares its journal, copied there the words
+/// of a run that another project planned.
+#[test]
+fn a_shared_journal_refuses_a_run_of_another_project_and_says_where_it_goes() {
+    let h = Home::new();
+    let (_, id) = planned_at_work(&h);
+    let shared = project(&h, "shared");
+    write(&shared, "roj.toml", "[memory]\nstore = \"project\"\n");
+    let files = || (snapshot(&h.data()), snapshot(&shared));
+    let before = files();
+    let mut way_out = String::new();
+    for args in [
+        &["ledger", "step", &id, "1", "--state", "skipped"][..],
+        &["run", "--run", &id, "--step", "1", "probe", "0"],
+        &["done", "--run", &id, "--outcome", "done", "--wiki", "miss"],
+        &["load", "pack/systematic-debugging", "--run", &id],
+    ] {
+        let mut cmd = roj_probe(&h);
+        cmd.current_dir(&shared).env("ROJ_PROFILE", "work");
+        let (exit, said) = fails(cmd.args(args));
+        assert_eq!((exit, &said["error"]["kind"]), (3, &"refused".into()));
+        let after = files();
+        assert_unchanged(&before.0, &after.0);
+        assert_unchanged(&before.1, &after.1);
+        let next = said["error"]["next"].as_str().unwrap();
+        way_out = next.replace("<the same command>", &args.join(" "));
+    }
+
+    // The line it gives, typed in the shared project's folder.
+    h.line(&way_out)
+        .current_dir(&shared)
+        .env("ROJ_PROFILE", "work")
+        .assert()
+        .success();
+    let lines = journal_lines(&h.data().join("journal/work.jsonl"));
+    assert_eq!((lines.len(), &lines[0]["need"]), (1, &WORDS.into()));
+    assert!(!shared.join(".roj").exists());
+}

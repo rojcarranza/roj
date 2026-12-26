@@ -41,4 +41,6 @@ mod questions_hold_no_lock;
 #[cfg(test)]
 mod run_words_stay_apart;
 #[cfg(test)]
+mod run_words_stay_home;
+#[cfg(test)]
 mod wikis_stay_apart;
