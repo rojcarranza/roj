@@ -37,6 +37,8 @@ mod propose;
 mod rank;
 mod registry;
 mod registry_lock;
+mod search_lines;
+mod secrets;
 mod skill;
 mod starter;
 mod state;
@@ -112,6 +114,10 @@ pub use commands::wiki::{
     WikiAddArgs, WikiAddResult, WikiListResult, WikiReadArgs, WikiReadResult, WikiRemoveResult,
     WikiRow, WikiSearchArgs, WikiSearchResult, WikiUpdateResult, wiki_add, wiki_list, wiki_read,
     wiki_remove, wiki_search, wiki_update,
+};
+pub use commands::wiki_lines::{
+    DuePage, RefusedLine, WikiLinesNextArgs, WikiLinesNextResult, WikiLinesSaveResult,
+    wiki_lines_next, wiki_lines_save,
 };
 pub use error::{Error, Kind, Result};
 pub use harmless::{harmless, harmless_lines};

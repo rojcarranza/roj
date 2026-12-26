@@ -213,6 +213,7 @@ Route names the step and searches nothing itself, so it stays offline.
 
 With a wiki of the person's own, a folder of Markdown files, the same requests also get its five best sections (ADR-0047).
 That search runs inside `roj route`, on this computer, so it needs no yes and no network; the skill then opens at most three pages.
+The AI in the person's chat can write a search line for each page, the words people type for it; Roj checks and keeps them and ranks the pages by them too (ADR-0048).
 
 The list is short on purpose and never forced.
 Other tools' measurements show why: scoring every skill against every prompt sent 17 of 32 unrelated prompts to a skill in one published test.
@@ -427,6 +428,7 @@ Without it a three-step run that loses its chat would start over, or skip a step
 |---|---|---|
 | `journal/<profile>.jsonl` | One line per use: when, project, host, profile, kind, need, playbook, mode, skills, tools, how a search for a known fix ended, whether a page of the own wiki fitted, outcome | No memory; every skill ranks as new |
 | `wiki/<profile>/<name>.jsonl` | The index of a folder of pages: titles, headings and words, on this computer only | Made again at the next search |
+| `wiki/<profile>/<name>.lines` | The search line of each page, with the version it was written for; a copy of a Confluence space keeps them in its own repository | An AI writes them again |
 | run ledger (Markdown) | The words, the plan, the state of each step, the proof | A run cannot continue after a compaction or a crash |
 | `roj.toml` | Sources, skills, tools, preferences, the wiki lookup, the folders of the own wikis, advisers, checks, profile, stores, plan review tool, the ask setting | The same setup could not be rebuilt on another machine |
 | `roj.lock` | Exact commit and content hash of each skill | A skill could change without telling you |
@@ -899,7 +901,7 @@ Each limit is a decision.
     Roj is not a marketplace.
 19. **Roj copies no wiki and builds no graph of one.**
     It searches a live wiki through a tool the user registered, and a folder of Markdown pages the user keeps through an index on their computer (ADR-0047).
-    It writes to neither, and finds a page by its words, not its meaning; other words for a problem come from the agent.
+    It writes no page in either, only the file of search lines in a copy of a Confluence space, and finds a page by its words, not its meaning; other words for a problem, and the search line of each page, come from the agent (ADR-0048).
     When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call is not held when it names no run, or a run with no step for that tool.
     Roj cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
 20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.

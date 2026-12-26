@@ -207,6 +207,15 @@ No title, link or text of a page reaches the journal, a shared store or the proj
 Acceptance: on 111 questions about public pages the right page is one of the five for at least 60%; the list and three opened pages cost at most 2,000 tokens at the median; 5,000 pages are searched in under a second; with no wiki, `roj route` answers as before.
 Sources: N28.
 
+### RTE-7 A search line for each page
+The AI the person already uses can write one search line for each page of a wiki: the words people type when they need it.
+Roj calls no AI: it shows the pages that need a line, checks what comes back and keeps it.
+The first lines wait for a yes that names the pages and tokens; later ones cover new and changed pages only.
+A link, a secret found by gitleaks when it is installed, or an unknown page is refused, and a page that leaves takes its line along.
+Lines for the person's own folder stay on the computer.
+Acceptance: on the same 111 questions with one line a page, the right page is one of the five for at least 75%; a page without a line is still found by its text; 5,000 pages with lines are searched in under a second.
+Sources: N28.
+
 ### 4.4 Plan, run and checks
 
 ### PLN-1 A plan before anything runs
@@ -674,7 +683,7 @@ Decision 2, where memory lives, was answered by N19.
 | N25 | DST-3, DST-4 |
 | N26 | DOC-2 |
 | N27 | RTE-5, TUL-5, MEM-1 |
-| N28 | RTE-6, MEM-1 |
+| N28 | RTE-6, RTE-7, MEM-1 |
 | D1 | PLN-2 |
 | D3 | BLT-1 |
 | D4 | VOI-1, VOI-2 |
@@ -713,6 +722,7 @@ Pieces 9 and 12 merged with checks still owed, which piece 23 holds.
 | 23 | Checks still owed: the hosts still marked untested (piece 9), and the voice listener in a real room (piece 12, [#98](https://github.com/rojcarranza/roj/issues/98)) | Pieces 9 and 12; a sign-in for each host |
 | 24 | Upkeep: the checks no longer fail only because GitHub has no Mac, and the installer's `env.sh` path fix is adopted ([#92](https://github.com/rojcarranza/roj/issues/92)) | A `cargo-dist` release with the fix, for #92 |
 | 25 | The person's own documentation: folders of Markdown files, searched by section and brought into the plan of a problem ([ADR-0047](adr/0047-own-documentation-by-section.md)) | Piece 20 |
+| 26 | A search line for each page of the person's own documentation, written by the AI they use ([ADR-0048](adr/0048-search-lines-written-by-the-users-ai.md)) | Piece 25 |
 
 ## 8. Open items
 

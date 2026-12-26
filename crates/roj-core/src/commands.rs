@@ -31,9 +31,12 @@ pub(crate) mod r#try;
 pub(crate) mod update;
 pub(crate) mod version;
 pub(crate) mod wiki;
+pub(crate) mod wiki_lines;
 
 #[cfg(test)]
 mod known_fix_waits;
+#[cfg(test)]
+mod lines_follow_pages;
 #[cfg(test)]
 mod named_is_the_plan;
 #[cfg(test)]

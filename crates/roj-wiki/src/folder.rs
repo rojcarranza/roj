@@ -32,10 +32,20 @@ pub struct Changes {
 /// A file or folder that a refresh left out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skipped {
-    /// Its path under the wiki's folder, with forward slashes.
+    /// Its path under the wiki's folder, with forward slashes; `.` is that folder itself.
     pub id: String,
     /// The reason, in words a person can read.
     pub why: String,
+}
+
+impl Skipped {
+    /// Whether the page `id` is this file, or may be in this folder.
+    pub fn holds(&self, id: &str) -> bool {
+        self.id == "."
+            || id
+                .strip_prefix(&self.id)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }
 }
 
 /// The wiki's folder cannot be read.
@@ -94,7 +104,7 @@ pub fn refresh(index: &mut Index, folder: &Path, again: bool) -> Result<Changes,
                 continue;
             }
         };
-        let page = page_of(
+        let mut page = page_of(
             &id,
             &text,
             seconds(&meta),
@@ -102,6 +112,7 @@ pub fn refresh(index: &mut Index, folder: &Path, again: bool) -> Result<Changes,
             &mut words,
         );
         if let Some(old) = kept {
+            page.line.clone_from(&old.line);
             changes.changed += usize::from(old.hash != page.hash);
             changes.worth_keeping |= old != page;
         } else {
@@ -119,13 +130,42 @@ pub fn refresh(index: &mut Index, folder: &Path, again: bool) -> Result<Changes,
 type Files = BTreeMap<String, (PathBuf, Metadata)>;
 
 fn walk(entries: std::fs::ReadDir, under: &str, files: &mut Files, skipped: &mut Vec<Skipped>) {
-    for entry in entries.filter_map(Result::ok) {
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                // It names no file, so any page here may be the one missing.
+                skipped.push(Skipped {
+                    id: under.strip_suffix('/').unwrap_or(".").into(),
+                    why: format!("not all of it could be listed: {e}"),
+                });
+                continue;
+            }
+        };
         let name = entry.file_name().to_string_lossy().into_owned();
         let id = format!("{under}{name}");
+        if name == "node_modules" {
+            continue;
+        }
         // The entry's own metadata, which describes a link and never what it points to.
-        let Ok(meta) = entry.metadata() else { continue };
+        let meta = match entry.metadata() {
+            Ok(meta) => meta,
+            Err(e) => {
+                // One that was deleted since the listing is gone. A folder may hold pages.
+                let folder = entry.file_type().map_or(true, |kind| kind.is_dir());
+                if e.kind() != std::io::ErrorKind::NotFound
+                    && (is_markdown(&name) || folder && !name.starts_with('.'))
+                {
+                    skipped.push(Skipped {
+                        id,
+                        why: e.to_string(),
+                    });
+                }
+                continue;
+            }
+        };
         if meta.is_dir() {
-            if name.starts_with('.') || name == "node_modules" {
+            if name.starts_with('.') {
                 continue;
             }
             match std::fs::read_dir(entry.path()) {

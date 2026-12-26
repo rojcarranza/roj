@@ -1,5 +1,6 @@
 //! `roj wiki add`, `update`, `list`, `remove`, `search` and `read` (tech spec, `roj wiki`;
 //! ADR-0047). A wiki is a folder the person owns: Roj reads it and never writes in it.
+//! Only a copy of a Confluence space holds a file of Roj's, its search lines (ADR-0048).
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
@@ -8,6 +9,7 @@ use crate::output::Report;
 use crate::paths::display;
 use crate::profile;
 use crate::registry::Ctx;
+use crate::search_lines;
 use crate::skill::ensure_clean_name;
 use crate::view::{Cell, Mark, Row, View, friendly_date, friendly_path, plural};
 use crate::wiki::{self, Opened, Wiki, WikiPages};
@@ -37,6 +39,7 @@ pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
     let wiki = Wiki {
         name: args.name.clone(),
         folder: display(&folder),
+        copy: false,
     };
     let profile = profile::current(ctx)?;
     let _registry = ctx.registry_lock()?;
@@ -45,7 +48,7 @@ pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
         .wikis(&profile)
         .into_iter()
         .find(|w| w.name == wiki.name);
-    if let Some(old) = old.as_ref().filter(|w| **w != wiki) {
+    if let Some(old) = old.as_ref().filter(|w| w.folder != wiki.folder) {
         return Err(Error::new(
             Kind::Conflict,
             format!("wiki {} is already the folder {}", old.name, old.folder),
@@ -53,7 +56,7 @@ pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
         .next(format!("roj wiki remove {}, then add it again", old.name)));
     }
     // Read before it is saved, so a folder that cannot be read never becomes a setting.
-    let opened = wiki::open(ctx, &profile, &wiki, false)?;
+    let opened = wiki::open(ctx, &profile, old.as_ref().unwrap_or(&wiki), false)?;
     if old.is_none() {
         manifest.put_wiki(&profile, &wiki)?;
         manifest.save()?;
@@ -72,6 +75,8 @@ pub struct WikiRow {
     pub folder: String,
     pub pages: usize,
     pub sections: usize,
+    /// How many pages have a search line written for them as they are now.
+    pub lines: usize,
     /// Markdown files that are left out, each with the reason.
     pub skipped: Vec<String>,
     /// Why the wiki cannot be searched, or its index not kept.
@@ -85,6 +90,7 @@ impl WikiRow {
             folder: opened.wiki.folder.clone(),
             pages: opened.index.pages().count(),
             sections: opened.index.pages().map(roj_wiki::Page::sections).sum(),
+            lines: opened.index.pages().count() - opened.lines_due(),
             skipped: opened
                 .changes
                 .skipped
@@ -94,24 +100,27 @@ impl WikiRow {
             problem: opened
                 .not_kept
                 .as_ref()
-                .map(|why| format!("its index was not kept: {why}")),
+                .map(|why| format!("its index was not kept: {why}"))
+                .or_else(|| opened.lines_problem.clone()),
         }
     }
 
     fn counted(&self) -> String {
         format!(
-            "{} {} · {} {}",
+            "{} {} · {} {} · {} {}",
             self.pages,
             plural(self.pages, "page", "pages"),
             self.sections,
-            plural(self.sections, "section", "sections")
+            plural(self.sections, "section", "sections"),
+            self.lines,
+            plural(self.lines, "search line", "search lines")
         )
     }
 
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
-            "  {}  {}  pages: {}  sections: {}",
-            self.name, self.folder, self.pages, self.sections
+            "  {}  {}  pages: {}  sections: {}  search lines: {}",
+            self.name, self.folder, self.pages, self.sections, self.lines
         )];
         lines.extend(self.problem.iter().map(|p| format!("    problem: {p}")));
         lines.extend(self.skipped.iter().map(|s| format!("    skipped {s}")));
@@ -144,6 +153,15 @@ pub struct WikiAddResult {
     pub already: bool,
 }
 
+const ASK_FOR_LINES: &str =
+    "\"/roj write search lines for my wiki\", so its pages are found by the words people type";
+
+impl WikiAddResult {
+    fn wants_lines(&self) -> bool {
+        self.row.pages > 0 && self.row.lines == 0
+    }
+}
+
 impl Report for WikiAddResult {
     fn view(&self, v: &mut View) {
         v.answer(
@@ -163,6 +181,9 @@ impl Report for WikiAddResult {
             "profile {} · its files are only read",
             self.profile
         ));
+        if self.wants_lines() {
+            v.paragraph(format!("In your AI: {ASK_FOR_LINES}"));
+        }
         if let Some(n) = self.next() {
             v.next(n, None);
         }
@@ -180,6 +201,9 @@ impl Report for WikiAddResult {
             self.profile
         )];
         lines.extend(self.row.lines());
+        if self.wants_lines() {
+            lines.push(format!("  the user can ask you: {ASK_FOR_LINES}"));
+        }
         lines
     }
 
@@ -212,6 +236,7 @@ impl WikiRow {
             folder: wiki.folder,
             pages: 0,
             sections: 0,
+            lines: 0,
             skipped: Vec::new(),
             problem: Some(why),
         }
@@ -263,9 +288,9 @@ impl Report for WikiListResult {
     }
 }
 
-const ADD: &str = "roj wiki add <name> --folder <folder of Markdown files>";
+pub(crate) const ADD: &str = "roj wiki add <name> --folder <folder of Markdown files>";
 
-fn named(ctx: &Ctx, profile: &str, name: &str) -> Result<Wiki> {
+pub(crate) fn named(ctx: &Ctx, profile: &str, name: &str) -> Result<Wiki> {
     let wikis = wiki::of_profile(ctx, profile)?;
     let names: Vec<&str> = wikis.iter().map(|w| w.name.as_str()).collect();
     let next = if names.is_empty() {
@@ -376,7 +401,8 @@ impl Report for WikiUpdateResult {
     }
 }
 
-/// Forgets a wiki: its setting and its index. The folder is the person's and stays.
+/// Forgets a wiki: its setting, its index and the search lines kept beside it. The folder stays
+/// as it is, with the lines of a copy in it.
 pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
     let profile = profile::current(ctx)?;
     let _registry = ctx.registry_lock()?;
@@ -388,10 +414,20 @@ pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
     if index.exists() {
         atomic_file::remove_file(&index)?;
     }
+    let mut lines_removed = false;
+    if !wiki.copy {
+        let _lines = search_lines::lock(ctx)?;
+        let lines = search_lines::file(ctx, &profile, &wiki);
+        if lines.exists() {
+            atomic_file::remove_file(&lines)?;
+            lines_removed = true;
+        }
+    }
     Ok(WikiRemoveResult {
         removed: wiki.name,
         folder: wiki.folder,
         profile,
+        lines_removed,
     })
 }
 
@@ -400,18 +436,37 @@ pub struct WikiRemoveResult {
     pub removed: String,
     pub folder: String,
     pub profile: String,
+    /// It had search lines, which went with it.
+    pub lines_removed: bool,
+}
+
+impl WikiRemoveResult {
+    fn lines_too(&self) -> &'static str {
+        if self.lines_removed {
+            ", its search lines are gone"
+        } else {
+            ""
+        }
+    }
 }
 
 impl Report for WikiRemoveResult {
     fn view(&self, v: &mut View) {
         v.answer(Mark::Ok, format!("Removed wiki {}", self.removed))
-            .context(format!("{} is untouched", friendly_path(&self.folder)));
+            .context(format!(
+                "{} is untouched{}",
+                friendly_path(&self.folder),
+                self.lines_too()
+            ));
     }
 
     fn lines(&self) -> Vec<String> {
         vec![format!(
-            "removed wiki: {}  profile: {}  {} is untouched",
-            self.removed, self.profile, self.folder
+            "removed wiki: {}  profile: {}  {} is untouched{}",
+            self.removed,
+            self.profile,
+            self.folder,
+            self.lines_too()
         )]
     }
 }

@@ -37,8 +37,9 @@ pub struct Hit {
 }
 
 /// Finds the pages that fit best, at most `limit`, each by its best section. The need and each
-/// line rank the pages on their own, and a page's places are added up as 1 / (10 + place): a
-/// line of the wrong words costs little, and no list has to be weighed against another.
+/// line rank the pages on their own, once by their sections and once by their search lines where
+/// any page has one. A page's places are added up as 1 / (10 + place): a line of the wrong words
+/// costs little, and no list has to be weighed against another.
 pub fn search<'a>(
     wikis: &'a [Index],
     need: &str,
@@ -55,11 +56,18 @@ pub fn search<'a>(
         .enumerate()
         .flat_map(|(w, index)| index.pages.values().map(move |p| (w, p)))
         .collect();
-    let scores = score(&pages, &queries);
+    let scores = [
+        score(&pages, &queries),
+        score_lines(&pages, &queries, &mut words),
+    ];
 
     let mut places = vec![0.0; pages.len()];
     let mut best = vec![Vec::new(); pages.len()];
-    for of_query in &scores {
+    for (by_line, of_query) in scores[0]
+        .iter()
+        .map(|s| (false, s))
+        .chain(scores[1].iter().map(|s| (true, s)))
+    {
         let mut order: Vec<(usize, f64)> = of_query
             .iter()
             .enumerate()
@@ -72,6 +80,10 @@ pub fn search<'a>(
             #[allow(clippy::cast_precision_loss)]
             let place = (place + 1) as f64;
             places[*p] += 1.0 / (SMOOTH + place);
+            if by_line {
+                // It says which page, and nothing of where in the page.
+                continue;
+            }
             let sums: &mut Vec<f64> = &mut best[*p];
             sums.resize(of_query[*p].len(), 0.0);
             for (sum, own) in sums.iter_mut().zip(&of_query[*p]) {
@@ -104,9 +116,11 @@ fn first_best(sums: &[f64]) -> usize {
 
 /// A word's counts, as page, section and count.
 type Counts = Vec<(usize, usize, f64)>;
+/// One query's scores, by page and section.
+type Scores = Vec<Vec<f64>>;
 
 /// Every section's BM25 score, by query, page and section.
-fn score(pages: &[(usize, &Page)], queries: &[BTreeSet<String>]) -> Vec<Vec<Vec<f64>>> {
+fn score(pages: &[(usize, &Page)], queries: &[BTreeSet<String>]) -> Vec<Scores> {
     let mut found: HashMap<&str, Counts> = queries
         .iter()
         .flatten()
@@ -130,18 +144,59 @@ fn score(pages: &[(usize, &Page)], queries: &[BTreeSet<String>]) -> Vec<Vec<Vec<
             }
         }
     }
-    let sections: u32 = pages.iter().map(|(_, p)| size(p.lengths.len())).sum();
-    let sections = f64::from(sections);
-    let all: f64 = pages
+    let lengths: Vec<&[u32]> = pages.iter().map(|(_, p)| p.lengths.as_slice()).collect();
+    bm25(&lengths, &found, queries)
+}
+
+/// Every page's BM25 score by its title and search line, each page as one section. A page with no
+/// line counts by its title; none counts when no page has a line, so the text alone decides.
+fn score_lines(
+    pages: &[(usize, &Page)],
+    queries: &[BTreeSet<String>],
+    words: &mut Words,
+) -> Vec<Scores> {
+    if pages.iter().all(|(_, p)| p.line.is_none()) {
+        return Vec::new();
+    }
+    let mut found: HashMap<&str, Counts> = queries
         .iter()
-        .flat_map(|(_, p)| p.lengths.iter().map(|n| f64::from(*n)))
+        .flatten()
+        .map(|w| (w.as_str(), Vec::new()))
+        .collect();
+    let mut lengths = Vec::new();
+    for (p, (_, page)) in pages.iter().enumerate() {
+        let mut own = words.of(&page.title);
+        own.extend(page.line.iter().flat_map(|l| words.of(&l.text())));
+        lengths.push([size(own.len())]);
+        let mut counts: HashMap<&str, f64> = HashMap::new();
+        for word in &own {
+            *counts.entry(word).or_default() += 1.0;
+        }
+        for (word, n) in counts {
+            if let Some(counts) = found.get_mut(word) {
+                counts.push((p, 0, n));
+            }
+        }
+    }
+    let lengths: Vec<&[u32]> = lengths.iter().map(<[u32; 1]>::as_slice).collect();
+    bm25(&lengths, &found, queries)
+}
+
+/// The BM25 score of every section, from the sections' lengths and the words' counts.
+fn bm25(
+    lengths: &[&[u32]],
+    found: &HashMap<&str, Counts>,
+    queries: &[BTreeSet<String>],
+) -> Vec<Scores> {
+    let sections: u32 = lengths.iter().map(|p| size(p.len())).sum();
+    let sections = f64::from(sections);
+    let all: f64 = lengths
+        .iter()
+        .flat_map(|p| p.iter().map(|n| f64::from(*n)))
         .sum();
     let average = all / sections.max(1.0);
 
-    let blank: Vec<Vec<f64>> = pages
-        .iter()
-        .map(|(_, p)| vec![0.0; p.lengths.len()])
-        .collect();
+    let blank: Scores = lengths.iter().map(|p| vec![0.0; p.len()]).collect();
     queries
         .iter()
         .map(|query| {
@@ -150,7 +205,7 @@ fn score(pages: &[(usize, &Page)], queries: &[BTreeSet<String>]) -> Vec<Vec<Vec<
                 let holding = f64::from(size(counts.len()));
                 let rare = (1.0 + (sections - holding + 0.5) / (holding + 0.5)).ln();
                 for (p, s, n) in counts {
-                    let length = f64::from(pages[*p].1.lengths[*s]) / average;
+                    let length = f64::from(lengths[*p][*s]) / average;
                     scores[*p][*s] += rare * n * (K1 + 1.0) / (n + K1 * (1.0 - B + B * length));
                 }
             }

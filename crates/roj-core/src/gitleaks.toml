@@ -1,0 +1,17 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "written-password"
+description = "a password written out in a sentence or a connection string"
+regex = '''(?i)\b(?:password|passwd|passphrase|pwd|wachtwoord|secret|api[_ -]?key|token)\b["'`*]{0,3}\s*[:=]\s*["'`*]{0,3}([^\s"'`<>|,;*(){}$\[\]]{6,})'''
+secretGroup = 1
+
+# People type "password is incorrect", so after "is" only a value with a digit counts.
+# gitleaks' expressions cannot look ahead: each part is one place for the digit in at least six
+# characters.
+[[rules]]
+id = "written-password-in-a-sentence"
+description = "a password written out after the word is"
+regex = '''(?i)\b(?:password|passwd|passphrase|pwd|wachtwoord|secret|api[_ -]?key|token)\b["'`*]{0,3}\s+is\s+["'`*]{0,3}([^\s"'`<>|,;*(){}$\[\]]{5}[^\s"'`<>|,;*(){}$\[\]]*[0-9]|[^\s"'`<>|,;*(){}$\[\]]{4}[0-9][^\s"'`<>|,;*(){}$\[\]]{1}[^\s"'`<>|,;*(){}$\[\]]*|[^\s"'`<>|,;*(){}$\[\]]{3}[0-9][^\s"'`<>|,;*(){}$\[\]]{2}[^\s"'`<>|,;*(){}$\[\]]*|[^\s"'`<>|,;*(){}$\[\]]{2}[0-9][^\s"'`<>|,;*(){}$\[\]]{3}[^\s"'`<>|,;*(){}$\[\]]*|[^\s"'`<>|,;*(){}$\[\]]{1}[0-9][^\s"'`<>|,;*(){}$\[\]]{4}[^\s"'`<>|,;*(){}$\[\]]*|[0-9][^\s"'`<>|,;*(){}$\[\]]{5}[^\s"'`<>|,;*(){}$\[\]]*)'''
+secretGroup = 1

@@ -447,3 +447,21 @@ wiki: notes  pages: 136  found: 5
 ```
 
 What stays afterwards: the journal line gains `"wiki":"hit"` or `"wiki":"miss"`, and `roj stats` adds one to its count.
+
+### Search lines
+
+The AI in the chat gives each page the words people type for it ([ADR-0048](adr/0048-search-lines-written-by-the-users-ai.md)).
+
+```mermaid
+flowchart TD
+    ask["You ask for search lines, or say yes to an offer"] --> next["roj wiki lines next"]
+    next -- "the first lines of a wiki" --> yes{"So many pages, about so many tokens: go on?"}
+    yes -- "yes" --> show
+    next -- "new and changed pages only" --> show["Shows the start of the next pages, about 20,000 characters"]
+    show --> write["The AI writes one line a page"]
+    write --> save["roj wiki lines save checks each line"]
+    save -- "a link, a secret, an unknown page" --> refused["Refused with the reason; the page still needs a line"]
+    save -- "good" --> kept["Kept; the page is found by those words too"]
+    refused --> next
+    kept --> next
+```

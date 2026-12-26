@@ -1,10 +1,9 @@
 //! `roj ledger` subcommands and their conversion into the core's arguments.
 
 use roj_core::{
-    Error, Kind, LedgerApproveArgs, LedgerDesignArgs, LedgerIdArgs, LedgerListArgs, LedgerNewArgs,
+    Error, LedgerApproveArgs, LedgerDesignArgs, LedgerIdArgs, LedgerListArgs, LedgerNewArgs,
     LedgerReviseArgs, LedgerStateArgs, LedgerStepArgs,
 };
-use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 
 #[derive(clap::Args)]
@@ -114,24 +113,12 @@ pub(crate) struct List {
     open: bool,
 }
 
-/// The plan, read from standard input. A terminal has none to give, so a person who runs the
-/// command by hand is told, and the program never waits for typing.
+/// The plan, read from standard input.
 fn plan() -> Result<String, Error> {
-    let stdin = std::io::stdin();
-    if stdin.is_terminal() {
-        return Err(Error::new(
-            Kind::Usage,
-            "the plan is JSON on standard input, and standard input is a terminal",
-        )
-        .next(r#"echo '{"steps":[{"job":"debug","skill":"source/skill"}]}' | roj ledger new --need ... --kind bug"#));
-    }
-    let mut text = String::new();
-    stdin
-        .lock()
-        .take(1 << 20)
-        .read_to_string(&mut text)
-        .map_err(|e| Error::io("standard input", &e))?;
-    Ok(text)
+    super::given(
+        "the plan is JSON on standard input, and standard input is a terminal",
+        r#"echo '{"steps":[{"job":"debug","skill":"source/skill"}]}' | roj ledger new --need ... --kind bug"#,
+    )
 }
 
 impl New {

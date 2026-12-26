@@ -1,6 +1,6 @@
 //! `roj wiki` subcommands and their conversion into the core's arguments.
 
-use roj_core::{WikiAddArgs, WikiReadArgs, WikiSearchArgs};
+use roj_core::{Error, WikiAddArgs, WikiLinesNextArgs, WikiReadArgs, WikiSearchArgs};
 use std::path::PathBuf;
 
 #[derive(clap::Args)]
@@ -23,6 +23,31 @@ pub(crate) enum WikiCmd {
     Update(UpdateArgs),
     /// Forget a wiki; its folder stays as it is
     Remove(RemoveArgs),
+    /// Give each page the words people type when they need it; your AI writes them
+    Lines(LinesArgs),
+}
+
+#[derive(clap::Args)]
+pub(crate) struct LinesArgs {
+    #[command(subcommand)]
+    pub(crate) command: LinesCmd,
+}
+
+#[derive(clap::Subcommand)]
+pub(crate) enum LinesCmd {
+    /// Show the next pages whose search line is missing or older than the page
+    Next(LinesNextArgs),
+    /// Check and keep search lines, given as JSON lines on standard input
+    Save,
+}
+
+#[derive(clap::Args)]
+pub(crate) struct LinesNextArgs {
+    /// The wiki; the first one that needs lines when left out
+    wiki: Option<String>,
+    /// You agreed to the tokens a wiki's first lines take
+    #[arg(long)]
+    yes: bool,
 }
 
 #[derive(clap::Args)]
@@ -78,6 +103,23 @@ impl SearchArgs {
             words: self.words.clone(),
         }
     }
+}
+
+impl LinesNextArgs {
+    pub(crate) fn to_core(&self) -> WikiLinesNextArgs {
+        WikiLinesNextArgs {
+            wiki: self.wiki.clone(),
+            yes: self.yes,
+        }
+    }
+}
+
+/// The search lines, read from standard input.
+pub(crate) fn given_lines() -> Result<String, Error> {
+    super::given(
+        "the search lines are JSON on standard input, and standard input is a terminal",
+        "roj wiki lines next shows the pages; your AI writes the lines and hands them in",
+    )
 }
 
 impl ReadArgs {

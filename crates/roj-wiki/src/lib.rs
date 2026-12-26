@@ -5,6 +5,7 @@
 mod cut;
 mod folder;
 mod index;
+mod lines;
 mod read;
 mod search;
 mod words;
@@ -12,5 +13,6 @@ mod words;
 pub use cut::{Section, cut};
 pub use folder::{Changes, FolderError, Skipped, refresh};
 pub use index::{Index, Page};
+pub use lines::{Line, Opening, Unplaced, opening};
 pub use read::{Heading, Reading, read, tokens};
 pub use search::{Found, Hit, search};

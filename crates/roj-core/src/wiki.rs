@@ -13,8 +13,9 @@ use crate::lookup;
 use crate::manifest::Manifest;
 use crate::paths::display;
 use crate::registry::Ctx;
+use crate::search_lines;
 use crate::view::{Cell, Row, View, friendly_date};
-use roj_wiki::{Changes, Index, Page};
+use roj_wiki::{Changes, Index, Line, Page};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -29,6 +30,9 @@ const LINES: usize = 3;
 pub(crate) struct Wiki {
     pub name: String,
     pub folder: String,
+    /// The folder is a copy of a Confluence `space`, which is Roj's to fill. Only the computer's
+    /// own `roj.toml` says so: a cloned folder must not choose that Roj writes in it.
+    pub copy: bool,
 }
 
 /// The wikis of this profile and no other, from the computer's own `roj.toml` only: a project's
@@ -53,10 +57,57 @@ pub(crate) struct Opened {
     pub changes: Changes,
     /// The index could not be kept, so the next search reads every page again.
     pub not_kept: Option<String>,
+    /// What is wrong with the file of search lines; the pages are found by their text all the
+    /// same.
+    pub lines_problem: Option<String>,
+    /// How many kept lines are of pages that left.
+    pub lines_gone: usize,
+    /// The lines of pages whose file is there and cannot be used now, such as one another
+    /// program holds. They stay for when it can.
+    pub lines_waiting: Vec<Line>,
 }
 
-/// Reads what changed in a wiki's folder, or every page with `again`.
+/// Brings a wiki's index up to date and keeps it. With `again` every page is read, else those
+/// that changed. A page that left takes its search line along.
 pub(crate) fn open(ctx: &Ctx, profile: &str, wiki: &Wiki, again: bool) -> Result<Opened> {
+    let lines = search_lines::read(ctx, profile, wiki);
+    let opened = read_in(ctx, profile, wiki, again, lines)?;
+    if opened.lines_gone == 0 {
+        return Ok(opened);
+    }
+    let dropped = search_lines::lock(ctx).and_then(|_lock| {
+        // Read again under the lock: another command may have saved lines since.
+        let lines = search_lines::read(ctx, profile, wiki)?;
+        let opened = read_in(ctx, profile, wiki, false, Ok(lines))?;
+        search_lines::write(ctx, profile, &opened)?;
+        Ok(opened)
+    });
+    Ok(match dropped {
+        Ok(now) => Opened {
+            changes: opened.changes,
+            lines_problem: opened.lines_problem.or(now.lines_problem),
+            ..now
+        },
+        Err(e) => Opened {
+            lines_problem: Some(format!(
+                "a search line of a page that left wiki {} is still kept: {}",
+                wiki.name, e.message
+            )),
+            ..opened
+        },
+    })
+}
+
+/// The same without dropping lines, for a caller that holds their lock. `lines` is the file of
+/// them, read before the folder is looked at, so a line saved for a page made just now is not
+/// taken for one whose page left. A caller that writes them stops when they could not be read.
+pub(crate) fn read_in(
+    ctx: &Ctx,
+    profile: &str,
+    wiki: &Wiki,
+    again: bool,
+    lines: Result<String>,
+) -> Result<Opened> {
     let folder = Path::new(&wiki.folder);
     let failed = |why: String| {
         Error::new(
@@ -92,12 +143,48 @@ pub(crate) fn open(ctx: &Ctx, profile: &str, wiki: &Wiki, again: bool) -> Result
     } else {
         None
     };
+    let mut lines_gone = 0;
+    let mut lines_waiting = Vec::new();
+    let lines_problem = match lines {
+        Ok(text) => {
+            let unplaced = index.put_lines(&text);
+            let skipped = |line: &Line| changes.skipped.iter().any(|s| s.holds(&line.page));
+            let (waiting, gone): (Vec<Line>, Vec<Line>) =
+                unplaced.gone.into_iter().partition(skipped);
+            (lines_waiting, lines_gone) = (waiting, gone.len());
+            (unplaced.unreadable > 0).then(|| {
+                format!(
+                    "{} of the search lines of wiki {} cannot be read; their pages need new ones",
+                    unplaced.unreadable, wiki.name
+                )
+            })
+        }
+        Err(e) => Some(format!(
+            "the search lines of wiki {} cannot be read: {}",
+            wiki.name, e.message
+        )),
+    };
     Ok(Opened {
         wiki: wiki.clone(),
         index,
         changes,
         not_kept,
+        lines_problem,
+        lines_gone,
+        lines_waiting,
     })
+}
+
+impl Opened {
+    /// How many pages have no search line, or one older than the page.
+    pub(crate) fn lines_due(&self) -> usize {
+        self.index.pages().filter(|p| p.needs_line()).count()
+    }
+
+    /// The wiki was given search lines before, so its person said yes to them.
+    pub(crate) fn has_lines(&self) -> bool {
+        self.index.pages().any(|p| p.line().is_some())
+    }
 }
 
 /// One section a search found.
@@ -124,9 +211,18 @@ pub struct WikiPages {
     /// How many pages they hold.
     pub pages: usize,
     pub hits: Vec<WikiHit>,
+    /// How many pages are new or changed since the search lines were written, in the wikis that
+    /// have any.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub lines_due: usize,
     /// A wiki that could not be searched or kept, with the reason.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde gives a reference
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 pub(crate) fn check_words(words: &[String]) -> Result<()> {
@@ -153,6 +249,10 @@ pub(crate) fn find(ctx: &Ctx, profile: &str, need: &str, words: &[String]) -> Re
     for wiki in of_profile(ctx, profile)? {
         match open(ctx, profile, &wiki, false) {
             Ok(o) => {
+                if o.has_lines() {
+                    found.lines_due += o.lines_due();
+                }
+                found.problems.extend(o.lines_problem.clone());
                 found.wikis.push(wiki.name.clone());
                 found.pages += o.index.pages().count();
                 found.problems.extend(
@@ -306,6 +406,12 @@ impl WikiPages {
             if !h.line.is_empty() {
                 lines.push(format!("    {}", h.line));
             }
+        }
+        if self.lines_due > 0 {
+            lines.push(format!(
+                "  search lines due: {}, for pages new or changed",
+                self.lines_due
+            ));
         }
         lines.extend(self.problems.iter().map(|p| format!("  problem: {p}")));
         lines

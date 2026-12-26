@@ -24,6 +24,7 @@ roj wiki search "<the user's words>" --words "stale login cache" --words "401 af
 ```
 
 A `problem:` line names a wiki that could not be searched: tell the user in one line.
+A `search lines due:` line counts pages that are new or changed since you last wrote their search lines. Finish the user's problem first; then offer in one line to write them, and on a yes read `wiki-lines.md`.
 
 ## A page fits
 
