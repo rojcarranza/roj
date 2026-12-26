@@ -5,6 +5,8 @@ use crate::clock;
 use crate::commands::ledger;
 use crate::error::{Error, Kind, Result};
 use crate::journal::Journal;
+use crate::ledger::find_ledger;
+use crate::lookup::Verdict;
 use crate::output::Report;
 use crate::profile;
 use crate::registry::Ctx;
@@ -16,6 +18,8 @@ pub struct DoneArgs {
     pub run: String,
     pub outcome: String,
     pub note: Option<String>,
+    /// `hit` when a page of the person's own wiki fitted the need, `miss` when none did.
+    pub wiki: Option<String>,
 }
 
 pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
@@ -28,11 +32,21 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
             ),
         ));
     }
+    let wiki = args.wiki.as_deref().map(wiki_word).transpose()?;
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
     // The journal line is the run's last word, so a run the journal does not know is refused
     // before the ledger ends: nothing is left half done.
-    if !journal.has_own_run(&args.run)? {
+    // A plan that only used a page of the wiki loaded no skill, so its ledger is all there is
+    // of it so far, and the word about the wiki is worth a line. Only in the profile that made
+    // the plan: the line holds the need's words.
+    let first = match (wiki, find_ledger(ctx, &args.run)?) {
+        (Some(_), Some(led)) if led.profile == memory.profile => {
+            Some(led.first_line(ctx, &memory.profile, None))
+        }
+        _ => None,
+    };
+    if first.is_none() && !journal.has_own_run(&args.run)? {
         return Err(Error::new(
             Kind::NotFound,
             format!(
@@ -47,7 +61,7 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
     // its ledger is still running, and `roj done` run again finishes it.
     ledger::end_run_ledger(ctx, &args.run, &args.outcome, args.note.as_deref())?;
     let line = journal.append(Some(&args.run), |previous| {
-        let Some(prev) = previous else {
+        let Some(prev) = previous.or(first.as_ref()) else {
             return Err(Error::new(
                 Kind::NotFound,
                 format!(
@@ -64,6 +78,7 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
         if args.note.is_some() {
             next.note.clone_from(&args.note);
         }
+        next.wiki = wiki.or(next.wiki);
         Ok(next)
     })?;
     Ok(DoneResult {
@@ -72,6 +87,12 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
         profile: memory.profile.clone(),
         sync: sync::after_run(ctx, &memory),
     })
+}
+
+fn wiki_word(word: &str) -> Result<Verdict> {
+    Verdict::parse(word)
+        .filter(|v| *v != Verdict::Skipped)
+        .ok_or_else(|| Error::new(Kind::Usage, format!("--wiki is hit or miss, not {word}")))
 }
 
 #[derive(Debug, Serialize)]

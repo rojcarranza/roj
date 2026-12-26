@@ -3,4 +3,6 @@
 set -euo pipefail
 scripts/lint.sh
 cargo nextest run --workspace --locked
+# The README's example of the library; nextest runs no examples.
+cargo test --doc -p roj-wiki --locked
 cargo deny check

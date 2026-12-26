@@ -49,3 +49,4 @@ mod tools;
 mod unshown_question;
 mod update;
 mod usage_errors;
+mod wiki;

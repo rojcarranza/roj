@@ -22,6 +22,7 @@ Roj keeps one registry of them and one short list per request.
 - **No name clashes.**
   Names carry their source, so two collections with a `test-driven-development` register side by side.
 - **Your work wiki first.** Name a search tool, and `/roj` looks for a known fix on your Confluence wiki before it debugs, asking first ([how](docs/usage.md#your-wiki-searched-first)).
+- **Your own pages, by section.** Name a folder of Markdown files, and `/roj` finds the section that fits a problem, on your computer, and asks before it uses the fix ([how](docs/usage.md#your-own-documentation)).
 - **A memory per profile.**
   Work and personal keep separate journals of what you used and how it ended.
 - **Nineteen skills to start.** `roj starter` registers one skill per job, each at a pinned commit.
@@ -65,6 +66,7 @@ roj update                    # bring upstream changes in and keep your edits; -
 roj remove <source/skill>     # remove a skill; --undo puts it back
 roj outdated                  # per source: commits behind and skills you edited
 roj tool add <name> --use ... # register a program for agents to run with roj run
+roj wiki add <name> --folder <folder>   # search your own Markdown files, offline
 roj doctor                    # what is wrong and the way out; --fix repairs the safe cases
 ```
 

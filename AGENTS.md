@@ -4,6 +4,7 @@ It is written in Rust and calls no model itself.
 ## Layout
 - `crates/roj`: the thin program: `main.rs`, `cli.rs`, and flags per command in `commands/<name>.rs`.
 - `crates/roj-core`: every rule, one typed result per command, in `commands/<name>.rs`, with shared domain modules beside it in `src/`; it never prints.
+- `crates/roj-wiki`: the library that cuts, indexes and ranks a folder of Markdown pages, for other tools too; it uses no other crate here.
 - `crates/roj/tests/cli/`: end-to-end tests (one binary) that run the real program in a scratch `ROJ_HOME`.
 - `voice/`: the `roj-voice` listener, its own Cargo workspace that links no roj crate; check it with `cd voice` and the same fmt, clippy, nextest and deny commands (`.github/workflows/voice.yml`).
 - `docs/`: PRD, architecture, tech spec, flows and decision records. `scripts/`: gate helpers.

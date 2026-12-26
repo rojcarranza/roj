@@ -23,6 +23,7 @@ use crate::starter;
 use crate::state::State;
 use crate::tool;
 use crate::view::{Cell, Mark, Row, View};
+use crate::wiki::{self, WikiPages};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -39,6 +40,9 @@ pub struct RouteArgs {
     pub refresh: bool,
     /// The host has no terminal, so a search for a known fix cannot run there.
     pub no_terminal: bool,
+    /// Up to three short lines of search words for the person's own wikis; with no wiki set they
+    /// change nothing.
+    pub words: Vec<String>,
 }
 
 /// How a skill's past runs in this project move its place: a run that ended `done` lifts
@@ -127,6 +131,9 @@ pub struct RouteResult {
     /// Named skills that share a name across sources, one of which the person must pick.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ask_which: Vec<String>,
+    /// The sections of the person's own wikis that fit a problem, already searched.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wiki: Option<WikiPages>,
     /// The search for a known fix, which is step 1 of the plan when the profile sets a lookup
     /// that covers this request; the playbook's steps then count from 2.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -191,6 +198,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         .unwrap_or_else(|| "other".into());
     let names_a_skill = !(named.is_empty() && ask_which.is_empty());
     let known_fix = known_fix(ctx, &profile, &kind, args, names_a_skill)?;
+    let wiki = wiki::for_plan(ctx, &profile, args, &kind, names_a_skill)?;
     let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
     let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses));
     let mut playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
@@ -211,7 +219,8 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let none_fits = candidates.is_empty()
         && tools.is_empty()
         && playbook.is_none()
-        && !known_fix.as_ref().is_some_and(|k| k.ready);
+        && !known_fix.as_ref().is_some_and(|k| k.ready)
+        && wiki.as_ref().is_none_or(|w| w.hits.is_empty());
     let next_step = next_step(
         &ask_which,
         &named,
@@ -229,6 +238,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         refresh,
         named,
         ask_which,
+        wiki,
         known_fix,
         playbook,
         candidates,
@@ -631,6 +641,13 @@ fn tool_rows(tools: &[ToolCandidate]) -> Vec<Row> {
         .collect()
 }
 
+impl RouteResult {
+    /// The search of the person's own wikis found something to open.
+    fn has_pages(&self) -> bool {
+        self.wiki.as_ref().is_some_and(|w| !w.hits.is_empty())
+    }
+}
+
 impl Report for RouteResult {
     fn view(&self, v: &mut View) {
         let also: Vec<&Candidate> = self.candidates.iter().filter(|c| !c.in_playbook).collect();
@@ -674,6 +691,10 @@ impl Report for RouteResult {
                 v.answer(Mark::Plain, format!("Best fits for \"{}\"", self.need));
             }
         }
+        if let Some(w) = &self.wiki {
+            v.section("In your wiki");
+            w.show(v);
+        }
         if let (Some(k), None) = (&self.known_fix, &self.playbook) {
             v.section("First").table(vec![k.row()]);
         }
@@ -715,7 +736,8 @@ impl Report for RouteResult {
         }
         // "Answer without a skill" and a search that starts inside /roj are the agent's to do;
         // a person has nothing to run.
-        if !self.none_fits && self.known_fix.is_none() {
+        let agent_first = self.known_fix.is_some() || self.has_pages();
+        if !self.none_fits && !agent_first {
             v.next(self.next_step.clone(), None);
         }
     }
@@ -733,6 +755,9 @@ impl Report for RouteResult {
         }
         if !self.ask_which.is_empty() {
             lines.push(format!("ask_which: {}", self.ask_which.join(" ")));
+        }
+        if let Some(w) = &self.wiki {
+            lines.extend(w.lines());
         }
         if let Some(k) = &self.known_fix {
             lines.push(k.line());
@@ -784,6 +809,12 @@ impl Report for RouteResult {
     }
 
     fn next(&self) -> Option<String> {
+        // The pages cost nothing to have been searched, so they come before any other search.
+        if self.has_pages() && self.ask_which.is_empty() {
+            return Some(
+                "read wiki.md beside the skill, then open the pages that fit, at most three".into(),
+            );
+        }
         // Loading a skill comes after the search, so the agent is not sent there first.
         if self.known_fix.as_ref().is_some_and(|k| !k.no_terminal) && self.ask_which.is_empty() {
             return Some(
@@ -815,6 +846,7 @@ mod tests {
             refresh: None,
             named: Vec::new(),
             ask_which: Vec::new(),
+            wiki: None,
             known_fix: None,
             playbook: None,
             candidates: Vec::new(),

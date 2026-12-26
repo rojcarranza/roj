@@ -199,6 +199,14 @@ A no, a missing tool or a wiki that does not answer skips the step and the run g
 Acceptance: a recorded session on a public wiki finds a page before debugging and runs none of its commands without a yes; with no lookup, `roj route` answers as before; `roj stats` counts found, not found and skipped.
 Sources: N27.
 
+### RTE-6 The person's own documentation, by section
+A profile can name folders of Markdown files as its wikis; a project's file cannot, and no profile sees another's.
+The plan for a problem, or for any request that says "check the wiki", holds the five sections that fit best, found on the computer with nothing sent.
+The agent opens at most three pages, and using a fix still asks.
+No title, link or text of a page reaches the journal, a shared store or the project.
+Acceptance: on 111 questions about public pages the right page is one of the five for at least 60%; the list and three opened pages cost at most 2,000 tokens at the median; 5,000 pages are searched in under a second; with no wiki, `roj route` answers as before.
+Sources: N28.
+
 ### 4.4 Plan, run and checks
 
 ### PLN-1 A plan before anything runs
@@ -612,6 +620,7 @@ Each is paraphrased.
 | N25 | Tests of Git Bash and WSL Ubuntu run on a Windows VM, not the work laptop. |
 | N26 | Proceed once the updates are done. |
 | N27 | Look for a solution on the work wiki first, before exploring a new one. |
+| N28 | Keep the content of the work wiki in a private place of its own, and find the right part of it. |
 | D1 | Decision 1, how much `/roj` does before asking: ask before chains only. |
 | D3 | Decision 3, what is built in: a starter pack of nineteen. |
 | D4 | Decision 4, how far voice goes: design now, build after the first release. |
@@ -664,6 +673,7 @@ Decision 2, where memory lives, was answered by N19.
 | N25 | DST-3, DST-4 |
 | N26 | DOC-2 |
 | N27 | RTE-5, TUL-5, MEM-1 |
+| N28 | RTE-6, MEM-1 |
 | D1 | PLN-2 |
 | D3 | BLT-1 |
 | D4 | VOI-1, VOI-2 |
@@ -701,6 +711,7 @@ Pieces 9 and 12 merged with checks still owed, which piece 23 holds.
 | 22 | Small fixes: `roj plan step` names the plan-writing skill, the printed commands that add a source again work as printed, and `roj add` takes a shallow local clone or says why not | Piece 20 |
 | 23 | Checks still owed: the hosts still marked untested (piece 9), and the voice listener in a real room (piece 12, [#98](https://github.com/rojcarranza/roj/issues/98)) | Pieces 9 and 12; a sign-in for each host |
 | 24 | Upkeep: the checks no longer fail only because GitHub has no Mac, and the installer's `env.sh` path fix is adopted ([#92](https://github.com/rojcarranza/roj/issues/92)) | A `cargo-dist` release with the fix, for #92 |
+| 25 | The person's own documentation: folders of Markdown files, searched by section and brought into the plan of a problem ([ADR-0047](adr/0047-own-documentation-by-section.md)) | Piece 20 |
 
 ## 8. Open items
 

@@ -352,6 +352,7 @@ impl Walk {
                     run: id.clone(),
                     outcome: "partial".into(),
                     note: None,
+                    wiki: None,
                 },
             )
             .is_ok(),

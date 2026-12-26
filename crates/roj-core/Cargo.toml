@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+roj-wiki.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rmcp.workspace = true

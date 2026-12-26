@@ -515,6 +515,7 @@ fn record(
                 // A call with no run of its own is a whole run.
                 outcome: if exit_code == 0 { "done" } else { "partial" }.into(),
                 lookup: None,
+                wiki: None,
                 note: None,
             }
         };

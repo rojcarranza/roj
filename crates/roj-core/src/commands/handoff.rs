@@ -171,6 +171,7 @@ fn handoff_line(
         tools: Vec::new(),
         outcome: "started".into(),
         lookup: None,
+        wiki: None,
         note: None,
     }
 }

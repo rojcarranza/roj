@@ -61,7 +61,8 @@ VARIABLES
   executed,    \* ghost: <<step, content>> outside steps a tool actually ran
   started,     \* ghost: content each step had when the agent started it
   everClosed,  \* ghost: the ledger was once done or stopped
-  journal,     \* the journal's latest outcome for this run
+  journal,     \* the journal's latest outcome for this run; "started" also stands for no
+               \* line yet, which roj done --wiki accepts in the profile that made the plan
   lost         \* ghost: a save started from a stale copy
 
 vars == <<file, pc, local, fresh, arg, shown, saidYes, yesRev, saidStepYes,
@@ -262,7 +263,7 @@ RecordSave(p) ==
   /\ Save(p, Base(p)) /\ Finish(p)          \* the proof text is not modelled
   /\ UNCHANGED <<local, ghosts, journal>>
 
-(* roj done --run <id> --outcome o (done.rs:20-60). As built: check the      *)
+(* roj done --run <id> --outcome o (done.rs). As built: check the              *)
 (* ledger move, write the journal line, then load the ledger again and save.  *)
 (* Proposed: end the ledger first (same lock), then the journal line.         *)
 EndTo(o) == IF o = "done" THEN "done" ELSE "stopped"

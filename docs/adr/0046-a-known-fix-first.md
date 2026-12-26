@@ -1,6 +1,7 @@
 # ADR-0046: a problem is looked up on the person's own wiki first
 
 Status: written 26 December 2026; in effect once it merges.
+[ADR-0047](0047-own-documentation-by-section.md) adds a search of a folder of pages the person keeps, which runs before this one.
 
 ## Context
 
@@ -42,6 +43,7 @@ The tool the documents show is [confluence-cli](https://github.com/pchuri/conflu
 
 - A local copy of the wiki with an index: finds pages by more of the error's words, but copies whole spaces of an employer's text to the computer and goes stale.
   Wait for the count.
+  ADR-0047 takes this up for a folder the person keeps themselves; Roj still copies no wiki.
 - A graph of the wiki made by a model: every page would pass through a model first, for pages that already have a tree, links and labels.
 - An MCP server for Confluence: Roj is not an MCP client (ADR-0017), and an employer's rules on MCP are often unknown.
 - A Confluence client inside Roj: a second place that keeps a token.

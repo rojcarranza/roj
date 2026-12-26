@@ -198,6 +198,7 @@ fn started(ctx: &Ctx, args: &LoadArgs, profile: &str, names: &[String]) -> Line 
         tools: Vec::new(),
         outcome: "started".into(),
         lookup: None,
+        wiki: None,
         note: None,
     }
 }

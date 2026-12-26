@@ -20,6 +20,10 @@ pub(crate) struct Args {
     /// this computer
     #[arg(long)]
     refresh: bool,
+    /// A short line of search words for your own wikis, at most three times; ignored when this
+    /// profile has no wiki
+    #[arg(long, value_name = "LINE", value_parser = super::words())]
+    words: Vec<String>,
 }
 
 impl Args {
@@ -31,6 +35,7 @@ impl Args {
             host: self.host.clone(),
             refresh: self.refresh,
             no_terminal: false,
+            words: self.words.clone(),
         }
     }
 }

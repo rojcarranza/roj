@@ -112,6 +112,7 @@ Each command has a file of the same name in both crates.
 | One command's rule: its arguments type, its function, its typed result and the `Report` impl that gives its text lines; `update` and `ledger` keep theirs in `commands/<name>/result.rs` | `crates/roj-core/src/commands/<name>.rs` |
 | Rules shared by commands: manifest, lock, store, skill, state, registry, paths, fetch, merge, atomic file writes | `crates/roj-core/src/<name>.rs` |
 | What the library offers the program | `crates/roj-core/src/lib.rs`, the only place with `pub use`; every module is crate-private, and `Ctx` hands the program nothing but `Ctx::new` |
+| Cutting, indexing, ranking and reading a folder of Markdown pages; a library of its own that knows nothing of Roj | `crates/roj-wiki`; `crates/roj-core/src/wiki.rs` says which folders and keeps the index |
 | End-to-end tests of the real program | `crates/roj/tests/cli/`, one test binary: `main.rs` lists the files, `support.rs` holds the shared fixtures |
 
 `roj-core` never prints: only `crates/roj` writes to the terminal, and the lints `print_stdout` and `print_stderr` enforce it.
@@ -209,6 +210,9 @@ See ADR-0013.
 
 With a lookup set for the profile, a problem, or any need that says "check the wiki", starts the plan with a `known-fix` step: a search of the person's own wiki through a registered tool (ADR-0046).
 Route names the step and searches nothing itself, so it stays offline.
+
+With a wiki of the person's own, a folder of Markdown files, the same requests also get its five best sections (ADR-0047).
+That search runs inside `roj route`, on this computer, so it needs no yes and no network; the skill then opens at most three pages.
 
 The list is short on purpose and never forced.
 Other tools' measurements show why: scoring every skill against every prompt sent 17 of 32 unrelated prompts to a skill in one published test.
@@ -420,9 +424,10 @@ Without it a three-step run that loses its chat would start over, or skip a step
 
 | File | What it holds | Without it |
 |---|---|---|
-| `journal/<profile>.jsonl` | One line per use: when, project, host, profile, kind, need, playbook, mode, skills, tools, how a search for a known fix ended, outcome | No memory; every skill ranks as new |
+| `journal/<profile>.jsonl` | One line per use: when, project, host, profile, kind, need, playbook, mode, skills, tools, how a search for a known fix ended, whether a page of the own wiki fitted, outcome | No memory; every skill ranks as new |
+| `wiki/<profile>/<name>.jsonl` | The index of a folder of pages: titles, headings and words, on this computer only | Made again at the next search |
 | run ledger (Markdown) | The words, the plan, the state of each step, the proof | A run cannot continue after a compaction or a crash |
-| `roj.toml` | Sources, skills, tools, preferences, the wiki lookup, advisers, checks, profile, stores, plan review tool, the ask setting | The same setup could not be rebuilt on another machine |
+| `roj.toml` | Sources, skills, tools, preferences, the wiki lookup, the folders of the own wikis, advisers, checks, profile, stores, plan review tool, the ask setting | The same setup could not be rebuilt on another machine |
 | `roj.lock` | Exact commit and content hash of each skill | A skill could change without telling you |
 | skill store | Skill files, a collection's tool scripts and the untouched copy of each as installed | Every skill would sit in every host's folder |
 | `playbooks/*.toml` | Named chains of jobs | Multi-step work re-invented each time |
@@ -890,7 +895,8 @@ Each limit is a decision.
     A host marked untested is not promised until a test shows it working; piece 23 holds the tests still owed.
 18. **No skill authoring tooling beyond the starter pack's `skill-creator`.**
     Roj is not a marketplace.
-19. **Roj keeps no copy of a wiki** and builds no index or graph of one.
-    It searches live, through a tool the user registered, writes nothing to the wiki, and finds a page by its words, not its meaning.
+19. **Roj copies no wiki and builds no graph of one.**
+    It searches a live wiki through a tool the user registered, and a folder of Markdown pages the user keeps through an index on their computer (ADR-0047).
+    It writes to neither, and finds a page by its words, not its meaning; other words for a problem come from the agent.
     It cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
 20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.

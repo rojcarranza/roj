@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 const SKILL: &str = include_str!("../../../skills/roj/SKILL.md");
 /// Read only for a plan that starts with a search, so the skill itself stays short.
 const KNOWN_FIX: &str = include_str!("../../../skills/roj/known-fix.md");
+const WIKI: &str = include_str!("../../../skills/roj/wiki.md");
 const CREW: &str = include_str!("../../../agents/roj-crew.md");
 const CALL_ROJ: &str = include_str!("../../../plugins/call-roj/skills/call-roj/SKILL.md");
 const PATH_LINE: &str = "<!-- roj-path -->";
@@ -253,13 +254,16 @@ pub(crate) fn skill_text(roj: &Path) -> String {
     text
 }
 
-/// The skill's second file, in the same folder as the skill.
-pub(crate) fn known_fix_file(skill_file: &Path) -> PathBuf {
-    skill_file.with_file_name("known-fix.md")
-}
-
-pub(crate) fn known_fix_text() -> String {
-    format!("{KNOWN_FIX}{WRITTEN}\n")
+/// The files in the same folder as the skill, each read only when a line of `roj route` says so.
+pub(crate) fn files_beside(skill_file: &Path) -> Vec<(PathBuf, String)> {
+    [("known-fix.md", KNOWN_FIX), ("wiki.md", WIKI)]
+        .map(|(name, text)| {
+            (
+                skill_file.with_file_name(name),
+                format!("{text}{WRITTEN}\n"),
+            )
+        })
+        .into()
 }
 
 /// The account skill, in the folder a zip of it needs: the folder's name is the skill's name.

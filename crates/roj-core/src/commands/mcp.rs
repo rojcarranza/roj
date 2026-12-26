@@ -217,6 +217,7 @@ fn route_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
             host: Some("claude-desktop-chat".into()),
             refresh: true,
             no_terminal: true,
+            words: Vec::new(),
         },
     )?;
     Ok(text_result(&Output::of(&result)?))
@@ -275,6 +276,7 @@ fn done_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
             run: required(args, "run")?,
             outcome: required(args, "outcome")?,
             note: string(args, "note"),
+            wiki: None,
         },
     )?;
     Ok(text_result(&Output::of(&result)?))

@@ -8,8 +8,10 @@ use crate::lock::safe_address;
 use crate::lookup::Lookup;
 use crate::paths::display;
 use crate::skill::ensure_clean_name;
+use crate::wiki::Wiki;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
+use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, TableLike, value};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Source {
@@ -132,6 +134,18 @@ impl Manifest {
         }
         for (label, item) in self.lookup_items() {
             check_lookup(item).map_err(|m| format!("[{label}]: {m}"))?;
+        }
+        for (profile, name, item) in self.wiki_items() {
+            let label = format!("profiles.{profile}.wikis.{name}");
+            // A wiki's name is also a file name in the data folder.
+            if ensure_clean_name(name).is_err() {
+                return Err(format!("[{label}]: the wiki's name is not safe"));
+            }
+            if read_wiki(name, item).is_none() {
+                return Err(format!(
+                    "[{label}]: folder names the folder of Markdown files"
+                ));
+            }
         }
         Ok(())
     }
@@ -390,6 +404,76 @@ impl Manifest {
         Some(all.swap_remove(at).1)
     }
 
+    /// Every wiki table as written, with its profile and name.
+    fn wiki_items(&self) -> Vec<(&str, &str, &Item)> {
+        let profiles = self.doc.get("profiles").and_then(Item::as_table_like);
+        profiles
+            .into_iter()
+            .flat_map(|t| t.iter())
+            .flat_map(|(profile, item)| {
+                item.get("wikis")
+                    .and_then(Item::as_table_like)
+                    .into_iter()
+                    .flat_map(|t| t.iter())
+                    .map(move |(name, item)| (profile, name, item))
+            })
+            .collect()
+    }
+
+    /// The names of the profiles that have a wiki in this file.
+    pub(crate) fn wiki_profiles(&self) -> BTreeSet<String> {
+        self.wiki_items()
+            .into_iter()
+            .map(|(profile, ..)| profile.to_string())
+            .collect()
+    }
+
+    /// The named profile's own wikis. There is no table for every profile: a page of one must
+    /// never come up in another.
+    pub(crate) fn wikis(&self, profile: &str) -> Vec<Wiki> {
+        self.wiki_items()
+            .into_iter()
+            .filter(|(p, ..)| *p == profile)
+            .filter_map(|(_, name, item)| read_wiki(name, item))
+            .collect()
+    }
+
+    pub(crate) fn put_wiki(&mut self, profile: &str, wiki: &Wiki) -> Result<()> {
+        let mut table = Table::new();
+        table["folder"] = value(wiki.folder.clone());
+        self.wiki_table(profile)?
+            .insert(&wiki.name, Item::Table(table));
+        Ok(())
+    }
+
+    pub(crate) fn remove_wiki(&mut self, profile: &str, name: &str) -> Result<()> {
+        let wikis = self.wiki_table(profile)?;
+        wikis.remove(name);
+        if wikis.is_empty()
+            && let Some(table) = self.doc["profiles"][profile].as_table_like_mut()
+        {
+            table.remove("wikis");
+        }
+        Ok(())
+    }
+
+    fn wiki_table(&mut self, profile: &str) -> Result<&mut dyn TableLike> {
+        let label = format!("{}: profiles.{profile}.wikis", display(&self.path));
+        let not_table = || {
+            Error::new(Kind::Parse, format!("{label} is not a table")).next("write it as a table")
+        };
+        let mut item = self.doc.as_item_mut();
+        for key in ["profiles", profile, "wikis"] {
+            let table = item.as_table_like_mut().ok_or_else(not_table)?;
+            item = table.entry(key).or_insert_with(|| {
+                let mut t = Table::new();
+                t.set_implicit(true);
+                Item::Table(t)
+            });
+        }
+        item.as_table_like_mut().ok_or_else(not_table)
+    }
+
     pub(crate) fn tools(&self) -> Vec<ToolLine> {
         let Some(tables) = self.doc.get("tool").and_then(Item::as_array_of_tables) else {
             return Vec::new();
@@ -497,6 +581,18 @@ impl Manifest {
                     .map(|(k, _)| format!("{label}.{k}"))
                     .collect::<Vec<_>>()
             }))
+            .chain(
+                self.wiki_items()
+                    .into_iter()
+                    .flat_map(|(profile, name, item)| {
+                        item.as_table_like()
+                            .into_iter()
+                            .flat_map(|t| t.iter())
+                            .filter(|(k, _)| *k != "folder")
+                            .map(|(k, _)| format!("profiles.{profile}.wikis.{name}.{k}"))
+                            .collect::<Vec<_>>()
+                    }),
+            )
             .collect()
     }
 }
@@ -552,6 +648,14 @@ fn read_lookup(item: &Item) -> Option<Lookup> {
             .and_then(strings)
             .unwrap_or_else(|| vec!["bug".into()]),
         spaces: item.get("spaces").and_then(strings).unwrap_or_default(),
+    })
+}
+
+fn read_wiki(name: &str, item: &Item) -> Option<Wiki> {
+    let folder = item.get("folder")?.as_str()?.trim();
+    (!folder.is_empty()).then(|| Wiki {
+        name: name.to_string(),
+        folder: folder.to_string(),
     })
 }
 
