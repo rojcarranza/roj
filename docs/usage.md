@@ -126,6 +126,7 @@ A script is stored at the collection's commit; `roj tool allow <name> --version 
 Otherwise it starts the tool with your arguments as given and no shell, passes its output and exit code through unchanged, saves a capped copy of the output in the run ledger and counts the tool once in the journal.
 A program an agent starts itself still works but is not recorded; the host's own permission prompt stays the real stop.
 `roj mcp` is a server for hosts without a terminal, such as Claude Desktop's chat tab; it refuses a tool that acts outside the machine, because no yes can be recorded there.
+`roj history` lists its runs under `no-project`, unless the host starts it inside a project.
 Roj is not an MCP client and connects to no MCP server.
 
 ## Runs, checks and handoff

@@ -88,6 +88,7 @@ fn ctx(base: &Path) -> Ctx {
         cwd: base.to_path_buf(),
         root_override: None,
         profile_override: None,
+        folder_names_project: true,
         progress: crate::progress::FetchProgress::default(),
     }
 }

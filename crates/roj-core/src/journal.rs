@@ -409,9 +409,15 @@ pub(crate) fn machine_id(ctx: &Ctx) -> Result<String> {
     Ok(id)
 }
 
+/// The project of a run from a host that has no project folder, such as a chat.
+const NO_PROJECT: &str = "no-project";
+
 /// How the journal names the project: `owner/repo` from the repository's `origin`, else
-/// the folder's name.
+/// the folder's name, else `NO_PROJECT` where the folder is not the person's choice.
 pub(crate) fn project_id(ctx: &Ctx) -> String {
+    if !ctx.folder_names_project && !ctx.has_project_root() {
+        return NO_PROJECT.into();
+    }
     let root = ctx.project_root();
     if let Some(url) = origin_url(&root)
         && let Some(id) = owner_repo(&url)

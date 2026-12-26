@@ -17,6 +17,9 @@ pub struct Ctx {
     pub(crate) root_override: Option<PathBuf>,
     /// `--profile` or `ROJ_PROFILE`: the profile this command runs as, whatever the files say.
     pub(crate) profile_override: Option<String>,
+    /// Whether a current folder with no project root above it still names the project. Not under
+    /// `roj mcp`: there the host picked the folder, not the person.
+    pub(crate) folder_names_project: bool,
     /// Where fetches are named while they run; silent unless the program sets a hook.
     pub(crate) progress: crate::progress::FetchProgress,
 }
@@ -32,6 +35,7 @@ impl Ctx {
             cwd: std::env::current_dir().map_err(|e| Error::io("the current folder", &e))?,
             root_override,
             profile_override: profile_override.filter(|p| !p.is_empty()),
+            folder_names_project: true,
             progress: crate::progress::FetchProgress::default(),
         })
     }

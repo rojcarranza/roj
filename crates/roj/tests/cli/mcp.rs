@@ -268,3 +268,52 @@ fn a_server_that_refreshed_still_ends_when_told_to() {
     let status = client.finish();
     assert_eq!(status.signal(), Some(15), "{status}");
 }
+
+/// The projects `roj history` lists, with the runs of each.
+fn projects(h: &Home) -> Vec<(String, u64)> {
+    let history = ok_json(roj_in(h, h.dir.path(), "work").arg("history"));
+    history["profiles"][0]["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["project"].as_str().unwrap().to_string(),
+                p["runs"].as_u64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// Source: a bug seen with Claude Desktop 19.39161.7 on Windows 11: it starts the server in its
+/// own install folder, whose name changes with each update, and chat runs were recorded under it.
+#[test]
+fn chat_runs_from_two_versions_of_the_app_share_one_project_not_named_after_its_folder() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    for version in ["app-19.39161.7", "app-19.40210.0"] {
+        let dir = h.dir.path().join("AnthropicClaude").join(version);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut client = Client::start(&h, &dir, None);
+        let (failed, loaded) =
+            client.tool("load", &json!({"names": ["pack/systematic-debugging"]}));
+        assert!(!failed, "{loaded}");
+        assert!(client.finish().success());
+    }
+    assert_eq!(projects(&h), [("no-project".to_string(), 2)]);
+}
+
+/// Source: docs/tech-spec.md, the journal's `project`: a server started inside a project
+/// records that project.
+#[test]
+fn a_server_started_inside_a_project_records_that_project() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let dir = project(&h, "app").join("src");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut client = Client::start(&h, &dir, None);
+    let (failed, loaded) = client.tool("load", &json!({"names": ["pack/systematic-debugging"]}));
+    assert!(!failed, "{loaded}");
+    assert!(client.finish().success());
+    assert_eq!(projects(&h), [("app".to_string(), 1)]);
+}

@@ -31,7 +31,9 @@ const STREAM_CAP: usize = 256 * 1024;
 /// files stay behind the path.
 const SKILL_TEXT_CAP: usize = 32 * 1024;
 
-pub fn mcp(ctx: Ctx) -> Result<()> {
+pub fn mcp(mut ctx: Ctx) -> Result<()> {
+    // Claude Desktop starts the server in its install folder, which each update renames.
+    ctx.folder_names_project = false;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
