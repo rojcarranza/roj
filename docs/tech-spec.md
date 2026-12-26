@@ -1165,7 +1165,7 @@ Or it is a Confluence space, which `update` copies into the private repository `
 `add` reads the pages and saves the setting: how many pages, sections and search lines, and each Markdown file left out with the reason (a link, over 2 MB, not UTF-8).
 Folders that start with a dot and `node_modules` are not looked into.
 Every other command first reads what changed in the folder, by each file's size and time; `update` reads every page again and says what was added, changed and removed.
-For a space, `update` lists the pages, reads the text of new and changed ones, and says how many were restricted, how many the wiki did not say who may read, and the title of each page left out because it may hold a secret.
+For a space, `update` lists the pages, reads the text of new and changed ones, and says how many were restricted, how many the wiki did not say who may read, and names each page left out because it may hold a secret: by its title, or by its number when the finding is in the title or the page's other details.
 It writes the repository's branch `main` as one commit: `roj-wiki.toml` (the marker), `pages.jsonl` (a line a page: id, title, link, version, last change, labels), `search-lines.jsonl` and `<SPACE>/<id>-<title>.md`.
 `remove` takes the setting, the index, the search lines kept beside it and this computer's copy, and leaves the folder or the repository.
 `search` gives at most five pages, each by its best section: `page`, `title`, `heading`, `link` when the page names one, `changed` and the `line` that fits, cut to 160 characters around the words that fit; a page of a copy also has `page_id`, `version` and the day it was `copied`.
@@ -1181,7 +1181,7 @@ For a wiki with no line yet, `asks_first` is true and `show` is empty until it r
 It refuses an entry that is not an object with all four keys, a page or version that is not there, more than 4 phrases, 8 other words, 45 words or 600 characters, a control character, a link, and what gitleaks finds.
 Every command that reads the folder drops the lines of pages that left; the line of a page that cannot be read for now stays.
 **Failures.**
-`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in or did not answer); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or every copy is too old to search); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
+`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in or did not answer); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or a copy is too old to search or read); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
 `lines save` exits 3 when it refused a line.
 **Agent output.**
 ```text
@@ -1189,7 +1189,7 @@ wiki: team  pages: 136  found: 5
   team:OPS/42-login.md#3  changed 2026-12-14
     Login > Password reset
     https://wiki.example.com/pages/42
-    copy of page 42 version 7, made 2026-12-14
+    copy: page 42 version 7, made 2026-12-14
     The login answers 401 until the session cache is cleared.
   offer: team was copied 9 days ago: roj wiki update team
 next: roj wiki read team:OPS/42-login.md#3

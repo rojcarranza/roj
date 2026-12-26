@@ -496,9 +496,9 @@ pub struct WikiCopied {
     pub restricted: usize,
     /// Pages whose restriction the wiki did not say.
     pub unknown: usize,
-    /// Titles of the pages in which a secret was found.
+    /// The pages in which a secret was found: a title, or a number when the title may hold it.
     pub secrets: Vec<String>,
-    /// Titles of the pages that could not be written, each with the reason.
+    /// The numbers of the pages that could not be written, each with the reason.
     pub unreadable: Vec<String>,
 }
 
@@ -756,6 +756,13 @@ pub fn wiki_read(ctx: &Ctx, args: &WikiReadArgs) -> Result<WikiReadResult> {
     };
     let profile = profile::current(ctx)?;
     let wiki = named(ctx, &profile, name)?;
+    let held = wiki::held(ctx, &profile, &wiki);
+    // A copy no search reads is not read by its page's name either.
+    if held.is_some()
+        && let Some(offer) = WikiOffer::of(&wiki, held.as_ref()).filter(|o| !o.searched)
+    {
+        return Err(Error::new(Kind::State, offer.said()).next(offer.command()));
+    }
     let opened = wiki::open(ctx, &profile, &wiki, false)?;
     // A file's own name may end in what looks like a section.
     let whole = args.page.split_once(':').map_or("", |(_, rest)| rest);

@@ -7,6 +7,7 @@
 //! (`fixtures/wiki/README.md`) through `confluence_program.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::git_server::GitServer;
 use super::support::*;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -283,6 +284,17 @@ fn an_update_copies_the_space_and_reads_only_changed_pages_again() {
     assert_eq!(hit["title"], "OutOfMemoryError");
     assert_eq!([&hit["page_id"], &hit["changed"]], [MEMORY, "2011-08-02"]);
     assert_eq!(hit["version"], 10);
+    // The line the skill looks for before it trusts a page (`skills/roj/wiki.md`).
+    let mut printed = roj(&s.h, &s.dir, &s.wiki);
+    printed
+        .env("ROJ_FORMAT", "agent")
+        .args(["wiki", "search", NEED]);
+    let printed = String::from_utf8(printed.output().unwrap().stdout).unwrap();
+    let copy = printed.lines().find(|l| l.starts_with("    copy: "));
+    assert!(
+        copy.is_some_and(|l| l.starts_with("    copy: page 4588986 version 10, made ")),
+        "{printed}"
+    );
 
     s.wiki.asked();
     let same = s.update();
@@ -462,7 +474,9 @@ fn a_page_with_a_secret_is_left_out_and_named() {
         .iter()
         .map(|t| t.as_str().unwrap())
         .collect();
-    assert_eq!(named, ["OutOfMemoryError", "Use glpat-0123456789"].into());
+    // A title that holds a secret would show it.
+    assert_eq!(named, ["OutOfMemoryError", "page 4589160"].into());
+    assert!(!done.to_string().contains("glpat-"), "{done}");
     assert_eq!(s.pages().len(), 3);
 
     // A search line an AI wrote can hold one too.
@@ -501,6 +515,22 @@ fn a_page_with_a_secret_is_left_out_and_named() {
         "{missing:?}"
     );
     assert_eq!(s.published(), before);
+}
+
+/// Checks: "a finding leaves the page out": the scanner never sees a page that cannot be written,
+/// so its title is not shown either.
+#[test]
+fn a_page_that_cannot_be_written_is_named_by_its_number() {
+    let s = setup();
+    s.wiki.change(PLUGIN, |p| {
+        p["title"] = "Use glpat-0123456789".into();
+        p["body"]["storage"]["value"] = "<p>Cut off here</p><!-- glpat-0123456789".into();
+    });
+    let done = s.update();
+    let named = "page 4589160: its text is not what Confluence stores";
+    assert_eq!(done["copy"]["unreadable"], json!([named]));
+    assert!(!done.to_string().contains("glpat-"), "{done}");
+    assert_eq!(s.pages().len(), 4);
 }
 
 /// Checks: "a search line per page" stays with its page, also when the page gets a new title,
@@ -678,6 +708,41 @@ fn a_repository_anyone_can_read_is_refused() {
     }
 }
 
+/// The user's request: a "separate work bitbucket so it's private". A server that asks for a
+/// sign-in is the only place an update can go besides a folder.
+#[test]
+fn a_private_repository_on_a_server_takes_each_update_until_anyone_can_read_it() {
+    let base = tempfile::tempdir().unwrap();
+    let wiki = Wiki::new(base.path());
+    let repo = base.path().join("copy.git");
+    git(base.path(), &["init", "-q", "--bare", "copy.git"]);
+    let server = GitServer::start(base.path());
+    let settings = server.sign_in(base.path());
+    let (h, dir) = home(&wiki, Path::new(&server.address("copy.git")));
+    let update = || {
+        let mut cmd = roj(&h, &dir, &wiki);
+        cmd.env("GIT_CONFIG_GLOBAL", &settings)
+            .args(["wiki", "update", "maven"]);
+        cmd
+    };
+    let commits = || git(&repo, &["rev-list", "--count", "--all"]);
+
+    assert_eq!(ok_json(&mut update())["wikis"][0]["added"], 5);
+    assert_eq!((published(&repo).len(), commits()), (8, "1".into()));
+    wiki.say(MEMORY, "<p>Quokka words.</p>");
+    let second = ok_json(&mut update());
+    assert_eq!(second["wikis"][0]["changed"], 1, "{second}");
+    assert!(text_of(&published(&repo)).contains("Quokka words."));
+    assert_eq!(commits(), "1");
+
+    let before = git(&repo, &["for-each-ref"]);
+    server.let_anyone_read();
+    wiki.say(MEMORY, "<p>Numbat words.</p>");
+    let said = fails(&mut update()).1.to_string();
+    assert!(said.contains("answers without a sign-in, so"), "{said}");
+    assert_eq!(git(&repo, &["for-each-ref"]), before);
+}
+
 /// Checks: "/roj offers an update after 7 days and stops using a copy past 45", and then "the
 /// plan is the one 1.3.0 makes", as it is with no fit.
 #[test]
@@ -717,8 +782,14 @@ fn an_old_copy_is_offered_for_an_update_and_then_not_searched() {
         assert_eq!(&plan, same, "{days}");
         assert_eq!(s.doctor().contains("was copied"), offered, "{days}");
     }
-    let search = refused(&s.h, &s.dir, &s.wiki, &["wiki", "search", NEED]);
-    assert!(search.contains("roj wiki update maven"), "{search}");
+    let page = format!("maven:MAVEN/{MEMORY}-outofmemoryerror.md");
+    for args in [["wiki", "search", NEED], ["wiki", "read", &page]] {
+        let said = refused(&s.h, &s.dir, &s.wiki, &args);
+        assert!(said.contains("roj wiki update maven"), "{said}");
+        assert!(said.contains("46 days ago"), "{said}");
+    }
+    s.age(45);
+    s.run(&["wiki", "read", &page]);
 
     let nothing = ["route", "--kind", "bug", "quokka xylophone"];
     let (no_fit, wiki) = plan(&s, &nothing);

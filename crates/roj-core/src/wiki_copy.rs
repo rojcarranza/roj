@@ -161,9 +161,11 @@ pub(crate) struct Outcome {
     pub restricted: usize,
     /// Pages whose restriction the wiki did not say in full.
     pub unknown: usize,
-    /// The titles of the pages left out because a secret was found in them.
+    /// The pages left out because a secret was found in them, each by its title, or by its number
+    /// when the title may hold the secret.
     pub secrets: Vec<String>,
-    /// The titles of the pages that could not be written as Markdown, with the reason.
+    /// The pages that could not be written as Markdown, by number, with the reason. No scan has
+    /// seen their titles.
     pub unreadable: Vec<String>,
 }
 
@@ -522,7 +524,7 @@ fn write_copy(
                 atomic_file::write(new.join(line.file(&folder_name)), text)?;
                 pages.insert(page.id.clone(), line);
             }
-            Err(why) => outcome.unreadable.push(format!("{}: {why}", line.title)),
+            Err(why) => outcome.unreadable.push(format!("page {}: {why}", line.id)),
         }
     }
     let files = Files { pages, folder_name };
@@ -648,14 +650,27 @@ fn without_secrets(
                 by_file.get(line["page"].as_str()?).cloned()
             })
             .collect();
-        let named: BTreeSet<String> = leaks
-            .iter()
-            .filter_map(|leak| match leak.file.as_str() {
-                PAGES => order.get(leak.line.checked_sub(1)?).cloned(),
-                LINES => with_lines.get(leak.line.checked_sub(1)?)?.clone(),
-                file => by_file.get(file).cloned(),
-            })
-            .collect();
+        // Each page a finding is in, and whether its title may be shown. Its search line names
+        // its file, which is made of the title.
+        let mut named: BTreeMap<String, bool> = BTreeMap::new();
+        for leak in &leaks {
+            let at = leak.line.checked_sub(1);
+            let (id, in_body) = match leak.file.as_str() {
+                PAGES => (at.and_then(|n| order.get(n)).cloned(), false),
+                LINES => (at.and_then(|n| with_lines.get(n)).cloned().flatten(), false),
+                file => {
+                    let id = by_file.get(file).cloned();
+                    let front = id
+                        .as_ref()
+                        .and_then(|id| files.pages.get(id))
+                        .map_or(0, |p| p.front().lines().count());
+                    (id, leak.line > front)
+                }
+            };
+            if let Some(id) = id {
+                *named.entry(id).or_insert(true) &= in_body;
+            }
+        }
         if named.is_empty() {
             return Err(Error::new(
                 Kind::Refused,
@@ -668,10 +683,14 @@ fn without_secrets(
             .zip(&with_lines)
             .filter_map(|(l, id)| Some((id.clone()?, serde_json::from_str(l).ok()?)))
             .collect();
-        for id in named {
+        for (id, title_is_clean) in named {
             if let Some(page) = files.pages.remove(&id) {
                 atomic_file::remove_file(new.join(page.file(&files.folder_name)))?;
-                outcome.secrets.push(page.title);
+                outcome.secrets.push(if title_is_clean {
+                    page.title
+                } else {
+                    format!("page {id}")
+                });
             }
         }
         write_lists(new, &files, &kept, source, site)?;

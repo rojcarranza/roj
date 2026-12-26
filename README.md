@@ -24,7 +24,7 @@ Roj keeps one registry of them and one short list per request.
 - **Your work wiki first.** Name a search tool, and `/roj` looks for a known fix on your Confluence wiki before it debugs, asking first ([how](docs/usage.md#your-wiki-searched-first)).
 - **Your own pages, by section.** Name a folder of Markdown files, and `/roj` finds the section that fits a problem, on your computer, and asks before it uses the fix ([how](docs/usage.md#your-own-documentation)).
   Your AI can give each page the words people type for it, so it is found more often.
-- **A private copy of your Confluence space.** `roj wiki update` keeps one space in a private repository of yours, without restricted pages, names or secrets, and `/roj` searches it before the live wiki ([how](docs/usage.md#a-copy-of-your-confluence-space)).
+- **A private copy of your Confluence space.** `roj wiki update` keeps one space in a private repository of yours, without restricted pages, their authors' names or any page in which `gitleaks` finds a secret, and `/roj` searches it before the live wiki ([how](docs/usage.md#a-copy-of-your-confluence-space)).
 - **A memory per profile.**
   Work and personal keep separate journals of what you used and how it ended.
 - **Nineteen skills to start.** `roj starter` registers one skill per job, each at a pinned commit.

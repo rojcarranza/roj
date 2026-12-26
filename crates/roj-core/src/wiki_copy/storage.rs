@@ -125,7 +125,7 @@ fn parse(storage: &str) -> Result<Vec<Node>, String> {
     loop {
         let event = reader
             .read_event()
-            .map_err(|e| format!("its text is not what Confluence stores: {e}"))?;
+            .map_err(|_| "its text is not what Confluence stores".to_string())?;
         match event {
             Event::Start(tag) => {
                 let element = element(&tag);

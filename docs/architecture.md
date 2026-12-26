@@ -907,7 +907,7 @@ Each limit is a decision.
     Roj is not a marketplace.
 19. **Roj writes to no wiki and builds no graph of one.**
     It searches a live wiki through a tool the user registered, and a folder of Markdown pages the user keeps through an index on their computer (ADR-0047).
-    It copies one Confluence space at a time, text only, when the user runs `roj wiki update`, into a private repository the user made for it (ADR-0049); it creates no repository, copies nothing by itself and leaves out what is restricted, a person's name or likely a secret.
+    It copies one Confluence space at a time, text only, when the user runs `roj wiki update`, into a private repository the user made for it (ADR-0049); it creates no repository, copies nothing by itself and leaves out what is restricted, who wrote a page and each page in which `gitleaks` finds a secret.
     It writes no page of the user's own, and finds a page by its words, not its meaning; other words for a problem, and the search line of each page, come from the agent (ADR-0048).
     It cannot tell a name someone typed into a page, or a secret that `gitleaks` does not know.
     When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call is not held when it names no run, or a run with no step for that tool.

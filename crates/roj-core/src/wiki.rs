@@ -559,7 +559,7 @@ impl WikiPages {
 impl CopiedPage {
     fn said(&self) -> String {
         format!(
-            "copy of page {} version {}, made {}",
+            "copy: page {} version {}, made {}",
             self.page_id, self.version, self.copied
         )
     }

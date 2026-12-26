@@ -15,6 +15,7 @@ mod conflicts;
 mod durable;
 mod fetch_progress;
 mod follow;
+mod git_server;
 mod harmless_text;
 mod history;
 mod hosts;
