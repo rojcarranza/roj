@@ -66,7 +66,9 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         Some(path) => Some(adopt::parse(ctx, path, &mut wanted)?),
         None => None,
     };
-    let follow = follow_after(args, &target, existing.as_ref(), &wanted)?;
+    let listed = skills_list(existing.as_ref(), &wanted, args.follow);
+    let whole_line = listed.iter().any(|s| s == "*");
+    let follow = follow_after(args, &target, existing.as_ref(), whole_line)?;
     if let Some(a) = &adopt {
         adopt::check_not_registered(a, &target, existing.as_ref(), &lock)?;
     }
@@ -83,8 +85,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     let explicit = !wanted.is_empty();
     steps::check_wanted(&found, &wanted, &target)?;
     let adopting = adopt.as_ref().map(|a| a.skill.as_str());
-    let held = existing.as_ref();
-    let fresh = steps::pick_fresh(&found, &wanted, held, &lock, &target.name, adopting);
+    let fresh = steps::pick_fresh(&found, &wanted, &listed, &lock, &target.name, adopting);
     steps::check_no_stray_copies(
         ctx,
         &scope,
@@ -93,7 +94,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         &fresh,
         adopt.as_ref(),
     )?;
-    let whole = !explicit && existing.as_ref().is_none_or(Source::whole);
+    let whole = !explicit && whole_line;
     let brought = brought_tools(&repo_dir, whole, &lock, &target.name)?;
 
     let copied = copied_from(&fresh, adopt.as_ref());
@@ -112,6 +113,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         all: &found,
         found: &fresh,
         wanted: &wanted,
+        listed: &listed,
         existing: existing.as_ref(),
         locked_commit: lock
             .entries
@@ -130,6 +132,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         follow,
     };
     let adopted = write_registration(ctx, &planned)?;
+    let widened = whole_line && existing.as_ref().is_some_and(|e| !e.whole());
     let was_followed = existing.as_ref().is_some_and(|e| e.follow);
 
     Ok(AddResult {
@@ -145,6 +148,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         overlaps,
         preferred,
         adopted,
+        widened,
         // A project's `follow` line stays as it was written and does nothing.
         follow: follow && !args.project,
         follow_changed: follow != was_followed && !args.project,
@@ -156,7 +160,7 @@ fn follow_after(
     args: &AddArgs,
     target: &index::Target,
     existing: Option<&Source>,
-    wanted: &[String],
+    whole: bool,
 ) -> Result<bool> {
     if args.follow.is_some() && args.project {
         return Err(Error::new(
@@ -168,7 +172,6 @@ fn follow_after(
             follow::command(&args.target, args.git_ref.as_deref())
         )));
     }
-    let whole = skills_list(existing, wanted).iter().any(|s| s == "*");
     if args.follow == Some(true) && !whole {
         let next = if let Some(partial) = existing.filter(|e| !e.whole()) {
             follow::again(partial)
@@ -187,11 +190,12 @@ fn follow_after(
         )
         .next(next));
     }
-    // A line left partial by a removal is not followed, so this add must not say it is.
+    // A line left partial by a removal keeps its `follow` but is not followed. Making it whole
+    // must not follow it again: that would take its scripts without the person asking.
     Ok(whole
         && args
             .follow
-            .unwrap_or_else(|| existing.is_some_and(|e| e.follow)))
+            .unwrap_or_else(|| existing.is_some_and(|e| e.follow && e.whole())))
 }
 
 /// What `add` decided without the lock, and what it read to decide it.
@@ -201,6 +205,8 @@ struct Planned<'a> {
     all: &'a [Found],
     found: &'a [&'a Found],
     wanted: &'a [String],
+    /// The skills the source's line names once this add is done.
+    listed: &'a [String],
     existing: Option<&'a Source>,
     locked_commit: Option<String>,
     pinned: steps::Pinned<'a>,
@@ -227,7 +233,7 @@ fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<Option<Adopted>> {
             .map(|e| &e.commit)
             == p.locked_commit.as_ref();
     let adopting = p.adopt.map(|a| a.skill.as_str());
-    let now: Vec<&str> = steps::pick_fresh(p.all, p.wanted, p.existing, &lock, name, adopting)
+    let now: Vec<&str> = steps::pick_fresh(p.all, p.wanted, p.listed, &lock, name, adopting)
         .iter()
         .map(|f| f.name.as_str())
         .collect();
@@ -266,7 +272,7 @@ fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<Option<Adopted>> {
             name: name.clone(),
             repo: p.target.repo.clone(),
             git_ref: p.pinned.git_ref.map(str::to_string),
-            skills: skills_list(p.existing, p.wanted),
+            skills: p.listed.to_vec(),
             follow: p.follow,
         };
         let tools = tool_lines(p.target, p.pinned.git_ref, p.pinned.commit, p.brought);
@@ -344,11 +350,16 @@ pub(crate) fn target_scope(ctx: &Ctx, project: bool) -> Result<Scope> {
     }
 }
 
-/// The manifest's skills for the source: all for a new source registered whole, else the
-/// skills it listed plus the ones asked for.
-fn skills_list(existing: Option<&Source>, wanted: &[String]) -> Vec<String> {
+/// The manifest's skills for the source: all when the call names none, else the skills it
+/// listed plus the ones asked for. A call that asks about following a registered source leaves
+/// its list alone, so ending a follow registers nothing and starting one is refused while partial.
+fn skills_list(
+    existing: Option<&Source>,
+    wanted: &[String],
+    asked_follow: Option<bool>,
+) -> Vec<String> {
     let mut list = existing.map(|e| e.skills.clone()).unwrap_or_default();
-    if wanted.is_empty() && existing.is_none() {
+    if wanted.is_empty() && (existing.is_none() || asked_follow.is_none()) {
         return vec!["*".into()];
     }
     if !list.iter().any(|s| s == "*") {
@@ -380,6 +391,9 @@ pub struct AddResult {
     /// The skill `--adopt` registered from the person's folder.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adopted: Option<Adopted>,
+    /// The source was registered in part before this call and is registered whole now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub widened: bool,
     /// The source is followed: `roj route --refresh` keeps it current, scripts included.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follow: bool,
@@ -387,6 +401,8 @@ pub struct AddResult {
     #[serde(skip)]
     follow_changed: bool,
 }
+
+const WIDENED: &str = "now the whole collection: roj update also brings its new skills";
 
 /// What following means, said wherever it starts.
 const FOLLOWING: &str = "followed: roj route --refresh takes its changes, scripts included";
@@ -442,6 +458,9 @@ impl AddResult {
                 self.preferred.len(),
                 plural(self.preferred.len(), "preference", "preferences")
             ));
+        }
+        if self.widened {
+            done.push("now registered whole".to_string());
         }
         if self.follow_changed {
             done.push(
@@ -561,6 +580,9 @@ impl Report for AddResult {
         if let Some(f) = facts {
             v.context(f);
         }
+        if self.widened {
+            v.context(WIDENED);
+        }
         if self.follow {
             v.context(FOLLOWING);
         }
@@ -621,6 +643,9 @@ impl Report for AddResult {
                     o.preferred.as_deref().unwrap_or("none")
                 ));
             }
+        }
+        if self.widened {
+            lines.push(WIDENED.into());
         }
         if self.follow {
             lines.push(FOLLOWING.into());
@@ -829,6 +854,7 @@ mod tests {
             overlaps: Vec::new(),
             preferred: Vec::new(),
             adopted: None,
+            widened: false,
             follow: false,
             follow_changed: false,
         };

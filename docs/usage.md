@@ -92,7 +92,9 @@ A playbook step uses the pack's skill for its job unless a `[prefer]` line names
 The run is safe to repeat: skills already registered are left as they are, and a source you registered yourself keeps the ref it follows.
 `superpowers`, `anthropic` and `kun` carry scripts or have no licence, so `roj starter` shows each one's trust summary and asks `Register <collection> anyway?`; y to all three registers the nineteen.
 Where no terminal can ask, such as an agent's shell, every answer is no: the other eight register, the exit code is 1, and `roj starter --yes` registers the rest.
-Ponytail's main skill, its hooks and its status band are not registered; `roj add ponytail` brings its other skills.
+Of Ponytail the pack takes only the review skill; `roj add ponytail` brings its other skills, the main one among them, and never its hooks or status band.
+The same works for every collection in the table: a plain `roj add <collection>` registers the skills you do not have yet, at the commit you hold, and asks for a yes when they carry scripts or have no licence.
+It also brings back skills of it you removed; to add only one, run `roj add <collection>/<skill>`.
 A newer commit of any of them reaches you only through `roj update`.
 
 ## Names, edits and conflicts

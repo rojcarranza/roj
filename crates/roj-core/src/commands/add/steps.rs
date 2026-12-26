@@ -100,27 +100,21 @@ pub(super) fn check_wanted(found: &[Found], wanted: &[String], target: &Target) 
     Ok(())
 }
 
-/// The skills this call registers: the ones asked for, else the ones the source already
-/// lists, else all; minus those already in the lock, except the adopted skill, whose lock
+/// The skills this call registers: the ones asked for, else the ones the source's line lists
+/// once this add is done; minus those already in the lock, except the adopted skill, whose lock
 /// line no manifest line asks for (`adopt::check_not_registered`).
 pub(super) fn pick_fresh<'a>(
     found: &'a [Found],
     wanted: &[String],
-    existing: Option<&Source>,
+    listed: &[String],
     lock: &Lock,
     source: &str,
     adopting: Option<&str>,
 ) -> Vec<&'a Found> {
-    let selected: Vec<&Found> = match (existing, !wanted.is_empty()) {
-        (_, true) => found.iter().filter(|f| wanted.contains(&f.name)).collect(),
-        (Some(e), false) if !e.skills.iter().any(|s| s == "*") => found
-            .iter()
-            .filter(|f| e.skills.contains(&f.name))
-            .collect(),
-        _ => found.iter().collect(),
-    };
-    selected
-        .into_iter()
+    let asked = if wanted.is_empty() { listed } else { wanted };
+    found
+        .iter()
+        .filter(|f| asked.iter().any(|s| s == "*" || s == &f.name))
         .filter(|f| {
             adopting == Some(f.name.as_str())
                 || lock.find(&format!("{source}/{}", f.name)).is_none()
