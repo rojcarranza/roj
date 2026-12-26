@@ -11,7 +11,7 @@ pub(crate) struct Args {
     #[arg(long)]
     run: Option<String>,
     /// What the work needs, in words, for the journal
-    #[arg(long)]
+    #[arg(long, value_parser = super::words())]
     need: Option<String>,
     /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
     #[arg(long)]

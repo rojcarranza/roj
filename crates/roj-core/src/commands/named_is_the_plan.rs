@@ -11,10 +11,13 @@ use crate::commands::route::{RouteArgs, route};
 use crate::naming;
 use crate::paths::Dirs;
 use crate::registry::{Ctx, skills_in};
+use crate::typed;
 use std::path::Path;
 
 const SEED: u64 = 0x524F_4A45;
 const CASES: usize = 20_000;
+/// The folder Git Bash puts before words that start with a slash.
+const GIT_BASH: &str = "C:/Program Files/Git";
 /// A whole route starts Git and reads the registry, so only one case in this many takes it.
 const ROUTE_EVERY: usize = 40;
 
@@ -247,6 +250,13 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
         }
         if rng.below(3) == 0 {
             need = need.to_uppercase();
+        }
+        if need.starts_with('/') {
+            let handed = format!("{GIT_BASH}{need}");
+            need = typed::without_root(&handed, GIT_BASH).expect(&handed);
+            form = "/skill from Git Bash";
+        } else {
+            assert_eq!(typed::without_root(&need, GIT_BASH), None, "{need:?}");
         }
         let found = naming::named(&need, &skills, &[]);
         let at = format!("seed {SEED:#x}, case {case}, {form}: {need:?}");

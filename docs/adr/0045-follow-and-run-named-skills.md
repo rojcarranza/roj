@@ -37,6 +37,8 @@ Naming.
 - A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before the name.
   The hyphens may be spoken as spaces in the last three.
   A name inside a longer skill's name is not a second ask, and one inside a longer word, such as `test` in `run test-suite`, is none.
+- Git Bash on Windows takes words that start with a slash for a path, and can hand Roj `C:/Program Files/Git/new-project` for `/new-project`.
+  Roj gives the slash back in every need it is passed, so `/<skill>` names the skill there too.
 - A name two sources ship goes to the one a preference line names; with none, or with two, `roj route` answers `ask_which:`.
 - A followed skill fills a playbook step only when a preference names it or it has the step's name.
   It is still a candidate.

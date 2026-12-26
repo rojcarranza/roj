@@ -5,6 +5,7 @@ use roj_core::RouteArgs;
 #[derive(clap::Args)]
 pub(crate) struct Args {
     /// What you need, in your own words
+    #[arg(value_parser = super::words())]
     need: String,
     /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
     #[arg(long)]

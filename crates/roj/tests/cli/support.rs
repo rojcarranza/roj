@@ -22,7 +22,19 @@ impl Home {
 
     /// The program with the scratch home's environment, before any test adds to it.
     pub fn command(&self) -> std::process::Command {
-        let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("roj"));
+        self.at_home(Std::new(assert_cmd::cargo::cargo_bin("roj")))
+    }
+
+    /// `roj` with `args` typed as a line in the shell an agent uses, so what that shell does to
+    /// them shows. Single quotes in `args` are the shell's.
+    pub fn typed(&self, args: &str) -> Command {
+        let roj = path_arg(&assert_cmd::cargo::cargo_bin("roj"));
+        let mut line = Std::new(shell());
+        line.args(["-c", &format!("'{roj}' {args}")]);
+        Command::from_std(self.at_home(line))
+    }
+
+    fn at_home(&self, mut cmd: std::process::Command) -> std::process::Command {
         cmd.env("ROJ_HOME", self.dir.path().join("roj-home"))
             .env("HOME", self.dir.path())
             .env("USERPROFILE", self.dir.path())
@@ -281,6 +293,14 @@ fn git_for_windows(git: &Path) -> &Path {
     git.ancestors()
         .find(|dir| dir.join("cmd/git.exe").is_file())
         .expect("git from Git for Windows")
+}
+
+/// The shell an agent types its commands in: Git Bash on Windows.
+fn shell() -> PathBuf {
+    #[cfg(windows)]
+    return git_for_windows(&installed_git()).join("bin/bash.exe");
+    #[cfg(not(windows))]
+    "sh".into()
 }
 
 /// An empty program named `name` in `dir` that the PATH lookup finds.

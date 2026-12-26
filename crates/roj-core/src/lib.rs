@@ -42,6 +42,7 @@ mod store;
 mod sync;
 mod textdiff;
 mod tool;
+mod typed;
 mod usage;
 mod view;
 
@@ -114,4 +115,5 @@ pub use progress::Progress;
 pub use registry::Ctx;
 pub use state::State;
 pub use tool::ToolKind;
+pub use typed::as_typed;
 pub use view::{Cell, Color, Line, Mark, Row, Span, Style, View, error_lines, plain};
