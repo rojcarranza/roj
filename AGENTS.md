@@ -13,7 +13,7 @@ It is written in Rust and calls no model itself.
 - Run: `cargo run -p roj -- list`.
 - Tests: `cargo nextest run --workspace`.
 - Quick check: `scripts/quick-check.sh`.
-- TLA+ models of the design (needs Java; about two minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
+- TLA+ models of the design (needs Java; about ten minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
 - Before every merge, run `scripts/mac-check.sh <head commit>` on the owner's Mac and post the status it prints; GitHub runs its macOS job only on `main`.
 - Built on a computer that is not a Mac: ask the first mate for a Mac run before merge.
 - Release files and the install smoke test: `scripts/install-smoke.sh` (needs `dist` 0.34).

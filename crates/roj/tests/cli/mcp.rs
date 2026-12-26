@@ -196,6 +196,44 @@ fn run_refuses_the_tool_a_lookup_searches_with_and_starts_nothing() {
     assert!(client.finish().success());
 }
 
+/// Source: TUL-4, "a tool that acts outside the machine is refused there", and `RojLookup` rule 2:
+/// a step the plan marks as acting outside is refused here too, even with both yeses recorded
+/// from a terminal, when its tool's own entry says nothing.
+#[test]
+fn run_refuses_a_step_the_plan_marks_outside_and_starts_nothing() {
+    let h = Home::new();
+    let mark = h.dir.path().join("started");
+    roj_probe(&h)
+        .args(["tool", "add", "probe", "--use", "publish"])
+        .assert()
+        .success();
+    let dir = project(&h, "app");
+    let plan = r#"{"steps":[{"job":"publish","tool":"probe","outside":true}]}"#;
+    let made = ledger_new(&h, &dir, "act", "publish it", plan);
+    let id = made["id"].as_str().unwrap();
+    for yes in [&[][..], &["--step", "1"]] {
+        ok_json(
+            roj_in(&h, &dir, "work")
+                .args(["ledger", "approve", id, "--rev", "1"])
+                .args(yes),
+        );
+    }
+    let mut client = Client::start(&h, &dir, Some(&mark));
+    let call = json!({"tool": "probe", "args": ["0"], "run": id, "step": 1});
+    let (failed, answer) = client.raw("run", &call);
+    assert!(
+        !mark.exists(),
+        "the tool started from a host with no terminal"
+    );
+    assert!(failed);
+    let said = answer["content"][0]["text"].as_str().unwrap();
+    assert!(
+        said.contains("step 1 (publish) acts outside this machine, and a host with no terminal"),
+        "{said}"
+    );
+    assert!(client.finish().success());
+}
+
 /// Source: ADR-0046, "a no, a missing tool or a wiki that does not answer skips the step": an
 /// app with no terminal can never search, so it hears why and goes on to load the skill.
 #[test]

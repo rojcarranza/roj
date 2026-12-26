@@ -228,6 +228,14 @@ pub(crate) struct Ending {
     pub proof: Option<String>,
 }
 
+/// Opens the proof of a search that ended, before its verdict.
+const WORD: &str = "lookup: ";
+
+/// The verdict that the proof of an ended search opens with.
+pub(crate) fn verdict_in(proof: &str) -> Option<Verdict> {
+    Verdict::parse(proof.lines().next()?.strip_prefix(WORD)?)
+}
+
 /// Judges `--lookup` and `--proof` for a search step moved to `to`.
 pub(crate) fn ending(to: StepState, said: Option<Verdict>, proof: Option<&str>) -> Result<Ending> {
     let usage = |m: &str| {
@@ -260,8 +268,8 @@ pub(crate) fn ending(to: StepState, said: Option<Verdict>, proof: Option<&str>) 
         return Err(usage("a hit names the page: its title and link"));
     }
     let text = match (verdict, proof) {
-        (Some(v), Some(p)) => Some(format!("lookup: {}\n{p}", v.name())),
-        (Some(v), None) => Some(format!("lookup: {}", v.name())),
+        (Some(v), Some(p)) => Some(format!("{WORD}{}\n{p}", v.name())),
+        (Some(v), None) => Some(format!("{WORD}{}", v.name())),
         (None, Some(p)) => Some(p.to_string()),
         (None, None) if to == StepState::Running => None,
         (None, None) => Some(String::new()),

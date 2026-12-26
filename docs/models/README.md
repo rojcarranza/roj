@@ -1,16 +1,18 @@
 # TLA+ models of Roj's design
 
-Eight small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models check every order of steps in parts of Roj's design, looking for orders that reach a bad state.
+Nine small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models check every order of steps in parts of Roj's design, looking for orders that reach a bad state.
 Seven came from a review of the design at commit `808f378`; 20 kinds of bad order were found, 11 of them reproduced with the real program in scratch homes.
 The models here are in their **fixed form**: each one models the design change that removes the bad orders, and TLC finds no violation.
-The fixes for `RojSync`, `RegistryRace` ([ADR 0037](../adr/0037-registry-lock-and-intent.md)), `RojLedger`, `RojHandoff` and `RojSetup` are built, so their fixed form describes the current code; for `ToolAllowRun` and `RojVoice` it is still the intended design.
+The fixes for `RojSync`, `RegistryRace` ([ADR 0037](../adr/0037-registry-lock-and-intent.md)), `RojLedger`, `RojHandoff`, `RojSetup` and `RojLookup` are built, so their fixed form describes the current code; for `ToolAllowRun` and `RojVoice` it is still the intended design.
 The eighth, `FirstMate`, came later and asks whether `/roj` and the separate `/firstmate` command can both send one request to Infinitary's first mate.
+The ninth, `RojLookup`, follows one run that searches the person's wiki first ([ADR 0046](../adr/0046-a-known-fix-first.md)), from the plan to the end of the run.
 
 ## Rerun them
 
 ```sh
-scripts/check-models.sh                 # all 43 configs, a few minutes
+scripts/check-models.sh                 # all 48 configs, about ten minutes on four cores
 scripts/check-models.sh RojLedger       # any config whose name contains the text
+scripts/check-models.sh --large         # the config too large for every night; see RojLookup below
 ```
 
 It needs Java 11 or newer.
@@ -19,7 +21,7 @@ It exits non-zero and prints TLC's trace when an invariant fails.
 It is not part of the gate: the sync model alone has 11.9 million states.
 The `models` workflow (`.github/workflows/models.yml`) runs it nightly and on request.
 
-Fourteen configs named `*.probe-*.cfg` are reachability probes.
+Eighteen configs named `*.probe-*.cfg` are reachability probes.
 Each states an order the fixed model must still be able to reach, such as both registry commands finishing, so TLC must report a violation; the script fails a probe that passes, because a model that stops making progress would otherwise pass every invariant.
 
 ## What each model checks
@@ -37,6 +39,7 @@ Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
 | `RojSetup` | `RojSetup.fixed` | `roj setup --start-line` | The write replaces a linked `~/.claude/CLAUDE.md` with a plain copy; edits between read and write are lost | Write through the person-file path and re-read before writing |
 | `RojVoice` | `RojVoice.fixed` | The voice listener (ADR 0020, built as `roj-voice`; see docs/voice.md). The model is of the design; the built listener takes only a typed yes for an outside step (`LEVEL = 2`) | A second wake session can record the yes for a plan it never read; any voice in the room can approve an outside step | A yes bound to the session and revision that read the plan; an outside step's yes must be typed (`LEVEL = 2`) |
 | `FirstMate` | `FirstMate.fixed-*` (five setups) | `/roj`'s Handoff section, the voice listener, and `/firstmate` from [rojcarranza/skills](https://github.com/rojcarranza/skills) | One request is sent twice when Claude starts both commands; `/firstmate` sends with no yes when Claude starts it | Each command stops if the other sent the words in that chat (roj also after a try that may have arrived), and `/firstmate` asks first when Claude starts it |
+| `RojLookup` | `RojLookup.fixed-two-tools`, `large/RojLookup.fixed-plan-changed-twice` | The wiki search: both yeses, `roj run`, `roj mcp`, `roj check`, `roj ledger` and `roj done` for one run | Version 1.3.0: a step the plan marks as outside starts with no yes when its tool is not marked; an ended search starts again, or moves back and loses its word; `roj check` replaces the verdict; a kill between two saves, or two step commands at once, leave file and journal apart; a killed save leaves page text beside the run's file | The plan's mark asks for the yeses, the tool starts only while the step runs, an ended search keeps its word, `roj check` refuses the step, `roj done` writes the file's word, and a save removes what a killed one left |
 
 `FirstMate` assumes that `/firstmate` asks first and stops after a `/roj` send; those two lines live in the other project, and nothing here checks them.
 It also assumes that Claude follows a skill's text once it starts it.
@@ -47,6 +50,14 @@ One known double send stays: with the listener run in a terminal, one dictated r
 The `Refresh*` setups of `RegistryRace` check the refresh of followed sources ([ADR 0045](../adr/0045-follow-and-run-named-skills.md)), one refresh against one other command or a person's edits: it never writes a source that is not followed, and it loses no edit and no other command's registration.
 A person takes no lock, so an edit saved after the refresh's last look and before its move goes into the undo record, not the working copy; `RegistryRace.probe-RefreshEdit-NeverEditedLate` shows that order, and `roj update --undo` brings the edit back until a later update replaces the record.
 The tests in `crates/roj/tests/cli/follow.rs` hold the real program at the same points.
+
+`RojLookup` states ten rules in its first comment.
+Its nightly config allows everything at once: two tool calls still running, kills, an ended search given another word, a check named for the search, two step commands at once and the lookup taken out of `roj.toml`.
+There the plan changes once; the `large` config changes it twice, without those extras.
+Only that one can show a step that keeps an old yes after it was changed and changed back, so run it when you touch how a yes is kept.
+All seven bad orders were reproduced with the real program; tests in `crates/roj/tests/cli/lookup_orders.rs`, `run.rs` and `mcp.rs` hold them closed, and the walk in `crates/roj-core/src/commands/known_fix_waits.rs` runs the code itself against rules 1 to 6, one command at a time.
+The walk has no kill inside a save, which is part of rule 3; the tests in `lookup_orders.rs` hold that part.
+The model does not cover two runs at once, longer plans, an agent that calls the step by another name, or which words are searched.
 
 ## Limits
 

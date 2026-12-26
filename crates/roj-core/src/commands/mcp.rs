@@ -108,7 +108,7 @@ fn tools() -> Vec<Tool> {
         ),
         Tool::new(
             "run",
-            "Start a registered tool that stays on this machine and return its output and exit code. A tool that acts outside this machine is refused here, because no yes can be recorded without a terminal.",
+            "Start a registered tool that stays on this machine and return its output and exit code. A tool or a plan step that acts outside this machine is refused here, because no yes can be recorded without a terminal.",
             schema(&json!({
                 "type": "object",
                 "properties": {

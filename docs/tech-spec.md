@@ -260,6 +260,7 @@ outside: no
 The front matter is the machine-read part; the rest is for people and subagents.
 Output kept in a ledger is capped at 64 KiB per entry, with a note when cut.
 A `known-fix` step keeps the tool's output only while it is `running`; its end, or the end of the run, replaces it with `lookup: <verdict>` and the proof given, at most 4 KiB.
+A save is a copy named `<id>.tmp<process id>` renamed over the ledger, and each save first removes the copies that killed ones left, so no output stays in one after the search ends.
 Closed ledgers are kept for 30 days and then pruned by `roj forget --closed`.
 
 ### Tool entries
@@ -855,6 +856,7 @@ next: read SKILL.md at path
 
 A ledger's id is its run's id: `roj load --run <ledger id>` opens the journal run on the first load, and `roj done` moves that ledger (`done`, or `stopped` for `partial` and `dropped`), refusing with `state` before it records anything when the ledger cannot end that way.
 The ledger ends first and the journal line follows, so a `roj done` cut short between them is run again to finish.
+That line takes the search's verdict from the ledger, in case the step command that ended the search was cut short before the journal.
 
 **Inputs.**
 The run id from `roj load`; the outcome; an optional note; `--wiki hit` when a page of the person's own wiki fitted the need, `miss` when none did.
@@ -902,6 +904,7 @@ next: after the user's yes: roj handoff begin --need "<their words>", then /Appl
 A step moves to `running` or `done` only with the yes it needs; skipping or failing a step needs none.
 A step whose job is `known-fix` always acts outside the machine, whatever the plan or the tool's entry says; it lists no checks, and a plan has one at most.
 It moves to `done` only with `--lookup hit` (the proof names the page) or `--lookup miss`; `skipped` records `skipped`; the verdict goes to the ledger first and then to the journal.
+Once it is `done` or `skipped` it takes only that same state and verdict again (with new proof, or none to keep the old); anything else is refused with `state`, and another search needs a new run.
 **Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers; with `--rev <n>` it refuses with `state` when the plan is no longer at revision `n`, so a plan revised after it was shown is never approved unseen, and every change to a ledger re-reads it under a lock, so one command never saves over another's change: a `roj check` that ends after the user stopped the run writes nothing to it, and a plan revised meanwhile stays revised.
 A step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
 The `ask` and `[safety] approve` settings take the strictest value found in the project's and the machine's `roj.toml`, so a project never loosens what the machine asks for.
@@ -923,6 +926,7 @@ Optional names from `[checks]` (default all in order; with `--run`, the step's o
 Runs each check as a command in the project root, with no shell beyond what the command string itself names (a check is a command line split by the platform's rules; use a script for anything more).
 Prints each check's name, pass or fail, exit code and the last 40 lines of output; saves capped output to the ledger step as proof, and marks the step done only when every check it lists passed.
 A step that lists no checks is never marked done by `roj check`: checks named for it keep their proof there, and `roj ledger step` finishes it.
+A `known-fix` step is refused with `usage` before any check runs: its proof is the verdict, and no check judges a search.
 The ledger is read again under its lock when the checks end: a run that ended meanwhile, or a step the plan replaced meanwhile, gets nothing written, and the result carries `not_recorded` (a `ledger:` line in the text output) with the reason; the exit code is unchanged.
 Stops at the first failure unless `--keep-going`.
 Each check runs in its own process group; a timeout stops the whole group and the check counts as failed.
@@ -1095,8 +1099,8 @@ Roj's own flags go before the name; everything after the name is the tool's.
 **Inputs.**
 A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
 **Output.**
-Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, as every tool a lookup names does, checks that the ledger step has a yes; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
-**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow <name> --version <version>`), or outside tool with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names the [commands that store it again](#roj-add)), or whose script changed between the early check and the private copy (`changed while it was starting`; run it again). `io`: the tool cannot start (not found on the path, or the interpreter is missing).
+Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, as every tool a lookup names does, and for any step the plan marks as acting outside, checks that the ledger step has a yes; for a `known-fix` step, checks that it is `running`; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
+**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow <name> --version <version>`), or an outside tool or step with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names the [commands that store it again](#roj-add)), or whose script changed between the early check and the private copy (`changed while it was starting`; run it again), or a `known-fix` step that is not running. `io`: the tool cannot start (not found on the path, or the interpreter is missing).
 A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
 A tool's own failure is its own exit code.
 **Agent output.**
@@ -1149,7 +1153,7 @@ None; speaks MCP over standard input and output.
 **Output.**
 Four tools, `route`, `load`, `done` and `run`. `route` refreshes the followed sources first, as `roj route --refresh` does (ADR-0045). `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
 The host picks the folder the server starts in, and Claude Desktop picks its own install folder, which each update renames. So a folder with no `roj.toml` or `.git` in it or above it names no project here: the run's `project` is `no-project`, and `route` lifts the skills used in earlier `no-project` runs. `--root`, or a start inside a project, records that project.
-No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
+No MCP tool can create a ledger or record a yes, so over MCP a tool or a plan step that acts outside the machine is always refused, and only a tool that stays on the machine runs.
 Roj connects to no other MCP server.
 A current-thread async runtime starts only for this command.
 **Failures.**

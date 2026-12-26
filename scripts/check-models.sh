@@ -2,7 +2,10 @@
 # Re-runs TLC on the TLA+ models in docs/models, each in its fixed form.
 # A config named *.probe-*.cfg is a reachability probe: it must be VIOLATED, which shows the
 # fixed model still reaches the order it names (otherwise a stuck model would pass vacuously).
-# Usage: scripts/check-models.sh [name-filter]   (e.g. RojLedger, RegistryRace.fixed-CrashAdd)
+# Usage: scripts/check-models.sh [--large] [name-filter]
+#   (e.g. RojLedger, RegistryRace.fixed-CrashAdd)
+# --large runs the configs in docs/models/large instead, which need more time and memory than
+# the nightly run has.
 # Needs Java 11+. The TLC jar is downloaded once and checked against a pinned hash;
 # set TLA2TOOLS=/path/to/tla2tools.jar to use your own copy instead.
 set -euo pipefail
@@ -15,6 +18,11 @@ url=https://github.com/tlaplus/tlaplus/releases/download/v$version/tla2tools.jar
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 models=$root/docs/models
+configs=$models
+if [[ ${1:-} == --large ]]; then
+  configs=$models/large
+  shift
+fi
 filter=${1:-}
 
 command -v java >/dev/null || { echo "check-models: java not found" >&2; exit 2; }
@@ -35,7 +43,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 failed=0 ran=0
-for cfg in "$models"/*.cfg; do
+for cfg in "$configs"/*.cfg; do
   name=$(basename "$cfg" .cfg)
   [[ -z $filter || $name == *"$filter"* ]] || continue
   spec=${name%%.*}
@@ -43,7 +51,7 @@ for cfg in "$models"/*.cfg; do
   log=$work/$name.log
   # TLC writes a trace module beside the spec on a violation; keep it out of the repository.
   # TLC 1.7.4 looks for the config beside the spec, so both go there.
-  cp "$models/$spec.tla" "$models/$name.cfg" "$work/"
+  cp "$models/$spec.tla" "$cfg" "$work/"
   # -deadlock: the models end in terminal states on purpose.
   status=0
   java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock \

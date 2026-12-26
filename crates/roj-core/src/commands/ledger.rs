@@ -434,6 +434,16 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
         let mut verdict = None;
         if led.steps[n - 1].job == lookup::KNOWN_FIX {
             let end = lookup::ending(to, said, args.proof.as_deref())?;
+            if led.steps[n - 1].state.finished() {
+                let kept = led.search_word();
+                if to != led.steps[n - 1].state || kept.is_some_and(|k| Some(k) != end.verdict) {
+                    return Err(ended_search(led, n));
+                }
+                // The same word again, with no new proof: the reason kept with it stays.
+                if kept.is_some() && args.proof.as_deref().is_none_or(|p| p.trim().is_empty()) {
+                    return Ok(end.verdict);
+                }
+            }
             if let Some(p) = &end.proof {
                 led.set_proof(n, p);
             }
@@ -535,24 +545,29 @@ fn move_state(led: &mut Ledger, to: RunState, reason: Option<&str>) -> Result<()
 /// Ends the ledger a run shares its id with, the way `roj done` says the run ended: `done`
 /// moves it to done, `partial` and `dropped` stop it. A run with no ledger passes, and a
 /// ledger already at that end is left alone, so `roj done` can be run again after it was cut
-/// short between the ledger and the journal.
-pub(crate) fn end_run_ledger(ctx: &Ctx, id: &str, outcome: &str, note: Option<&str>) -> Result<()> {
+/// short between the ledger and the journal. Returns the ledger as it ended.
+pub(crate) fn end_run_ledger(
+    ctx: &Ctx,
+    id: &str,
+    outcome: &str,
+    note: Option<&str>,
+) -> Result<Option<Ledger>> {
     let Some(found) = ledger::find_ledger(ctx, id)? else {
-        return Ok(());
+        return Ok(None);
     };
     let to = if outcome == "done" {
         RunState::Done
     } else {
         RunState::Stopped
     };
-    Ledger::update(&found.path, |led| {
+    let (led, _, ()) = Ledger::update(&found.path, |led| {
         if led.state == to {
             Ok(())
         } else {
             move_state(led, to, note)
         }
     })?;
-    Ok(())
+    Ok(Some(led))
 }
 
 pub struct LedgerApproveArgs {
@@ -761,6 +776,23 @@ fn closed(led: &Ledger) -> Error {
         Kind::State,
         format!("ledger {} has ended ({})", led.id, led.state.name()),
     )
+}
+
+/// A search that ended is not opened again and keeps its word: the journal may hold it already.
+fn ended_search(led: &Ledger, n: usize) -> Error {
+    let step = &led.steps[n - 1];
+    Error::new(
+        Kind::State,
+        format!(
+            "step {n} ({}) has ended ({}), and a search that ended keeps its word",
+            step.job,
+            led.search_word().map_or(step.state.name(), Verdict::name)
+        ),
+    )
+    .next(format!(
+        "roj ledger show {} names the next step; another search needs a new run",
+        led.id
+    ))
 }
 
 fn unfinished_step(led: &Ledger, i: usize) -> Error {

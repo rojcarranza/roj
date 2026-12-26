@@ -284,7 +284,7 @@ Piece 5.
 Sources: N7, N24.
 
 ### TUL-2 `roj run` with three checks
-`roj run` starts a registered tool after three checks: the name is registered; a script from a collection was allowed at this version; a tool that acts outside the machine has the run's plan yes.
+`roj run` starts a registered tool after three checks: the name is registered; a script from a collection was allowed at this version; a tool or a plan step that acts outside the machine has the run's plan yes.
 Arguments pass through with no shell in between.
 The tool's output and exit code reach the agent unchanged.
 Acceptance: refusals for an unregistered name, an unallowed script and an outside tool with no yes; output and exit code pass through on the Mac, Linux and a Windows VM in both shells.
@@ -300,7 +300,7 @@ Sources: N24.
 
 ### TUL-4 Tools where there is no terminal
 `roj mcp` serves four tools: `route`, `load`, `done` and `run`, under the same three checks.
-Acceptance: a host with no terminal runs one registered tool that stays on the machine through `roj mcp`; a tool that acts outside the machine is refused there, because no MCP tool can record a yes.
+Acceptance: a host with no terminal runs one registered tool that stays on the machine through `roj mcp`; a tool or a plan step that acts outside the machine is refused there, because no MCP tool can record a yes.
 Piece 9.
 Sources: N24, T5.
 
