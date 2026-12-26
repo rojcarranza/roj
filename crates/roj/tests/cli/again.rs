@@ -222,14 +222,18 @@ impl Case {
                 run(h.line(&step)).assert().success();
                 continue;
             }
-            let file = path_arg(&files[mine].canonicalize().unwrap());
             let put = format!(
-                "put the [[source]] table of {} back in {} as it is now",
-                self.name().replace("my own", "'my own'"),
-                file.trim_start_matches("//?/")
+                "put the [[source]] table of {} back in ",
+                self.name().replace("my own", "'my own'")
             );
-            assert!(step.starts_with(&put), "{step}\n{put}");
-            let whole = step.strip_prefix(&put).unwrap().strip_prefix(" but with ");
+            let (file, whole) = step
+                .strip_prefix(&put)
+                .and_then(|rest| rest.split_once(" as it is now"))
+                .unwrap_or_else(|| panic!("{step}\n{put}"));
+            // On macOS the temporary folder is behind a link, so one file has two spellings.
+            let named = Path::new(file).canonicalize().unwrap();
+            assert_eq!(named, files[mine].canonicalize().unwrap(), "{step}");
+            let whole = whole.strip_prefix(" but with ");
             let text = whole.map_or(manifest.clone(), |w| manifest.replace(&skills, w));
             std::fs::write(&files[mine], text).unwrap();
         }
