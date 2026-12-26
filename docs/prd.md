@@ -694,5 +694,5 @@ Pieces 9 and 12 merged with checks still owed, which piece 23 holds.
 ## 8. Open items
 
 - The exact wording of command output is fixed in the tech spec and then by tests.
-- JetBrains Copilot's folders were not tested when piece 9 merged; piece 23 tests them.
+- Which skill folders JetBrains Copilot reads on a paid plan is not known: its plugin keeps skills off on Copilot Free.
 - Whether a managed Windows computer accepts an unsigned Roj file is not known: no work computer is used for a test, so it is first known at the first install on one.
