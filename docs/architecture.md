@@ -524,7 +524,7 @@ Rows are from each vendor's documentation as read on 9 December 2026, and the Cl
 | VS Code Copilot, ask mode | same | `/roj` | Cannot run commands | none | Roj says to switch to agent mode |
 | JetBrains Copilot | `~/.agents/skills` | `/roj` | Terminal tool, asks to confirm | Subagents | Folders not documented for JetBrains; `~/.agents/skills` is the one GitHub names for every host, and agent skills there are a preview |
 | Codex | `~/.agents/skills` | `$roj` | Shell tool | Subagents | Tried on 26 December 2026 with Codex 0.180 on Windows 11: lists the skill once and finished a bug fix |
-| OpenCode | `~/.agents/skills` | Ask in words | Shell tool | Varies | Tried on 26 December 2026 with OpenCode 1.19 on Windows 11: lists the skill once and finished a bug fix |
+| OpenCode | `~/.agents/skills` | `/roj` | Shell tool | Varies | Tried on 26 December 2026 with OpenCode 1.19 on Windows 11: lists the skill once and finished a bug fix |
 | Gemini CLI | `~/.agents/skills` | Not tried | Shell tool | Varies | Gemini CLI 0.74 lists the skill once on Windows 11; no request was possible, because Google stopped serving it to personal accounts on 18 June 2026. A paid API key is untested |
 | Junie | `~/.agents/skills` | `/roj` | Shell tool | Varies | Folder documented; untested |
 | Claude Duet | the user's Claude account: the `call-roj` plugin from Roj's marketplace, or `roj setup` writes `call-roj/SKILL.md` to a folder to upload | "call Roj" | It does not: it messages a Claude Code session named `roj`, which does (chapter 11) | none | A call from Duet through this skill is untested |
