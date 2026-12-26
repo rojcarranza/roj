@@ -36,6 +36,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: voice
+      # rust-cache keeps target/ folders it does not know but deletes their files, and
+      # sherpa-onnx-sys skips its download when its lib folder exists, even an empty one.
+      # Without this, a compile of that crate after a restored cache finds no library.
+      - name: Remove the speech library folder the cache emptied
+        run: rm -rf target/sherpa-onnx-prebuilt
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest,cargo-deny
