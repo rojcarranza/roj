@@ -13,8 +13,10 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 fn skill_text() -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/roj/SKILL.md"))
-        .unwrap()
+    std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../roj-core/embedded/skills/roj/SKILL.md"),
+    )
+    .unwrap()
 }
 
 /// Source: the brief, "stays under 150 lines".

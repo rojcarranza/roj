@@ -41,6 +41,11 @@ Skills and plugins on the account also sync into signed-in Claude Code sessions,
 The session is a Code session named `roj` in Claude Desktop, with Settings, Code, Remote Control set to Continue and start new sessions, instead of `claude --remote-control roj` after every restart.
 The plugin sets no version, so each commit to the repository is a new version.
 
+## Update, 27 December 2026: setup embeds a copy
+
+A crate's package holds only files inside the crate, so `roj setup` embeds `crates/roj-core/embedded/call-roj.md`, a copy of the plugin's skill.
+The plugin keeps its folder, because the marketplace names that path, and stays the one to edit; a test fails when the two differ.
+
 ## Traces to
 
 PRD INF-1, HST-2; ADR-0019; ADR-0023.

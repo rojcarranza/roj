@@ -6,6 +6,20 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "README.md"
+keywords = ["roj", "agents", "skills"]
+categories = ["development-tools"]
+# The files that hold only tests; each is declared behind `#[cfg(test)]`.
+exclude = [
+    "src/atomic_file/rollback_tests.rs",
+    "src/commands/known_fix_waits.rs",
+    "src/commands/lines_follow_pages.rs",
+    "src/commands/named_is_the_plan.rs",
+    "src/commands/questions_hold_no_lock.rs",
+    "src/commands/run_words_stay_apart.rs",
+    "src/commands/run_words_stay_home.rs",
+    "src/commands/wikis_stay_apart.rs",
+]
 
 [dependencies]
 roj-wiki.workspace = true

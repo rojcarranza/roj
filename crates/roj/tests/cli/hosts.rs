@@ -139,7 +139,11 @@ fn setup_writes_the_call_roj_skill_into_the_named_folder_and_says_what_is_left()
         "/../../plugins/call-roj/skills/call-roj/SKILL.md"
     ))
     .unwrap();
-    assert_eq!(written, format!("{plugin_copy}{MARKER}\n"));
+    assert_eq!(
+        written,
+        format!("{plugin_copy}{MARKER}\n"),
+        "copy plugins/call-roj/skills/call-roj/SKILL.md over crates/roj-core/embedded/call-roj.md"
+    );
 
     let before = snapshot(h.dir.path().join("upload").as_path());
     let again = setup(&h, &args[1..]);
@@ -426,12 +430,15 @@ fn setup_puts_the_search_instructions_beside_each_skill() {
     for (name, source) in [
         (
             "known-fix.md",
-            include_str!("../../../../skills/roj/known-fix.md"),
+            include_str!("../../../roj-core/embedded/skills/roj/known-fix.md"),
         ),
-        ("wiki.md", include_str!("../../../../skills/roj/wiki.md")),
+        (
+            "wiki.md",
+            include_str!("../../../roj-core/embedded/skills/roj/wiki.md"),
+        ),
         (
             "wiki-lines.md",
-            include_str!("../../../../skills/roj/wiki-lines.md"),
+            include_str!("../../../roj-core/embedded/skills/roj/wiki-lines.md"),
         ),
     ] {
         for folder in folders {
@@ -639,8 +646,10 @@ fn the_marketplace_names_roj_and_one_plugin_call_roj_that_the_plugin_folder_prov
         "the roj skill stays out"
     );
     assert!(
-        !root.join("skills/call-roj").exists(),
-        "one copy of call-roj"
+        !root
+            .join("crates/roj-core/embedded/skills/call-roj")
+            .exists(),
+        "the copy setup embeds is no skill folder, so a collection scan finds one call-roj"
     );
 }
 
@@ -655,11 +664,12 @@ fn every_file_setup_writes_as_it_is_stays_lf_on_every_checkout() {
         .and_then(Path::parent)
         .unwrap();
     for rel in [
-        "skills/roj/SKILL.md",
-        "skills/roj/known-fix.md",
-        "skills/roj/wiki.md",
-        "skills/roj/wiki-lines.md",
-        "agents/roj-crew.md",
+        "crates/roj-core/embedded/skills/roj/SKILL.md",
+        "crates/roj-core/embedded/skills/roj/known-fix.md",
+        "crates/roj-core/embedded/skills/roj/wiki.md",
+        "crates/roj-core/embedded/skills/roj/wiki-lines.md",
+        "crates/roj-core/embedded/agents/roj-crew.md",
+        "crates/roj-core/embedded/call-roj.md",
         "plugins/call-roj/skills/call-roj/SKILL.md",
     ] {
         assert!(root.join(rel).is_file(), "{rel} moved: name its new place");

@@ -62,7 +62,7 @@ Sources: G3.
 
 ### ORC-5 The skill stays short
 The skill's text is under 150 lines, so the always-on cost in every chat is one name and one description.
-Acceptance: the gate fails if `skills/roj/SKILL.md` is longer than 150 lines.
+Acceptance: the gate fails if `crates/roj-core/embedded/skills/roj/SKILL.md` is longer than 150 lines.
 Piece 7.
 Sources: G1, T2.
 

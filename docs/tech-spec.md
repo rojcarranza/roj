@@ -31,14 +31,16 @@ crates/roj/                the program: reads arguments, prints a result
 crates/roj-core/           the library: every rule, every typed result
 crates/roj-wiki/           a library of its own: cuts, indexes and ranks a folder of Markdown pages (ADR-0047)
 voice/roj-voice/           a separate workspace for the voice listener; links no roj crate
-skills/roj/SKILL.md        the orchestrator skill, under 150 lines
-skills/roj/known-fix.md    how the skill searches a wiki first, read only for that
-skills/roj/wiki.md         how the skill uses the person's own pages, read only for that
-skills/roj/wiki-lines.md   how the skill writes a wiki's search lines, read only for that
+crates/roj-core/embedded/  the files the program carries and `roj setup` writes, inside the crate so its package holds them:
+  skills/roj/SKILL.md      the orchestrator skill, under 150 lines
+  skills/roj/known-fix.md  how the skill searches a wiki first, read only for that
+  skills/roj/wiki.md       how the skill uses the person's own pages, read only for that
+  skills/roj/wiki-lines.md how the skill writes a wiki's search lines, read only for that
+  agents/roj-crew.md       the crew agent file
+  playbooks/*.toml         the five built-in playbooks
+  call-roj.md              a copy of the plugin's `call-roj` skill; a test fails when the two differ
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
-plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj (the one copy `roj setup` embeds)
-agents/roj-crew.md         the crew agent file
-playbooks/*.toml           the five built-in playbooks, embedded in the binary
+plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj
 crates/roj/tests/cli/      end-to-end tests that run the real program, one test binary
 fixtures/                  real skill edits the merge is checked on; later, more old-tool cases
 docs/                      these documents
@@ -48,7 +50,7 @@ docs/                      these documents
 Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `wiki_copy` (a copy of a Confluence space, ADR-0049: `confluence` asks the wiki, `choose` decides which pages and which repository, `storage` writes Markdown, `leaks` runs gitleaks, `repository` replaces the one commit, `marker` holds the copy's own files), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, `as_typed`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `progress.rs` (the fetch line on standard error), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
-`scripts/` holds the install smoke test, the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check and `check-models.sh` (TLC on the TLA+ models in `docs/models/`); `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`) and `models.yml` runs the models nightly.
+`scripts/` holds the install smoke test, the package check, the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check and `check-models.sh` (TLC on the TLA+ models in `docs/models/`); `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`) and `models.yml` runs the models nightly.
 The async runtime is used only inside `roj mcp`.
 
 ### Folders on a machine
@@ -338,10 +340,10 @@ Because the version a copy was written from is recorded, an old, unedited copy i
 
 ## 4. Playbooks
 
-A playbook is a TOML file, in `playbooks/` of the repository (built in) or in a `playbooks` folder in the user's config or a project (these override by name).
+A playbook is a TOML file, in `crates/roj-core/embedded/playbooks/` (built in) or in a `playbooks` folder in the user's config or a project (these override by name).
 
 ```toml
-# playbooks/bug.toml
+# crates/roj-core/embedded/playbooks/bug.toml
 name = "bug"
 when = "something is broken or a test fails"
 
@@ -1478,6 +1480,8 @@ The first releases are unsigned.
 Piece 3 ends with a first release.
 Pushing a version tag, such as `v1.2.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
 `roj-wiki` is released apart, with `cargo publish -p roj-wiki --locked` from a commit of `main`, with no tag; `--dry-run` first.
+A change to its code after a publish needs a new version, in `crates/roj-wiki/Cargo.toml` and the workspace's `Cargo.toml`; the gate says so.
+A program built from a package takes its commit from the `.cargo_vcs_info.json` cargo puts in the package; with neither that file nor Roj's own checkout, `roj version` says `commit: unknown`.
 A published version cannot be taken back, so publishing asks first.
 
 ### One install command
@@ -1545,6 +1549,7 @@ Its first install is use, at the move from the old tool.
 6. The install command in Git Bash on the Windows runner, and in the Linux runner for the file WSL uses
 7. A check that every test file names its intent
 8. `shellcheck` on the shell scripts and the push hook, on Linux
+9. `scripts/package-check.sh`, on Linux: `cargo package --workspace --locked` for the three crates, the program built from those packages, and a failure when the code of `roj-wiki` differs from the version of the same number on crates.io
 
 Before every merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result.
 

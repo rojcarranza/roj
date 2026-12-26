@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "README.md"
+keywords = ["agents", "skills", "ai", "cli", "claude"]
+categories = ["command-line-utilities", "development-tools"]
+# The tests read files kept elsewhere in the repository.
+exclude = ["tests"]
 
 [dependencies]
 roj-core = { path = "../roj-core", version = "1.3.0" }

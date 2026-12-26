@@ -4,6 +4,7 @@ It is written in Rust and calls no model itself.
 ## Layout
 - `crates/roj`: the thin program: `main.rs`, `cli.rs`, and flags per command in `commands/<name>.rs`.
 - `crates/roj-core`: every rule, one typed result per command, in `commands/<name>.rs`, with shared domain modules beside it in `src/`; it never prints.
+  The files the program carries (the `/roj` skill, crew file, playbooks) are in its `embedded/`; `call-roj.md` there is a copy of the plugin's skill.
 - `crates/roj-wiki`: the library that cuts, indexes and ranks a folder of Markdown pages, for other tools too; it uses no other crate here.
 - `crates/roj/tests/cli/`: end-to-end tests (one binary) that run the real program in a scratch `ROJ_HOME`.
 - `voice/`: the `roj-voice` listener, its own Cargo workspace that links no roj crate; check it with `cd voice` and the same fmt, clippy, nextest and deny commands (`.github/workflows/voice.yml`).
@@ -16,6 +17,7 @@ It is written in Rust and calls no model itself.
 - TLA+ models of the design (needs Java; about ten minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
 - Before every merge, run `scripts/mac-check.sh <head commit>` on the owner's Mac and post the status it prints; GitHub runs its macOS job only on `main`.
 - Built on a computer that is not a Mac: ask the first mate for a Mac run before merge.
+- Packages for crates.io, on a commit: `scripts/package-check.sh` (needs `jq` and the network).
 - Release files and the install smoke test: `scripts/install-smoke.sh` (needs `dist` 0.34).
 ## Working rules
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.

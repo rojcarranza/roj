@@ -2,7 +2,7 @@
 name = "roj-wiki"
 description = "Offline search over folders of Markdown files, by section, for AI agents that pay for every token"
 # Its own version: it is released apart from the roj program, for any Rust program to use.
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
