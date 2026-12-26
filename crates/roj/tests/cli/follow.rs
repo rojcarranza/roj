@@ -33,6 +33,20 @@ fn follow(h: &Home, repo: &Path) {
         .success();
 }
 
+/// Follows the source again by the commands `said` ends with, just as they stand there.
+fn follow_as_told(h: &Home, said: &str) {
+    let at = said.find("roj remove ").unwrap_or_else(|| panic!("{said}"));
+    for command in said[at..].split(", then ") {
+        let args = command.split_whitespace().skip(1);
+        let mut roj = h.roj();
+        roj.args(args);
+        if command.starts_with("roj add ") {
+            roj.arg("--yes");
+        }
+        roj.assert().success();
+    }
+}
+
 fn commit(repo: &Path, rel: &str, text: &str) {
     write(repo, rel, text);
     git(repo, &["add", "-A"]);
@@ -326,6 +340,60 @@ fn a_partly_registered_source_is_said_not_to_be_followed_and_how_to_follow_it() 
     assert_eq!(doctor["followed"], json!(["skills"]), "{doctor}");
 }
 
+/// Source: the tech spec, "the commands to follow it again": every message that gives them keeps
+/// the branch the source was followed at. The default branch may hold scripts nobody chose.
+#[test]
+fn the_commands_to_follow_a_source_keep_its_ref() {
+    let h = Home::new();
+    let repo = my_skills(&h);
+    git(&repo, &["branch", "stable"]);
+    publish(
+        &repo,
+        "verify-code",
+        "Verify a change, on the default branch.",
+    );
+    let at_stable = |more: &[&str]| {
+        let mut roj = h.roj();
+        roj.args(["add", &path_arg(&repo), "--follow", "--ref", "stable"])
+            .arg("--yes")
+            .args(more);
+        roj
+    };
+    let refused = |more: &[&str]| {
+        let error = fails(&mut at_stable(more)).1;
+        error["error"]["next"].as_str().unwrap().to_string()
+    };
+    for more in [&["--skill", "verify-code"][..], &["--project"]] {
+        let next = refused(more);
+        assert!(next.contains(" --ref stable --follow"), "{next}");
+    }
+
+    at_stable(&[]).assert().success();
+    let removed = ok_json(h.roj().args(["remove", "skills/new-project"]));
+    let doctor = ok_json(h.roj().arg("doctor"));
+    let warned = doctor["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|w| w.contains("is not followed"))
+        .unwrap_or_else(|| panic!("{doctor}"));
+    for said in [
+        removed["unfollowed"][0].as_str().unwrap(),
+        &refused(&[]),
+        warned,
+    ] {
+        assert!(said.ends_with(" --ref stable --follow"), "{said}");
+        follow_as_told(&h, said);
+        let listed = ok_json(h.roj().arg("doctor"));
+        assert_eq!(listed["followed"], json!(["skills"]), "{said}: {listed}");
+        assert!(
+            !copy_of(&h, "verify-code/SKILL.md").contains("default branch"),
+            "{said}"
+        );
+    }
+}
+
 /// Source: ADR-0045, a follow is part of the source's line: removing it and taking the removal
 /// back leaves it followed.
 #[test]
@@ -574,22 +642,28 @@ fn a_refresh_takes_a_ref_changed_by_hand_though_no_file_differs() {
 fn a_skill_gone_upstream_is_said_with_a_way_out_that_keeps_the_source_followed() {
     let h = Home::new();
     let repo = my_skills(&h);
-    follow(&h, &repo);
+    // The default branch keeps the skill, so a way out that left the branch would bring it back.
+    git(&repo, &["checkout", "-qb", "stable"]);
+    h.roj()
+        .args(["add", &path_arg(&repo), "--follow", "--ref", "stable"])
+        .arg("--yes")
+        .assert()
+        .success();
     git(&repo, &["rm", "-rq", "skills/new-project"]);
     git(&repo, &["commit", "-qm", "drop a skill"]);
+    git(&repo, &["checkout", "-q", "-"]);
 
     let out = route(&h, &["--refresh", "new-project"]);
     assert_named(&out, "skills/new-project", "new-project");
     let line = out["refresh"].as_str().unwrap();
-    // The rest is the address the source was added by.
+    // Between the two parts is the address the source was added by.
     assert!(
         line.starts_with("no longer in their source, so the old copy here is used: skills/new-project; to drop it and keep following: roj remove skills, then roj add "),
         "{line}"
     );
-    assert!(line.ends_with("/skills --follow"), "{line}");
+    assert!(line.ends_with("/skills --ref stable --follow"), "{line}");
 
-    h.roj().args(["remove", "skills"]).assert().success();
-    follow(&h, &repo);
+    follow_as_told(&h, line);
     let out = route(&h, &["--refresh", "new-project"]);
     assert_eq!(out.get("refresh"), None, "{out}");
     assert_eq!(out.get("named"), None, "{out}");

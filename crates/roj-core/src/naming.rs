@@ -147,11 +147,8 @@ pub(crate) fn named(need: &str, skills: &[SkillInfo], prefs: &[Preference]) -> N
         })
         .collect();
     // (where in the ask, the skill, whether its source was left to be chosen)
-    let mut found: Vec<(usize, &SkillInfo, bool)> = full
-        .iter()
-        .filter(|m| kept(m.0))
-        .map(|&(at, s)| (at.start, s, false))
-        .collect();
+    let mut found: Vec<(usize, &SkillInfo, bool)> =
+        full.iter().map(|&(at, s)| (at.start, s, false)).collect();
     for &(at, s) in &short {
         let same: Vec<&SkillInfo> = short
             .iter()

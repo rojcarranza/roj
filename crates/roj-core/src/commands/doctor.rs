@@ -134,8 +134,9 @@ fn followed_rows(ctx: &Ctx, warnings: &mut Vec<String>) -> Result<Vec<String>> {
                 ));
             } else if !s.whole() {
                 warnings.push(format!(
-                    "{} is not followed: following needs the whole collection; roj remove it, then roj add {} --follow",
-                    s.name, s.repo
+                    "{} is not followed: following needs the whole collection. To follow it: {}",
+                    s.name,
+                    follow::again(&s)
                 ));
             }
         }

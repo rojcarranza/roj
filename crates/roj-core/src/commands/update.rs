@@ -169,16 +169,11 @@ fn brings_a_change(plan: &Plan, now: &[SkillInfo]) -> bool {
 /// The skills `source` no longer has. `roj remove` of one would end the follow, so the way out
 /// takes the whole source.
 fn gone_words(source: &Source, gone: &[String]) -> Option<String> {
-    let name = &source.name;
-    let at = source
-        .git_ref
-        .as_ref()
-        .map_or_else(String::new, |r| format!(" --ref {r}"));
     (!gone.is_empty()).then(|| {
         format!(
-            "no longer in their source, so the old copy here is used: {}; to drop it and keep following: roj remove {name}, then roj add {}{at} --follow",
+            "no longer in their source, so the old copy here is used: {}; to drop it and keep following: {}",
             gone.join(", "),
-            source.repo
+            follow::again(source)
         )
     })
 }

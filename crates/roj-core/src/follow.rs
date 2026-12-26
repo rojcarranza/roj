@@ -33,6 +33,19 @@ pub(crate) fn refresh(ctx: &Ctx) -> Option<String> {
         .map(|l| l.replace(['\r', '\n'], " "))
 }
 
+/// The command that follows `repo`. It names the ref, because without one the source would move
+/// to the default branch and take its scripts.
+pub(crate) fn command(repo: &str, git_ref: Option<&str>) -> String {
+    let at = git_ref.map_or_else(String::new, |r| format!(" --ref {r}"));
+    format!("roj add {repo}{at} --follow")
+}
+
+/// The commands that follow a registered source again, whole and at the ref it has.
+pub(crate) fn again(source: &Source) -> String {
+    let add = command(&source.repo, source.git_ref.as_deref());
+    format!("roj remove {}, then {add}", source.name)
+}
+
 pub(crate) fn not_refreshed(what: &str, why: &crate::error::Error) -> String {
     format!("{what} not refreshed, using the copy here: {}", why.message)
 }

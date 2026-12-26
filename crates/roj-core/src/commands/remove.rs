@@ -6,6 +6,7 @@ use crate::atomic_file;
 use crate::atomic_file::{Rollback, batch_id};
 use crate::clock;
 use crate::error::{Error, Kind, Result};
+use crate::follow;
 use crate::jobs;
 use crate::journal::Journal;
 use crate::lock::{Entry, Lock, ToolEntry};
@@ -640,8 +641,8 @@ fn remove_in_scope(
         update_source(&mut manifest, &lock, items, original)?;
         if followed && let Some(left) = manifest.source(&name).filter(|s| !s.whole()) {
             unfollowed.push(format!(
-                "{name} is no longer followed, because following needs the whole collection. To follow it again: roj remove {name}, then roj add {} --follow",
-                left.repo
+                "{name} is no longer followed, because following needs the whole collection. To follow it again: {}",
+                follow::again(&left)
             ));
         }
         if manifest.source(&name).is_none() {

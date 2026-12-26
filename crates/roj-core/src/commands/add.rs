@@ -8,6 +8,7 @@ mod steps;
 use crate::ask::Ask;
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
+use crate::follow;
 use crate::index;
 use crate::lock::Lock;
 use crate::manifest::{Manifest, Source};
@@ -163,19 +164,19 @@ fn follow_after(
             "only the computer's own roj.toml can follow a source, not a project's",
         )
         .next(format!(
-            "roj add {} --follow, without --project",
-            args.target
+            "{}, without --project",
+            follow::command(&args.target, args.git_ref.as_deref())
         )));
     }
     let whole = skills_list(existing, wanted).iter().any(|s| s == "*");
     if args.follow == Some(true) && !whole {
-        let next = if existing.is_some_and(|e| !e.whole()) {
-            format!(
-                "roj remove {}, then roj add {} --follow",
-                target.name, target.repo
-            )
+        let next = if let Some(partial) = existing.filter(|e| !e.whole()) {
+            follow::again(partial)
         } else {
-            format!("roj add {} --follow, with no skill named", target.repo)
+            format!(
+                "{}, with no skill named",
+                follow::command(&target.repo, args.git_ref.as_deref())
+            )
         };
         return Err(Error::new(
             Kind::Usage,
