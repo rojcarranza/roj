@@ -1167,6 +1167,7 @@ Folders that start with a dot and `node_modules` are not looked into.
 Every other command first reads what changed in the folder, by each file's size and time; `update` reads every page again and says what was added, changed and removed.
 For a space, `update` lists the pages, reads the text of new and changed ones, and says how many were restricted, how many the wiki did not say who may read, and names each page left out because it may hold a secret: by its title, or by its number when the finding is in the title or the page's other details.
 It writes the repository's branch `main` as one commit: `roj-wiki.toml` (the marker), `pages.jsonl` (a line a page: id, title, link, version, last change, labels), `search-lines.jsonl` and `<SPACE>/<id>-<title>.md`.
+The lines saved on this computer go along, also those saved while the update ran, which the next one publishes.
 `remove` takes the setting, the index, the search lines kept beside it and this computer's copy, and leaves the folder or the repository.
 `search` gives at most five pages, each by its best section: `page`, `title`, `heading`, `link` when the page names one, `changed` and the `line` that fits, cut to 160 characters around the words that fit; a page of a copy also has `page_id`, `version` and the day it was `copied`.
 `read` gives a page of at most 4,000 characters whole, else one section of at most 8,000, with `stops_at_line` when it goes on, and the other headings nearest to it, at most 20.
@@ -1177,6 +1178,7 @@ Without that, `changed` is the day of the file's last commit, or of the file whe
 `lines next` takes the named wiki, or the profile's first that needs lines, and gives `pages`, `due` (no line, or one for an older version), `changed` (how many of those have an older one) and `tokens`, about what reading and writing all of them takes.
 `show` holds the next of them, up to about 20,000 characters: `page`, `version`, `title`, `headings` (at most 300 characters) and `text`, the first 1,400 characters without front matter.
 For a wiki with no line yet, `asks_first` is true and `show` is empty until it runs with its name and `--yes`; `--yes` without a name is a `usage` error.
+A copy of a space that was never made, or is too old to search, is a `state` error by name and a `problem` without one.
 `lines save` keeps each good line and answers with `saved`, `refused` (page and reason, never the words), `due`, `wikis_due` (the wikis that need more) and `looked_for_secrets`, false when gitleaks is not installed.
 It refuses an entry that is not an object with all four keys, a page or version that is not there, more than 4 phrases, 8 other words, 45 words or 600 characters, a control character, a link, and what gitleaks finds.
 Every command that reads the folder drops the lines of pages that left; the line of a page that cannot be read for now stays.

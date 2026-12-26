@@ -53,7 +53,10 @@ pub fn wiki_lines_next(ctx: &Ctx, args: &WikiLinesNextArgs) -> Result<WikiLinesN
         ..WikiLinesNextResult::default()
     };
     for w in &wikis {
-        let opened = match wiki::open(ctx, &profile, w, false) {
+        // Lines for pages no search reads would cost the person tokens for nothing.
+        let opened = match wiki::not_searched(ctx, &profile, w)
+            .map_or_else(|| wiki::open(ctx, &profile, w, false), Err)
+        {
             Ok(opened) => opened,
             Err(e) if args.wiki.is_none() => {
                 result.problems.push(e.message);

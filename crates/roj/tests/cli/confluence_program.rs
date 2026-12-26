@@ -48,8 +48,8 @@ fn main() {
 /// Answers one request the way the tool printed Data Center's answers. The folder holds `list`
 /// (the numbers of the pages it lists), `<number>.json` a page, and `space.json`; `part` caps a
 /// list as a server may, `fault` is a request's number and what goes wrong with it, `meanwhile`
-/// is a Git command another computer runs before the list is read, and `log` keeps every
-/// request.
+/// is a command somebody runs before the list is read, a word a line, with `meanwhile-input`,
+/// and `log` keeps every request.
 fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
     if std::env::var("CONFLUENCE_READ_ONLY").as_deref() != Ok("true") {
@@ -78,8 +78,16 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     }
     if let (Some(command), "content") = (read("meanwhile"), path) {
         std::fs::remove_file(folder.join("meanwhile")).unwrap();
-        let ran = std::process::Command::new("git").args(command.lines()).status();
-        assert!(ran.unwrap().success(), "{command}");
+        let mut words = command.lines();
+        let mut ran = std::process::Command::new(words.next().unwrap())
+            .args(words)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let input = read("meanwhile-input").unwrap_or_default();
+        std::io::Write::write_all(&mut ran.stdin.take().unwrap(), input.as_bytes()).unwrap();
+        assert!(ran.wait().unwrap().success(), "{command}");
     }
     let answer = match path {
         "content" => {

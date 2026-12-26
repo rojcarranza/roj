@@ -9,6 +9,7 @@ use crate::commands::wiki::{WikiSearchArgs, wiki_search};
 use crate::commands::wiki_lines::{WikiLinesNextArgs, wiki_lines_next, wiki_lines_save};
 use crate::paths::Dirs;
 use crate::registry::Ctx;
+use crate::wiki_copy::marker::Marker;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -69,12 +70,25 @@ struct Wiki {
 
 impl Wiki {
     fn new(base: &Path, copy: bool) -> Wiki {
-        let folder = base.join("pages");
+        let home = base.join("data/wiki-copies/work/notes");
+        let folder = if copy {
+            home.join("copies/c1")
+        } else {
+            base.join("pages")
+        };
         std::fs::create_dir_all(folder.join("ops")).unwrap();
         std::fs::create_dir_all(base.join("config")).unwrap();
-        let place = toml_edit::value(folder.to_string_lossy().into_owned());
-        let space = if copy { "space = \"OPS\"\n" } else { "" };
-        let table = format!("version = 1\n[profiles.work.wikis.notes]\nfolder = {place}\n{space}");
+        let setting = if copy {
+            let marker = Marker::new("OPS", "https://wiki.example.com", 2);
+            std::fs::write(folder.join("roj-wiki.toml"), marker.text().unwrap()).unwrap();
+            std::fs::write(home.join("current"), "c1").unwrap();
+            "tool = \"confluence\"\nspace = \"OPS\"\nrepo = \"https://git.example.com/copy.git\""
+                .into()
+        } else {
+            let place = toml_edit::value(folder.to_string_lossy().into_owned());
+            format!("folder = {place}")
+        };
+        let table = format!("version = 1\n[profiles.work.wikis.notes]\n{setting}\n");
         std::fs::write(base.join("config/roj.toml"), table).unwrap();
         let lines = if copy {
             folder.join("search-lines.jsonl")

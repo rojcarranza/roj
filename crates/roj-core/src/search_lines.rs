@@ -6,12 +6,12 @@ use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::paths::display;
 use crate::registry::Ctx;
-use crate::wiki::{Opened, Wiki};
+use crate::wiki::{self, Opened, Wiki};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
 /// The file of lines in a copy of a Confluence space.
-const IN_A_COPY: &str = "search-lines.jsonl";
+pub(crate) const IN_A_COPY: &str = "search-lines.jsonl";
 
 /// The lines of the person's own folder lie beside its index, because Roj writes nothing in that
 /// folder. A copy is Roj's to fill, and its lines go where the copy goes. No wiki's index can
@@ -28,8 +28,19 @@ pub(crate) fn file(ctx: &Ctx, profile: &str, wiki: &Wiki) -> PathBuf {
 /// Every write comes after a read, so a link is refused here for both: a copy is a repository
 /// others may write to, and theirs could lead to any file of this computer.
 pub(crate) fn read(ctx: &Ctx, profile: &str, wiki: &Wiki) -> Result<String> {
-    let file = file(ctx, profile, wiki);
-    if wiki.copy.is_some() && file.is_symlink() {
+    if let Some(e) = wiki::not_copied(wiki) {
+        return Err(e);
+    }
+    if wiki.copy.is_some() {
+        return in_copy(Path::new(&wiki.folder));
+    }
+    Ok(atomic_file::read_to_string_if_exists(file(ctx, profile, wiki))?.unwrap_or_default())
+}
+
+/// The lines in a copy's folder.
+pub(crate) fn in_copy(folder: &Path) -> Result<String> {
+    let file = folder.join(IN_A_COPY);
+    if file.is_symlink() {
         let why = format!("{} is a link, and links are not followed", display(&file));
         return Err(Error::new(Kind::Refused, why));
     }

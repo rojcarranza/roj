@@ -32,7 +32,8 @@ What is left out.
   "The wiki did not say" counts as restricted.
 - Pictures, attachments, comments, older versions, author names, mentions and personal spaces.
   E-mail addresses are masked, but `git@` is kept, because it starts a repository's address.
-- A page in which `gitleaks` finds something, in its text, title or search line, with its own rules and one for a password written in a sentence.
+- A page in which `gitleaks` finds something, in its text, title or search line, with its own rules and the two that search lines are checked with (ADR-0048).
+  One set of rules for both means that a line Roj kept never takes its page out of the copy.
   Before each scan of a copy the scanner has to find a planted password, so one that cannot see never lets a page through.
 
 The copy.
@@ -45,6 +46,9 @@ The copy.
   Without a clear "sign in first" it refuses too: "not found" may only mean that Roj guessed the web address of an SSH one wrongly.
 - On the computer the new folder is put beside the old one, and one small file that says which counts is replaced in one step.
 - Another computer starts from the repository's copy.
+- Search lines saved on a computer go into its copy at once and into the repository with its next update.
+  An update takes over the lines of the copy it replaces, read under the lock that saving takes, so one saved while the wiki is read is not lost.
+  When two copies each have a line for a page, the one written for the page as it is now counts.
 
 Using it.
 
@@ -58,10 +62,11 @@ On Apache's public Data Center wiki, with no sign-in:
 
 | Space | Pages | Code and noformat blocks | Missing from the copy | Time of the first copy |
 | --- | --- | --- | --- | --- |
-| Maven | 136 | 133 | 0 | 13 s |
-| Hive | 304 | 1,194 | 0 | 26 s |
+| Maven | 136 | 147 | 0 | under 30 s |
+| Hive | 304 | 1,347 | 0 | under 30 s |
 
-`gitleaks` left out 1 page of the first and 6 of the second; those pages show example passwords.
+`gitleaks` left out no page of the first and 3 of the second.
+A broader rule, which took any word after "password is" for a password, left out 1 and 6; the 4 pages it added say things like "token is required".
 
 ## Alternatives considered
 
@@ -77,6 +82,7 @@ On Apache's public Data Center wiki, with no sign-in:
 - A name that someone typed into a page stays in the copy, and so does a secret `gitleaks` does not know.
 - Anything shaped like an e-mail address is masked, also `user@host.example.com` in a command.
 - Example passwords in documentation leave a page out.
+- A password of letters alone after "is" is missed, as in a search line (ADR-0048).
 - A server can keep replaced commits until it cleans up; only the person can delete the repository.
 - The first copy of a list that is cut short and says it is whole cannot be told from a small space.
 - The repository's address answers "sign in first" for a missing repository as well; the push then fails and nothing is copied.

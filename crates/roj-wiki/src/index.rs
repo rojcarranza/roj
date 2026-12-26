@@ -179,7 +179,7 @@ pub(crate) fn page_of(
         changed: about.changed,
         modified,
         stamp,
-        hash: hash(text),
+        hash: version_of(text),
         lengths,
         words: counts
             .iter()
@@ -204,9 +204,10 @@ fn is_named(line: &str, headings: &[String], title: &str) -> bool {
     words == title || headings.contains(&words)
 }
 
-/// FNV-1a: it tells two texts apart and stays the same from one build to the next, which the
-/// standard library's hasher does not promise. It guards against nothing on purpose.
-fn hash(text: &str) -> String {
+/// The [`version`](crate::Page::version) a page with this text has, for a text no index holds.
+// FNV-1a: it tells two texts apart and stays the same from one build to the next, which the
+// standard library's hasher does not promise. It guards against nothing on purpose.
+pub fn version_of(text: &str) -> String {
     let hash = text
         .split("\r\n")
         .flat_map(|part| [part, "\n"])

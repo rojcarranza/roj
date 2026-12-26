@@ -269,9 +269,9 @@ pub struct WikiAddResult {
 const ASK_FOR_LINES: &str =
     "\"/roj write search lines for my wiki\", so its pages are found by the words people type";
 
-impl WikiAddResult {
+impl WikiRow {
     fn wants_lines(&self) -> bool {
-        self.row.pages > 0 && self.row.lines == 0
+        self.pages > 0 && self.lines == 0
     }
 }
 
@@ -299,7 +299,7 @@ impl Report for WikiAddResult {
                 "its files are only read"
             }
         ));
-        if self.wants_lines() {
+        if self.row.wants_lines() {
             v.paragraph(format!("In your AI: {ASK_FOR_LINES}"));
         }
         if let Some(n) = self.next() {
@@ -319,7 +319,7 @@ impl Report for WikiAddResult {
             self.profile
         )];
         lines.extend(self.row.lines());
-        if self.wants_lines() {
+        if self.row.wants_lines() {
             lines.push(format!("  the user can ask you: {ASK_FOR_LINES}"));
         }
         lines
@@ -548,6 +548,15 @@ impl WikiUpdated {
     }
 }
 
+impl WikiUpdateResult {
+    /// A folder says it when it is added; a space has no pages until it was copied.
+    fn wants_lines(&self) -> bool {
+        self.wikis
+            .iter()
+            .any(|w| w.copy.is_some() && w.row.wants_lines())
+    }
+}
+
 impl Report for WikiUpdateResult {
     fn view(&self, v: &mut View) {
         let pages: usize = self.wikis.iter().map(|w| w.row.pages).sum();
@@ -572,6 +581,9 @@ impl Report for WikiUpdateResult {
                 .collect(),
         );
         v.context(format!("profile {}", self.profile));
+        if self.wants_lines() {
+            v.paragraph(format!("In your AI: {ASK_FOR_LINES}"));
+        }
     }
 
     fn lines(&self) -> Vec<String> {
@@ -586,6 +598,9 @@ impl Report for WikiUpdateResult {
             let copied = w.copy.iter().flat_map(WikiCopied::lines);
             lines.extend(copied.map(|l| format!("    {l}")));
         }
+        if self.wants_lines() {
+            lines.push(format!("  the user can ask you: {ASK_FOR_LINES}"));
+        }
         lines
     }
 }
@@ -595,6 +610,8 @@ impl Report for WikiUpdateResult {
 pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
     let profile = profile::current(ctx)?;
     let _registry = ctx.registry_lock()?;
+    // No line is saved into a copy while it is deleted.
+    let _lines = search_lines::lock(ctx)?;
     let wiki = named(ctx, &profile, name)?;
     // Deleted first: a setting that is gone would leave a copy nobody finds.
     if wiki.copy.is_some() {
@@ -609,7 +626,6 @@ pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
     }
     let mut lines_removed = false;
     if wiki.copy.is_none() {
-        let _lines = search_lines::lock(ctx)?;
         let lines = search_lines::file(ctx, &profile, &wiki);
         if lines.exists() {
             atomic_file::remove_file(&lines)?;
@@ -756,12 +772,9 @@ pub fn wiki_read(ctx: &Ctx, args: &WikiReadArgs) -> Result<WikiReadResult> {
     };
     let profile = profile::current(ctx)?;
     let wiki = named(ctx, &profile, name)?;
-    let held = wiki::held(ctx, &profile, &wiki);
     // A copy no search reads is not read by its page's name either.
-    if held.is_some()
-        && let Some(offer) = WikiOffer::of(&wiki, held.as_ref()).filter(|o| !o.searched)
-    {
-        return Err(Error::new(Kind::State, offer.said()).next(offer.command()));
+    if let Some(e) = wiki::not_searched(ctx, &profile, &wiki) {
+        return Err(e);
     }
     let opened = wiki::open(ctx, &profile, &wiki, false)?;
     // A file's own name may end in what looks like a section.

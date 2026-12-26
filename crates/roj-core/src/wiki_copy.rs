@@ -19,15 +19,16 @@ use crate::error::{Error, Kind, Result};
 use crate::fetch;
 use crate::paths::{ScopeKind, display};
 use crate::registry::Ctx;
+use crate::search_lines::{self, IN_A_COPY as LINES};
 use crate::tool::{self, ToolInfo, ToolKind};
 use choose::{Reading, open_places};
 use confluence::{Ask, Failure, Listed, Listing, Space};
 use leaks::Scanner;
 use marker::{Marker, PageLine};
 use repository::{Remote, Repository};
+use roj_wiki::Line;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::fs::TryLockError;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -38,8 +39,6 @@ pub(crate) use repository::address_problem;
 
 const MARKER: &str = "roj-wiki.toml";
 const PAGES: &str = "pages.jsonl";
-/// The search lines an AI wrote for the pages, one a line, each with its page's file.
-const LINES: &str = "search-lines.jsonl";
 /// Names the folder that holds the finished copy.
 const CURRENT: &str = "current";
 /// Why the last update ended without a new copy, for `roj doctor`.
@@ -333,7 +332,7 @@ fn copy(ctx: &Ctx, profile: &str, name: &str, source: &Source, home: &Path) -> R
     // The published copy comes first: a new computer has one even when the wiki does not answer.
     let base = published(&repository, &remote, work)?;
     let mine = held(ctx, profile, name, source);
-    let lines = merged_lines(mine.as_ref(), base.as_ref());
+    let lines = merged_lines(mine.as_ref(), base.as_ref())?;
     let base = match (base, mine) {
         (Some(base), mine)
             if mine
@@ -341,7 +340,7 @@ fn copy(ctx: &Ctx, profile: &str, name: &str, source: &Source, home: &Path) -> R
                 .is_none_or(|m| m.marker.seconds() < base.marker.seconds()) =>
         {
             let commit = remote.commit.as_deref().unwrap_or_default();
-            let folder = install(home, &base.folder, commit)?;
+            let folder = install(ctx, profile, name, source, &base.folder, commit)?;
             Some(Held { folder, ..base })
         }
         (base, _) => base,
@@ -370,7 +369,7 @@ fn copy(ctx: &Ctx, profile: &str, name: &str, source: &Source, home: &Path) -> R
 
     let commit = repository.commit(&new, &files.names())?;
     repository.publish(&commit, remote.commit.as_deref())?;
-    install(home, &new, &commit).map_err(|e| {
+    install(ctx, profile, name, source, &new, &commit).map_err(|e| {
         Error::new(
             e.kind,
             format!(
@@ -422,8 +421,28 @@ fn published(repository: &Repository, remote: &Remote, work: &Path) -> Result<Op
 }
 
 /// Makes `from` the copy a search reads: its folder moves beside the old one, and one small
-/// file that is replaced in one step says which of the two counts.
-fn install(home: &Path, from: &Path, commit: &str) -> Result<PathBuf> {
+/// file that is replaced in one step says which of the two counts. The lines saved on this
+/// computer go along, also those saved while the wiki was read: the next update publishes them.
+fn install(
+    ctx: &Ctx,
+    profile: &str,
+    name: &str,
+    source: &Source,
+    from: &Path,
+    commit: &str,
+) -> Result<PathBuf> {
+    let home = home(ctx, profile, name);
+    let _lines = search_lines::lock(ctx)?;
+    if let Some(mine) = held(ctx, profile, name, source) {
+        let next = Held {
+            folder: from.to_path_buf(),
+            marker: mine.marker.clone(),
+        };
+        let lines = merged_lines(Some(&mine), Some(&next))?;
+        let pages = next.pages();
+        let text = lines_of(pages.iter().map(|(file, p)| (&p.id, file.clone())), &lines)?;
+        atomic_file::write(from.join(LINES), text)?;
+    }
     let to = home.join("copies").join(commit);
     atomic_file::create_dir_all(home.join("copies"))?;
     if to.exists() {
@@ -455,7 +474,7 @@ fn write_copy(
     space: &Space,
     source: &Source,
     base: Option<&Held>,
-    lines: &BTreeMap<String, Value>,
+    lines: &BTreeMap<String, Line>,
     new: &Path,
     outcome: &mut Outcome,
 ) -> Result<Files> {
@@ -575,49 +594,81 @@ fn whole<'a>(
 fn write_lists(
     new: &Path,
     files: &Files,
-    lines: &BTreeMap<String, Value>,
+    lines: &BTreeMap<String, Line>,
     source: &Source,
     site: &str,
 ) -> Result<()> {
     let internal = |e: String| Error::new(Kind::Internal, e);
     let mut list = String::new();
-    let mut search = String::new();
-    for (id, page) in &files.pages {
+    for page in files.pages.values() {
         list.push_str(&serde_json::to_string(page).map_err(|e| internal(e.to_string()))?);
         list.push('\n');
-        if let Some(line) = lines.get(id) {
-            let mut line = line.clone();
-            // A page with a new title has a new file, and its line goes along.
-            line["page"] = page.file(&files.folder_name).into();
-            let _ = writeln!(search, "{line}");
-        }
     }
+    let named = files
+        .pages
+        .iter()
+        .map(|(id, p)| (id, p.file(&files.folder_name)));
+    let search = lines_of(named, lines)?;
     let marker = Marker::new(&source.space, site, files.pages.len());
     atomic_file::write(new.join(PAGES), list)?;
     atomic_file::write(new.join(LINES), search)?;
     atomic_file::write(new.join(MARKER), marker.text().map_err(internal)?)
 }
 
-/// The search lines of both copies, by page number. For a page in both, the line beside the
-/// newer version of the page counts, and this computer's when they are the same.
-fn merged_lines(mine: Option<&Held>, base: Option<&Held>) -> BTreeMap<String, Value> {
-    let mut out: BTreeMap<String, (u64, Value)> = BTreeMap::new();
-    for held in [base, mine].into_iter().flatten() {
-        let pages = held.pages();
-        let text = atomic_file::read_to_string(held.folder.join(LINES)).unwrap_or_default();
-        for line in text.lines() {
-            let Ok(line) = serde_json::from_str::<Value>(line) else {
-                continue;
+/// The file of the lines of exactly these pages, each given by its number and its file.
+fn lines_of<'a>(
+    pages: impl Iterator<Item = (&'a String, String)>,
+    lines: &BTreeMap<String, Line>,
+) -> Result<String> {
+    let mut text = String::new();
+    for (id, file) in pages {
+        if let Some(line) = lines.get(id) {
+            // A page with a new title has a new file, and its line goes along.
+            let line = Line {
+                page: file,
+                ..line.clone()
             };
-            let Some(page) = line["page"].as_str().and_then(|file| pages.get(file)) else {
-                continue;
-            };
-            if out.get(&page.id).is_none_or(|(v, _)| *v <= page.version) {
-                out.insert(page.id.clone(), (page.version, line));
-            }
+            let line = serde_json::to_string(&line)
+                .map_err(|e| Error::new(Kind::Internal, format!("a search line: {e}")))?;
+            text.push_str(&line);
+            text.push('\n');
         }
     }
-    out.into_iter().map(|(id, (_, line))| (id, line)).collect()
+    Ok(text)
+}
+
+/// The search lines of both copies, by page number. Of two lines for a page, one written for the
+/// page as its copy has it counts before an older one, then the one beside the newer version of
+/// the page, then this computer's.
+fn merged_lines(mine: Option<&Held>, base: Option<&Held>) -> Result<BTreeMap<String, Line>> {
+    let of = |held: Option<&Held>| -> Result<BTreeMap<String, (u64, Line)>> {
+        let Some(held) = held else {
+            return Ok(BTreeMap::new());
+        };
+        let pages = held.pages();
+        let text = search_lines::in_copy(&held.folder)?;
+        Ok(text
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Line>(l).ok())
+            .filter_map(|l| {
+                let page = pages.get(&l.page)?;
+                Some((page.id.clone(), (page.version, l)))
+            })
+            .collect())
+    };
+    let rank = |held: Option<&Held>, (version, line): &(u64, Line)| {
+        let text = held.and_then(|h| atomic_file::read_to_string(h.folder.join(&line.page)).ok());
+        let current = text.is_some_and(|t| roj_wiki::version_of(&t) == line.version);
+        (current, *version)
+    };
+    let mut out = of(base)?;
+    for (id, line) in of(mine)? {
+        let theirs = out.get(&id).filter(|o| **o != line);
+        if theirs.is_none_or(|o| rank(mine, &line) >= rank(base, o)) {
+            out.insert(id, line);
+        }
+    }
+    Ok(out.into_iter().map(|(id, (_, line))| (id, line)).collect())
 }
 
 /// Leaves out every page a secret is found in, in its text, its title or its search line, until
@@ -646,8 +697,8 @@ fn without_secrets(
         let with_lines: Vec<Option<String>> = lines
             .lines()
             .map(|l| {
-                let line: Value = serde_json::from_str(l).unwrap_or_default();
-                by_file.get(line["page"].as_str()?).cloned()
+                let line: Line = serde_json::from_str(l).ok()?;
+                by_file.get(&line.page).cloned()
             })
             .collect();
         // Each page a finding is in, and whether its title may be shown. Its search line names
@@ -678,7 +729,7 @@ fn without_secrets(
             )
             .next(format!("check the settings of space {}", source.space)));
         }
-        let kept: BTreeMap<String, Value> = lines
+        let kept: BTreeMap<String, Line> = lines
             .lines()
             .zip(&with_lines)
             .filter_map(|(l, id)| Some((id.clone()?, serde_json::from_str(l).ok()?)))

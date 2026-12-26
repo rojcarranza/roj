@@ -248,6 +248,7 @@ After that it only ever covers new and changed pages, and offers so at the end o
 - The start of each page is read by the AI you talk to, so ask an employer who owns the text first.
   Roj calls no AI itself.
 - The lines stay in Roj's data folder on this computer, and nothing is written in your folder.
+  Those of [a copy of a Confluence space](#a-copy-of-your-confluence-space) go into your private repository with the next `roj wiki update`, so another computer of yours gets them too.
 - Roj refuses a line with a link in it.
   Install [gitleaks](https://github.com/gitleaks/gitleaks) and it also refuses one with a password or key; without it, the answer says that nobody looked.
 - A page you delete takes its line along, and a page without a line is still found by its own text.

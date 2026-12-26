@@ -44,8 +44,7 @@ Where it is kept.
 
 - For the person's own folder, in Roj's data folder on this computer, beside the index: Roj never writes in that folder.
 - For a copy of a Confluence space, in `search-lines.jsonl` in the copy's folder, sorted by page id, so it goes where the private repository goes and no other computer pays for it again.
-  A wiki is a copy when its table in the computer's `roj.toml` has a `space`.
-  Roj cannot make such a copy yet.
+  A wiki is a copy when its table in the computer's `roj.toml` has a `space`; `roj wiki update` makes it and publishes the lines ([ADR-0049](0049-a-private-copy-of-a-space.md)).
   That file is never read or written through a link, which could lead anywhere on the computer.
 - A page that leaves takes its line along, at the next command that reads the folder.
   A page whose file is there and cannot be read for now keeps its line.

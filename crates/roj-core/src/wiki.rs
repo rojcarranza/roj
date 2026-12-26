@@ -101,6 +101,18 @@ impl WikiOffer {
     }
 }
 
+/// The error of a command that needs the pages of a space nobody copied yet.
+pub(crate) fn not_copied(wiki: &Wiki) -> Option<Error> {
+    let offer = WikiOffer::of(wiki, None).filter(|_| wiki.folder.is_empty())?;
+    Some(Error::new(Kind::State, offer.said()).next(offer.command()))
+}
+
+/// Why no search reads this copy: it is too old, or was never made.
+pub(crate) fn not_searched(ctx: &Ctx, profile: &str, wiki: &Wiki) -> Option<Error> {
+    let offer = WikiOffer::of(wiki, held(ctx, profile, wiki).as_ref()).filter(|o| !o.searched)?;
+    Some(Error::new(Kind::State, offer.said()).next(offer.command()))
+}
+
 /// Where a wiki's index is kept: on this computer, outside every store that is shared.
 pub(crate) fn index_file(ctx: &Ctx, profile: &str, name: &str) -> PathBuf {
     ctx.dirs
@@ -168,6 +180,9 @@ pub(crate) fn read_in(
     again: bool,
     lines: Result<String>,
 ) -> Result<Opened> {
+    if let Some(e) = not_copied(wiki) {
+        return Err(e);
+    }
     let folder = Path::new(&wiki.folder);
     let failed = |why: String| {
         Error::new(

@@ -1,9 +1,10 @@
-//! Looks for secrets in a copy with the installed `gitleaks`, its own rules and one more for a
-//! password written in a sentence.
+//! Looks for secrets in a copy with the installed `gitleaks` and the rules every search line is
+//! checked with, so a line that was kept never takes its page out of the copy.
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::fetch;
+use crate::secrets::RULES;
 use crate::tool::find_program;
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -15,7 +16,6 @@ pub(crate) const PROGRAM: &str = "gitleaks";
 pub(crate) const INSTALL: &str =
     "install gitleaks (https://github.com/gitleaks/gitleaks), then run it again";
 
-const RULES: &str = include_str!("written-password.toml");
 /// Its own exit code for "something found", because its usual one also means "could not run".
 const FOUND: i32 = 42;
 const LONGEST: Duration = Duration::from_secs(600);

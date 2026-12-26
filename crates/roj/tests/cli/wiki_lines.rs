@@ -56,6 +56,26 @@ fn connect(h: &Home, dir: &Path) -> Value {
     entry(h, dir, CONNECT, &phrases, &["IPv6", "network", "socket"])
 }
 
+/// A wiki of the work profile that is a copy of a space, as an update leaves it, and its folder.
+fn copied(h: &Home, name: &str, space: &str, pages: &Path) -> PathBuf {
+    let home = h.data().join("wiki-copies/work").join(name);
+    let folder = home.join("copies/c1");
+    std::fs::create_dir_all(home.join("copies")).unwrap();
+    std::fs::rename(pages, &folder).unwrap();
+    let marker = format!(
+        "made_by = \"roj wiki update\"\nformat = 1\nspace = \"{space}\"\nsite = \"https://wiki.example.com\"\nupdated = \"9999-01-01T00:00:00Z\"\npages = 2\n"
+    );
+    write(&folder, "roj-wiki.toml", &marker);
+    write(&home, "current", "c1");
+    let config = h.config().join("roj.toml");
+    let text = std::fs::read_to_string(&config).unwrap_or_default();
+    let table = format!(
+        "\n[profiles.work.wikis.{name}]\ntool = \"confluence\"\nspace = \"{space}\"\nrepo = \"https://git.example.com/copy.git\"\n"
+    );
+    std::fs::write(&config, text + &table).unwrap();
+    folder
+}
+
 fn lines_file(h: &Home) -> PathBuf {
     h.data().join("wiki/work/notes.lines")
 }
@@ -277,21 +297,11 @@ fn a_secret_is_refused_and_a_look_that_fails_keeps_nothing() {
 
 /// Source: the goal, "lines for the captain's own files stay on the computer, lines for a
 /// Confluence copy go into search-lines.jsonl in its repository", "sorted by page id" in the
-/// plan. Removing a wiki takes the lines Roj kept beside its index and leaves a copy's.
+/// plan. Removing a wiki takes the lines Roj kept beside its index.
 #[test]
-fn a_copy_keeps_its_lines_in_its_repository_and_an_own_folder_does_not() {
+fn a_copy_keeps_its_lines_in_its_folder_and_an_own_folder_does_not() {
     let (h, dir, folder) = home();
-    let copy = wiki_folder(&h, "hive");
-    add(&h, &dir, "team", &copy);
-    let config = h.config().join("roj.toml");
-    let text = std::fs::read_to_string(&config).unwrap();
-    let table = "[profiles.work.wikis.team]\n";
-    assert_eq!(text.matches(table).count(), 1, "{text}");
-    std::fs::write(
-        &config,
-        text.replace(table, &format!("{table}space = \"HIVE\"\n")),
-    )
-    .unwrap();
+    let copy = copied(&h, "team", "HIVE", &wiki_folder(&h, "hive"));
 
     let own = snapshot(&folder);
     let hive = run(&h, &dir, &["wiki", "lines", "next", "team", "--yes"]);
@@ -302,9 +312,9 @@ fn a_copy_keeps_its_lines_in_its_repository_and_an_own_folder_does_not() {
         given.push_str(&(entry.to_string() + "\n"));
     }
     assert_eq!(saved(&h, &dir, &given).1["saved"], 3);
-    let in_repository = copy.join("search-lines.jsonl");
+    let in_copy = copy.join("search-lines.jsonl");
     assert_eq!(
-        in_file(&in_repository),
+        in_file(&in_copy),
         [
             "LanguageManual-GroupBy.md",
             "Setting-Up-Hive-with-Docker.md"
@@ -314,11 +324,9 @@ fn a_copy_keeps_its_lines_in_its_repository_and_an_own_folder_does_not() {
     assert!(!h.data().join("wiki/work/team.lines").exists());
     assert_unchanged(&own, &snapshot(&folder));
 
-    for name in ["team", "notes"] {
-        run(&h, &dir, &["wiki", "remove", name]);
-    }
+    run(&h, &dir, &["wiki", "remove", "notes"]);
     assert!(!lines_file(&h).exists());
-    assert_eq!(in_file(&in_repository).len(), 2);
+    assert_eq!(in_file(&in_copy).len(), 2);
 }
 
 /// Source: ADR-0048, "never read or written through a link": a copy is a repository others may
@@ -327,14 +335,8 @@ fn a_copy_keeps_its_lines_in_its_repository_and_an_own_folder_does_not() {
 #[test]
 fn lines_in_a_copy_are_not_written_through_a_link() {
     let (h, dir, folder) = home();
-    let config = h.config().join("roj.toml");
-    let text = std::fs::read_to_string(&config).unwrap();
-    let table = "[profiles.work.wikis.notes]\n";
-    std::fs::write(
-        &config,
-        text.replace(table, &format!("{table}space = \"MAVEN\"\n")),
-    )
-    .unwrap();
+    run(&h, &dir, &["wiki", "remove", "notes"]);
+    let folder = copied(&h, "notes", "MAVEN", &folder);
     let mine = h.dir.path().join("mine.txt");
     std::fs::write(&mine, "").unwrap();
     std::os::unix::fs::symlink(&mine, folder.join("search-lines.jsonl")).unwrap();

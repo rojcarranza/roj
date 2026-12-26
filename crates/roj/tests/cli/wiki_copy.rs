@@ -483,7 +483,8 @@ fn a_page_with_a_secret_is_left_out_and_named() {
     let lines = current(&s.h).join("search-lines.jsonl");
     let page = snapshot(&current(&s.h));
     let page = page.keys().find(|k| k.contains("30740239")).unwrap();
-    let line = json!({ "page": page, "words": "AKIAIOSFODNN7EXAMPLE" });
+    let line =
+        json!({ "page": page, "version": "", "phrases": [], "words": ["AKIAIOSFODNN7EXAMPLE"] });
     std::fs::write(&lines, format!("{line}\n")).unwrap();
     s.update();
     assert_eq!(s.pages(), [PARENT, "5604505"].map(str::to_string).into());
@@ -542,7 +543,8 @@ fn search_lines_go_along_with_their_pages() {
     let names: Vec<String> = s.published().into_iter().map(|(n, _)| n).collect();
     let mut lines = String::new();
     for name in names.iter().filter(|n| n.starts_with("MAVEN/")) {
-        let line = json!({ "page": name, "words": format!("words of {name}") });
+        let words = [format!("words of {name}")];
+        let line = json!({ "page": name, "version": "", "phrases": [], "words": words });
         writeln!(lines, "{line}").unwrap();
     }
     std::fs::write(current(&s.h).join("search-lines.jsonl"), lines).unwrap();
@@ -565,11 +567,79 @@ fn search_lines_go_along_with_their_pages() {
     let renamed = lines
         .iter()
         .find(|l| l["page"] == format!("MAVEN/{MEMORY}-out-of-memory.md"));
-    let words = renamed.unwrap()["words"].as_str().unwrap();
+    let words = renamed.unwrap()["words"][0].as_str().unwrap();
     assert_eq!(
         words,
         format!("words of MAVEN/{MEMORY}-outofmemoryerror.md")
     );
+}
+
+/// A line for every page that needs one, with this word, as an AI hands them in.
+fn lines_due(s: &Setup, word: &str) -> String {
+    let next = s.run(&["wiki", "lines", "next", "maven", "--yes"]);
+    let shown = next["show"].as_array().unwrap();
+    let line = |p: &Value| json!({ "page": p["page"], "version": p["version"], "phrases": [], "words": [word] });
+    shown.iter().map(|p| line(p).to_string() + "\n").collect()
+}
+
+fn save(s: &Setup, lines: String) -> Value {
+    let mut cmd = roj(&s.h, &s.dir, &s.wiki);
+    ok_json(cmd.args(["wiki", "lines", "save"]).write_stdin(lines))
+}
+
+/// Source: ADR-0048, "An AI was paid to write the lines", "two commands at once lose none", and
+/// they go "where the private repository goes and no other computer pays for it again". One line
+/// is saved while an update reads the wiki, and one before an update that then fails.
+#[test]
+fn a_line_saved_during_or_between_updates_is_kept_and_published() {
+    let s = setup();
+    let first = s.update();
+    assert_eq!(first["lines"], 0, "{first}");
+    let page = |s: &Setup, word: &str| {
+        let hits = s.run(&["wiki", "search", word])["hits"].clone();
+        hits.as_array().unwrap().len()
+    };
+    write(&s.wiki.0, "meanwhile-input", &lines_due(&s, "axolotl"));
+    let program = path_arg(Path::new(env!("CARGO_BIN_EXE_roj")));
+    let command = format!("{program}\nwiki\nlines\nsave\n--profile\nwork");
+    write(&s.wiki.0, "meanwhile", &command);
+    assert_eq!(s.update()["lines"], 5);
+    assert_eq!(page(&s, "axolotl"), 5);
+    assert!(!text_of(&s.published()).contains("axolotl"));
+
+    // Another computer gets them once they are published, though no page changed.
+    assert_eq!(s.update()["changed"], 0);
+    let (h2, dir2) = home(&s.wiki, &s.repo);
+    assert_eq!(update(&h2, &dir2, &s.wiki)["lines"], 5);
+
+    // It publishes a newer copy; this one's own new line outlives an update that takes that
+    // copy over and then fails.
+    s.wiki.say(MEMORY, "<p>Also true of Java 8.</p>");
+    s.update();
+    assert_eq!(save(&s, lines_due(&s, "quokka"))["saved"], 1);
+    s.age(1);
+    update(&h2, &dir2, &s.wiki);
+    s.wiki.asked();
+    write(&s.wiki.0, "fault", "0 signed-out");
+    s.refused();
+    std::fs::remove_file(s.wiki.0.join("fault")).unwrap();
+    assert_eq!(page(&s, "quokka"), 1);
+    assert_eq!(s.update()["lines"], 5);
+    assert!(text_of(&s.published()).contains("quokka"));
+}
+
+/// Source: ADR-0048's first yes, which names what the lines cost: none are asked for while no
+/// search would read them.
+#[test]
+fn no_lines_are_asked_for_a_space_no_search_reads() {
+    let s = setup();
+    let next = ["wiki", "lines", "next", "maven", "--yes"];
+    let said = refused(&s.h, &s.dir, &s.wiki, &next);
+    assert!(said.contains("maven was not copied yet"), "{said}");
+    s.update();
+    s.age(46);
+    let said = refused(&s.h, &s.dir, &s.wiki, &next);
+    assert!(said.contains("roj wiki update maven"), "{said}");
 }
 
 fn commit_in(repo: &Path, base: &Path, branch: &str, file: &str, text: &str) {
@@ -624,7 +694,7 @@ fn a_commit_that_arrives_meanwhile_stays() {
     commit_in(&elsewhere, base, "main", "README.md", "their work\n");
     let theirs = git(&elsewhere, &["rev-parse", "main"]);
     let push = format!(
-        "-C\n{}\npush\n-q\n--force\n{}\nmain:main",
+        "git\n-C\n{}\npush\n-q\n--force\n{}\nmain:main",
         path_arg(&elsewhere),
         path_arg(&s.repo)
     );

@@ -318,9 +318,18 @@ fn source() -> Source {
 }
 
 /// A search line for every page there ever was, by the page's number.
-fn lines(ids: impl Iterator<Item = u32>) -> BTreeMap<String, Value> {
-    ids.map(|id| (id.to_string(), json!({ "page": "old name", "words": "x" })))
+fn lines(ids: impl Iterator<Item = u32>) -> BTreeMap<String, Line> {
+    ids.map(|id| (id.to_string(), line("old name", "", "x")))
         .collect()
+}
+
+fn line(page: &str, version: &str, word: &str) -> Line {
+    Line {
+        page: page.into(),
+        version: version.into(),
+        phrases: Vec::new(),
+        words: vec![word.into()],
+    }
 }
 
 /// Writes a copy of the wiki into `to` and gives the numbers of the pages in it, once every
@@ -479,4 +488,62 @@ fn a_request_that_goes_wrong_never_makes_a_copy_with_fewer_pages() {
             }
         }
     }
+}
+
+/// Source: ADR-0048, "it goes where the private repository goes and no other computer pays for it
+/// again". Every pair of copies of one page, each at one of two versions and with no line, one
+/// written for an older text or one written for its own: a line written for the newest text there
+/// is always kept, whichever computer it is on, and a page that had a line never loses it.
+#[test]
+fn of_two_copies_the_line_for_the_page_as_it_is_now_is_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = |name: String, version: u64, line_for: Option<u64>| {
+        let folder = tmp.path().join(name);
+        std::fs::create_dir_all(folder.join(SPACE)).unwrap();
+        let text = |v: u64| format!("Text {v}.\n");
+        let page = PageLine::new(
+            "https://wiki.example.com",
+            &Listed {
+                id: "1".into(),
+                title: format!("Title {version}"),
+                version,
+                path: "/pages/1".into(),
+                changed: String::new(),
+                labels: Vec::new(),
+                place: Place {
+                    reading: Reading::Open,
+                    above: Some(Vec::new()),
+                },
+            },
+        );
+        let file = page.file(SPACE);
+        std::fs::write(folder.join(&file), text(version)).unwrap();
+        let list = serde_json::to_string(&page).unwrap();
+        std::fs::write(folder.join(PAGES), list + "\n").unwrap();
+        let kept = line_for.map_or(String::new(), |v| {
+            let line = line(&file, &roj_wiki::version_of(&text(v)), &v.to_string());
+            serde_json::to_string(&line).unwrap() + "\n"
+        });
+        std::fs::write(folder.join(LINES), kept).unwrap();
+        let marker = Marker::new(SPACE, "https://wiki.example.com", 1);
+        Held { folder, marker }
+    };
+    let mut n = 0;
+    for (mine_at, base_at) in [(1, 1), (1, 2), (2, 1), (2, 2)] {
+        for mine_for in [None, Some(0), Some(mine_at)] {
+            for base_for in [None, Some(0), Some(base_at)] {
+                n += 1;
+                let mine = copy(format!("{n} mine"), mine_at, mine_for);
+                let base = copy(format!("{n} base"), base_at, base_for);
+                let merged = merged_lines(Some(&mine), Some(&base)).unwrap();
+                let kept = merged.get("1").map(|l| l.words[0].parse::<u64>().unwrap());
+                let newest = mine_for.max(base_for);
+                assert_eq!(
+                    kept, newest,
+                    "{mine_at} {mine_for:?}, {base_at} {base_for:?}"
+                );
+            }
+        }
+    }
+    assert_eq!(n, 36);
 }
