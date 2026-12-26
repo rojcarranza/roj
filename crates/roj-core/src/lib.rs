@@ -3,6 +3,7 @@
 // Tests set up their fixtures with the standard library; `clippy.toml` holds product code only.
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
+mod again;
 mod allow;
 mod ask;
 mod atomic_file;

@@ -35,15 +35,8 @@ fn follow(h: &Home, repo: &Path) {
 
 /// Follows the source again by the commands `said` ends with, just as they stand there.
 fn follow_as_told(h: &Home, said: &str) {
-    let at = said.find("roj remove ").unwrap_or_else(|| panic!("{said}"));
-    for command in said[at..].split(", then ") {
-        let args = command.split_whitespace().skip(1);
-        let mut roj = h.roj();
-        roj.args(args);
-        if command.starts_with("roj add ") {
-            roj.arg("--yes");
-        }
-        roj.assert().success();
+    for command in told(said) {
+        h.line(&command).assert().success();
     }
 }
 

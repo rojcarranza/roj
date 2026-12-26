@@ -334,12 +334,10 @@ fn a_missing_interpreter_or_a_changed_stored_entry_shows_in_doctor() {
         "use = \"lint\"\n",
     );
     let out = stdout(h.roj().env("PATH", path_with_git(&bin)).args(["doctor"]), 0);
-    assert_eq!(
-        out["warnings"],
-        json!([
-            "tool pack/lint: its stored copy is missing or changed; roj remove pack, then roj add pack"
-        ])
-    );
+    let warning = out["warnings"][0].as_str().unwrap();
+    let what =
+        "tool pack/lint: its stored copy is missing or changed; roj remove pack, then roj add ";
+    assert!(warning.starts_with(what), "{out}");
     let out = stdout(
         h.roj()
             .env("PATH", path_with_git(&bin))

@@ -6,6 +6,7 @@
 
 mod add_whole;
 mod adopt;
+mod again;
 mod agent_lines;
 mod check;
 mod closed_pipe;

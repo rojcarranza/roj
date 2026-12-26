@@ -28,10 +28,19 @@ impl Home {
     /// `roj` with `args` typed as a line in the shell an agent uses, so what that shell does to
     /// them shows. Single quotes in `args` are the shell's.
     pub fn typed(&self, args: &str) -> Command {
-        let roj = path_arg(&assert_cmd::cargo::cargo_bin("roj"));
-        let mut line = Std::new(shell());
-        line.args(["-c", &format!("'{roj}' {args}")]);
-        Command::from_std(self.at_home(line))
+        self.line(&format!("roj {args}"))
+    }
+
+    /// A whole line typed in that shell, where `roj` is on the path.
+    pub fn line(&self, line: &str) -> Command {
+        let roj = assert_cmd::cargo::cargo_bin("roj");
+        let path = std::env::var_os("PATH").unwrap();
+        let dirs = std::iter::once(roj.parent().unwrap().to_path_buf())
+            .chain(std::env::split_paths(&path));
+        let mut cmd = Std::new(shell());
+        cmd.args(["-c", line])
+            .env("PATH", std::env::join_paths(dirs).unwrap());
+        Command::from_std(self.at_home(cmd))
     }
 
     fn at_home(&self, mut cmd: std::process::Command) -> std::process::Command {
@@ -56,12 +65,7 @@ impl Home {
     /// so `owner/repo` is read from `<base>/owner/repo.git`.
     pub fn github_command(&self, base: &Path) -> std::process::Command {
         let mut cmd = self.command();
-        cmd.env("GIT_CONFIG_COUNT", "1")
-            .env(
-                "GIT_CONFIG_KEY_0",
-                format!("url.{}/.insteadOf", file_url(base)),
-            )
-            .env("GIT_CONFIG_VALUE_0", "https://github.com/");
+        cmd.envs(github_at(base));
         cmd
     }
 
@@ -83,6 +87,31 @@ impl Home {
             .join(source)
             .join(skill)
     }
+}
+
+/// The settings that make Git fetch every `https://github.com/` address from the folder `base`.
+pub fn github_at(base: &Path) -> [(&'static str, String); 3] {
+    [
+        ("GIT_CONFIG_COUNT", "1".into()),
+        (
+            "GIT_CONFIG_KEY_0",
+            format!("url.{}/.insteadOf", file_url(base)),
+        ),
+        ("GIT_CONFIG_VALUE_0", "https://github.com/".into()),
+    ]
+}
+
+/// The steps a message ends with, from its first `roj remove`, with the person's yes to the
+/// question about scripts.
+pub fn told(said: &str) -> Vec<String> {
+    let at = said.find("roj remove ").unwrap_or_else(|| panic!("{said}"));
+    said[at..]
+        .split(", then ")
+        .map(|step| {
+            let asks = step.starts_with("roj add ") || step.starts_with("roj update ");
+            format!("{step}{}", if asks { " --yes" } else { "" })
+        })
+        .collect()
 }
 
 /// Git reads no system or personal settings, so a developer's hooks, default branch or line

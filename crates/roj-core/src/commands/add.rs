@@ -68,7 +68,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     };
     let listed = skills_list(existing.as_ref(), &wanted, args.follow);
     let whole_line = listed.iter().any(|s| s == "*");
-    let follow = follow_after(args, &target, existing.as_ref(), whole_line)?;
+    let follow = follow_after(ctx, args, &target, existing.as_ref(), whole_line)?;
     if let Some(a) = &adopt {
         adopt::check_not_registered(a, &target, existing.as_ref(), &lock)?;
     }
@@ -157,6 +157,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
 
 /// What the source's line says of following once this add is done.
 fn follow_after(
+    ctx: &Ctx,
     args: &AddArgs,
     target: &index::Target,
     existing: Option<&Source>,
@@ -174,7 +175,7 @@ fn follow_after(
     }
     if args.follow == Some(true) && !whole {
         let next = if let Some(partial) = existing.filter(|e| !e.whole()) {
-            follow::again(partial)
+            follow::again(ctx, partial)
         } else {
             format!(
                 "{}, with no skill named",

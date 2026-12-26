@@ -1,6 +1,7 @@
 //! `roj tool add`, `list`, `remove` and `allow` (tech spec, `roj tool`). Roj records that a
 //! program exists and what it is for; it never installs, updates or runs one here.
 
+use crate::again;
 use crate::allow::{AllowEntry, AllowList, Allowed, now_utc};
 use crate::commands::add::yes_no;
 use crate::error::{Error, Kind, Result};
@@ -403,7 +404,7 @@ pub fn tool_allow(ctx: &Ctx, args: &ToolAllowArgs) -> Result<ToolAllowResult> {
     let tools = tool::all_tools(ctx)?;
     let t = tool::find_tool(&tools, &args.name)?;
     let (ToolKind::Script, Some(source), Some(commit), Some(hash)) =
-        (t.kind, &t.source, &t.commit, &t.hash)
+        (t.kind, &t.registered, &t.commit, &t.hash)
     else {
         return Err(Error::new(
             Kind::Refused,
@@ -422,9 +423,7 @@ pub fn tool_allow(ctx: &Ctx, args: &ToolAllowArgs) -> Result<ToolAllowResult> {
                 t.name
             ),
         )
-        .next(format!(
-            "roj remove {source}, then roj add {source} to store it again"
-        )));
+        .next(again::for_tool(ctx, t.scope, source)));
     }
     if let Some(read) = &args.version
         && read != hash

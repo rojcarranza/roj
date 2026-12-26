@@ -3,6 +3,7 @@
 //! code pass through unchanged; Roj keeps a capped copy in the run's ledger and one tools
 //! entry per tool in the run's journal line.
 
+use crate::again;
 use crate::allow::{AllowList, Allowed};
 use crate::atomic_file::{self, Scratch};
 use crate::clock;
@@ -90,7 +91,7 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
         }
         e
     })?;
-    let program = ready(t)?;
+    let program = ready(ctx, t)?;
     let led = match &args.run {
         Some(id) => ledger::find_ledger(ctx, id)?,
         None => None,
@@ -271,19 +272,19 @@ fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {
 /// The program to start, once the tool can run at all: found on the path, stored as the lock
 /// names it and, for a script, allowed at this exact version. A tool whose stored entry is
 /// missing or changed reads as not outside, so it must stop here, before the yes check.
-fn ready(t: &ToolInfo) -> Result<std::path::PathBuf> {
+fn ready(ctx: &Ctx, t: &ToolInfo) -> Result<std::path::PathBuf> {
     if !t.stored {
-        return Err(Error::new(
+        let gone = Error::new(
             Kind::State,
             format!(
                 "the stored copy of {} is missing or differs from the version the lock names",
                 t.name
             ),
-        )
-        .next(format!(
-            "roj remove {}, then roj add it again",
-            t.source.as_deref().unwrap_or(&t.name)
-        )));
+        );
+        return Err(match &t.registered {
+            Some(source) => gone.next(again::for_tool(ctx, t.scope, source)),
+            None => gone,
+        });
     }
     if t.kind == ToolKind::Script
         && let Some(state) = t.allowed

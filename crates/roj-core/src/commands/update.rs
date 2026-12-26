@@ -7,6 +7,7 @@ pub(crate) mod result;
 pub(crate) mod tools;
 pub(crate) mod undo;
 
+use crate::again;
 use crate::atomic_file;
 use crate::atomic_file::{Scratch, batch_id};
 use crate::error::{Error, Kind, Result};
@@ -130,7 +131,7 @@ pub(crate) fn refresh(ctx: &Ctx, followed: &[Source], deadline: Instant) -> Resu
         );
         let gone = planner.plan.gone.len();
         match planner.plan_group(&all, &group) {
-            Ok(()) => said.extend(gone_words(source, &planner.plan.gone[gone..])),
+            Ok(()) => said.extend(gone_words(ctx, source, &planner.plan.gone[gone..])),
             Err(e) => {
                 // A source planned by half is not written at all.
                 planner.plan.planned.truncate(before.0);
@@ -168,12 +169,12 @@ fn brings_a_change(plan: &Plan, now: &[SkillInfo]) -> bool {
 
 /// The skills `source` no longer has. `roj remove` of one would end the follow, so the way out
 /// takes the whole source.
-fn gone_words(source: &Source, gone: &[String]) -> Option<String> {
+fn gone_words(ctx: &Ctx, source: &Source, gone: &[String]) -> Option<String> {
     (!gone.is_empty()).then(|| {
         format!(
             "no longer in their source, so the old copy here is used: {}; to drop it and keep following: {}",
             gone.join(", "),
-            follow::again(source)
+            follow::again(ctx, source)
         )
     })
 }
@@ -464,7 +465,7 @@ impl<'a> Planner<'a> {
         // The base is the version the working copy was written from, so an old copy is merged
         // against its own version and old upstream text never looks like the user's edit.
         let base_commit = base_commit_of(meta.as_ref(), has_work, before.as_ref());
-        let base = self.base_tree(src, before.as_ref(), &name, base_commit.as_deref())?;
+        let base = self.base_tree(scope, src, before.as_ref(), &name, base_commit.as_deref())?;
         let theirs = merge::read_tree(&found.dir)?;
         // A missing copy has nothing of the user's to keep: it merges as an unedited one.
         let mine = if has_work {
@@ -578,6 +579,7 @@ impl<'a> Planner<'a> {
     /// The untouched copy of `commit`, fetched again if the store no longer has it.
     fn base_tree(
         &mut self,
+        scope: &Scope,
         src: &Source,
         before: Option<&Entry>,
         name: &str,
@@ -591,6 +593,7 @@ impl<'a> Planner<'a> {
         if pristine.is_dir() {
             return merge::read_tree(&pristine);
         }
+        let ctx = self.ctx;
         let missing = || {
             Error::new(
                 Kind::State,
@@ -599,7 +602,7 @@ impl<'a> Planner<'a> {
                     short(commit)
                 ),
             )
-            .next(format!("roj remove {name}, then roj add it again"))
+            .next(again::for_skill(ctx, scope, src, skill_name))
         };
         let Some(entry) = before else {
             return Err(missing());

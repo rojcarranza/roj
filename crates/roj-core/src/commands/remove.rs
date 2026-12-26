@@ -642,7 +642,7 @@ fn remove_in_scope(
         if followed && let Some(left) = manifest.source(&name).filter(|s| !s.whole()) {
             unfollowed.push(format!(
                 "{name} is no longer followed, because following needs the whole collection. To follow it again: {}",
-                follow::again(&left)
+                follow::again(ctx, &left)
             ));
         }
         if manifest.source(&name).is_none() {

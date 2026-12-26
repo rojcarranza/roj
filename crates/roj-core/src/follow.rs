@@ -2,6 +2,7 @@
 //! Only the computer's own `roj.toml` can follow one, because a project's file arrives with
 //! cloned code and following accepts that source's scripts without asking.
 
+use crate::again;
 use crate::commands::update;
 use crate::manifest::{Manifest, Source};
 use crate::registry::Ctx;
@@ -33,17 +34,14 @@ pub(crate) fn refresh(ctx: &Ctx) -> Option<String> {
         .map(|l| l.replace(['\r', '\n'], " "))
 }
 
-/// The command that follows `repo`. It names the ref, because without one the source would move
-/// to the default branch and take its scripts.
+/// The command that follows `repo`.
 pub(crate) fn command(repo: &str, git_ref: Option<&str>) -> String {
-    let at = git_ref.map_or_else(String::new, |r| format!(" --ref {r}"));
-    format!("roj add {repo}{at} --follow")
+    format!("{} --follow", again::add(repo, git_ref))
 }
 
 /// The commands that follow a registered source again, whole and at the ref it has.
-pub(crate) fn again(source: &Source) -> String {
-    let add = command(&source.repo, source.git_ref.as_deref());
-    format!("roj remove {}, then {add}", source.name)
+pub(crate) fn again(ctx: &Ctx, source: &Source) -> String {
+    again::whole(ctx, &ctx.machine(), source, true)
 }
 
 pub(crate) fn not_refreshed(what: &str, why: &crate::error::Error) -> String {
