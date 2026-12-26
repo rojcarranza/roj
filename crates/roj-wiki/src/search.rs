@@ -21,6 +21,7 @@ const LINE: usize = 160;
 pub struct Found<'a> {
     /// The place of its wiki in the list searched.
     pub wiki: usize,
+    /// The page that fits, as the index keeps it: without its text.
     pub page: &'a Page,
     /// The section's place in its page, from 0.
     pub section: usize,
@@ -29,6 +30,7 @@ pub struct Found<'a> {
 /// What a person sees of a hit, read from the page's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
+    /// The section's headings as one line, as [`Section::heading`](crate::Section::heading) gives them.
     pub heading: String,
     /// The one line that shares most with the search.
     pub line: String,

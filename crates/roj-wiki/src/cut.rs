@@ -16,6 +16,7 @@ pub struct Section {
     pub part: Option<usize>,
     /// Where the section starts and ends in the page, in bytes.
     pub start: usize,
+    /// The byte after the section's last one, so `start..end` is its range.
     pub end: usize,
 }
 

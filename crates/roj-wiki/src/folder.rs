@@ -17,8 +17,11 @@ const SETTLED: Duration = Duration::from_secs(3);
 /// What a refresh found different.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Changes {
+    /// Pages the index did not have.
     pub added: usize,
+    /// Pages whose text differs; a file only saved again is not counted.
     pub changed: usize,
+    /// Pages that left the index, because their file is gone or can no longer be used.
     pub removed: usize,
     /// Files that are Markdown by name and could not be used, by path.
     pub skipped: Vec<Skipped>,
@@ -26,16 +29,21 @@ pub struct Changes {
     pub worth_keeping: bool,
 }
 
+/// A file or folder that a refresh left out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skipped {
+    /// Its path under the wiki's folder, with forward slashes.
     pub id: String,
+    /// The reason, in words a person can read.
     pub why: String,
 }
 
 /// The wiki's folder cannot be read.
 #[derive(Debug)]
 pub struct FolderError {
+    /// The folder that was to be read.
     pub folder: PathBuf,
+    /// What the system answered.
     pub source: std::io::Error,
 }
 
