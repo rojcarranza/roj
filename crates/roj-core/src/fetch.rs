@@ -112,7 +112,9 @@ pub(crate) fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Re
     // A named remote, because older Git refuses a partial fetch from a bare address.
     run(into, &["remote", "add", "origin", url])?;
     let mut args = vec!["fetch", "-q"];
-    args.push(if local {
+    // Only a filtered fetch asks for objects it lacks, and from a shallow repository that asking
+    // starts itself again without end. `address` leaves a `file://` source out of `local`.
+    args.push(if local || url.starts_with("file://") {
         FROM_SHALLOW
     } else {
         "--filter=blob:none"
