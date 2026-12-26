@@ -1,5 +1,5 @@
 //! Intent: the author's choice that the push hook runs the quick checks, so a commit whose
-//! lint fails is not pushed.
+//! lint fails is not pushed; and issue #154, a release tag passes the hook.
 // A broken fixture should stop the test with a panic.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -91,4 +91,43 @@ fn a_deletion_and_a_commit_already_on_main_skip_lint() {
     write(&clone.repo(), "fail", "");
     assert_eq!(clone.push("main:refs/heads/fix/old"), (true, 0));
     assert_eq!(clone.push(":refs/heads/fix/old"), (true, 0));
+}
+
+/// Every pair of a tag name and a place for its commit: only a version tag on main passes.
+#[test]
+fn a_tag_is_pushed_only_when_it_is_a_version_on_main() {
+    let clone = Clone::new();
+    let repo = clone.repo();
+    git(&repo, &["switch", "-qc", "fix/work"]);
+    clone.commit();
+    let names = [
+        ("v1.2.0", true),
+        ("v10.20.30", true),
+        ("v1.2", false),
+        ("1.2.0", false),
+        ("v1.2.0.1", false),
+        ("v1.2.0-rc.1", false),
+        ("release/v1.2.0", false),
+        ("fix/work", false),
+    ];
+    for (place, on_main) in [("main", true), ("fix/work", false)] {
+        for (name, version) in names {
+            for annotated in [false, true] {
+                let tag = format!("refs/tags/{name}");
+                let commit = format!("refs/heads/{place}");
+                if annotated {
+                    git(&repo, &["tag", "-am", "release", name, &commit]);
+                } else {
+                    git(&repo, &["tag", name, &commit]);
+                }
+                let case = format!("{name} on {place}, annotated: {annotated}");
+                let pushed = version && on_main;
+                assert_eq!(clone.push(&tag), (pushed, 0), "{case}");
+                if pushed {
+                    assert_eq!(clone.push(&format!(":{tag}")), (true, 0), "delete {case}");
+                }
+                git(&repo, &["tag", "-d", name]);
+            }
+        }
+    }
 }
