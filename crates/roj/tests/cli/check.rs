@@ -12,18 +12,6 @@ use super::support::*;
 const GOOD: &str = "git --version";
 const BAD: &str = "git rev-parse --verify no-such-ref";
 
-/// Opening either end of a named pipe blocks until the other end is opened too.
-#[cfg(unix)]
-fn named_pipe(h: &Home, name: &str) -> std::path::PathBuf {
-    let path = h.dir.path().join(name);
-    let made = std::process::Command::new("mkfifo")
-        .arg(&path)
-        .status()
-        .unwrap();
-    assert!(made.success(), "mkfifo {}: {made}", path.display());
-    path
-}
-
 fn running_ledger(h: &Home, dir: &std::path::Path) -> String {
     let plan = r#"{"steps":[{"job":"build","skill":"a/b"},{"job":"verify","checks":["format","lint","test"]}]}"#;
     let id = ledger_new(h, dir, "bug", "n", plan)["id"]

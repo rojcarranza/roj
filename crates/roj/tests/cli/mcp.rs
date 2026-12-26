@@ -207,8 +207,8 @@ fn route_load_and_done_answer_as_the_commands_do() {
     assert!(client.finish().success());
 }
 
-/// Source: ADR-0045 and the plan's item 8: a route through `roj mcp` keeps followed sources
-/// current, as `/roj` does in a terminal.
+/// Source: ADR-0045: a route through `roj mcp` keeps followed sources current, as `/roj` does
+/// in a terminal.
 #[test]
 fn route_brings_a_followed_sources_new_skill() {
     let h = Home::new();

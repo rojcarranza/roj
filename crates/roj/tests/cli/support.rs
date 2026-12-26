@@ -502,6 +502,15 @@ pub fn direct_probe(args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
+/// Opening either end of a named pipe blocks until the other end is opened too.
+#[cfg(unix)]
+pub fn named_pipe(h: &Home, name: &str) -> PathBuf {
+    let path = h.dir.path().join(name);
+    let made = Std::new("mkfifo").arg(&path).status().unwrap();
+    assert!(made.success(), "mkfifo {}: {made}", path.display());
+    path
+}
+
 /// Waits for the line a command sends on `pipe` to signal a test, and returns it. Empty means
 /// the command only opened and closed the pipe, which is no signal: macOS can lose the end of
 /// such a pipe, and its reader then waits forever.

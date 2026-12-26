@@ -1,7 +1,6 @@
 //! Intent: `/roj` runs any skill of a followed source when the person names it, and keeps that
-//! source current: the captain's words, "Let Roj project can call my skills repo if i use Roj
-//! to execute verify-code or new-project", their answer "Take every change whenever I call roj",
-//! and the rules of ADR-0045. Each test names which of those it checks.
+//! source current, taking every change (issue #125 and the rules of ADR-0045). Each test names
+//! which of those it checks.
 //! Layer: end to end, because each fact is what the real program prints and writes.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -9,7 +8,7 @@ use super::support::*;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-/// The captain's two skills, described in the words their repository uses.
+/// Two skills as a person's own repository ships and describes them.
 fn my_skills(h: &Home) -> PathBuf {
     collection(
         h.dir.path(),
@@ -64,8 +63,8 @@ fn assert_named(out: &Value, skill: &str, need: &str) {
     assert_eq!(out["next"], format!("roj load {skill}"), "{need}: {out}");
 }
 
-/// Source: the captain's brief, "a named skill is the whole plan", and the sixteen asks ROJ-44
-/// measured: eight that name a skill and eight ordinary ones that must not be given to one.
+/// Source: ADR-0045, a named skill is the whole plan, and sixteen asks tried before it was
+/// built: eight that name a skill and eight ordinary ones that must not be given to one.
 #[test]
 fn a_named_skill_is_the_whole_plan_and_an_ordinary_ask_is_not_given_to_it() {
     let named = [
@@ -122,8 +121,8 @@ fn a_named_skill_is_the_whole_plan_and_an_ordinary_ask_is_not_given_to_it() {
     }
 }
 
-/// Source: the captain's brief, "keeps that source current": a skill added upstream after the
-/// source was followed runs by name, and a changed one is brought in.
+/// Source: issue #125, "keeps it current": a skill added upstream after the source was followed
+/// runs by name, and a changed one is brought in.
 #[test]
 fn a_refresh_brings_a_skill_added_later_and_plain_route_stays_offline() {
     let h = Home::new();
@@ -157,8 +156,8 @@ fn a_refresh_brings_a_skill_added_later_and_plain_route_stays_offline() {
     assert_eq!(again.get("refresh"), None, "{again}");
 }
 
-/// Source: the captain's answer "Take every change whenever I call roj": scripts too, with no
-/// yes, named in the line, and undone as any update is.
+/// Source: ADR-0045, the refresh takes every change: scripts too, with no yes, named in the
+/// line, and undone as any update is.
 #[test]
 fn a_refresh_takes_a_script_change_without_asking_and_undo_takes_it_back() {
     let h = Home::new();
@@ -181,7 +180,7 @@ fn a_refresh_takes_a_script_change_without_asking_and_undo_takes_it_back() {
 }
 
 /// Source: the rule "refresh never changes a source this computer's own roj.toml does not
-/// follow", and the plan's "a project follow is ignored".
+/// follow", and ADR-0045: a project's follow is ignored.
 #[test]
 fn only_the_computers_own_file_can_follow_a_source() {
     let h = Home::new();
@@ -231,8 +230,8 @@ fn only_the_computers_own_file_can_follow_a_source() {
     assert!(!refused.status.success(), "{refused:?}");
 }
 
-/// Source: the plan's item 1: --follow needs the whole collection, --no-follow ends it, and
-/// list and doctor show it.
+/// Source: ADR-0045: --follow needs the whole collection, --no-follow ends it, and list and
+/// doctor show it.
 #[test]
 fn follow_is_shown_needs_the_whole_collection_and_can_be_ended() {
     let h = Home::new();
@@ -273,8 +272,8 @@ fn follow_is_shown_needs_the_whole_collection_and_can_be_ended() {
     assert_eq!(doctor.get("followed"), None, "{doctor}");
 }
 
-/// Source: the plan's item 1, following needs the whole collection, so whatever leaves a
-/// source partial ends the refresh and says so, with a way back that works.
+/// Source: ADR-0045, following needs the whole collection, so whatever leaves a source partial
+/// ends the refresh and says so, with a way back that works.
 #[test]
 fn a_partly_registered_source_is_said_not_to_be_followed_and_how_to_follow_it() {
     let h = Home::new();
@@ -314,8 +313,8 @@ fn a_partly_registered_source_is_said_not_to_be_followed_and_how_to_follow_it() 
     assert_eq!(doctor["followed"], json!(["skills"]), "{doctor}");
 }
 
-/// Source: the plan's item 1, a follow is part of the source's line: removing it and taking
-/// the removal back leaves it followed.
+/// Source: ADR-0045, a follow is part of the source's line: removing it and taking the removal
+/// back leaves it followed.
 #[test]
 fn a_removal_taken_back_leaves_the_source_followed() {
     let h = Home::new();
@@ -333,7 +332,7 @@ fn a_removal_taken_back_leaves_the_source_followed() {
     );
 }
 
-/// Source: the plan's item 3: an unreachable source never stops a route.
+/// Source: ADR-0045: an unreachable source never stops a route.
 #[test]
 fn a_source_that_is_gone_leaves_the_route_working_and_says_so_in_one_line() {
     let h = Home::new();
@@ -351,7 +350,8 @@ fn a_source_that_is_gone_leaves_the_route_working_and_says_so_in_one_line() {
     assert!(!line.contains('\n'), "{line}");
 }
 
-/// Source: the plan's item 3, "5 s limit": a source that never answers.
+/// Source: ADR-0045, the five-second limit: a source that never answers is given up, and nothing
+/// the hung fetch started is left running.
 // The stand-in `git` is a shell script.
 #[cfg(unix)]
 #[test]
@@ -362,6 +362,13 @@ fn a_source_that_never_answers_is_given_up_within_the_limit() {
     follow(&h, &repo);
     let bin = h.dir.path().join("hanging");
     std::fs::create_dir_all(&bin).unwrap();
+    // Only what the hung fetch starts holds this pipe open, so the read ends when it dies.
+    let alive = named_pipe(&h, "alive.pipe");
+    let (ended, all_ended) = std::sync::mpsc::channel();
+    std::thread::spawn({
+        let alive = alive.clone();
+        move || ended.send(std::fs::read(alive).unwrap())
+    });
     // Every other git call is the real one; a fetch hangs as a dead connection does.
     let real = String::from_utf8(
         std::process::Command::new("sh")
@@ -374,7 +381,8 @@ fn a_source_that_never_answers_is_given_up_within_the_limit() {
     std::fs::write(
         bin.join("git"),
         format!(
-            "#!/bin/sh\ncase \" $* \" in *\" fetch \"*) sleep 600 ;; esac\nexec '{}' \"$@\"\n",
+            "#!/bin/sh\ncase \" $* \" in *\" fetch \"*) sleep 600 > '{}' ;; esac\nexec '{}' \"$@\"\n",
+            alive.display(),
             real.trim()
         ),
     )
@@ -395,6 +403,12 @@ fn a_source_that_never_answers_is_given_up_within_the_limit() {
     assert!(line.contains("did not answer in time"), "{line}");
     // Five seconds for the refresh, and room for a loaded test computer.
     assert!(took < std::time::Duration::from_secs(20), "{took:?}");
+    assert!(
+        all_ended
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .is_ok(),
+        "what the hung fetch started is still running"
+    );
 }
 
 /// Source: the rule "refresh never loses an edit": the person's edit and upstream's change
@@ -551,8 +565,8 @@ mod while_a_refresh_runs {
     }
 }
 
-/// Source: the plan's item 5, "same name in two sources follows preference else roj asks", and
-/// item 6, "a followed skill fills a playbook step only by preference or step's name".
+/// Source: ADR-0045, a name two sources ship follows the preference or is asked about, and
+/// a followed skill fills a playbook step only by preference or by the step's name.
 #[test]
 fn a_followed_skill_takes_a_step_only_by_preference_and_a_shared_name_is_asked() {
     let h = Home::new();
