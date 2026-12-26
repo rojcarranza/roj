@@ -18,12 +18,16 @@ pub(crate) fn in_crew_task() -> bool {
 }
 
 /// The host to write in the journal. A crew task's agent can be Claude Code or any other
-/// and passes its own name, but the run belongs to Infinitary, so the flag gives way.
+/// and passes its own name, but the run belongs to Infinitary, so the flag gives way. It gives
+/// way to the app whose shell this is too, because an agent can name the wrong one.
 pub(crate) fn resolve_host(flag: Option<&str>) -> String {
     if in_crew_task() {
         HOST.into()
     } else {
-        flag.unwrap_or("unknown").into()
+        crate::host::app_of_shell()
+            .or(flag)
+            .unwrap_or("unknown")
+            .into()
     }
 }
 

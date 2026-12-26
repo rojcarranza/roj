@@ -142,6 +142,28 @@ pub(crate) const HOSTS: [Host; 6] = [
     },
 ];
 
+/// The variable each app sets in the shell it gives its agent, with the name the journal uses.
+/// Claude Code has no name here: the voice listener runs it and passes `--host voice`, which
+/// must stand.
+const SHELL_MARKS: [(&str, Option<&str>); 4] = [
+    ("CLAUDECODE", None),
+    ("CODEX_THREAD_ID", Some("codex")),
+    ("GEMINI_CLI", Some("gemini-cli")),
+    ("OPENCODE", Some("opencode")),
+];
+
+/// The app whose shell this is. None when two apps left their mark: one was started from the
+/// other's shell, and the variables do not say which.
+pub(crate) fn app_of_shell() -> Option<&'static str> {
+    let mut marked = SHELL_MARKS
+        .iter()
+        .filter(|(variable, _)| std::env::var_os(variable).is_some_and(|v| !v.is_empty()));
+    match (marked.next(), marked.next()) {
+        (Some((_, name)), None) => *name,
+        _ => None,
+    }
+}
+
 pub(crate) fn find(id: &str) -> Result<Host> {
     HOSTS.iter().copied().find(|h| h.id == id).ok_or_else(|| {
         let ids: Vec<&str> = HOSTS.iter().map(|h| h.id).collect();

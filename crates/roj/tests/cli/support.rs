@@ -50,9 +50,14 @@ impl Home {
             .env("ROJ_FORMAT", "json")
             .env("GIT_TERMINAL_PROMPT", "0")
             .current_dir(self.dir.path());
-        // A crew task's shell carries this key, and a test must not turn into one.
+        // A crew task's shell carries the first key and an agent's shell one of the others; a test
+        // must not turn into either.
         cmd.env_remove("XDG_CONFIG_HOME")
             .env_remove("INFINITARY_AXI_KEY")
+            .env_remove("CLAUDECODE")
+            .env_remove("CODEX_THREAD_ID")
+            .env_remove("GEMINI_CLI")
+            .env_remove("OPENCODE")
             .envs(NO_GIT_SETTINGS);
         cmd
     }
