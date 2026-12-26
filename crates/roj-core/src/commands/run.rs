@@ -14,7 +14,7 @@ use crate::journal::{self, Journal, Line, ToolUse};
 use crate::ledger::{self, Ledger, RunState, StepState};
 use crate::lookup;
 use crate::paths::display;
-use crate::profile;
+use crate::profile::{self, Memory};
 use crate::registry::{Ctx, short};
 use crate::tool::{self, ToolInfo, ToolKind};
 use serde::Serialize;
@@ -110,9 +110,10 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
     if let Some((l, n)) = at {
         search_under_way(l, n)?;
     }
-    if let Some(id) = &args.run {
-        known_run(ctx, id, led.is_some())?;
-    }
+    let own = match &args.run {
+        Some(id) => Some(own_run(ctx, id, led.as_ref(), args.host.as_deref())?),
+        None => None,
+    };
 
     let mut command = Command::new(&program);
     // Held until the tool ends: the private copy is deleted with it.
@@ -131,8 +132,8 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
     let exit_code = start(&mut command, &t.program, sink, &mut tail)?;
 
     let output = String::from_utf8_lossy(&tail.bytes).into_owned();
-    let opened = led.as_ref().zip(step).map(|(l, n)| l.steps[n - 1].clone());
-    let record = record(ctx, args, t, exit_code, step, opened.as_ref(), &output);
+    let opened = led.as_ref().zip(step).map(|(l, n)| (n, &l.steps[n - 1]));
+    let record = record(ctx, args, own, t, exit_code, opened, &output);
     let (run_id, ledger_step, record_error) = match record {
         Ok((run_id, saved)) => (args.run.is_some().then_some(run_id), saved, None),
         Err(e) => (None, None, Some(e.message)),
@@ -436,16 +437,27 @@ fn require_yes(
     Ok(())
 }
 
-/// A run named with `--run` must exist before the tool starts, so a mistyped id never costs
-/// a run of the tool.
-fn known_run(ctx: &Ctx, id: &str, has_ledger: bool) -> Result<()> {
-    if has_ledger {
-        return Ok(());
-    }
+/// Where a run named with `--run` is recorded. Settled before the tool starts, so a mistyped id
+/// or another profile's run never costs a run of the tool, and a profile that changes while the
+/// tool runs does not move the record.
+struct OwnRun {
+    memory: Memory,
+    /// The line of a run that has a ledger and no journal line yet.
+    first: Option<Line>,
+}
+
+fn own_run(ctx: &Ctx, id: &str, led: Option<&Ledger>, host: Option<&str>) -> Result<OwnRun> {
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+    if let Some(led) = led {
+        let first = Some(led.first_line(ctx, &memory.profile, host)?);
+        return Ok(OwnRun { memory, first });
+    }
     let journal = Journal::open(ctx, &memory)?;
     if journal.read()?.runs.iter().any(|r| r.latest.id == id) {
-        return Ok(());
+        return Ok(OwnRun {
+            memory,
+            first: None,
+        });
     }
     Err(Error::new(
         Kind::NotFound,
@@ -515,26 +527,28 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
 fn record(
     ctx: &Ctx,
     args: &RunArgs,
+    own: Option<OwnRun>,
     t: &ToolInfo,
     exit_code: i32,
-    step: Option<usize>,
-    opened: Option<&ledger::Step>,
+    opened: Option<(usize, &ledger::Step)>,
     output: &str,
 ) -> Result<(String, Option<usize>)> {
-    let memory = profile::memory(ctx, &profile::current(ctx)?)?;
+    let (memory, first) = match own {
+        Some(own) => (own.memory, own.first),
+        None => (profile::memory(ctx, &profile::current(ctx)?)?, None),
+    };
     let journal = Journal::open(ctx, &memory)?;
-    let seeded = if let Some(id) = &args.run {
-        ledger::find_ledger(ctx, id)?
-    } else {
-        None
+    let planned = match &args.run {
+        Some(id) => ledger::find_ledger(ctx, id)?,
+        None => None,
     };
     let line = journal.append(args.run.as_deref(), |previous| {
         let mut line = if let Some(prev) = previous {
             let mut next = prev.clone();
             next.seq += 1;
             next
-        } else if let Some(led) = &seeded {
-            led.first_line(ctx, &memory.profile, args.host.as_deref())
+        } else if let Some(first) = first {
+            first
         } else {
             Line {
                 id: clock::new_id(),
@@ -567,15 +581,12 @@ fn record(
         Ok(line)
     })?;
     let mut saved = None;
-    if let (Some(led), Some(n)) = (seeded, step) {
+    if let (Some(led), Some((n, opened))) = (planned, opened) {
         // The proof is added under the ledger's lock to the step as it is there now. A run
         // that ended keeps its proof as it was, and a step the plan replaced while the tool
         // ran gets none: the output belongs to the step that asked for it.
         let (_, _, wrote) = Ledger::update(&led.path, |led| {
-            if led.state.closed()
-                || opened.is_none_or(|o| !led.step_is(n, o))
-                || !led.keeps_output(n)
-            {
+            if led.state.closed() || !led.step_is(n, opened) || !led.keeps_output(n) {
                 return Ok(false);
             }
             let mut text = led.proofs.get(n - 1).cloned().unwrap_or_default();

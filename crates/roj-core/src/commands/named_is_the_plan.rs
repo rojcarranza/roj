@@ -54,7 +54,7 @@ const FILLER: [&str; 12] = [
 const HEADS: [&str; 4] = ["unit", "pre", "load", "re"];
 const TAILS: [&str; 4] = ["suite", "button", "driven", "skill"];
 
-struct Yes;
+pub(super) struct Yes;
 impl Ask for Yes {
     fn confirm(&mut self, _: &str, _: &str) -> bool {
         true
@@ -78,9 +78,9 @@ impl Rng {
     }
 }
 
-fn register(base: &Path) -> Ctx {
+pub(super) fn register(base: &Path, skills: &[&str]) -> Ctx {
     let pack = base.join("pack");
-    for name in SKILLS {
+    for name in skills {
         let dir = pack.join("skills").join(name);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
@@ -185,7 +185,7 @@ fn hold_a_name(rng: &mut Rng, skill: &str) -> String {
 #[test]
 fn a_longer_word_that_holds_a_name_names_nothing() {
     let tmp = tempfile::tempdir().unwrap();
-    let ctx = register(tmp.path());
+    let ctx = register(tmp.path(), &SKILLS);
     let skills = skills_in(&ctx, &ctx.machine()).unwrap();
     let mut rng = Rng(SEED);
     for case in 0..CASES {
@@ -213,7 +213,7 @@ fn a_longer_word_that_holds_a_name_names_nothing() {
 #[test]
 fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
     let tmp = tempfile::tempdir().unwrap();
-    let ctx = register(tmp.path());
+    let ctx = register(tmp.path(), &SKILLS);
     let skills = skills_in(&ctx, &ctx.machine()).unwrap();
     let mut rng = Rng(SEED);
     let kinds = [
@@ -299,7 +299,7 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
 #[test]
 fn a_skill_named_in_full_and_again_short_names_no_skill_inside_it() {
     let tmp = tempfile::tempdir().unwrap();
-    let ctx = register(tmp.path());
+    let ctx = register(tmp.path(), &SKILLS);
     let out = route(
         &ctx,
         &RouteArgs {

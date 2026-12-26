@@ -52,7 +52,7 @@ impl Ask for Yes {
 }
 
 #[derive(Default)]
-struct Heard(Vec<u8>);
+pub(super) struct Heard(pub(super) Vec<u8>);
 impl Sink for Heard {
     fn stdout(&mut self, bytes: &[u8]) {
         self.0.extend_from_slice(bytes);
