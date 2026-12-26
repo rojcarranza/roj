@@ -134,15 +134,16 @@ fn replace_one_file(root: &Path) -> Result<()> {
 /// refused a step, that recovery put everything back or kept the intent, and the next one
 /// puts back every file as it was.
 ///
-/// Bounded check of every such pair of steps, with the command's scratch folder still there
-/// or gone, as a failed command removes it.
+/// Bounded check of every such pair of steps; an update, which moves its new copies out of a
+/// scratch folder, also with that folder gone, as a failed command removes it.
 fn recovers_from_every_pair(how: Stop) {
     NO_FLUSH.set(true);
     let mut cases = 0;
-    for (command, run) in [
-        ("update", update as fn(&Path) -> Result<()>),
-        ("update --undo", update_undo),
-        ("one file replaced", replace_one_file),
+    for (command, scratch_gone, run) in [
+        ("update", false, update as fn(&Path) -> Result<()>),
+        ("update", true, update),
+        ("update --undo", false, update_undo),
+        ("one file replaced", false, replace_one_file),
     ] {
         let kills = (0..).take_while(|kill| {
             let tmp = tempfile::tempdir().unwrap();
@@ -151,30 +152,28 @@ fn recovers_from_every_pair(how: Stop) {
         });
         // The last one is a kill after every step and before the commit.
         for kill in 1..=kills.count() {
-            for scratch_gone in [false, true] {
-                for stop in 0.. {
-                    let tmp = tempfile::tempdir().unwrap();
-                    let root = tmp.path();
-                    home(root);
-                    let before = files(root);
-                    let intent = root.join("registry.intent");
-                    let _ = stopped(kill, Stop::Killed, || run(root));
-                    if scratch_gone {
-                        std::fs::remove_dir_all(root.join("tmp")).unwrap();
-                    }
-                    let (first, reached) = stopped(stop, how, || Rollback::recover(&intent));
-                    let case = format!(
-                        "{command} killed after {kill} steps, recovery {how:?} after {stop}, scratch gone: {scratch_gone}"
-                    );
-                    assert_eq!(first.is_err(), intent.exists(), "{case}");
-                    if first.is_err() {
-                        Rollback::recover(&intent).unwrap_or_else(|e| panic!("{case}: {e}"));
-                    }
-                    assert_eq!(files(root), before, "{case}");
-                    cases += 1;
-                    if !reached {
-                        break;
-                    }
+            for stop in 0.. {
+                let tmp = tempfile::tempdir().unwrap();
+                let root = tmp.path();
+                home(root);
+                let before = files(root);
+                let intent = root.join("registry.intent");
+                let _ = stopped(kill, Stop::Killed, || run(root));
+                if scratch_gone {
+                    std::fs::remove_dir_all(root.join("tmp")).unwrap();
+                }
+                let (first, reached) = stopped(stop, how, || Rollback::recover(&intent));
+                let case = format!(
+                    "{command} killed after {kill} steps, recovery {how:?} after {stop}, scratch gone: {scratch_gone}"
+                );
+                assert_eq!(first.is_err(), intent.exists(), "{case}");
+                if first.is_err() {
+                    Rollback::recover(&intent).unwrap_or_else(|e| panic!("{case}: {e}"));
+                }
+                assert_eq!(files(root), before, "{case}");
+                cases += 1;
+                if !reached {
+                    break;
                 }
             }
         }
