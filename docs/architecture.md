@@ -513,44 +513,50 @@ See ADR-0018.
 
 `roj setup` detects the hosts on a machine and writes the `roj` skill to the fewest folders that reach them all.
 These are the first places to talk to Roj, and the list is meant to grow: a host is one entry in `roj setup` (a folder to write the skill to, the MCP mode, or a skill to upload), and adding one changes no other part.
-Rows are from each vendor's documentation as read on 9 December 2026, and the Claude Duet row on 15 to 17 December 2026.
+Rows are from each vendor's documentation as read on 9 December 2026, and the Claude Duet row on 15 to 17 December 2026; a status that names an app version was tried on 26 December 2026.
 
 | Host | Reads the skill from | You type | Runs `roj` | Crew | Status |
 |---|---|---|---|---|---|
 | Claude Code (terminal, VS Code and JetBrains plugins) | `~/.claude/skills` | `/roj` | Bash tool | Agent tool | Documented |
 | Claude Desktop, Code tab | `~/.claude/skills` | `/roj` | Bash tool | Agent tool | Documented |
-| Claude Desktop, chat tab | none: Anthropic documents personal skills for the Code tab only | Ask in words | Through `roj mcp`, which `roj setup` adds to `claude_desktop_config.json`; only tools that stay on the machine run there | none | Config file and `mcpServers` shape documented; the chat tab starting it is untested |
-| VS Code Copilot, agent mode | `~/.copilot/skills`, `~/.agents/skills` and, in Local sessions, `~/.claude/skills` | `/roj` | Terminal tool, asks once per command | Task tool | Documented; lists a same-name skill from two folders twice (see below) |
+| Claude Desktop, chat tab | none: Anthropic documents personal skills for the Code tab only | Ask in words | Through `roj mcp`, which `roj setup` adds to `claude_desktop_config.json`; only tools that stay on the machine run there | none | Tried on 26 December 2026 with Claude Desktop 19.39161 on Windows 11: the chat tab started `roj mcp` and called `route` and `load`, each after a yes; `/roj` is not a command there |
+| VS Code Copilot, agent mode | `~/.copilot/skills`, `~/.agents/skills` and, in Local sessions, `~/.claude/skills` | `/roj` | Terminal tool, asks once per command | Task tool | Tried on 26 December 2026 with VS Code 1.151 on Linux: agent mode finished a bug fix with the skill and the program only; the chat menu lists `/roj` once |
 | VS Code Copilot, ask mode | same | `/roj` | Cannot run commands | none | Roj says to switch to agent mode |
-| JetBrains Copilot | `~/.agents/skills` | `/roj` | Terminal tool, asks to confirm | Subagents | Folders not documented for JetBrains; `~/.agents/skills` is the one GitHub names for every host, and agent skills there are a preview |
-| Codex, Gemini CLI, OpenCode, Junie | `~/.agents/skills` | `/roj` or `$roj` | Shell tool | Varies | Folders documented; untested |
+| JetBrains Copilot | `~/.agents/skills` | `/roj` | Terminal tool, asks to confirm | Subagents | Tried on 26 December 2026 with IntelliJ IDEA 2026.3 and plugin 1.23.1 on Windows 11: does not work on Copilot Free, where the plugin keeps skills off and asks for Copilot Pro. Untested on a paid plan |
+| Codex | `~/.agents/skills` | `$roj` | Shell tool | Subagents | Tried on 26 December 2026 with Codex 0.180 on Windows 11: lists the skill once and finished a bug fix |
+| OpenCode | `~/.agents/skills` | `/roj` | Shell tool | Varies | Tried on 26 December 2026 with OpenCode 1.19 on Windows 11: lists the skill once and finished a bug fix |
+| Gemini CLI | `~/.agents/skills` | Not tried | Shell tool | Varies | Gemini CLI 0.74 lists the skill once on Windows 11; no request was possible, because Google stopped serving it to personal accounts on 18 June 2026. A paid API key is untested |
+| Junie | `~/.agents/skills` | `/roj` | Shell tool | Varies | Folder documented; untested |
 | Claude Duet | the user's Claude account: the `call-roj` plugin from Roj's marketplace, or `roj setup` writes `call-roj/SKILL.md` to a folder to upload | "call Roj" | It does not: it messages a Claude Code session named `roj`, which does (chapter 11) | none | A call from Duet through this skill is untested |
 
 #### The four points settled
 
-Read from the vendors' pages on 14 December 2026.
+Read from the vendors' pages on 14 December 2026; points 1, 2 and 3 were tried on 26 December 2026.
 A point they do not settle is not claimed.
 
 1. **Does VS Code list the skill twice when it sits in two folders?
-   Yes, probably.**
-   VS Code's agent skills page says: "If another supported location contains a skill with the same name, both skills appear on the Skills page."
-   Its skill locations reference lists `~/.copilot/skills`, `~/.claude/skills` and `~/.agents/skills` as personal folders, and says local sessions read the last two.
-   It names no precedence between personal folders, and it does not name this exact pair.
-   So a machine with Claude Code and VS Code, which `roj setup` gives `~/.claude/skills` and `~/.agents/skills`, may show `roj` twice in VS Code.
-   Both copies are the same file, so the result is a second row, not a conflict.
-   Roj still writes both: `~/.agents/skills` is the folder the default Copilot harness reads once the Local harness is removed in February 2027, and the other hosts above read it too.
-   The way to settle it is to open VS Code's Skills page on such a machine.
+   Not where you use it.**
+   With `roj` in `~/.claude/skills` and `~/.agents/skills`, VS Code 1.151 on Linux showed `/roj` once in the chat menu and once on the Skills page, in both the Copilot and the Local harness.
+   The Skills page named `~/.agents/skills` as its folder.
+   Only the list behind the command "Chat: Configure Skills" showed two rows, one per file.
+   VS Code's agent skills page says "both skills appear on the Skills page"; that is not what this version did.
+   Roj writes both folders: `~/.agents/skills` is the folder the default Copilot harness reads once the Local harness is removed in February 2027, and the other hosts above read it too.
 2. **Which folders does JetBrains Copilot read?
-   Not documented.**
-   GitHub says personal skills live in `~/.copilot/skills` or `~/.agents/skills` and work in "Agent mode in Visual Studio Code, Visual Studio, and JetBrains IDEs", with support depending on the plugin version.
+   On Copilot Free, none; on a paid plan, not documented.**
+   With `roj` in `~/.agents/skills` and a Copilot Free account, plugin 1.23.1 listed no `/roj`, and its `/env` command answered "No skills loaded."
+   Its Enable Skills setting was off and locked, with the words "Not available on the Free plan. Upgrade to Copilot Pro to use this feature."
+   GitHub's agent skills page does not mention that limit.
+   It says personal skills live in `~/.copilot/skills` or `~/.agents/skills` and work in "Agent mode in Visual Studio Code, Visual Studio, and JetBrains IDEs", with support depending on the plugin version.
    No page names the folders for JetBrains and none says it reads `~/.claude/skills`.
    Roj writes `~/.agents/skills`, which the documents do name for it.
-   A recent plugin with the skill in each folder, one at a time, would settle it.
+   A paid plan with the skill in each folder, one at a time, would settle it.
 3. **Does Claude Desktop's chat tab accept the local MCP server?
-   The file and shape are documented; the tab itself is untested.**
+   Yes.**
    The MCP project's guide for local servers has Claude Desktop read `claude_desktop_config.json` (`~/Library/Application Support/Claude/` on macOS, `%APPDATA%\Claude\` on Windows, `~/.config/Claude/` on Linux) with an `mcpServers` object of `command`, `args` and `env`.
    Anthropic's own support page presents extension bundles as the easier route and does not mention that file.
-   `roj setup` writes the documented entry; whether the chat tab starts it needs one run on a machine with the app.
+   `roj setup` writes the documented entry.
+   With that entry, Claude Desktop 19.39161 on Windows 11 started `roj mcp` in a chat, asked before each tool, got the bug playbook from `route` and the first skill from `load`.
+   That chat stopped at a plan, so `done` and `run` were not reached.
 4. **Where does Copilot read personal skills when VS Code is connected to WSL?
    Not documented, but observed.**
    The pages never mention remote windows.
@@ -874,7 +880,7 @@ Each limit is a decision.
 16. **No voice in `roj`.**
     The skill answers to its spoken name when a host has dictation; the listener is a separate Mac-only program, `roj-voice`.
 17. **Hosts are a first set.**
-    Hosts marked untested are not promised until piece 9 tests them.
+    A host marked untested is not promised until a test shows it working; piece 23 holds the tests still owed.
 18. **No skill authoring tooling beyond the starter pack's `skill-creator`.**
     Roj is not a marketplace.
-19. **Not verified yet:** whether VS Code lists `/roj` twice when the skill sits in two folders; JetBrains Copilot's folders; Claude Desktop's chat tab with a local MCP server; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
+19. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
