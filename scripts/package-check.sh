@@ -21,12 +21,32 @@ roj=$(version_of roj)
 
 # A program left by another build must not stand in for the packaged one.
 rm -f "$target/debug/roj" "$target/debug/roj.exe"
-cargo package --workspace --locked
+# Out of the package, Git would find this checkout and hide a program that does not read the
+# commit from its package; with the ceiling it finds none.
+GIT_CEILING_DIRECTORIES="$target/package" cargo package --workspace --locked
 
+# The files of the modules a source file declares behind `#[cfg(test)]`, which hold only tests.
+test_files() {
+  local source=$1 folder name
+  case "${source##*/}" in
+    lib.rs | main.rs | mod.rs) folder=${source%/*} ;;
+    *) folder=${source%.rs} ;;
+  esac
+  awk '/^ *#\[cfg\(test\)\]/ { test = 1; next }
+    /^ *(#|\/\/)/ { next }
+    test && match($0, /mod [a-z0-9_]+;/) { print substr($0, RSTART + 4, RLENGTH - 5) }
+    { test = 0 }' "$source" | while read -r name; do
+    find "$folder/$name.rs" "$folder/$name/mod.rs" 2>/dev/null || true
+  done
+}
 for crate in "roj-core-$roj" "roj-$roj"; do
-  if tar -tzf "$target/package/$crate.crate" | grep "^$crate/tests/"; then
-    fail "$crate holds tests"
-  fi
+  # cargo unpacked each package here to build it.
+  sources="$target/package/$crate"
+  held=$(
+    find "$sources" -path "$sources/tests/*"
+    find "$sources/src" -name '*.rs' | while read -r source; do test_files "$source"; done
+  )
+  [ -z "$held" ] || fail "$crate holds tests; exclude them in its Cargo.toml: $held"
 done
 
 # cargo has just built this program from the unpacked packages.
