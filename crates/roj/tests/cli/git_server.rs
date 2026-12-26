@@ -11,6 +11,8 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::support::NO_GIT_SETTINGS;
+
 /// `someone:river` as a browser and Git send it.
 const SIGN_IN: &str = "Basic c29tZW9uZTpyaXZlcg==";
 
@@ -38,13 +40,15 @@ impl GitServer {
         format!("http://{}/{repo}", self.host)
     }
 
-    /// Git settings that hold the sign-in, as a person's own do.
+    /// Git settings that hold the sign-in, as a person's own do. The empty helper comes first:
+    /// Git hands an accepted sign-in to every helper it knows, and a computer's own may be its
+    /// keychain.
     pub(crate) fn sign_in(&self, folder: &Path) -> PathBuf {
         let kept = folder.join("sign-ins");
         std::fs::write(&kept, format!("http://someone:river@{}\n", self.host)).unwrap();
         let settings = folder.join("git-settings");
         let kept = kept.to_string_lossy().replace('\\', "/");
-        let text = format!("[credential]\n\thelper = \"store --file='{kept}'\"\n");
+        let text = format!("[credential]\n\thelper =\n\thelper = \"store --file='{kept}'\"\n");
         std::fs::write(&settings, text).unwrap();
         settings
     }
@@ -86,6 +90,7 @@ fn answer(stream: TcpStream, folder: &Path, open: bool) {
     let mut backend = Command::new("git");
     backend
         .arg("http-backend")
+        .envs(NO_GIT_SETTINGS)
         .env("GIT_PROJECT_ROOT", folder)
         .env("GIT_HTTP_EXPORT_ALL", "1")
         .env("REQUEST_METHOD", &asked[0])
