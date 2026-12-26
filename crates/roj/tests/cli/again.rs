@@ -136,7 +136,7 @@ fn table(file: &Path) -> (String, Vec<String>) {
 impl Case {
     fn name(&self) -> &'static str {
         match self.as_added {
-            AsAdded::OwnName => "mine",
+            AsAdded::OwnName => "my own",
             _ if self.address == 1 => "my pack",
             _ => "pack",
         }
