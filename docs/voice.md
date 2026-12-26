@@ -95,7 +95,7 @@ Set `phrase = "Hey First Mate"` to avoid that at the cost of fewer wakes.
 
 ## Checks
 
-The gate for `voice/` is `.github/workflows/voice.yml` on a Mac, and by hand from the repository root:
+The gate for `voice/` is `.github/workflows/voice.yml` on an Intel Mac, and by hand from the repository root:
 
 ```sh
 cd voice
