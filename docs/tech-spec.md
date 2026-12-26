@@ -677,6 +677,7 @@ Optional source to limit to.
 **Output.**
 For each source, the number of commits behind, files changed, and skills edited by the user.
 Fetches commits and folders without file contents into a scratch folder it deletes; changes nothing.
+Git before 2.45 takes the file contents too from an address that is not HTTP, because its fetch without them never ends when the server hands out a `--depth` clone.
 **Failures.** `git` (cannot reach the source; listed under `failed` per source, and exits `1` only if all fail); `not-found`.
 **Agent output.**
 ```text

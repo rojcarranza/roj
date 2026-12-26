@@ -22,9 +22,18 @@ pub(crate) enum Rev<'a> {
 const FROM_SHALLOW: &str = "--update-shallow";
 
 /// Git's number for a depth without limit. Asking for a depth makes the server say where its own
-/// history stops, which nothing else tells before the fetch, so Git does not look for the commits
-/// beyond. `GIT_NO_LAZY_FETCH` would also end that search, but only from Git 2.45.
+/// history stops, so in protocol 2 Git does not look for the commits beyond.
 const WHOLE_HISTORY: &str = "--depth=2147483647";
+
+const NO_CONTENTS: &str = "--filter=blob:none";
+
+/// Keeps Git from fetching an object it misses. A server that answers in protocol 0 names its own
+/// shallow commits before the fetch, whatever depth is asked, and a filtered fetch looks each one
+/// up by starting itself again, without end.
+const NO_LAZY_FETCH: &str = "--no-lazy-fetch";
+
+/// The first Git that knows `NO_LAZY_FETCH`.
+const NO_LAZY_FETCH_SINCE: (u32, u32) = (2, 45);
 
 pub(crate) fn is_full_commit(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
@@ -116,18 +125,40 @@ pub(crate) fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Re
     run(into, &["init", "-q", "--bare"])?;
     // A named remote, because older Git refuses a partial fetch from a bare address.
     run(into, &["remote", "add", "origin", url])?;
-    let mut args = vec!["fetch", "-q"];
     // A filtered fetch asks for commits it lacks, and from a shallow repository that asking starts
     // itself again without end. `address` leaves a `file://` source out of `local`.
-    if local || url.starts_with("file://") {
-        args.push(FROM_SHALLOW);
+    let mut args = if local || url.starts_with("file://") {
+        vec!["fetch", "-q", FROM_SHALLOW]
+    } else if git_version().is_some_and(|v| is_since(&v, NO_LAZY_FETCH_SINCE)) {
+        vec![NO_LAZY_FETCH, "fetch", "-q", WHOLE_HISTORY, NO_CONTENTS]
+    } else if over_http(into)? {
+        // Git's HTTP helper never fetches a missing object in protocol 0.
+        vec!["fetch", "-q", WHOLE_HISTORY, NO_CONTENTS]
     } else {
-        args.extend([WHOLE_HISTORY, "--filter=blob:none"]);
-    }
+        // Takes the file contents too: nothing on this Git makes a filtered fetch safe here.
+        vec!["fetch", "-q", FROM_SHALLOW]
+    };
     args.extend(["--", "origin", spec]);
     run(into, &args)?;
     // An annotated tag fetches as a tag object; the commit it names is what update locks.
     run(into, &["rev-parse", "FETCH_HEAD^{commit}"])
+}
+
+/// Whether `origin` is fetched over HTTP, once the person's `insteadOf` settings are applied.
+fn over_http(dir: &Path) -> Result<bool> {
+    let url = run(dir, &["remote", "get-url", "origin"])?;
+    Ok(url.starts_with("https://") || url.starts_with("http://"))
+}
+
+/// Whether what `git --version` printed names `least` or a later version. Text it cannot read
+/// counts as older.
+fn is_since(version: &str, least: (u32, u32)) -> bool {
+    let number = version.trim_start_matches("git version ");
+    let mut parts = number.split('.').map(|p| p.parse::<u32>().ok());
+    match (parts.next().flatten(), parts.next().flatten()) {
+        (Some(major), Some(minor)) => (major, minor) >= least,
+        _ => false,
+    }
 }
 
 /// Commits from `old` up to `new` in a fetched history; `None` when `old` is not in it,
@@ -355,5 +386,28 @@ fn classify(stderr: &str) -> Error {
         )
     } else {
         Error::new(Kind::Git, line.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: `roj outdated` ends with Ubuntu's Git 2.43, which lacks `--no-lazy-fetch`, so the
+    //! version Git prints decides how the history is fetched.
+    //! Layer: unit, because one computer has one Git.
+    use super::*;
+
+    #[test]
+    fn only_git_that_knows_no_lazy_fetch_is_asked_for_it() {
+        for (printed, knows) in [
+            ("git version 2.39.5", false),
+            ("git version 2.43.0", false),
+            ("git version 2.45.0", true),
+            ("git version 2.50.1 (Apple Git-155)", true),
+            ("git version 2.54.0.windows.1", true),
+            ("git version 3.0.0", true),
+            ("git version unknown", false),
+        ] {
+            assert_eq!(is_since(printed, NO_LAZY_FETCH_SINCE), knows, "{printed}");
+        }
     }
 }
