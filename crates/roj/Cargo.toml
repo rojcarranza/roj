@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-roj-core = { path = "../roj-core", version = "1.1.0" }
+roj-core = { path = "../roj-core", version = "1.2.0" }
 clap.workspace = true
 anstream.workspace = true
 anstyle.workspace = true
