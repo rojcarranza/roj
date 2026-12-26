@@ -588,7 +588,7 @@ impl Manifest {
                         item.as_table_like()
                             .into_iter()
                             .flat_map(|t| t.iter())
-                            .filter(|(k, _)| *k != "folder")
+                            .filter(|(k, _)| !WIKI_KEYS.contains(k))
                             .map(|(k, _)| format!("profiles.{profile}.wikis.{name}.{k}"))
                             .collect::<Vec<_>>()
                     }),
@@ -598,6 +598,7 @@ impl Manifest {
 }
 
 const LOOKUP_KEYS: &[&str] = &["tool", "kinds", "spaces"];
+const WIKI_KEYS: &[&str] = &["folder", "space"];
 
 /// A lookup table with one bad value is refused whole: read past it, the search would run with
 /// a setting the person did not write.
@@ -656,6 +657,7 @@ fn read_wiki(name: &str, item: &Item) -> Option<Wiki> {
     (!folder.is_empty()).then(|| Wiki {
         name: name.to_string(),
         folder: folder.to_string(),
+        copy: item.get("space").is_some(),
     })
 }
 

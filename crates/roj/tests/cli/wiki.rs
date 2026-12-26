@@ -19,7 +19,7 @@ const WIKI_WORDS: [&str; 4] = [
     "OutOfMemoryError.md",
 ];
 
-const NOTHING: [&str; 0] = [];
+pub(super) const NOTHING: [&str; 0] = [];
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -28,7 +28,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 /// A copy of a fixture wiki, as the folder a person keeps.
-fn wiki_folder(h: &Home, fixture_name: &str) -> PathBuf {
+pub(super) fn wiki_folder(h: &Home, fixture_name: &str) -> PathBuf {
     let from = fixture(fixture_name);
     let to = h.dir.path().join("docs").join(fixture_name);
     for (rel, bytes) in snapshot(&from) {
@@ -39,7 +39,7 @@ fn wiki_folder(h: &Home, fixture_name: &str) -> PathBuf {
     to
 }
 
-fn add(h: &Home, dir: &Path, name: &str, folder: &Path) -> Value {
+pub(super) fn add(h: &Home, dir: &Path, name: &str, folder: &Path) -> Value {
     ok_json(
         roj_in(h, dir, "work")
             .args(["wiki", "add", name, "--folder"])
@@ -48,7 +48,7 @@ fn add(h: &Home, dir: &Path, name: &str, folder: &Path) -> Value {
 }
 
 /// A home with the usual skills, a project, and the Maven pages as the work profile's wiki.
-fn home() -> (Home, PathBuf, PathBuf) {
+pub(super) fn home() -> (Home, PathBuf, PathBuf) {
     let h = Home::new();
     register(&h, &real_pack(&h));
     let dir = project(&h, "app");
@@ -57,12 +57,12 @@ fn home() -> (Home, PathBuf, PathBuf) {
     (h, dir, folder)
 }
 
-fn run(h: &Home, dir: &Path, args: &[&str]) -> Value {
+pub(super) fn run(h: &Home, dir: &Path, args: &[&str]) -> Value {
     ok_json(roj_in(h, dir, "work").args(args))
 }
 
 /// The files a search found, best first, without their section numbers.
-fn found(h: &Home, dir: &Path, need: &str) -> Vec<String> {
+pub(super) fn found(h: &Home, dir: &Path, need: &str) -> Vec<String> {
     let hits = run(h, dir, &["wiki", "search", need])["hits"].clone();
     let page = |hit: &Value| hit["page"].as_str().unwrap().to_string();
     hits.as_array()
@@ -188,7 +188,7 @@ fn nothing_outside_the_folder_is_read() {
 }
 
 /// Every byte Roj keeps in the scratch home, but for the index of the wiki itself.
-fn kept(h: &Home) -> Vec<(String, String)> {
+pub(super) fn kept(h: &Home) -> Vec<(String, String)> {
     let mut all = Vec::new();
     for (root, at) in [("data", h.data()), ("config", h.config())] {
         for (name, bytes) in snapshot(&at) {
@@ -306,7 +306,7 @@ fn a_run_of_another_profile_is_refused_and_stays_as_it_was() {
     run(&h, &dir, &args);
 }
 
-fn agent(h: &Home, dir: &Path, args: &[&str]) -> String {
+pub(super) fn agent(h: &Home, dir: &Path, args: &[&str]) -> String {
     let out = roj_in(h, dir, "work")
         .env("ROJ_FORMAT", "agent")
         .args(args)

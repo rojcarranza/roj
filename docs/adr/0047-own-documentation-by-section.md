@@ -2,6 +2,7 @@
 
 Status: written 26 December 2026; in effect once it merges.
 It replaces one limit of [ADR-0046](0046-a-known-fix-first.md): Roj now keeps an index of a folder the person owns.
+[ADR-0048](0048-search-lines-written-by-the-users-ai.md) adds a second source to rank the pages by.
 
 ## Context
 

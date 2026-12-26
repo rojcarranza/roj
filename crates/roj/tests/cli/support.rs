@@ -681,6 +681,16 @@ pub fn wiki_dir() -> &'static Path {
     })
 }
 
+/// The folder to put on the PATH for `gitleaks`, which looks through search lines (see
+/// `gitleaks_program.rs`).
+pub fn gitleaks_dir() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let made_from = ["tests/cli/gitleaks_program.rs"];
+        built("gitleaks", "gitleaks", &made_from, |_, _| {})
+    })
+}
+
 /// `roj` with the probe program on its PATH, as a tool would be.
 pub fn roj_probe(h: &Home) -> Command {
     let mut cmd = h.roj();

@@ -46,6 +46,7 @@ roj add <source> --follow         # keep a source current as /roj routes; --no-f
 roj setup                         # write the skill to the folders the hosts here read, or the MCP entry for a host with no terminal
 roj wiki add notes --folder <folder>   # search your own Markdown files; roj wiki list, update and remove
 roj wiki search "<need>"           # the five sections that fit best, offline; roj wiki read <page> opens one
+roj wiki lines next                # the pages that need a search line; /roj has your AI write them
 roj mcp                           # serve route, load, done and run over MCP, for a host that has no terminal
 roj import --from-old             # register the old tool's skills at the commits its lock pins
 roj done                          # close the run a load started, with how it ended
@@ -229,7 +230,27 @@ roj wiki read notes:ops/login.md#3
 
 - The journal holds one word, `hit` or `miss`, and `roj stats` counts them.
   The index, which holds the words of your pages, stays in Roj's data folder on this computer.
-- `roj wiki remove notes` forgets the folder and leaves your files.
+- `roj wiki remove notes` forgets the folder and its search lines, and leaves your files.
+
+### Search lines: your pages in the words you type
+
+You type "can't sign in"; the page says "session cache invalidation".
+Have your AI write one search line for each page, the words people type when they need it:
+
+```text
+/roj write search lines for my wiki
+```
+
+It first tells you how many pages that takes and about how many tokens (about 500 a page), and waits for your yes.
+After that it only ever covers new and changed pages, and offers so at the end of a search that noticed some.
+
+- On 111 questions about public pages, the right page was in the first five for 78% with lines and 67% without.
+- The start of each page is read by the AI you talk to, so ask an employer who owns the text first.
+  Roj calls no AI itself.
+- The lines stay in Roj's data folder on this computer, and nothing is written in your folder.
+- Roj refuses a line with a link in it.
+  Install [gitleaks](https://github.com/gitleaks/gitleaks) and it also refuses one with a password or key; without it, the answer says that nobody looked.
+- A page you delete takes its line along, and a page without a line is still found by its own text.
 
 With a lookup set too ([above](#your-wiki-searched-first)), your own pages come first and the live search stays a step of the plan.
 The search works best in English: words in other languages match only as they are written.
@@ -268,5 +289,6 @@ Each profile (work, personal, ...) keeps its own journal: on this machine only, 
 - `roj.lock` holds the exact commit and hash of each skill and each collection tool.
 - `allow.toml` in the data folder holds each allowed script version.
 - The store (`~/.local/share/roj` on Linux and macOS, `%LOCALAPPDATA%/roj` on Windows) holds both copies of each skill.
-- `wiki/` in the data folder holds the index of each folder you named with `roj wiki add`.
+- `wiki/` in the data folder holds the index of each folder you named with `roj wiki add`, and its search lines.
+  The index is made again when it is missing; the lines are not.
 - `ROJ_HOME` replaces both folders, which tests use for a scratch home.

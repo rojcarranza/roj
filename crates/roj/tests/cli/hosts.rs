@@ -413,7 +413,7 @@ fn setup_writes_the_fewest_folders_for_the_hosts_it_finds() {
 }
 
 /// Source: ADR-0046, "the search's instructions sit in a file read only for that step", and the
-/// same for a page of the person's own wiki in ADR-0047: the skill names each file beside it, so
+/// same for the person's own wiki in ADR-0047 and its search lines in ADR-0048: the skill names each file beside it, so
 /// a folder that has the one has the others, and a second setup brings back one that was lost.
 #[test]
 fn setup_puts_the_search_instructions_beside_each_skill() {
@@ -429,6 +429,10 @@ fn setup_puts_the_search_instructions_beside_each_skill() {
             include_str!("../../../../skills/roj/known-fix.md"),
         ),
         ("wiki.md", include_str!("../../../../skills/roj/wiki.md")),
+        (
+            "wiki-lines.md",
+            include_str!("../../../../skills/roj/wiki-lines.md"),
+        ),
     ] {
         for folder in folders {
             let text = read(&h, &format!("{folder}/{name}"));
@@ -654,6 +658,7 @@ fn every_file_setup_writes_as_it_is_stays_lf_on_every_checkout() {
         "skills/roj/SKILL.md",
         "skills/roj/known-fix.md",
         "skills/roj/wiki.md",
+        "skills/roj/wiki-lines.md",
         "agents/roj-crew.md",
         "plugins/call-roj/skills/call-roj/SKILL.md",
     ] {

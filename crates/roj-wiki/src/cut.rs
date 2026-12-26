@@ -86,7 +86,7 @@ enum Open {
 const BYTE_ORDER_MARK: char = '\u{feff}';
 
 /// Where a page's own text starts, in bytes: after a byte order mark and the front matter.
-fn front(page: &str) -> usize {
+pub(crate) fn front(page: &str) -> usize {
     let text = page.strip_prefix(BYTE_ORDER_MARK).unwrap_or(page);
     let start = page.len() - text.len();
     let mut end = start;

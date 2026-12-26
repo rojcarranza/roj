@@ -1,6 +1,7 @@
 //! Intent: the approved plan: "no profile sees another's wiki", and "a profile in the
-//! computer's own roj.toml names wikis, and a project's file cannot". A bounded check: every
-//! way of giving two profiles two wikis in the two files. Layer: unit, on the commands
+//! computer's own roj.toml names wikis, and a project's file cannot", for the pages and for
+//! their search lines (ADR-0048). A bounded check: every way of giving two profiles two wikis,
+//! one of them a copy, in the two files. Layer: unit, on the commands
 //! themselves, because the end-to-end tests run the program once per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -15,11 +16,17 @@ use std::path::Path;
 const FILES: [&str; 2] = ["machine", "project"];
 const PROFILES: [&str; 2] = ["work", "personal"];
 const NAMES: [&str; 2] = ["notes", "ops"];
+/// A copy of a Confluence space keeps its search lines in its folder, an own one in Roj's.
+const COPY: &str = "ops";
 const NEED: &str = "the login answers 401 after a password reset";
 
 /// The title of the one page behind a table; no two tables lead to the same page.
 fn title(file: &str, profile: &str, name: &str) -> String {
     format!("Login of {file} {profile} {name}")
+}
+
+fn word(profile: &str) -> String {
+    format!("flamingo{profile}")
 }
 
 fn slots() -> Vec<[&'static str; 3]> {
@@ -70,6 +77,16 @@ fn a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it() {
         std::fs::create_dir_all(&folder).unwrap();
         let text = format!("# {}\n\n{NEED}\n", title(file, profile, name));
         std::fs::write(folder.join("login.md"), text).unwrap();
+        // The search line of each profile's page has a word that no page has.
+        let line = serde_json::json!({"page": "login.md", "version": "", "words": [word(profile)]});
+        let lines = if *name == COPY {
+            folder.join("search-lines.jsonl")
+        } else {
+            let kept = base.join("data/wiki").join(profile);
+            std::fs::create_dir_all(&kept).unwrap();
+            kept.join(format!("{name}.lines"))
+        };
+        std::fs::write(lines, format!("{line}\n")).unwrap();
     }
     for dir in FILES {
         std::fs::create_dir_all(base.join(dir)).unwrap();
@@ -84,7 +101,12 @@ fn a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it() {
                     let folder = toml_edit::value(folder.to_string_lossy().into_owned());
                     write!(
                         text,
-                        "[profiles.{profile}.wikis.{name}]\nfolder = {folder}\n"
+                        "[profiles.{profile}.wikis.{name}]\nfolder = {folder}\n{}",
+                        if *name == COPY {
+                            "space = \"OPS\"\n"
+                        } else {
+                            ""
+                        }
                     )
                     .unwrap();
                 }
@@ -108,6 +130,19 @@ fn a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it() {
             };
             let found = wiki_search(&ctx, &search).map(|r| titles(r.found));
             assert_eq!(found.unwrap_or_default(), own, "search, {at}");
+            for of in PROFILES {
+                let search = WikiSearchArgs {
+                    need: word(of),
+                    words: Vec::new(),
+                };
+                let found = wiki_search(&ctx, &search).map(|r| titles(r.found));
+                let want = if of == profile {
+                    own.clone()
+                } else {
+                    BTreeSet::new()
+                };
+                assert_eq!(found.unwrap_or_default(), want, "lines of {of}, {at}");
+            }
             let planned = route(&ctx, &args("bug", false)).unwrap().wiki;
             assert_eq!(planned.is_some(), !own.is_empty(), "route, {at}");
             assert_eq!(planned.map(titles).unwrap_or_default(), own, "route, {at}");

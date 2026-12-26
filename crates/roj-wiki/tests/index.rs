@@ -115,8 +115,8 @@ fn an_index_that_does_not_fit_is_read_as_empty() {
     let root = dir.path().to_string_lossy().into_owned();
     let text = index.to_text().unwrap();
     assert_eq!(Index::from_text(&text, &root).pages().count(), 1);
-    let other_format = text.replacen("\"format\":1", "\"format\":0", 1);
-    assert_ne!(other_format, text);
+    let (before, after) = text.split_once("\"format\":").unwrap();
+    let other_format = format!("{before}\"format\":9{after}");
     for (what, text, root) in [
         ("cut short", &text[..text.len() / 2], root.as_str()),
         ("of another folder", &text, "/elsewhere"),

@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+# "password is wrong" is what people type, so only a value after a colon or an equals sign counts.
+[[rules]]
+id = "written-password"
+description = "a password written out in a sentence or a connection string"
+regex = '''(?i)\b(?:password|passwd|passphrase|pwd|secret|api[_ -]?key|token)\b["'`*]{0,3}\s*[:=]\s*["'`*]{0,3}([^\s"'`<>|,;*(){}$\[\]]{6,})'''
+secretGroup = 1

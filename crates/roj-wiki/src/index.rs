@@ -2,13 +2,14 @@
 //! holds each page's words and no page's text, and rebuilds from the pages at any time.
 
 use crate::cut::{about, cut, is_markup};
+use crate::lines::Line;
 use crate::words::Words;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Raised whenever the shape below changes, or words are split another way: an index of another
 /// format is read as an empty one and filled again.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// How much more a word counts in the title and in a heading than in the text.
 const TITLE: u32 = 3;
@@ -47,13 +48,18 @@ pub struct Page {
     /// The file's size and time when it was read; none when it could change again within the
     /// same tick of the clock, so the next refresh reads it once more.
     pub(crate) stamp: Option<(u64, u64)>,
-    /// A hash of the page's text, to tell whether its text changed.
+    /// A hash of the page's text, to tell whether its text changed. Line ends do not count, so
+    /// Git's own on another computer leave the page the version its search line was written for.
     pub(crate) hash: String,
     /// The number of words in each section, a title and a heading counted by their weight.
     pub(crate) lengths: Vec<u32>,
     /// Every word with its sections and counts: `login 0:4 2:1;servlet 1:2`. One text, because
     /// a search reads every page's words, and a list of small values takes five times as long.
     pub(crate) words: String,
+    /// The words a person types when they need the page. They are kept apart from the index,
+    /// which is made again at any time: an AI was paid to write them.
+    #[serde(skip)]
+    pub(crate) line: Option<Line>,
 }
 
 impl Index {
@@ -95,6 +101,21 @@ impl Page {
     /// How many sections the page was cut into; [`read`](crate::read) takes one by its place.
     pub fn sections(&self) -> usize {
         self.lengths.len()
+    }
+
+    /// Changes whenever the page's text does.
+    pub fn version(&self) -> &str {
+        &self.hash
+    }
+
+    /// Its search line, which may be older than the page.
+    pub fn line(&self) -> Option<&Line> {
+        self.line.as_ref()
+    }
+
+    /// The page has no search line, or one written for an older version of it.
+    pub fn needs_line(&self) -> bool {
+        self.line.as_ref().is_none_or(|l| l.version != self.hash)
     }
 }
 
@@ -168,6 +189,7 @@ pub(crate) fn page_of(
             })
             .collect::<Vec<_>>()
             .join(";"),
+        line: None,
     }
 }
 
@@ -185,8 +207,12 @@ fn is_named(line: &str, headings: &[String], title: &str) -> bool {
 /// FNV-1a: it tells two texts apart and stays the same from one build to the next, which the
 /// standard library's hasher does not promise. It guards against nothing on purpose.
 fn hash(text: &str) -> String {
-    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    });
+    let hash = text
+        .split("\r\n")
+        .flat_map(|part| [part, "\n"])
+        .flat_map(str::bytes)
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
     format!("{hash:016x}")
 }

@@ -94,7 +94,7 @@ pub fn refresh(index: &mut Index, folder: &Path, again: bool) -> Result<Changes,
                 continue;
             }
         };
-        let page = page_of(
+        let mut page = page_of(
             &id,
             &text,
             seconds(&meta),
@@ -102,6 +102,7 @@ pub fn refresh(index: &mut Index, folder: &Path, again: bool) -> Result<Changes,
             &mut words,
         );
         if let Some(old) = kept {
+            page.line.clone_from(&old.line);
             changes.changed += usize::from(old.hash != page.hash);
             changes.worth_keeping |= old != page;
         } else {

@@ -38,13 +38,29 @@ use handoff::HandoffCmd;
 use ledger::LedgerCmd;
 use roj_core::{Ask, Ctx, Error, Kind, Output, harmless, harmless_lines};
 use std::fmt::Write as _;
-use std::io::{BufRead, IsTerminal, Write};
+use std::io::{BufRead, IsTerminal, Read, Write};
 use tool::ToolCmd;
-use wiki::WikiCmd;
+use wiki::{LinesCmd, WikiCmd};
 
 /// The person's own words, as typed: Git Bash can change them on the way here.
 fn words() -> impl TypedValueParser<Value = String> {
     StringValueParser::new().map(|words| roj_core::as_typed(&words))
+}
+
+/// What a command takes on standard input. A terminal has none to give, so a person who runs the
+/// command by hand is told, and the program never waits for typing.
+fn given(why: &str, next: &str) -> Result<String, Error> {
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return Err(Error::new(Kind::Usage, why).next(next));
+    }
+    let mut text = String::new();
+    stdin
+        .lock()
+        .take(1 << 20)
+        .read_to_string(&mut text)
+        .map_err(|e| Error::io("standard input", &e))?;
+    Ok(text)
 }
 
 #[derive(clap::Subcommand)]
@@ -185,14 +201,7 @@ pub(crate) fn run(
             ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(&ctx, &n.to_remove(scope))?),
             ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(&ctx, &n.to_core())?),
         },
-        Cmd::Wiki(w) => match &w.command {
-            WikiCmd::Add(a) => Output::of(&roj_core::wiki_add(&ctx, &a.to_core())?),
-            WikiCmd::Search(s) => Output::of(&roj_core::wiki_search(&ctx, &s.to_core())?),
-            WikiCmd::Read(r) => Output::of(&roj_core::wiki_read(&ctx, &r.to_core())?),
-            WikiCmd::List => Output::of(&roj_core::wiki_list(&ctx)?),
-            WikiCmd::Update(u) => Output::of(&roj_core::wiki_update(&ctx, u.name.as_deref())?),
-            WikiCmd::Remove(r) => Output::of(&roj_core::wiki_remove(&ctx, &r.name)?),
-        },
+        Cmd::Wiki(w) => in_wiki(&ctx, &w.command),
         // The tool's own output is the result, so `main` runs it through `run_tool`.
         Cmd::Run(_) => Err(Error::new(Kind::Internal, "roj run is started by main")),
         Cmd::Mcp(_) => Err(Error::new(Kind::Internal, "roj mcp is started by main")),
@@ -212,6 +221,21 @@ pub(crate) fn run(
         Cmd::Learn(l) => Output::of(&roj_core::learn(&ctx, &l.to_core(), &mut Terminal)?),
         Cmd::Advise(a) => Output::of(&roj_core::advise(&ctx, &a.to_core())?),
         Cmd::Version => Output::of(&version::result()),
+    }
+}
+
+fn in_wiki(ctx: &Ctx, command: &WikiCmd) -> Result<Output, Error> {
+    match command {
+        WikiCmd::Add(a) => Output::of(&roj_core::wiki_add(ctx, &a.to_core())?),
+        WikiCmd::Search(s) => Output::of(&roj_core::wiki_search(ctx, &s.to_core())?),
+        WikiCmd::Read(r) => Output::of(&roj_core::wiki_read(ctx, &r.to_core())?),
+        WikiCmd::List => Output::of(&roj_core::wiki_list(ctx)?),
+        WikiCmd::Update(u) => Output::of(&roj_core::wiki_update(ctx, u.name.as_deref())?),
+        WikiCmd::Remove(r) => Output::of(&roj_core::wiki_remove(ctx, &r.name)?),
+        WikiCmd::Lines(l) => match &l.command {
+            LinesCmd::Next(n) => Output::of(&roj_core::wiki_lines_next(ctx, &n.to_core())?),
+            LinesCmd::Save => Output::of(&roj_core::wiki_lines_save(ctx, &wiki::given_lines()?)?),
+        },
     }
 }
 
