@@ -65,8 +65,10 @@ Person(s) == [cmd |-> "person", s |-> s]
 (*  UndoAdd   : `roj update --undo` (a went c1 -> c2) and `roj add b`.     *)
 (*  RemoveAdd : `roj remove a` and `roj add b` at once, a at c1.           *)
 (*  Add, Update, Remove, Refresh : one command alone (for Crash = TRUE).   *)
-(*  RefreshAdd, RefreshRemove, RefreshRefresh : a refresh of followed a    *)
-(*               and `roj add b`, `roj remove a`, or another refresh.      *)
+(*  RefreshAdd, RefreshRemove, RefreshUpdate, RefreshRefresh : a refresh   *)
+(*               of followed a and `roj add b`, `roj remove a`,            *)
+(*               `roj update a`, or another refresh.                       *)
+(*  RefreshUndo : a refresh and `roj update --undo` (a went c1 -> c2).     *)
 (*  RefreshUnfollow : a refresh and `roj add a --no-follow`.               *)
 (*  RefreshEdit : a refresh while a person edits a's working copy.         *)
 (*  RefreshNotFollowed : a refresh with a registered but not followed.     *)
@@ -81,6 +83,8 @@ Prog ==
     [] Scenario = "Refresh"         -> ("p1" :> Ref("a"))
     [] Scenario = "RefreshAdd"      -> ("p1" :> Ref("a") @@ "p2" :> Add("b"))
     [] Scenario = "RefreshRemove"   -> ("p1" :> Ref("a") @@ "p2" :> Rem("a"))
+    [] Scenario = "RefreshUpdate"   -> ("p1" :> Ref("a") @@ "p2" :> Upd("a"))
+    [] Scenario = "RefreshUndo"     -> ("p1" :> Ref("a") @@ "p2" :> Undo)
     [] Scenario = "RefreshRefresh"  -> ("p1" :> Ref("a") @@ "p2" :> Ref("a"))
     [] Scenario = "RefreshUnfollow" -> ("p1" :> Ref("a") @@ "p2" :> Unfollow("a"))
     [] Scenario = "RefreshEdit"     -> ("p1" :> Ref("a") @@ "p2" :> Person("a"))
@@ -88,8 +92,8 @@ Prog ==
 Procs == DOMAIN Prog
 InitFollow == IF Scenario = "RefreshNotFollowed" THEN {} ELSE {"a"}
 InitReg == IF Scenario \in {"AddAdd", "Add"} THEN {} ELSE {"a"}
-InitCommit == IF Scenario = "UndoAdd" THEN "c2" ELSE "c1"
-InitUrec == IF Scenario = "UndoAdd" THEN [s |-> "a", before |-> "c1", after |-> "c2"] ELSE NoRec
+InitCommit == IF Scenario \in {"UndoAdd", "RefreshUndo"} THEN "c2" ELSE "c1"
+InitUrec == IF Scenario \in {"UndoAdd", "RefreshUndo"} THEN [s |-> "a", before |-> "c1", after |-> "c2"] ELSE NoRec
 
 
 VARIABLES manifest,  \* SUBSET Skills: sources with a [[source]] table in roj.toml

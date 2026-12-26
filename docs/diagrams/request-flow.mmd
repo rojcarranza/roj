@@ -5,7 +5,7 @@ sequenceDiagram
   participant A as Subagents
   U->>S: 1 /roj the login test<br/>fails only on CI
   S->>S: 2 Restate and classify: bug
-  S->>E: 3 roj route --kind bug
+  S->>E: 3 roj route --refresh
   E-->>S: shortlist, playbook,<br/>none_fits, next
   S->>U: 4 Plan: jobs, skills or tools,<br/>what it touches,<br/>how it is checked
   U->>S: 5 Go (for a chain,<br/>an outside step, or<br/>always, by setting)

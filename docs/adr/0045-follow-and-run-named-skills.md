@@ -49,6 +49,7 @@ Naming.
 Whoever can push to a followed repository can change the scripts an agent may run on this computer, with no yes.
 Follow only a repository you trust that far.
 `roj update --undo` restores the last refresh until a later update or refresh replaces the record.
+A refresh that brings a change replaces the record of an earlier `roj update` in the same way, so that update can no longer be undone.
 The source stays followed, so the next refresh brings the same change again unless following is ended with `roj add <source> --no-follow`.
 An edit saved in the moment between the refresh's last look and its write goes into that record and not into the working copy.
 

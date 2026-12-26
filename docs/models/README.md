@@ -9,7 +9,7 @@ The eighth, `FirstMate`, came later and asks whether `/roj` and the separate `/f
 ## Rerun them
 
 ```sh
-scripts/check-models.sh                 # all 41 configs, a few minutes
+scripts/check-models.sh                 # all 43 configs, a few minutes
 scripts/check-models.sh RojLedger       # any config whose name contains the text
 ```
 
@@ -30,7 +30,7 @@ Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
 | Model | Configs | Part of Roj | Bad orders found in the as-built form | Fix it models |
 | --- | --- | --- | --- | --- |
 | `RojSync` | `RojSync.fixed` | `roj sync`, `roj forget --project`, notes | A forgotten run comes back from another computer; forget misses a run not yet pushed; a hand-deleted note line comes back | Synced forget rules each computer applies to its own shard, per-line notes merge keeping this computer's deletions, no `reset --hard` (found from code and Git, outside the model: the project store's `merge=union` brings a forgotten line back, and `git reset --hard` drops hand edits) |
-| `RegistryRace` | `RegistryRace.fixed-*` (fourteen scenarios) | `roj add`, `update`, `update --undo`, `remove`, `route --refresh` | Two commands at once both say ok but the slower saves a stale `roj.toml` and `roj.lock`; a kill between install and lock save leaves a skill unmanaged, behind or missing | A registry lock with a re-read under it, plus an intent record the next command rolls back |
+| `RegistryRace` | `RegistryRace.fixed-*` (sixteen scenarios) | `roj add`, `update`, `update --undo`, `remove`, `route --refresh` | Two commands at once both say ok but the slower saves a stale `roj.toml` and `roj.lock`; a kill between install and lock save leaves a skill unmanaged, behind or missing | A registry lock with a re-read under it, plus an intent record the next command rolls back |
 | `ToolAllowRun` | `ToolAllowRun.fixed` | `roj run`, `tool allow`, `update --yes`, `update --undo` | `roj run` checks the hash then runs by path, so an update in between runs an unallowed version; an allow covers whatever is stored now; undo does not restore an allow | Run a checked private copy, `allow --version`, keep allows in the undo record |
 | `RojLedger` | `RojLedger.fixed-one-writer`, `RojLedger.fixed-two-writers` | The run ledger and its journal | A background `roj check` saves a stale copy and reopens a stopped or dropped run; `approve` records the current revision, not the one read; an approved run cannot be stopped; `done` writes the journal before the ledger | A lock or version on every save, `approve --rev N`, ledger first, `approved` to `stopped` |
 | `RojHandoff` | `RojHandoff.fixed-crash-FALSE`, `RojHandoff.fixed-crash-TRUE` | `roj handoff` to the app | `record` is refused once the app quits, so a sent handoff has no journal line; a record can be dropped; a handoff can be sent twice | A begin line, a record that does not need the app, reading the card list before a resend |
