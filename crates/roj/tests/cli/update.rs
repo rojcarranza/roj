@@ -425,28 +425,43 @@ fn outdated_counts_commits_files_and_edits_and_changes_nothing() {
     assert_unchanged(&before, &snapshot(&home));
 }
 
-/// Source: a folder cloned with `--depth 1` is a source like any other, so the commits it
-/// pulls after `roj add` are counted and taken.
-#[test]
-fn a_local_shallow_clone_that_pulled_a_change_is_outdated_and_updates() {
+/// Registers `address(clone)` for a `--depth 1` clone that then pulls one commit; `roj outdated`
+/// must count that commit and `roj update` take it.
+fn a_shallow_clone_that_pulls_is_outdated_and_updates(address: fn(&Path) -> String) {
     let h = Home::new();
+    // Git's partial fetch from a shallow repository starts itself without end. With lazy
+    // fetching off it fails instead, so a regression fails this test and not the computer.
+    let run = |args: &[&str]| ok_json(h.roj().env("GIT_NO_LAZY_FETCH", "1").args(args));
     let origin = collection(h.dir.path(), "origin", &[("tdd", "Tests first.")]);
     write(&origin, "skills/tdd/SKILL.md", &long_skill("tdd"));
     commit(&origin, "long skill");
     let clone = shallow_clone(&origin, "pack");
-    ok_json(h.roj().args(["add", &path_arg(&clone), "--yes"]));
+    run(&["add", &address(&clone), "--yes"]);
     upstream(&origin, "skills/tdd/SKILL.md", DESCRIPTION);
     let moved = commit(&origin, "upstream moves");
     git(&clone, &["pull", "-q", "--ff-only"]);
 
-    let out = run(&h, &["outdated"], 0);
+    let out = run(&["outdated"]);
     assert_eq!(out["outdated"][0]["upstream"], moved.as_str(), "{out}");
-    assert_eq!(out["outdated"][0]["behind"], 1);
-    run(&h, &["update"], 0);
+    assert_eq!(out["outdated"][0]["behind"], 1, "{out}");
+    run(&["update"]);
     assert_eq!(
         read(&h.work_copy("pack", "tdd").join("SKILL.md")),
         edit(&long_skill("tdd"), &[DESCRIPTION])
     );
+}
+
+/// Source: a folder cloned with `--depth 1` is a source like any other, so the commits it
+/// pulls after `roj add` are counted and taken.
+#[test]
+fn a_local_shallow_clone_that_pulled_a_change_is_outdated_and_updates() {
+    a_shallow_clone_that_pulls_is_outdated_and_updates(path_arg);
+}
+
+/// Source: `roj outdated` never ended on a `--depth 1` clone registered by its `file://` address.
+#[test]
+fn a_shallow_clone_registered_by_file_address_is_outdated_and_updates() {
+    a_shallow_clone_that_pulls_is_outdated_and_updates(file_url);
 }
 
 /// Source: tech spec `roj outdated`, whose `upstream` is the commit `roj update` would

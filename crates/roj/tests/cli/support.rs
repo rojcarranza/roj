@@ -56,15 +56,11 @@ impl Home {
     /// so `owner/repo` is read from `<base>/owner/repo.git`.
     pub fn github_command(&self, base: &Path) -> std::process::Command {
         let mut cmd = self.command();
-        let base = path_arg(base);
-        // A file URL needs three slashes before a Windows drive letter.
-        let url = if base.starts_with('/') {
-            format!("file://{base}/")
-        } else {
-            format!("file:///{base}/")
-        };
         cmd.env("GIT_CONFIG_COUNT", "1")
-            .env("GIT_CONFIG_KEY_0", format!("url.{url}.insteadOf"))
+            .env(
+                "GIT_CONFIG_KEY_0",
+                format!("url.{}/.insteadOf", file_url(base)),
+            )
             .env("GIT_CONFIG_VALUE_0", "https://github.com/");
         cmd
     }
@@ -152,6 +148,17 @@ pub fn collection(base: &Path, folder: &str, skills: &[(&str, &str)]) -> PathBuf
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "-q", "-m", "init"]);
     dir
+}
+
+/// The `file://` address of a folder.
+pub fn file_url(dir: &Path) -> String {
+    let path = path_arg(dir);
+    // A file URL needs three slashes before a Windows drive letter.
+    if path.starts_with('/') {
+        format!("file://{path}")
+    } else {
+        format!("file:///{path}")
+    }
 }
 
 /// A clone of `origin` beside it, made with `--depth 1`.
