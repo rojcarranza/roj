@@ -946,3 +946,35 @@ fn a_personal_space_and_an_address_with_a_token_are_refused() {
     assert!(said.contains("personal space"), "{said}");
     assert_eq!(git(&s.repo, &["for-each-ref"]), "");
 }
+
+/// A bug this fixes: a space has no folder in the settings, so comparing folders took a second
+/// `add` with another space for the same one, and the next update copied the old one.
+#[test]
+fn a_name_that_is_a_space_already_takes_no_other_space_repository_or_tool() {
+    let s = setup();
+    let other = ["tool", "add", "git", "--use", "Read our other wiki"];
+    s.run(&[&other[..], &["--outside"]].concat());
+    let config = snapshot(&s.h.config());
+    let repo = path_arg(&s.repo);
+    let add = |space: &str, repo: &str, tool: &str| {
+        let args = ["wiki", "add", "maven", "--space", space, "--repo", repo];
+        [&args[..], &["--tool", tool]].concat().join("\n")
+    };
+    for changed in [
+        add("OPS", &repo, "confluence"),
+        add("MAVEN", "https://git.example.com/other.git", "confluence"),
+        add("MAVEN", &repo, "git"),
+    ] {
+        let args: Vec<&str> = changed.lines().collect();
+        let said = refused(&s.h, &s.dir, &s.wiki, &args);
+        assert!(said.contains("already a copy of space MAVEN"), "{said}");
+        assert!(said.contains("roj wiki remove maven"), "{said}");
+    }
+    let same = add("MAVEN", &repo, "confluence");
+    assert_eq!(
+        s.run(&same.lines().collect::<Vec<_>>())["already"],
+        true,
+        "the same settings again are no other wiki"
+    );
+    assert_unchanged(&config, &snapshot(&s.h.config()));
+}

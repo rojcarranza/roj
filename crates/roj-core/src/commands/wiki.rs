@@ -72,7 +72,7 @@ pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
         .wikis(&profile)
         .into_iter()
         .find(|w| w.name == wiki.name);
-    if let Some(old) = old.as_ref().filter(|w| w.folder != wiki.folder) {
+    if let Some(old) = old.as_ref().filter(|w| **w != wiki) {
         return Err(Error::new(
             Kind::Conflict,
             match &old.copy {

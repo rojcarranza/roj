@@ -284,6 +284,7 @@ An update reads the list of pages and the text of the ones that changed, and say
   E-mail addresses in the text are replaced by `[e-mail address]`, and so is anything that looks like one, such as `user@host.example.com` in a command.
   A name that someone typed into a page stays.
 - **Secrets:** a page in which `gitleaks` finds something is left out, and you see its title, or only its number when the title may hold the secret.
+  It is careful: a page that says "password is incorrect" is left out too.
   It cannot know every secret: look at the copy before you share the repository with anyone.
 - **All or nothing:** when a request fails, the sign-in has ended or the list of pages is not whole, both copies stay as they were.
 - Roj writes only to a repository that is empty or already holds this copy, and never to one that answers without a sign-in.

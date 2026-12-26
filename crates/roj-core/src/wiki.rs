@@ -194,13 +194,6 @@ pub(crate) fn read_in(
             wiki.name
         ))
     };
-    if wiki.copy.is_some() && wiki.folder.is_empty() {
-        return Err(Error::new(
-            Kind::NotFound,
-            format!("wiki {} was not copied yet", wiki.name),
-        )
-        .next(format!("roj wiki update {}", wiki.name)));
-    }
     if !folder.is_absolute() {
         return Err(failed(format!(
             "{} is not a whole path from the root",

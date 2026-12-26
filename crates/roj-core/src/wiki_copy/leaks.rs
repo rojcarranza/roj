@@ -1,5 +1,5 @@
-//! Looks for secrets in a copy with the installed `gitleaks` and the rules every search line is
-//! checked with, so a line that was kept never takes its page out of the copy.
+//! Looks for secrets in a copy with the installed `gitleaks`, the rules every search line is
+//! checked with, and one more for the pages.
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
@@ -16,9 +16,16 @@ pub(crate) const PROGRAM: &str = "gitleaks";
 pub(crate) const INSTALL: &str =
     "install gitleaks (https://github.com/gitleaks/gitleaks), then run it again";
 
+/// Any word after "is" counts as a password in a page: leaving out a harmless page costs less than
+/// copying a password.
+const PAGE_RULE: &str = include_str!("password-in-a-page.toml");
 /// Its own exit code for "something found", because its usual one also means "could not run".
 const FOUND: i32 = 42;
 const LONGEST: Duration = Duration::from_secs(600);
+
+fn rules() -> String {
+    [RULES, PAGE_RULE].join("\n")
+}
 
 /// One place with a secret: a file below the folder, and the line it is on.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -51,7 +58,7 @@ impl Scanner {
             work: work.join("scan"),
         };
         atomic_file::create_dir_all(scanner.work.join("none"))?;
-        atomic_file::write(scanner.work.join("rules.toml"), RULES)?;
+        atomic_file::write(scanner.work.join("rules.toml"), rules())?;
         let trial = scanner.work.join("trial");
         atomic_file::create_dir_all(&trial)?;
         let planted = ["The pass", "word is Tulip-4417-river\n"].concat();
@@ -115,5 +122,51 @@ impl Scanner {
                 ..l
             })
             .collect())
+    }
+}
+
+/// Intent: "gitleaks with the added password rule checks every page and search line before the
+/// commit" (the approved plan's part 3), where the added rule takes any word after "is" for a
+/// password, and a search line may hold what people type, "password is incorrect" (ADR-0048).
+/// Layer: a unit test, because the tests' own gitleaks knows no rules and the real one is on no
+/// runner; both read an expression the same way.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use regex_lite::Regex;
+
+    /// Whether one of the added rules finds something in a line of this file.
+    fn found(file: &str, line: &str) -> bool {
+        let rules: toml::Table = rules().parse().unwrap();
+        rules["rules"].as_array().unwrap().iter().any(|rule| {
+            let matches = |r: &toml::Value, text: &str| {
+                Regex::new(r.as_str().unwrap()).unwrap().is_match(text)
+            };
+            let list = |of: &toml::Value, key: &str| {
+                let list = of.get(key).and_then(toml::Value::as_array);
+                list.cloned().unwrap_or_default()
+            };
+            let skipped = list(rule, "allowlists")
+                .iter()
+                .any(|a| list(a, "paths").iter().any(|p| matches(p, file)));
+            !skipped && matches(&rule["regex"], line)
+        })
+    }
+
+    #[test]
+    fn letters_after_is_are_a_password_in_a_page_and_not_in_a_search_line() {
+        let page = "MAVEN/4588986-OutOfMemoryError.md";
+        for said in ["is correcthorse", "is incorrect", "is `correcthorse`"] {
+            let line = format!("The password {said}");
+            assert!(found(page, &line), "{line}");
+            assert!(found(super::super::PAGES, &line), "{line}");
+            assert!(!found(super::super::LINES, &line), "{line}");
+        }
+        for said in ["is hunter22x", ": correcthorse", "=correcthorse"] {
+            let line = format!("The password {said}");
+            assert!(found(page, &line), "{line}");
+            assert!(found(super::super::LINES, &line), "{line}");
+        }
+        assert!(!found(page, "The password is set by the administrator"));
     }
 }

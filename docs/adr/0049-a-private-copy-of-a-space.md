@@ -33,7 +33,9 @@ What is left out.
 - Pictures, attachments, comments, older versions, author names, mentions and personal spaces.
   E-mail addresses are masked, but `git@` is kept, because it starts a repository's address.
 - A page in which `gitleaks` finds something, in its text, title or search line, with its own rules and the two that search lines are checked with (ADR-0048).
-  One set of rules for both means that a line Roj kept never takes its page out of the copy.
+  In a page's text and title a third rule takes any word of six characters or more after "password is" for a password, so a harmless page is left out rather than a password copied.
+  Search lines are spared that third rule, because people type "password is incorrect" when they search.
+  A line saved while gitleaks was not installed is scanned here for the first time, and a secret in it leaves its page out.
   Before each scan of a copy the scanner has to find a planted password, so one that cannot see never lets a page through.
 
 The copy.
@@ -60,13 +62,12 @@ Using it.
 
 On Apache's public Data Center wiki, with no sign-in:
 
-| Space | Pages | Code and noformat blocks | Missing from the copy | Time of the first copy |
-| --- | --- | --- | --- | --- |
-| Maven | 136 | 147 | 0 | under 30 s |
-| Hive | 304 | 1,347 | 0 | under 30 s |
+| Space | Pages in the wiki | Left out for a possible secret | Code and noformat blocks in the copied pages | Missing from the copy | Time of the first copy |
+| --- | --- | --- | --- | --- | --- |
+| Maven | 136 | 1 | 133 | 0 | 10 s |
+| Hive | 304 | 6 | 1,194 | 0 | 19 s and 42 s in two runs |
 
-`gitleaks` left out no page of the first and 3 of the second.
-A broader rule, which took any word after "password is" for a password, left out 1 and 6; the 4 pages it added say things like "token is required".
+The third rule accounts for the page of Maven and 3 of Hive's 6; they say things like "token is required".
 
 ## Alternatives considered
 
@@ -82,7 +83,8 @@ A broader rule, which took any word after "password is" for a password, left out
 - A name that someone typed into a page stays in the copy, and so does a secret `gitleaks` does not know.
 - Anything shaped like an e-mail address is masked, also `user@host.example.com` in a command.
 - Example passwords in documentation leave a page out.
-- A password of letters alone after "is" is missed, as in a search line (ADR-0048).
+- A page that says "password is incorrect" or "token is required" is left out too, and the user sees its title.
+- In a search line, a password of letters alone after "is" is missed (ADR-0048).
 - A server can keep replaced commits until it cleans up; only the person can delete the repository.
 - The first copy of a list that is cut short and says it is whole cannot be told from a small space.
 - The repository's address answers "sign in first" for a missing repository as well; the push then fails and nothing is copied.
