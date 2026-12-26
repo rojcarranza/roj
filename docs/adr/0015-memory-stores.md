@@ -18,6 +18,8 @@ Local only; a hosted service; one shared file merged by Git.
 ## Consequences
 
 A project store shares needs with everyone who reads the repository.
+So it takes only the runs its own project planned: a command that would record another project's run there is refused, and names the folder to use (added 26 December 2026).
+Recording such a run in its own project's journal instead was the other choice; the line could then land, unseen, in a repository the person is not working in.
 Two machines syncing one journal is built: each writes only its own shard, and an end-to-end test syncs two scratch homes through one repository.
 Sync carries the journal and the notes; it does not sync `roj.toml`.
 

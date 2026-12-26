@@ -3,6 +3,7 @@
 //! between marker comments so a design that has headings of its own cannot be mistaken for the
 //! file's.
 
+use crate::again;
 use crate::atomic_file;
 use crate::clock;
 use crate::error::{Error, Kind, Result};
@@ -10,6 +11,7 @@ use crate::infinitary;
 use crate::journal::{self, Line};
 use crate::lookup::{self, Verdict};
 use crate::paths::display;
+use crate::profile::{Memory, StoreKind};
 use crate::registry::Ctx;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
@@ -176,6 +178,8 @@ pub(crate) struct Event {
 pub(crate) struct Ledger {
     pub id: String,
     pub project: String,
+    /// The project's folder when the plan was made; Roj 1.3.0 and older kept none.
+    pub root: Option<String>,
     pub profile: String,
     pub kind: String,
     pub mode: String,
@@ -246,11 +250,17 @@ impl Ledger {
         });
     }
 
-    /// The first journal line of this run, for a command that finds none in the journal of
-    /// `profile`. The line holds the person's words, so every profile but the one that made the
-    /// plan is refused (ADR-0014). A command that saves or starts something asks for the line
-    /// before it does.
-    pub(crate) fn first_line(&self, ctx: &Ctx, profile: &str, host: Option<&str>) -> Result<Line> {
+    /// The first journal line of this run, for a command that finds none in the journal
+    /// `memory` names. The line holds the person's words, so every profile but the one that made
+    /// the plan is refused (ADR-0014), and so is another project's shared journal. A command
+    /// that saves or starts something asks for the line before it does.
+    pub(crate) fn first_line(
+        &self,
+        ctx: &Ctx,
+        memory: &Memory,
+        host: Option<&str>,
+    ) -> Result<Line> {
+        let profile = memory.profile.as_str();
         if self.profile != profile {
             return Err(Error::new(
                 Kind::Refused,
@@ -261,6 +271,7 @@ impl Ledger {
             )
             .next(format!("roj --profile {} <the same command>", self.profile)));
         }
+        self.ensure_not_shared_elsewhere(ctx, memory)?;
         Ok(Line {
             id: self.id.clone(),
             seq: 1,
@@ -279,6 +290,48 @@ impl Ledger {
             wiki: None,
             note: None,
         })
+    }
+
+    /// Refuses this run where the journal is kept in the repository of a project that did not
+    /// plan it: everyone who reads that repository would read the person's words (ADR-0015).
+    /// Any other journal takes the run from every folder, since a step may be done in a folder
+    /// of its own.
+    pub(crate) fn ensure_not_shared_elsewhere(&self, ctx: &Ctx, memory: &Memory) -> Result<()> {
+        if memory.kind != StoreKind::Project {
+            return Ok(());
+        }
+        let here = journal::project_id(ctx);
+        if self.planned_in(&here, &display(&ctx.project_root())) {
+            return Ok(());
+        }
+        let next = match &self.root {
+            Some(root) if Path::new(root).is_dir() => {
+                format!("roj --root {} <the same command>", again::word(root))
+            }
+            _ => {
+                "give the same command in that project's folder, or where the journal is not shared"
+                    .into()
+            }
+        };
+        Err(Error::new(
+            Kind::Refused,
+            format!(
+                "run {} was planned in another project ({}), and this project ({here}) keeps its journal in its repository",
+                self.id, self.project
+            ),
+        )
+        .next(next))
+    }
+
+    /// Whether the project `id` at `root` is the one that made this plan. Its folder is, also
+    /// after a step of the plan gave it a repository address and so another id. So is every
+    /// clone with its address. A folder with no address is known only by its name, which
+    /// another folder can have too, so a name counts only once the plan's own folder is gone.
+    fn planned_in(&self, id: &str, root: &str) -> bool {
+        let Some(own) = &self.root else {
+            return self.project == id;
+        };
+        own == root || (self.project == id && (id.contains('/') || !Path::new(own).is_dir()))
     }
 
     /// Whether what a tool printed for step `n` is kept. A search for a known fix keeps it only
@@ -378,6 +431,9 @@ impl Ledger {
         let mut out = String::from("---\n");
         let _ = writeln!(out, "id: {}", self.id);
         let _ = writeln!(out, "project: {}", self.project);
+        if let Some(root) = &self.root {
+            let _ = writeln!(out, "root: {}", json(root));
+        }
         let _ = writeln!(out, "profile: {}", self.profile);
         let _ = writeln!(out, "kind: {}", self.kind);
         let _ = writeln!(out, "mode: {}", self.mode);
@@ -463,6 +519,11 @@ impl Ledger {
         Ok(Ledger {
             id: get("id")?.to_string(),
             project: get("project")?.to_string(),
+            root: get("root")
+                .ok()
+                .map(serde_json::from_str)
+                .transpose()
+                .map_err(|e| format!("root: {e}"))?,
             profile: get("profile")?.to_string(),
             kind: get("kind")?.to_string(),
             mode: get("mode")?.to_string(),
@@ -614,6 +675,7 @@ mod tests {
         Ledger {
             id: "01JF4Z".into(),
             project: "acme/web".into(),
+            root: Some("/home/you/web".into()),
             profile: "work".into(),
             kind: "bug".into(),
             mode: "playbook".into(),

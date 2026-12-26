@@ -27,9 +27,9 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-const WORDS: &str = "the payroll export fails for one customer";
+pub(super) const WORDS: &str = "the payroll export fails for one customer";
 const PLAN: &str = r#"{"steps":[{"job":"known-fix","tool":"git"},{"job":"debug"}]}"#;
-const ENDED: &str = "miss";
+pub(super) const ENDED: &str = "miss";
 const PROFILES: [&str; 2] = ["work", "personal"];
 
 /// Where the two profiles keep their journals: each its own, or both in the project's.
@@ -59,7 +59,7 @@ enum Start {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Command {
+pub(super) enum Command {
     Step(&'static str, Option<&'static str>),
     /// The word of a search that ended, given again: the command that ended it was killed after
     /// it saved the run and before the journal had the word.
@@ -69,7 +69,7 @@ enum Command {
     Done(Option<&'static str>),
 }
 
-const COMMANDS: [Command; 8] = [
+pub(super) const COMMANDS: [Command; 8] = [
     Command::Step("done", Some("hit")),
     Command::Step("done", Some("miss")),
     Command::Step("skipped", None),
@@ -80,7 +80,7 @@ const COMMANDS: [Command; 8] = [
     Command::Done(Some("hit")),
 ];
 
-type Files = BTreeMap<String, Vec<u8>>;
+pub(super) type Files = BTreeMap<String, Vec<u8>>;
 
 /// Every file under `dir` but the empty lock files, named from `base` with forward slashes.
 fn files(base: &Path, dir: &Path, out: &mut Files) {
@@ -99,7 +99,7 @@ fn files(base: &Path, dir: &Path, out: &mut Files) {
     }
 }
 
-fn read(home: &Path) -> Files {
+pub(super) fn read(home: &Path) -> Files {
     let mut out = Files::new();
     files(home, home, &mut out);
     out
@@ -107,7 +107,7 @@ fn read(home: &Path) -> Files {
 
 /// Makes `home`, which holds `now`, hold `next`. Only what differs is written: a whole copy for
 /// each case took minutes on GitHub's Windows runner.
-fn turn(home: &Path, now: &Files, next: &Files) {
+pub(super) fn turn(home: &Path, now: &Files, next: &Files) {
     for name in now.keys().filter(|n| !next.contains_key(*n)) {
         std::fs::remove_file(home.join(name)).unwrap();
     }
@@ -119,13 +119,17 @@ fn turn(home: &Path, now: &Files, next: &Files) {
 }
 
 fn ctx(home: &Path, flag: Option<&str>) -> Ctx {
+    ctx_in(home, &home.join("project"), flag)
+}
+
+pub(super) fn ctx_in(home: &Path, folder: &Path, flag: Option<&str>) -> Ctx {
     Ctx {
         dirs: Dirs {
             config: home.join("config"),
             data: home.join("data"),
         },
-        cwd: home.join("project"),
-        root_override: Some(home.join("project")),
+        cwd: folder.into(),
+        root_override: Some(folder.into()),
         profile_override: flag.map(str::to_string),
         folder_names_project: true,
         progress: crate::progress::FetchProgress::default(),
@@ -165,13 +169,32 @@ fn name_it(
 /// A run planned in `profile` with its search under way, and the id it has.
 fn plan(home: &Path, profile: &str, start: Start) -> String {
     let ctx = ctx(home, Some(profile));
+    let id = planned(&ctx);
+    match start {
+        Start::Nothing => {}
+        Start::OwnLine => give(&ctx, &id, Command::Load).unwrap(),
+        Start::LeakedLine => {
+            let led = ledger::find_ledger(&ctx, &id).unwrap().unwrap();
+            let own = profile::memory(&ctx, profile).unwrap();
+            let mut line = led.first_line(&ctx, &own, None).unwrap();
+            line.profile = other(profile).into();
+            let memory = profile::memory(&ctx, other(profile)).unwrap();
+            let journal = Journal::open(&ctx, &memory).unwrap();
+            journal.append(Some(&id), |_| Ok(line)).unwrap();
+        }
+    }
+    id
+}
+
+/// A run planned at `ctx` with its search under way and no journal line, and the id it has.
+pub(super) fn planned(ctx: &Ctx) -> String {
     let args = LedgerNewArgs {
         need: WORDS.into(),
         kind: "bug".into(),
         design: None,
         plan: PLAN.into(),
     };
-    let id = ledger_new(&ctx, &args).unwrap().id;
+    let id = ledger_new(ctx, &args).unwrap().id;
     for step in [None, Some(1)] {
         let args = LedgerApproveArgs {
             id: id.clone(),
@@ -179,27 +202,15 @@ fn plan(home: &Path, profile: &str, start: Start) -> String {
             by_setting: false,
             rev: Some(1),
         };
-        ledger_approve(&ctx, &args, &mut Yes).unwrap();
+        ledger_approve(ctx, &args, &mut Yes).unwrap();
     }
     let args = LedgerStateArgs {
         id: id.clone(),
         to: "running".into(),
         reason: None,
     };
-    ledger_state(&ctx, &args).unwrap();
-    give(&ctx, &id, Command::Step("running", None)).unwrap();
-    match start {
-        Start::Nothing => {}
-        Start::OwnLine => give(&ctx, &id, Command::Load).unwrap(),
-        Start::LeakedLine => {
-            let led = ledger::find_ledger(&ctx, &id).unwrap().unwrap();
-            let mut line = led.first_line(&ctx, profile, None).unwrap();
-            line.profile = other(profile).into();
-            let memory = profile::memory(&ctx, other(profile)).unwrap();
-            let journal = Journal::open(&ctx, &memory).unwrap();
-            journal.append(Some(&id), |_| Ok(line)).unwrap();
-        }
-    }
+    ledger_state(ctx, &args).unwrap();
+    give(ctx, &id, Command::Step("running", None)).unwrap();
     id
 }
 
@@ -221,7 +232,7 @@ fn step_one(
 }
 
 /// Gives one command; a tool that was refused must not have started.
-fn give(ctx: &Ctx, id: &str, command: Command) -> Result<()> {
+pub(super) fn give(ctx: &Ctx, id: &str, command: Command) -> Result<()> {
     match command {
         Command::Step(state, lookup) => {
             let proof = lookup.map(|_| "a title and a link".into());
@@ -269,7 +280,7 @@ fn give(ctx: &Ctx, id: &str, command: Command) -> Result<()> {
 }
 
 /// The lines with the run's words that `after` has more than `before`: file and profile.
-fn gained(before: &Files, after: &Files) -> Vec<(String, String)> {
+pub(super) fn gained(before: &Files, after: &Files) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for (name, bytes) in after {
         // The run's own file holds its words, and is no journal.
@@ -288,10 +299,9 @@ fn gained(before: &Files, after: &Files) -> Vec<(String, String)> {
     out
 }
 
-#[test]
-fn a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it() {
-    let tmp = tempfile::tempdir().unwrap();
-    let first = tmp.path().join("first");
+/// The files of a computer that has one skill and one tool registered, to start each case from.
+pub(super) fn first_home(base: &Path) -> Files {
+    let home = base.join("first");
     let args = ToolAddArgs {
         name: "git".into(),
         use_line: "searches the wiki".into(),
@@ -299,9 +309,18 @@ fn a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it() {
         outside: false,
         project: false,
     };
-    tool_add(&register(&first, &["review"]), &args).unwrap();
+    tool_add(&register(&home, &["review"]), &args).unwrap();
     // A synced journal names this once per computer, whichever command comes first.
-    std::fs::write(first.join("data/machine-id"), "0f2a9c4e7b1d3856").unwrap();
+    std::fs::write(home.join("data/machine-id"), "0f2a9c4e7b1d3856").unwrap();
+    let mut all = read(&home);
+    all.retain(|name, _| !name.starts_with("pack/"));
+    all
+}
+
+#[test]
+fn a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let first = first_home(tmp.path());
     let (accepted, refused) = (AtomicUsize::new(0), AtomicUsize::new(0));
     std::thread::scope(|s| {
         for (n, stores) in STORES.iter().enumerate() {
@@ -326,7 +345,7 @@ fn a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it() {
 
 /// Every case of one pair of stores and one profile that plans, each from the same files.
 /// Returns how many commands were accepted and how many refused.
-fn cases(first: &Path, base: &Path, stores: &[&str; 2], planned: &'static str) -> (usize, usize) {
+fn cases(first: &Files, base: &Path, stores: &[&str; 2], planned: &'static str) -> (usize, usize) {
     let shared = stores[0] == "project";
     let in_project = if shared {
         "[memory]\nstore = \"project\"\n"
@@ -336,14 +355,7 @@ fn cases(first: &Path, base: &Path, stores: &[&str; 2], planned: &'static str) -
     let (mut accepted, mut refused) = (0, 0);
     for start in [Start::Nothing, Start::OwnLine, Start::LeakedLine] {
         let home = base.join(format!("{start:?}"));
-        let all = read(first);
-        turn(
-            &home,
-            &Files::new(),
-            &all.into_iter()
-                .filter(|(n, _)| !n.starts_with("pack/"))
-                .collect(),
-        );
+        turn(&home, &Files::new(), first);
         std::fs::create_dir_all(home.join("project")).unwrap();
         std::fs::write(home.join("project/roj.toml"), in_project).unwrap();
         if !shared {

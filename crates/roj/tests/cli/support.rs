@@ -565,6 +565,34 @@ pub fn ledger_new(h: &Home, dir: &Path, kind: &str, need: &str, plan: &str) -> s
     )
 }
 
+/// The need of the run `planned_at_work` makes.
+pub const WORDS: &str = "Maven fails with java.lang.OutOfMemoryError: Java heap space";
+
+/// A run planned in `work`, its search for a known fix approved and under way, that has no
+/// journal line yet.
+pub fn planned_at_work(h: &Home) -> (PathBuf, String) {
+    register(h, &real_pack(h));
+    roj_probe(h)
+        .args(["tool", "add", "probe", "--use", "search the wiki"])
+        .assert()
+        .success();
+    let dir = project(h, "app");
+    let plan = r#"{"steps":[
+        {"job":"known-fix","tool":"probe"},
+        {"job":"debug","skill":"pack/systematic-debugging"}]}"#;
+    let made = ledger_new(h, &dir, "bug", WORDS, plan);
+    let id = made["id"].as_str().unwrap().to_string();
+    for args in [
+        &["approve", &id, "--rev", "1"][..],
+        &["approve", &id, "--rev", "1", "--step", "1"],
+        &["state", &id, "--to", "running"],
+        &["step", &id, "1", "--state", "running"],
+    ] {
+        ok_json(roj_in(h, &dir, "work").arg("ledger").args(args));
+    }
+    (dir, id)
+}
+
 /// Runs a command that must fail and returns its exit code and the error JSON.
 pub fn fails(cmd: &mut Command) -> (i32, serde_json::Value) {
     let out = cmd.output().unwrap();

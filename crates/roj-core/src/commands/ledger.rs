@@ -249,6 +249,7 @@ pub fn ledger_new(ctx: &Ctx, args: &LedgerNewArgs) -> Result<LedgerResult> {
     let led = Ledger {
         id,
         project: journal::project_id(ctx),
+        root: Some(display(&ctx.project_root())),
         profile: profile::current(ctx)?,
         kind: args.kind.clone(),
         mode,
@@ -472,7 +473,7 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
 }
 
 /// The journal a search's word goes to and the run's first line there, found before the step is
-/// saved: a run of another profile is refused with its ledger as it was.
+/// saved: a run that this journal does not take is refused with its ledger as it was.
 fn word_for(
     ctx: &Ctx,
     led: &Ledger,
@@ -482,7 +483,7 @@ fn word_for(
         return Ok(None);
     };
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
-    let first = led.first_line(ctx, &memory.profile, None)?;
+    let first = led.first_line(ctx, &memory, None)?;
     Ok(Some((Journal::open(ctx, &memory)?, first, word)))
 }
 

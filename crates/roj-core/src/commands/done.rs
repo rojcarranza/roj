@@ -40,8 +40,14 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
     // A plan that only used a page of the wiki loaded no skill, so its ledger is all there is
     // of it so far, and the word about the wiki is worth a line. Another profile's plan gives
     // none, so its run counts as one this journal does not know.
-    let first = match (wiki, find_ledger(ctx, &args.run)?) {
-        (Some(_), Some(led)) => led.first_line(ctx, &memory.profile, None).ok(),
+    let planned = find_ledger(ctx, &args.run)?;
+    // Also where the journal already has a line of the run, which an older Roj let in: the next
+    // one would repeat its words and add the note's.
+    if let Some(led) = &planned {
+        led.ensure_not_shared_elsewhere(ctx, &memory)?;
+    }
+    let first = match (wiki, &planned) {
+        (Some(_), Some(led)) => led.first_line(ctx, &memory, None).ok(),
         _ => None,
     };
     if first.is_none() && !journal.has_own_run(&args.run)? {
