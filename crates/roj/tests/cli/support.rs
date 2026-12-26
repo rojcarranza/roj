@@ -225,6 +225,46 @@ pub fn ssh_to_this_machine(base: &Path) -> String {
     format!("sh '{}'", path_arg(&base.join("ssh.sh")))
 }
 
+/// The server's side of Git for every fetch from a remote named `origin`. It counts its starts
+/// and refuses after ten, so a fetch that starts itself again ends on any version of Git.
+pub struct CountedServer {
+    starts: PathBuf,
+    script: PathBuf,
+}
+
+impl CountedServer {
+    pub fn new(base: &Path) -> CountedServer {
+        let starts = base.join("server-starts");
+        write(
+            base,
+            "server.sh",
+            &format!(
+                "echo start >> '{0}'\n[ $(wc -l < '{0}') -le 10 ] || exit 1\nexec git upload-pack \"$@\"\n",
+                path_arg(&starts)
+            ),
+        );
+        CountedServer {
+            starts,
+            script: base.join("server.sh"),
+        }
+    }
+
+    pub fn settings(&self) -> [(&'static str, String); 3] {
+        [
+            ("GIT_CONFIG_COUNT", "1".into()),
+            ("GIT_CONFIG_KEY_0", "remote.origin.uploadpack".into()),
+            (
+                "GIT_CONFIG_VALUE_0",
+                format!("sh '{}'", path_arg(&self.script)),
+            ),
+        ]
+    }
+
+    pub fn starts(&self) -> usize {
+        std::fs::read_to_string(&self.starts).map_or(0, |s| s.lines().count())
+    }
+}
+
 pub fn head(dir: &Path) -> String {
     git(dir, &["rev-parse", "HEAD"])
 }

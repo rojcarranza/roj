@@ -426,17 +426,22 @@ fn outdated_counts_commits_files_and_edits_and_changes_nothing() {
 }
 
 /// Registers `address(clone)` for a `--depth 1` clone that then pulls one commit; `roj outdated`
-/// must count that commit and `roj update` take it.
-fn a_shallow_clone_that_pulls_is_outdated_and_updates(address: fn(&Path) -> String) {
+/// must count that commit in one fetch and `roj update` take it. `ssh_variant` is Git's name for the
+/// kind of ssh program: `simple` cannot ask the server for protocol 2, so it answers in protocol 0.
+fn a_shallow_clone_that_pulls_is_outdated_and_updates(
+    address: fn(&Path) -> String,
+    ssh_variant: &str,
+) {
     let h = Home::new();
     let ssh = ssh_to_this_machine(h.dir.path());
-    // Git's partial fetch from a shallow repository starts itself without end. With lazy
-    // fetching off it fails instead, so a regression fails this test and not the computer.
+    let server = CountedServer::new(h.dir.path());
     let run = |args: &[&str]| {
         ok_json(
             h.roj()
-                .env("GIT_NO_LAZY_FETCH", "1")
+                .envs(server.settings())
+                .env_remove("GIT_NO_LAZY_FETCH")
                 .env("GIT_SSH_COMMAND", &ssh)
+                .env("GIT_SSH_VARIANT", ssh_variant)
                 .args(args),
         )
     };
@@ -450,6 +455,7 @@ fn a_shallow_clone_that_pulls_is_outdated_and_updates(address: fn(&Path) -> Stri
     git(&clone, &["pull", "-q", "--ff-only"]);
 
     let out = run(&["outdated"]);
+    assert_eq!(server.starts(), 1, "the fetch started itself again: {out}");
     assert_eq!(out["outdated"][0]["upstream"], moved.as_str(), "{out}");
     assert_eq!(out["outdated"][0]["behind"], 1, "{out}");
     run(&["update"]);
@@ -463,21 +469,30 @@ fn a_shallow_clone_that_pulls_is_outdated_and_updates(address: fn(&Path) -> Stri
 /// pulls after `roj add` are counted and taken.
 #[test]
 fn a_local_shallow_clone_that_pulled_a_change_is_outdated_and_updates() {
-    a_shallow_clone_that_pulls_is_outdated_and_updates(path_arg);
+    a_shallow_clone_that_pulls_is_outdated_and_updates(path_arg, "ssh");
 }
 
 /// Source: `roj outdated` never ended on a `--depth 1` clone registered by its `file://` address.
 #[test]
 fn a_shallow_clone_registered_by_file_address_is_outdated_and_updates() {
-    a_shallow_clone_that_pulls_is_outdated_and_updates(file_url);
+    a_shallow_clone_that_pulls_is_outdated_and_updates(file_url, "ssh");
+}
+
+fn ssh_address(clone: &Path) -> String {
+    format!("git@server.test:{}", path_arg(clone))
 }
 
 /// Source: `roj outdated` never ended on a `--depth 1` clone that a server hands out over ssh.
 #[test]
 fn a_shallow_clone_served_over_ssh_is_outdated_and_updates() {
-    a_shallow_clone_that_pulls_is_outdated_and_updates(|clone| {
-        format!("git@server.test:{}", path_arg(clone))
-    });
+    a_shallow_clone_that_pulls_is_outdated_and_updates(ssh_address, "ssh");
+}
+
+/// Source: `roj outdated` still never ended when that server answered in Git's protocol 0, as an
+/// ssh server that does not accept `GIT_PROTOCOL` does.
+#[test]
+fn a_shallow_clone_served_over_ssh_in_protocol_0_is_outdated_and_updates() {
+    a_shallow_clone_that_pulls_is_outdated_and_updates(ssh_address, "simple");
 }
 
 /// Source: tech spec `roj outdated`, whose `upstream` is the commit `roj update` would
