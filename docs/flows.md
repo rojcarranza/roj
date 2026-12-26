@@ -1,7 +1,6 @@
 # Roj flows
 
 Written 11 December 2026 for the go signal.
-Nothing is built.
 Output shown is a sample to show the shape; projects and counts are invented.
 [tech-spec.md](tech-spec.md) fixes exact keys and wording.
 

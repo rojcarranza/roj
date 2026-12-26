@@ -1,7 +1,6 @@
 # Roj product requirements
 
 Written 11 December 2026 for the go signal.
-Nothing is built.
 Merging these documents is the go signal for the build.
 
 Roj is one orchestrator skill, `/roj`, over one Rust program, `roj`, that calls no model.
@@ -489,8 +488,8 @@ Sources: N18, RU3.
 ### DST-6 Open source
 Roj's repository is public under the MIT licence.
 Its documents and code name no private repository, machine or employer.
-Acceptance: a gate check searches the repository for a list of forbidden names kept outside the repository.
-Piece 3 (the gate starts there); this change was checked by hand against the same list.
+Acceptance: review of each change refuses such a name; no gate check searches for one.
+Piece 3.
 Sources: N18, RU3, C1.
 
 ### DST-7 Tests state their intent
@@ -661,6 +660,8 @@ Decision 2, where memory lives, was answered by N19.
 ## 7. Delivery pieces
 
 The build is separate pieces, because each ends in something that can be checked alone and the go signal sits between the documents and any code.
+Pieces 1 to 20 are merged, and pieces 21 to 24 are open.
+Pieces 9 and 12 merged with checks still owed, which piece 23 holds.
 
 | Piece | Outcome | Needs |
 |---|---|---|
@@ -683,9 +684,15 @@ The build is separate pieces, because each ends in something that can be checked
 | 16 | `roj add --adopt`: register an existing folder of skill files, recorded as edited against the nearest stored copy | Piece 10 |
 | 17 | The 1.1 release | Pieces 13 to 16 and 18 |
 | 18 | One-line install: `roj init` sets a computer up in one run (starter pack, host skill files, doctor) and the documented install is one pasted line that ends with it | Piece 15 |
+| 19 | Fixes after 1.1: safe handling of bad input, unsafe text and a closed pipe; stricter `roj forget --before` dates; saves flushed to disk; the voice model fetched from a fixed commit; no resending of what `/firstmate` sent; the gate's macOS job only on `main`, with a Mac run before each merge | Piece 17 |
+| 20 | Named skills and followed sources: `/roj` runs a skill you name, and `roj add --follow` keeps a source current ([ADR-0045](adr/0045-follow-and-run-named-skills.md)) | Piece 19 |
+| 21 | The 1.2 release, and the author's computers set up with it | Piece 20; the author's click to publish |
+| 22 | Small fixes: `roj plan step` names the plan-writing skill, the printed commands that add a source again work as printed, and `roj add` takes a shallow local clone or says why not | Piece 20 |
+| 23 | Checks still owed: the hosts marked untested (piece 9), and the voice listener in a real room (piece 12, [#98](https://github.com/rojcarranza/roj/issues/98)) | Pieces 9 and 12; a sign-in for each host |
+| 24 | Upkeep: the checks no longer fail only because GitHub has no Mac, and the installer's `env.sh` path fix is adopted ([#92](https://github.com/rojcarranza/roj/issues/92)) | A `cargo-dist` release with the fix, for #92 |
 
 ## 8. Open items
 
 - The exact wording of command output is fixed in the tech spec and then by tests.
-- Whether VS Code lists `/roj` twice when the skill sits in two folders, JetBrains Copilot's folders and Claude Desktop's chat tab with a local MCP server are untested; piece 9 tests each.
-- Whether a managed Windows computer accepts an unsigned Roj file is known only at the move in piece 10.
+- Whether VS Code lists `/roj` twice when the skill sits in two folders, JetBrains Copilot's folders and Claude Desktop's chat tab with a local MCP server were not tested when piece 9 merged; piece 23 tests each.
+- Whether a managed Windows computer accepts an unsigned Roj file is not known: no work computer is used for a test, so it is first known at the first install on one.

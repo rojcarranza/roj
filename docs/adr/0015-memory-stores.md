@@ -18,7 +18,7 @@ Local only; a hosted service; one shared file merged by Git.
 ## Consequences
 
 A project store shares needs with everyone who reads the repository.
-Two machines syncing one journal is designed, not built.
+Two machines syncing one journal is built: each writes only its own shard, and an end-to-end test syncs two scratch homes through one repository.
 Sync carries the journal and the notes; it does not sync `roj.toml`.
 
 ## Traces to

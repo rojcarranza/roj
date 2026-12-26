@@ -1,7 +1,6 @@
 # Roj architecture
 
 Written 11 December 2026 for the go signal.
-Nothing is built.
 
 This document says what the parts of Roj are, how they fit, and where each decision lives.
 It is the "how the parts fit" document.

@@ -1,8 +1,8 @@
 # The Windows 11 test machine
 
 Written with the engine core, piece 3.
-The recipe below is the plan; it has not been run yet, and the first run fixes whatever it gets wrong.
-Nothing is downloaded until the owner gives their click on the card that asks for it.
+The test machine exists, with its `clean` snapshot, and Roj's tests and live checks have passed on it in Git Bash and in WSL Ubuntu.
+The recipe below is how to make it again.
 
 ## Why
 
