@@ -1436,7 +1436,9 @@ The parts are joined with `&&`, but the installer's own status is that of `sh` a
 Its GitHub address is redirected to an empty folder, so the run needs no network beyond the local files; the collections are then left out, and it checks that `roj` was found in the same shell, that `roj init` wrote the skill and crew file and ran doctor, and that the exit code was `1` for that reason alone.
 In Git Bash the installer sees the MINGW or MSYS shell and downloads the Windows file `roj.exe`; in WSL Ubuntu it downloads the Linux file.
 It needs `curl` and `tar`; the Windows file is a `tar.gz` because Git Bash ships `tar` but not always `unzip`.
-There is no PowerShell installer; `dist` can add one with one setting if other Windows users ask. `cargo install roj` builds from source for anyone with Rust; on Windows outside WSL that needs Microsoft's C++ build tools, so it is not promoted as an install route.
+There is no PowerShell installer; `dist` can add one with one setting if other Windows users ask.
+No `roj` crate is on crates.io, so `cargo install roj` finds nothing.
+With Rust 1.95 or newer, `cargo install --git https://github.com/rojcarranza/roj --locked roj` builds the `main` branch from source, which can be ahead of the latest release; on Windows outside WSL that needs Microsoft's C++ build tools, so it is not promoted as an install route.
 
 Install Roj where the editor runs.
 Roj in WSL serves only projects opened in WSL; Roj in Git Bash serves Windows projects.
