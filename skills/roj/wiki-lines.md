@@ -29,7 +29,7 @@ For each page write:
 At most 45 words a page in all. Prefer words the page does not use.
 Use only what the page is about: no guess at a cause it does not name.
 Never write a link, an address, a password, a key, a token or a person's name, even when the page has one.
-A page that would help with no problem, such as a list of lunch menus, gets empty `phrases` and `words`, so nobody is asked about it again.
+A page that would help with no problem, such as a list of lunch menus, gets empty lists, `[]`, for both `phrases` and `words`, so nobody is asked about it again.
 
 ## 3. Hand them in
 
@@ -48,6 +48,6 @@ A page that changed meanwhile comes back in the next round.
 
 ## 4. Go on until none is left
 
-Repeat from `roj wiki lines next` until it says that every page has its search line. Everything is kept after each round, so you may stop at any time and go on another day.
+Repeat with the command its `next:` line gives, which names the same wiki, until it gives none: every page has its search line then. Everything is kept after each round, so you may stop at any time and go on another day.
 Then tell the user how many lines were kept, how many were refused and why, and what the `secrets:` part said: with gitleaks installed, Roj looked for secrets in every line; without it, only you did.
 Put no page's title or text in a note, a ledger or a run.

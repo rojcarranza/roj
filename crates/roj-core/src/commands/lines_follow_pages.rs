@@ -24,13 +24,17 @@ enum Event {
     Rename(usize),
     /// The file is there and no longer text.
     Garble(usize),
+    /// The folder of the second page lists its files and tells nothing about them, until
+    /// something happens to that page.
+    #[cfg(unix)]
+    Hide,
     /// The AI hands in a line for every page `next` shows.
     Save,
     /// The AI hands in what it was shown at the start.
     SaveLate,
 }
 
-const EVENTS: [Event; 10] = [
+const EVENTS: &[Event] = &[
     Event::Write(0),
     Event::Write(1),
     Event::Delete(0),
@@ -39,6 +43,8 @@ const EVENTS: [Event; 10] = [
     Event::Rename(1),
     Event::Garble(0),
     Event::Garble(1),
+    #[cfg(unix)]
+    Event::Hide,
     Event::Save,
     Event::SaveLate,
 ];
@@ -57,6 +63,7 @@ struct Wiki {
     lines: PathBuf,
     late: String,
     pages: BTreeMap<&'static str, Expected>,
+    hidden: bool,
     written: usize,
 }
 
@@ -90,6 +97,7 @@ impl Wiki {
             lines,
             late: String::new(),
             pages: BTreeMap::new(),
+            hidden: false,
             written: 0,
         };
         wiki.write(0);
@@ -109,13 +117,14 @@ impl Wiki {
     /// written for.
     fn answer(&self) -> String {
         let args = WikiLinesNextArgs {
-            wiki: None,
+            wiki: Some("notes".into()),
             yes: true,
         };
         let mut all = String::new();
         for page in wiki_lines_next(&self.ctx, &args).unwrap().show {
             let said = page.text.split_whitespace().nth(3).unwrap().to_string();
-            let line = json!({"page": page.page, "version": page.version, "words": [said]});
+            let line =
+                json!({"page": page.page, "version": page.version, "phrases": [], "words": [said]});
             all.extend([line.to_string(), "\n".into()]);
         }
         all
@@ -130,6 +139,9 @@ impl Wiki {
             let id = line["page"].as_str().unwrap().split_once(':').unwrap().1;
             let said = line["words"][0].as_str().unwrap();
             let now = format!("# Login\n\nAnswers {said} after a reset.\n");
+            if self.hidden && id == PAGES[1] {
+                continue;
+            }
             if let Some(page) = self.pages.get_mut(id).filter(|p| p.text == Some(now)) {
                 page.line = Some(said.to_string());
                 expected += 1;
@@ -138,8 +150,25 @@ impl Wiki {
         assert_eq!(saved, expected);
     }
 
+    #[cfg(unix)]
+    fn hide(&mut self, hidden: bool) {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if hidden { 0o600 } else { 0o700 };
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(self.folder.join("ops"), mode).unwrap();
+        self.hidden = hidden;
+    }
+
+    #[cfg(not(unix))]
+    fn hide(&mut self, _: bool) {}
+
     fn happen(&mut self, event: Event) {
+        if let Event::Write(1) | Event::Delete(1) | Event::Garble(1) | Event::Rename(_) = event {
+            self.hide(false);
+        }
         match event {
+            #[cfg(unix)]
+            Event::Hide => self.hide(true),
             Event::Write(n) => self.write(n),
             Event::Delete(n) => {
                 let _ = std::fs::remove_file(self.folder.join(PAGES[n]));
@@ -178,15 +207,16 @@ impl Wiki {
     }
 }
 
-/// Every one of the 1,000 orders of three of the ten events, for an own folder and for a copy.
+/// Every order of three of the events, 1,331 of eleven (1,000 on Windows, which has no `Hide`), for an own folder and for a copy.
 /// After each event the profile is searched, as `/roj` does, and the file holds exactly the
 /// lines a person expects.
 #[test]
 fn a_line_stays_with_its_page_and_leaves_with_it_in_every_order_of_events() {
-    let all = EVENTS.len().pow(3);
+    let kinds = EVENTS.len();
+    let all = kinds.pow(3);
     let check = |copy: bool, part: usize| {
         for n in (0..all).filter(|n| n % 4 == part) {
-            let order = [n / 100, n / 10 % 10, n % 10].map(|e| EVENTS[e]);
+            let order = [n / kinds / kinds, n / kinds % kinds, n % kinds].map(|e| EVENTS[e]);
             let tmp = tempfile::tempdir().unwrap();
             let mut wiki = Wiki::new(tmp.path(), copy);
             for event in order {
@@ -208,6 +238,8 @@ fn a_line_stays_with_its_page_and_leaves_with_it_in_every_order_of_events() {
                     "{order:?}, at {event:?}, copy: {copy}"
                 );
             }
+            // So the scratch folder can be deleted.
+            wiki.hide(false);
         }
     };
     std::thread::scope(|s| {

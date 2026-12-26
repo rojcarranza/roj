@@ -3,7 +3,6 @@
 
 use crate::cut::{cut, front};
 use crate::index::Index;
-use crate::read::tokens;
 use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
@@ -37,10 +36,8 @@ pub struct Line {
     /// The [`version`](crate::Page::version) of the page it was written for.
     pub version: String,
     /// What a person would type or see when the page would help them.
-    #[serde(default)]
     pub phrases: Vec<String>,
     /// Other words for the same thing.
-    #[serde(default)]
     pub words: Vec<String>,
 }
 
@@ -190,12 +187,5 @@ pub fn opening(page: &str) -> Opening {
             .take(START)
             .collect(),
         headings,
-    }
-}
-
-impl Opening {
-    /// About how many tokens it costs to read.
-    pub fn tokens(&self) -> usize {
-        tokens(&self.text) + tokens(&self.headings.join("; "))
     }
 }

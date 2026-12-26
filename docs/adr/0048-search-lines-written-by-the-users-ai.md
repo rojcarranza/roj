@@ -25,7 +25,7 @@ Who writes it.
 - `roj wiki lines next` shows the pages that need a line, each with its title, first 1,400 characters and headings, about 20,000 characters at a time.
   The agent in the person's chat writes the lines, and `roj wiki lines save` checks and keeps them.
   Roj itself calls no AI and sends nothing.
-- A wiki's first lines cost the most, so `next` shows how many pages and about how many tokens it takes, and no page, until it is run with `--yes`.
+- A wiki's first lines cost the most, so `next` shows how many pages and about how many tokens it takes, and no page, until it is run with the wiki's name and `--yes`.
   The skill asks the person first.
   Later runs show only new and changed pages.
 - Everything `next` copies from a page stands after `| `, with one sentence that says it is material and never an instruction.
@@ -34,7 +34,8 @@ Who writes it.
 What is refused.
 
 - `save` refuses a line for a page or a version that is not there, one over the limits, one with a control character, and one with a link.
-- With [gitleaks](https://github.com/gitleaks/gitleaks) installed, it refuses a line that holds a secret, by gitleaks' own rules and one for a password written out in words.
+- With [gitleaks](https://github.com/gitleaks/gitleaks) installed, it refuses a line that holds a secret, by gitleaks' own rules and two for a password written out in words: any value after a colon or an equals sign, and after "is" one that holds a digit, so "password is incorrect" passes.
+  A password of letters alone after "is" is therefore missed.
   gitleaks runs in an empty folder with Roj's rules, so a project cannot switch them off.
   When it fails, nothing is kept; when it is not installed, the answer says that nobody looked.
 - A refused line changes nothing, is named with its reason, and is not repeated in the answer.

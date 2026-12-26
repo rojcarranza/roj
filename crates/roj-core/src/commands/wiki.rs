@@ -1,5 +1,6 @@
 //! `roj wiki add`, `update`, `list`, `remove`, `search` and `read` (tech spec, `roj wiki`;
 //! ADR-0047). A wiki is a folder the person owns: Roj reads it and never writes in it.
+//! Only a copy of a Confluence space holds a file of Roj's, its search lines (ADR-0048).
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};

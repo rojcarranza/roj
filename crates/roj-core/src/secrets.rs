@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const PROGRAM: &str = "gitleaks";
-/// Its own rules, and one for a password written out in words, which they miss.
+/// Its own rules, and two for a password written out in words, which they miss.
 const RULES: &str = include_str!("gitleaks.toml");
 /// Its exit code for a finding. Its own default is 1, which it also gives when it cannot run.
 const FOUND: i32 = 77;

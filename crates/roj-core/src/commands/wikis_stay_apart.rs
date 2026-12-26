@@ -78,7 +78,7 @@ fn a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it() {
         let text = format!("# {}\n\n{NEED}\n", title(file, profile, name));
         std::fs::write(folder.join("login.md"), text).unwrap();
         // The search line of each profile's page has a word that no page has.
-        let line = serde_json::json!({"page": "login.md", "version": "", "words": [word(profile)]});
+        let line = serde_json::json!({"page": "login.md", "version": "", "phrases": [], "words": [word(profile)]});
         let lines = if *name == COPY {
             folder.join("search-lines.jsonl")
         } else {

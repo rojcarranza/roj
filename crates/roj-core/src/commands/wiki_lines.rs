@@ -34,6 +34,12 @@ pub struct WikiLinesNextArgs {
 /// The next pages that need a search line, with what the agent needs to write it. For a wiki that
 /// has none yet it shows only what writing them costs, until the person said yes.
 pub fn wiki_lines_next(ctx: &Ctx, args: &WikiLinesNextArgs) -> Result<WikiLinesNextResult> {
+    if args.yes && args.wiki.is_none() {
+        // A yes is for the wiki whose numbers the person saw.
+        return Err(
+            Error::new(Kind::Usage, "--yes needs the wiki it is for").next("roj wiki lines next")
+        );
+    }
     let profile = profile::current(ctx)?;
     let wikis = match &args.wiki {
         Some(name) => vec![named(ctx, &profile, name)?],
@@ -296,8 +302,13 @@ pub fn wiki_lines_save(ctx: &Ctx, text: &str) -> Result<WikiLinesSaveResult> {
             });
         }
     }
+    // One whose every line was refused still says how many it needs.
+    for (wiki, _) in refused.iter().filter_map(|r| r.page.split_once(':')) {
+        by_wiki.entry(wiki.to_string()).or_default();
+    }
     let mut saved = 0;
     let mut due = 0;
+    let mut wikis_due = Vec::new();
     let mut problems = Vec::new();
     for (name, lines) in by_wiki {
         let pages: Vec<String> = lines.iter().map(|l| format!("{name}:{}", l.page)).collect();
@@ -305,6 +316,9 @@ pub fn wiki_lines_save(ctx: &Ctx, text: &str) -> Result<WikiLinesSaveResult> {
             Ok(kept) => {
                 saved += kept.saved;
                 due += kept.opened.lines_due();
+                if kept.opened.lines_due() > 0 {
+                    wikis_due.push(name);
+                }
                 problems.extend(kept.opened.lines_problem);
                 refused.extend(kept.refused);
             }
@@ -319,6 +333,7 @@ pub fn wiki_lines_save(ctx: &Ctx, text: &str) -> Result<WikiLinesSaveResult> {
         saved,
         refused,
         due,
+        wikis_due,
         looked_for_secrets: scanner.is_some(),
         problems,
     })
@@ -334,8 +349,8 @@ fn save_in(ctx: &Ctx, profile: &str, name: &str, lines: Vec<Line>) -> Result<Kep
     let _lock = search_lines::lock(ctx)?;
     let wiki: Wiki = named(ctx, profile, name)?;
     // Lines that cannot be read are not written over.
-    search_lines::read(ctx, profile, &wiki)?;
-    let mut opened = wiki::read_in(ctx, profile, &wiki, false)?;
+    let kept = search_lines::read(ctx, profile, &wiki)?;
+    let mut opened = wiki::read_in(ctx, profile, &wiki, false, Ok(kept))?;
     let mut refused = Vec::new();
     let mut saved = BTreeSet::new();
     for line in lines {
@@ -364,6 +379,8 @@ pub struct WikiLinesSaveResult {
     pub refused: Vec<RefusedLine>,
     /// How many pages of the same wikis still need a line.
     pub due: usize,
+    /// Those that do.
+    pub wikis_due: Vec<String>,
     /// False when gitleaks is not installed.
     pub looked_for_secrets: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -440,7 +457,8 @@ impl Report for WikiLinesSaveResult {
     }
 
     fn next(&self) -> Option<String> {
-        (self.due > 0).then(|| "roj wiki lines next".into())
+        let first = self.wikis_due.first()?;
+        Some(format!("roj wiki lines next {first}"))
     }
 
     fn exit(&self) -> u8 {

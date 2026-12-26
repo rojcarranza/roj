@@ -1120,7 +1120,7 @@ next: show the plan and wait for a yes
 `roj wiki add <name> --folder <folder>` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
 
 A wiki is a folder of Markdown files that the current profile names (ADR-0047).
-Roj reads the folder and never writes in it.
+Roj reads the folder and never writes in it; only a copy of a Confluence space, whose table has a `space`, holds a file of Roj's, `search-lines.jsonl` (ADR-0048).
 
 **Inputs.**
 `--folder` names an existing folder; it is saved as a whole path.
@@ -1128,7 +1128,7 @@ Roj reads the folder and never writes in it.
 `read` takes a page as `search` prints it, with sections counted from 1.
 `lines save` takes JSON lines on standard input, at most 1 MiB, one object for each page: `page` and `version` as `lines next` gives them, `phrases` and `words`.
 **Output.**
-`add` reads the pages and saves the setting: how many pages and sections, and each Markdown file left out with the reason (a link, over 2 MB, not UTF-8).
+`add` reads the pages and saves the setting: how many pages, sections and search lines, and each Markdown file left out with the reason (a link, over 2 MB, not UTF-8).
 Folders that start with a dot and `node_modules` are not looked into.
 Every other command first reads what changed in the folder, by each file's size and time; `update` reads every page again and says what was added, changed and removed.
 `remove` takes the setting, the index and the search lines kept beside it, and leaves the folder.
@@ -1140,9 +1140,9 @@ Without that, `changed` is the day of the file's last commit, or of the file whe
 **Search lines** (ADR-0048).
 `lines next` takes the named wiki, or the profile's first that needs lines, and gives `pages`, `due` (no line, or one for an older version), `changed` (how many of those have an older one) and `tokens`, about what reading and writing all of them takes.
 `show` holds the next of them, up to about 20,000 characters: `page`, `version`, `title`, `headings` (at most 300 characters) and `text`, the first 1,400 characters without front matter.
-For a wiki with no line yet, `asks_first` is true and `show` is empty until it runs with `--yes`.
-`lines save` keeps each good line and answers with `saved`, `refused` (page and reason, never the words), `due` and `looked_for_secrets`, false when gitleaks is not installed.
-It refuses an entry that is not such an object, a page or version that is not there, more than 4 phrases, 8 other words, 45 words or 600 characters, a control character, a link, and what gitleaks finds.
+For a wiki with no line yet, `asks_first` is true and `show` is empty until it runs with its name and `--yes`; `--yes` without a name is a `usage` error.
+`lines save` keeps each good line and answers with `saved`, `refused` (page and reason, never the words), `due`, `wikis_due` (the wikis that need more) and `looked_for_secrets`, false when gitleaks is not installed.
+It refuses an entry that is not an object with all four keys, a page or version that is not there, more than 4 phrases, 8 other words, 45 words or 600 characters, a control character, a link, and what gitleaks finds.
 Every command that reads the folder drops the lines of pages that left; the line of a page that cannot be read for now stays.
 **Failures.**
 `usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder); `parse`; `io` (also when gitleaks is installed and fails, and then no line is kept).
@@ -1170,7 +1170,7 @@ next: write a line for each page shown, as wiki-lines.md beside the skill says, 
 ```text
 saved: 1  refused: 1  still needed: 1  secrets: checked with gitleaks
   refused notes:ops/keys.md: it holds a link
-next: roj wiki lines next
+next: roj wiki lines next notes
 ```
 
 ### `roj mcp`

@@ -70,13 +70,15 @@ pub(crate) struct Opened {
 /// Brings a wiki's index up to date and keeps it. With `again` every page is read, else those
 /// that changed. A page that left takes its search line along.
 pub(crate) fn open(ctx: &Ctx, profile: &str, wiki: &Wiki, again: bool) -> Result<Opened> {
-    let opened = read_in(ctx, profile, wiki, again)?;
+    let lines = search_lines::read(ctx, profile, wiki);
+    let opened = read_in(ctx, profile, wiki, again, lines)?;
     if opened.lines_gone == 0 {
         return Ok(opened);
     }
     let dropped = search_lines::lock(ctx).and_then(|_lock| {
         // Read again under the lock: another command may have saved lines since.
-        let opened = read_in(ctx, profile, wiki, false)?;
+        let lines = search_lines::read(ctx, profile, wiki)?;
+        let opened = read_in(ctx, profile, wiki, false, Ok(lines))?;
         search_lines::write(ctx, profile, &opened)?;
         Ok(opened)
     });
@@ -96,8 +98,16 @@ pub(crate) fn open(ctx: &Ctx, profile: &str, wiki: &Wiki, again: bool) -> Result
     })
 }
 
-/// The same without dropping lines, for a caller that holds their lock.
-pub(crate) fn read_in(ctx: &Ctx, profile: &str, wiki: &Wiki, again: bool) -> Result<Opened> {
+/// The same without dropping lines, for a caller that holds their lock. `lines` is the file of
+/// them, read before the folder is looked at, so a line saved for a page made just now is not
+/// taken for one whose page left. A caller that writes them stops when they could not be read.
+pub(crate) fn read_in(
+    ctx: &Ctx,
+    profile: &str,
+    wiki: &Wiki,
+    again: bool,
+    lines: Result<String>,
+) -> Result<Opened> {
     let folder = Path::new(&wiki.folder);
     let failed = |why: String| {
         Error::new(
@@ -122,9 +132,6 @@ pub(crate) fn read_in(ctx: &Ctx, profile: &str, wiki: &Wiki, again: bool) -> Res
         .flatten()
         .unwrap_or_default();
     let mut index = Index::from_text(&kept, &wiki.folder);
-    // Before the folder is looked at, so a line saved for a page made just now is not taken for
-    // one whose page left.
-    let lines = search_lines::read(ctx, profile, wiki);
     let changes = roj_wiki::refresh(&mut index, folder, again)
         .map_err(|e| failed(format!("{}: {}", wiki.folder, e.source)))?;
     let not_kept = if changes.worth_keeping || kept.is_empty() {
@@ -141,12 +148,7 @@ pub(crate) fn read_in(ctx: &Ctx, profile: &str, wiki: &Wiki, again: bool) -> Res
     let lines_problem = match lines {
         Ok(text) => {
             let unplaced = index.put_lines(&text);
-            let skipped = |line: &Line| {
-                changes.skipped.iter().any(|s| {
-                    let rest = line.page.strip_prefix(&s.id);
-                    rest.is_some_and(|r| r.is_empty() || r.starts_with('/'))
-                })
-            };
+            let skipped = |line: &Line| changes.skipped.iter().any(|s| s.holds(&line.page));
             let (waiting, gone): (Vec<Line>, Vec<Line>) =
                 unplaced.gone.into_iter().partition(skipped);
             (lines_waiting, lines_gone) = (waiting, gone.len());

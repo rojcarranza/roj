@@ -457,7 +457,7 @@ flowchart TD
     ask["You ask for search lines, or say yes to an offer"] --> next["roj wiki lines next"]
     next -- "the first lines of a wiki" --> yes{"So many pages, about so many tokens: go on?"}
     yes -- "yes" --> show
-    next -- "new and changed pages only" --> show["Shows the start of up to about 20 pages"]
+    next -- "new and changed pages only" --> show["Shows the start of the next pages, about 20,000 characters"]
     show --> write["The AI writes one line a page"]
     write --> save["roj wiki lines save checks each line"]
     save -- "a link, a secret, an unknown page" --> refused["Refused with the reason; the page still needs a line"]
