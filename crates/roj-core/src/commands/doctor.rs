@@ -168,6 +168,35 @@ fn lookup_warnings(ctx: &Ctx, tools: &[ToolInfo]) -> Result<Vec<(String, Option<
     Ok(out)
 }
 
+/// Wikis whose folder is gone, and a project's own, which are not read.
+fn wiki_warnings(ctx: &Ctx) -> Result<Vec<(String, Option<String>)>> {
+    let mut out = Vec::new();
+    for scope in ctx.scopes() {
+        let manifest = Manifest::load(&scope.manifest)?;
+        for profile in manifest.wiki_profiles() {
+            for w in manifest.wikis(&profile) {
+                let label = format!("[profiles.{profile}.wikis.{}]", w.name);
+                let folder = std::path::Path::new(&w.folder);
+                if scope.kind == ScopeKind::Project {
+                    out.push((
+                        format!(
+                            "{label} in {} is ignored: only the computer's own roj.toml names a wiki",
+                            display(&scope.manifest)
+                        ),
+                        None,
+                    ));
+                } else if !folder.is_absolute() || !folder.is_dir() {
+                    out.push((
+                        format!("{label} {} is not a folder on this computer", w.folder),
+                        Some(format!("roj wiki remove {} --profile {profile}", w.name)),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Tools that cannot start, jobs with several candidates and no preference, and preferences
 /// that name a skill not registered here. The way out is the first open job's preference
 /// when a job is open, as the tech spec's doctor example shows, else the first problem's.
@@ -175,7 +204,10 @@ fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Optio
     let mut warnings = Vec::new();
     let mut next: Option<String> = None;
     let tools = tool::all_tools(ctx)?;
-    for (warning, way_out) in lookup_warnings(ctx, &tools)? {
+    let settings = lookup_warnings(ctx, &tools)?
+        .into_iter()
+        .chain(wiki_warnings(ctx)?);
+    for (warning, way_out) in settings {
         warnings.push(warning);
         next = next.or(way_out);
     }

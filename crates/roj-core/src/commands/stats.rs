@@ -9,8 +9,9 @@ use crate::output::Report;
 use crate::profile;
 use crate::registry::{Ctx, skills_in};
 use crate::tool;
-use crate::usage::{self, Lookups, Use};
+use crate::usage::{self, Lookups, Use, WikiUses};
 use crate::view::{Cell, Mark, Row, View, friendly_date, plural};
+use crate::wiki;
 use serde::Serialize;
 
 /// The window the spec names: a skill unused for this many days is unused.
@@ -49,6 +50,9 @@ pub struct StatsResult {
     /// How the searches for a known fix ended, once this profile has a lookup or a count.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lookup: Option<Lookups>,
+    /// The same for the person's own wikis, searched on this computer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wiki: Option<WikiUses>,
 }
 
 pub fn stats(ctx: &Ctx, args: &StatsArgs) -> Result<StatsResult> {
@@ -98,7 +102,10 @@ pub fn stats(ctx: &Ctx, args: &StatsArgs) -> Result<StatsResult> {
     unused.sort_by(|a, b| a.name.cmp(&b.name));
     let counted = usage.lookups != Lookups::default();
     let lookup = (counted || lookup::of_profile(ctx, &profile)?.is_some()).then_some(usage.lookups);
+    let has_wiki =
+        usage.wiki != WikiUses::default() || !wiki::of_profile(ctx, &profile)?.is_empty();
     Ok(StatsResult {
+        wiki: has_wiki.then_some(usage.wiki),
         lookup,
         profile,
         used,
@@ -228,6 +235,12 @@ impl Report for StatsResult {
                 ("Skipped", l.skipped.to_string()),
             ]);
         }
+        if let Some(w) = &self.wiki {
+            v.section("Your own wiki").pairs(vec![
+                ("A page fitted", w.hit.to_string()),
+                ("None did", w.miss.to_string()),
+            ]);
+        }
     }
 
     fn lines(&self) -> Vec<String> {
@@ -262,6 +275,9 @@ impl Report for StatsResult {
                 "lookup: hit {} miss {} skipped {}",
                 l.hit, l.miss, l.skipped
             ));
+        }
+        if let Some(w) = &self.wiki {
+            lines.push(format!("wiki: hit {} miss {}", w.hit, w.miss));
         }
         lines
     }

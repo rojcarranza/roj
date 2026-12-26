@@ -31,6 +31,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --locked
+      # The README's example of the library; nextest runs no examples.
+      - run: cargo test --doc -p roj-wiki --locked
       - name: Every test file names its intent
         run: scripts/check-intent.sh
         shell: bash

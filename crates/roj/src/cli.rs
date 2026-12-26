@@ -103,6 +103,7 @@ History and notes
   advise    Your notes on a question, then Kun's
   sync      Share history through a private repo
   forget    Delete journal lines
+  wiki      Search your own Markdown files
 
 Setting up
   init      Set this computer up in one go

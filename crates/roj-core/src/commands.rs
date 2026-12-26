@@ -30,6 +30,7 @@ pub(crate) mod tool;
 pub(crate) mod r#try;
 pub(crate) mod update;
 pub(crate) mod version;
+pub(crate) mod wiki;
 
 #[cfg(test)]
 mod known_fix_waits;
@@ -37,3 +38,5 @@ mod known_fix_waits;
 mod named_is_the_plan;
 #[cfg(test)]
 mod questions_hold_no_lock;
+#[cfg(test)]
+mod wikis_stay_apart;

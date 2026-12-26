@@ -44,6 +44,9 @@ pub(crate) struct Line {
     /// How the search for a known fix ended; one word, never what the wiki said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lookup: Option<Verdict>,
+    /// Whether a page of the person's own wiki fitted; one word, never which page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wiki: Option<Verdict>,
     /// The words given to `roj done --note`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -516,6 +519,7 @@ mod tests {
             tools: vec![],
             outcome: outcome.into(),
             lookup: None,
+            wiki: None,
             note: None,
         }
     }

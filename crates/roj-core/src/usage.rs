@@ -18,6 +18,14 @@ pub(crate) struct Usage {
     pub skills: BTreeMap<String, Use>,
     pub tools: BTreeMap<String, Use>,
     pub lookups: Lookups,
+    pub wiki: WikiUses,
+}
+
+/// In how many runs a page of the person's own wiki fitted, and in how many none did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct WikiUses {
+    pub hit: u32,
+    pub miss: u32,
 }
 
 /// How many runs' searches for a known fix ended each way.
@@ -42,6 +50,11 @@ pub(crate) fn of(read: &Read) -> Usage {
             Some(Verdict::Miss) => usage.lookups.miss += 1,
             Some(Verdict::Skipped) => usage.lookups.skipped += 1,
             None => {}
+        }
+        match run.latest.wiki {
+            Some(Verdict::Hit) => usage.wiki.hit += 1,
+            Some(Verdict::Miss) => usage.wiki.miss += 1,
+            Some(Verdict::Skipped) | None => {}
         }
         for s in &run.latest.skills {
             note(&mut usage.skills, s);

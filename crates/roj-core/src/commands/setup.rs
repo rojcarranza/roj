@@ -196,7 +196,6 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
     let roj = std::env::current_exe().map_err(|e| Error::io("Roj's own program", &e))?;
     let skill = host::skill_text(&roj);
     let crew = host::crew_text();
-    let known_fix = host::known_fix_text();
     let mut plans: Vec<HostPlan> = Vec::new();
     let chosen = chosen_hosts(args, home)?;
     if args.dir.is_some() && !chosen.iter().any(|h| h.via == Via::Upload) {
@@ -263,11 +262,12 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
         let skill_plan = host::plan_write(&skill_file, &skill)?;
         let crew_file = h.crew_path(home);
         let mut beside = Vec::new();
-        for (file, text) in std::iter::once((host::known_fix_file(&skill_file), &known_fix))
-            .chain(crew_file.clone().map(|f| (f, &crew)))
+        for (file, text) in host::files_beside(&skill_file)
+            .into_iter()
+            .chain(crew_file.clone().map(|f| (f, crew.clone())))
         {
-            let plan = host::plan_write(&file, text)?;
-            beside.push((file, text.clone(), plan));
+            let plan = host::plan_write(&file, &text)?;
+            beside.push((file, text, plan));
         }
         plans.push(HostPlan {
             host: h,

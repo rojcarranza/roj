@@ -1,0 +1,645 @@
+//! `roj wiki add`, `update`, `list`, `remove`, `search` and `read` (tech spec, `roj wiki`;
+//! ADR-0047). A wiki is a folder the person owns: Roj reads it and never writes in it.
+
+use crate::atomic_file;
+use crate::error::{Error, Kind, Result};
+use crate::manifest::Manifest;
+use crate::output::Report;
+use crate::paths::display;
+use crate::profile;
+use crate::registry::Ctx;
+use crate::skill::ensure_clean_name;
+use crate::view::{Cell, Mark, Row, View, friendly_date, friendly_path, plural};
+use crate::wiki::{self, Opened, Wiki, WikiPages};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+pub struct WikiAddArgs {
+    pub name: String,
+    pub folder: PathBuf,
+}
+
+/// Names a folder as a wiki of the current profile, and reads its pages.
+pub fn wiki_add(ctx: &Ctx, args: &WikiAddArgs) -> Result<WikiAddResult> {
+    if ensure_clean_name(&args.name).is_err() {
+        return Err(
+            Error::new(Kind::Usage, format!("{} is not a wiki name", args.name))
+                .next("use letters, digits and dashes, such as notes"),
+        );
+    }
+    let folder = atomic_file::canonicalize(&args.folder)?;
+    if !folder.is_dir() {
+        return Err(
+            Error::new(Kind::Usage, format!("{} is not a folder", display(&folder)))
+                .next("name the folder that holds the Markdown files"),
+        );
+    }
+    let wiki = Wiki {
+        name: args.name.clone(),
+        folder: display(&folder),
+    };
+    let profile = profile::current(ctx)?;
+    let _registry = ctx.registry_lock()?;
+    let mut manifest = Manifest::load(&ctx.machine().manifest)?;
+    let old = manifest
+        .wikis(&profile)
+        .into_iter()
+        .find(|w| w.name == wiki.name);
+    if let Some(old) = old.as_ref().filter(|w| **w != wiki) {
+        return Err(Error::new(
+            Kind::Conflict,
+            format!("wiki {} is already the folder {}", old.name, old.folder),
+        )
+        .next(format!("roj wiki remove {}, then add it again", old.name)));
+    }
+    // Read before it is saved, so a folder that cannot be read never becomes a setting.
+    let opened = wiki::open(ctx, &profile, &wiki, false)?;
+    if old.is_none() {
+        manifest.put_wiki(&profile, &wiki)?;
+        manifest.save()?;
+    }
+    Ok(WikiAddResult {
+        row: WikiRow::of(&opened),
+        profile,
+        already: old.is_some(),
+    })
+}
+
+/// One wiki, as `roj wiki list` shows it.
+#[derive(Debug, Serialize)]
+pub struct WikiRow {
+    pub name: String,
+    pub folder: String,
+    pub pages: usize,
+    pub sections: usize,
+    /// Markdown files that are left out, each with the reason.
+    pub skipped: Vec<String>,
+    /// Why the wiki cannot be searched, or its index not kept.
+    pub problem: Option<String>,
+}
+
+impl WikiRow {
+    fn of(opened: &Opened) -> WikiRow {
+        WikiRow {
+            name: opened.wiki.name.clone(),
+            folder: opened.wiki.folder.clone(),
+            pages: opened.index.pages().count(),
+            sections: opened.index.pages().map(roj_wiki::Page::sections).sum(),
+            skipped: opened
+                .changes
+                .skipped
+                .iter()
+                .map(|s| format!("{}: {}", s.id, s.why))
+                .collect(),
+            problem: opened
+                .not_kept
+                .as_ref()
+                .map(|why| format!("its index was not kept: {why}")),
+        }
+    }
+
+    fn counted(&self) -> String {
+        format!(
+            "{} {} · {} {}",
+            self.pages,
+            plural(self.pages, "page", "pages"),
+            self.sections,
+            plural(self.sections, "section", "sections")
+        )
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "  {}  {}  pages: {}  sections: {}",
+            self.name, self.folder, self.pages, self.sections
+        )];
+        lines.extend(self.problem.iter().map(|p| format!("    problem: {p}")));
+        lines.extend(self.skipped.iter().map(|s| format!("    skipped {s}")));
+        lines
+    }
+
+    fn row(&self) -> Row {
+        let mut detail: Vec<String> = self.problem.iter().cloned().collect();
+        detail.extend(self.skipped.iter().map(|s| format!("skipped {s}")));
+        Row::new(vec![
+            Cell::Mark(if self.problem.is_some() {
+                Mark::Attention
+            } else {
+                Mark::Ok
+            }),
+            Cell::name(self.name.clone()),
+            Cell::name(self.counted()),
+            Cell::dim(friendly_path(&self.folder)),
+        ])
+        .detail(detail)
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiAddResult {
+    pub profile: String,
+    #[serde(flatten)]
+    pub row: WikiRow,
+    /// The same folder already had this name, so no setting was written.
+    pub already: bool,
+}
+
+impl Report for WikiAddResult {
+    fn view(&self, v: &mut View) {
+        v.answer(
+            if self.already {
+                Mark::Nothing
+            } else {
+                Mark::Ok
+            },
+            if self.already {
+                format!("Wiki {} is already set", self.row.name)
+            } else {
+                format!("Added wiki {}", self.row.name)
+            },
+        );
+        v.table(vec![self.row.row()]);
+        v.context(format!(
+            "profile {} · its files are only read",
+            self.profile
+        ));
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "{}: {}  profile: {}",
+            if self.already {
+                "already set"
+            } else {
+                "added wiki"
+            },
+            self.row.name,
+            self.profile
+        )];
+        lines.extend(self.row.lines());
+        lines
+    }
+
+    fn next(&self) -> Option<String> {
+        Some(if self.row.pages == 0 {
+            format!("put .md files in {}", self.row.folder)
+        } else {
+            "roj wiki search \"<a problem>\"".into()
+        })
+    }
+}
+
+/// Every wiki of the current profile, each brought up to date first.
+pub fn wiki_list(ctx: &Ctx) -> Result<WikiListResult> {
+    let profile = profile::current(ctx)?;
+    let wikis = wiki::of_profile(ctx, &profile)?
+        .into_iter()
+        .map(|w| {
+            wiki::open(ctx, &profile, &w, false)
+                .map_or_else(|e| WikiRow::unread(w, e.message), |o| WikiRow::of(&o))
+        })
+        .collect();
+    Ok(WikiListResult { profile, wikis })
+}
+
+impl WikiRow {
+    fn unread(wiki: Wiki, why: String) -> WikiRow {
+        WikiRow {
+            name: wiki.name,
+            folder: wiki.folder,
+            pages: 0,
+            sections: 0,
+            skipped: Vec::new(),
+            problem: Some(why),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiListResult {
+    pub profile: String,
+    pub wikis: Vec<WikiRow>,
+}
+
+impl Report for WikiListResult {
+    fn view(&self, v: &mut View) {
+        let count = self.wikis.len();
+        if count == 0 {
+            v.answer(
+                Mark::Nothing,
+                format!("Profile {} has no wiki", self.profile),
+            );
+        } else {
+            v.answer(
+                Mark::Plain,
+                format!(
+                    "{count} {} · profile {}",
+                    plural(count, "wiki", "wikis"),
+                    self.profile
+                ),
+            );
+        }
+        v.table(self.wikis.iter().map(WikiRow::row).collect());
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "profile: {}  wikis[{}]:",
+            self.profile,
+            self.wikis.len()
+        )];
+        lines.extend(self.wikis.iter().flat_map(WikiRow::lines));
+        lines
+    }
+
+    fn next(&self) -> Option<String> {
+        self.wikis.is_empty().then(|| ADD.into())
+    }
+}
+
+const ADD: &str = "roj wiki add <name> --folder <folder of Markdown files>";
+
+fn named(ctx: &Ctx, profile: &str, name: &str) -> Result<Wiki> {
+    let wikis = wiki::of_profile(ctx, profile)?;
+    let names: Vec<&str> = wikis.iter().map(|w| w.name.as_str()).collect();
+    let next = if names.is_empty() {
+        ADD.to_string()
+    } else {
+        format!("this profile has {}", names.join(", "))
+    };
+    wikis
+        .iter()
+        .find(|w| w.name == name)
+        .cloned()
+        .ok_or_else(|| {
+            Error::new(
+                Kind::NotFound,
+                format!("profile {profile} has no wiki {name}"),
+            )
+            .next(next)
+        })
+}
+
+/// Reads every page of one wiki, or of all, again. A search already reads the files whose size
+/// or time changed; this is for one that changed and kept both.
+pub fn wiki_update(ctx: &Ctx, name: Option<&str>) -> Result<WikiUpdateResult> {
+    let profile = profile::current(ctx)?;
+    let wikis = match name {
+        Some(name) => vec![named(ctx, &profile, name)?],
+        None => wiki::of_profile(ctx, &profile)?,
+    };
+    if wikis.is_empty() {
+        return Err(Error::new(Kind::NotFound, format!("profile {profile} has no wiki")).next(ADD));
+    }
+    let mut updated = Vec::new();
+    for w in &wikis {
+        let opened = wiki::open(ctx, &profile, w, true)?;
+        updated.push(WikiUpdated {
+            added: opened.changes.added,
+            changed: opened.changes.changed,
+            removed: opened.changes.removed,
+            row: WikiRow::of(&opened),
+        });
+    }
+    Ok(WikiUpdateResult {
+        profile,
+        wikis: updated,
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiUpdated {
+    #[serde(flatten)]
+    pub row: WikiRow,
+    pub added: usize,
+    pub changed: usize,
+    pub removed: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiUpdateResult {
+    pub profile: String,
+    pub wikis: Vec<WikiUpdated>,
+}
+
+impl WikiUpdated {
+    fn changes(&self) -> String {
+        format!(
+            "added: {}  changed: {}  removed: {}",
+            self.added, self.changed, self.removed
+        )
+    }
+}
+
+impl Report for WikiUpdateResult {
+    fn view(&self, v: &mut View) {
+        let pages: usize = self.wikis.iter().map(|w| w.row.pages).sum();
+        v.answer(
+            Mark::Ok,
+            format!("Read {pages} {} again", plural(pages, "page", "pages")),
+        );
+        v.table(
+            self.wikis
+                .iter()
+                .map(|w| {
+                    let mut detail = vec![w.changes()];
+                    detail.extend(w.row.problem.clone());
+                    detail.extend(w.row.skipped.iter().map(|s| format!("skipped {s}")));
+                    Row::new(vec![
+                        Cell::name(w.row.name.clone()),
+                        Cell::name(w.row.counted()),
+                    ])
+                    .detail(detail)
+                })
+                .collect(),
+        );
+        v.context(format!("profile {}", self.profile));
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "profile: {}  updated[{}]:",
+            self.profile,
+            self.wikis.len()
+        )];
+        for w in &self.wikis {
+            lines.extend(w.row.lines());
+            lines.push(format!("    {}", w.changes()));
+        }
+        lines
+    }
+}
+
+/// Forgets a wiki: its setting and its index. The folder is the person's and stays.
+pub fn wiki_remove(ctx: &Ctx, name: &str) -> Result<WikiRemoveResult> {
+    let profile = profile::current(ctx)?;
+    let _registry = ctx.registry_lock()?;
+    let wiki = named(ctx, &profile, name)?;
+    let mut manifest = Manifest::load(&ctx.machine().manifest)?;
+    manifest.remove_wiki(&profile, name)?;
+    manifest.save()?;
+    let index = wiki::index_file(ctx, &profile, name);
+    if index.exists() {
+        atomic_file::remove_file(&index)?;
+    }
+    Ok(WikiRemoveResult {
+        removed: wiki.name,
+        folder: wiki.folder,
+        profile,
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiRemoveResult {
+    pub removed: String,
+    pub folder: String,
+    pub profile: String,
+}
+
+impl Report for WikiRemoveResult {
+    fn view(&self, v: &mut View) {
+        v.answer(Mark::Ok, format!("Removed wiki {}", self.removed))
+            .context(format!("{} is untouched", friendly_path(&self.folder)));
+    }
+
+    fn lines(&self) -> Vec<String> {
+        vec![format!(
+            "removed wiki: {}  profile: {}  {} is untouched",
+            self.removed, self.profile, self.folder
+        )]
+    }
+}
+
+pub struct WikiSearchArgs {
+    pub need: String,
+    /// Up to three short lines of other words for the need.
+    pub words: Vec<String>,
+}
+
+/// Finds the five sections of the current profile's wikis that fit a need best.
+pub fn wiki_search(ctx: &Ctx, args: &WikiSearchArgs) -> Result<WikiSearchResult> {
+    if args.need.trim().is_empty() {
+        return Err(Error::new(Kind::Usage, "say what you look for")
+            .next("roj wiki search \"the login page answers 401\""));
+    }
+    let profile = profile::current(ctx)?;
+    if wiki::of_profile(ctx, &profile)?.is_empty() {
+        return Err(Error::new(Kind::NotFound, format!("profile {profile} has no wiki")).next(ADD));
+    }
+    let found = wiki::find(ctx, &profile, &args.need, &args.words)?;
+    if found.wikis.is_empty() {
+        return Err(Error::new(Kind::NotFound, found.problems.join("; "))
+            .next("bring the folder back, or roj wiki remove <name>"));
+    }
+    Ok(WikiSearchResult { profile, found })
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiSearchResult {
+    pub profile: String,
+    #[serde(flatten)]
+    pub found: WikiPages,
+}
+
+impl Report for WikiSearchResult {
+    fn view(&self, v: &mut View) {
+        let count = self.found.hits.len();
+        let pages = format!(
+            "{} {}",
+            self.found.pages,
+            plural(self.found.pages, "page", "pages")
+        );
+        if count == 0 {
+            v.answer(Mark::Nothing, format!("Nothing found in {pages}"));
+        } else {
+            v.answer(Mark::Plain, format!("Best {count} of {pages}"));
+        }
+        self.found.show(v);
+        v.context(format!(
+            "{} · profile {}",
+            self.found.wikis.join(", "),
+            self.profile
+        ));
+        if let Some(n) = self.next() {
+            v.next(n, None);
+        }
+    }
+
+    fn lines(&self) -> Vec<String> {
+        self.found.lines()
+    }
+
+    fn next(&self) -> Option<String> {
+        self.found.next()
+    }
+}
+
+pub struct WikiReadArgs {
+    /// A page as a search names it: `<wiki>:<file>#<section>`, the section optional.
+    pub page: String,
+}
+
+/// Opens one page of the current profile's wikis: a short page whole, else one section and the
+/// headings of the others. Only a page the index holds is opened, so a name that leads out of
+/// the wiki's folder, such as one with `..`, finds none.
+pub fn wiki_read(ctx: &Ctx, args: &WikiReadArgs) -> Result<WikiReadResult> {
+    let missing =
+        |what: String| Error::new(Kind::NotFound, what).next("roj wiki search \"<a problem>\"");
+    let Some((name, file, section)) = wiki::split_page(&args.page) else {
+        return Err(
+            Error::new(Kind::Usage, format!("{} does not name a page", args.page))
+                .next("name it as a search does: roj wiki read <wiki>:<file>#<section>"),
+        );
+    };
+    let profile = profile::current(ctx)?;
+    let wiki = named(ctx, &profile, name)?;
+    let opened = wiki::open(ctx, &profile, &wiki, false)?;
+    // A file's own name may end in what looks like a section.
+    let whole = args.page.split_once(':').map_or("", |(_, rest)| rest);
+    let (page, section) = match opened.index.page(whole) {
+        Some(page) => (page, None),
+        None => (
+            opened
+                .index
+                .page(file)
+                .ok_or_else(|| missing(format!("wiki {name} has no page {file}")))?,
+            section,
+        ),
+    };
+    let folder = Path::new(&wiki.folder);
+    let text = atomic_file::read_to_string(folder.join(&page.id))?;
+    let read = roj_wiki::read(&text, section).ok_or_else(|| {
+        missing(format!(
+            "{file} has {} sections, and none numbered {}",
+            page.sections(),
+            section.map_or(0, |n| n + 1)
+        ))
+    })?;
+    let commit = wiki::last_commits(folder, &[page.id.as_str()])
+        .first()
+        .map(|(_, at)| *at);
+    Ok(WikiReadResult {
+        page: format!("{name}:{}", page.id),
+        title: page.title.clone(),
+        link: page.link.clone(),
+        changed: wiki::changed(page, commit),
+        file: wiki::file_of(&wiki, &page.id),
+        heading: read.heading,
+        text: read.text,
+        stops_at_line: read.stops_at_line,
+        others: read
+            .others
+            .into_iter()
+            .map(|h| OtherSection {
+                section: h.section + 1,
+                heading: h.heading,
+            })
+            .collect(),
+        more: read.more,
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiReadResult {
+    pub page: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// The day of its last change, `2026-12-14`.
+    pub changed: String,
+    pub file: String,
+    /// The section shown; none when the page is shown whole.
+    pub heading: Option<String>,
+    pub text: String,
+    /// The text ends before its section does, at this line of the file.
+    pub stops_at_line: Option<usize>,
+    /// The page's other sections, the nearest ones when there are many.
+    pub others: Vec<OtherSection>,
+    /// How many other headings are not listed.
+    pub more: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OtherSection {
+    pub section: usize,
+    pub heading: String,
+}
+
+impl WikiReadResult {
+    fn cut_short(&self) -> Option<String> {
+        self.stops_at_line
+            .map(|n| format!("the section goes on at line {n} of {}", self.file))
+    }
+
+    fn other_lines(&self) -> Vec<String> {
+        let mut lines: Vec<String> = self
+            .others
+            .iter()
+            .map(|o| {
+                format!("  #{} {}", o.section, o.heading)
+                    .trim_end()
+                    .to_string()
+            })
+            .collect();
+        if self.more > 0 {
+            lines.push(format!("  and {} more", self.more));
+        }
+        lines
+    }
+}
+
+impl Report for WikiReadResult {
+    fn view(&self, v: &mut View) {
+        v.answer(Mark::Plain, self.title.clone());
+        let mut facts = vec![format!("changed {}", friendly_date(&self.changed))];
+        facts.extend(self.heading.clone().filter(|h| !h.is_empty()));
+        facts.extend(self.link.clone());
+        v.context(facts.join(" · "));
+        v.raw(self.text.lines().map(str::to_string).collect());
+        if let Some(line) = self.cut_short() {
+            v.paragraph(line);
+        }
+        if !self.others.is_empty() {
+            v.section("Other headings").raw(self.other_lines());
+            v.next(
+                format!(
+                    "roj wiki read {}",
+                    wiki::typed(&format!("{}#{}", self.page, self.others[0].section))
+                ),
+                None,
+            );
+        }
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let text: Vec<&str> = self.text.lines().collect();
+        let mut lines = vec![format!(
+            "page: {}  changed {}  {}",
+            wiki::typed(&self.page),
+            self.changed,
+            self.title
+        )];
+        lines.extend(self.link.iter().map(|l| format!("link: {l}")));
+        lines.extend(
+            self.heading
+                .iter()
+                .filter(|h| !h.is_empty())
+                .map(|h| format!("section: {h}")),
+        );
+        // The count says where the page's words end, whatever they look like.
+        lines.push(format!("text[{} lines]:", text.len()));
+        lines.extend(text.into_iter().map(str::to_string));
+        lines.extend(self.cut_short());
+        if !self.others.is_empty() {
+            lines.push("other headings, each read by its number in place of this one's:".into());
+            lines.extend(self.other_lines());
+        }
+        lines
+    }
+}

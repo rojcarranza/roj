@@ -29,9 +29,11 @@ deny.toml                  licences, advisories, bans
 dist-workspace.toml        release settings
 crates/roj/                the program: reads arguments, prints a result
 crates/roj-core/           the library: every rule, every typed result
+crates/roj-wiki/           a library of its own: cuts, indexes and ranks a folder of Markdown pages (ADR-0047)
 voice/roj-voice/           a separate workspace for the voice listener; links no roj crate
 skills/roj/SKILL.md        the orchestrator skill, under 150 lines
 skills/roj/known-fix.md    how the skill searches a wiki first, read only for that
+skills/roj/wiki.md         how the skill uses the person's own pages, read only for that
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
 plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj (the one copy `roj setup` embeds)
 agents/roj-crew.md         the crew agent file
@@ -42,7 +44,7 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `progress` (the fetch hook), `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `notes`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, `as_typed`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `progress.rs` (the fetch line on standard error), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 `scripts/` holds the install smoke test, the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check and `check-models.sh` (TLC on the TLA+ models in `docs/models/`); `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`) and `models.yml` runs the models nightly.
@@ -67,6 +69,7 @@ data/
   sync/<profile>/                             clone of the private repository, with the notes files in its root
   profiles/<profile>/                         the four notes files of a local profile
   ledgers/<project-id>/<run-id>.md            run ledgers
+  wiki/<profile>/<name>.jsonl                 the index of a wiki's folder; made again when it is missing
   store/tools/<scope>/<source>/               a collection's tool entries and scripts at the locked commit
   allow.toml                                  scripts the user allowed, by version
   try/<time>-<id>/<skill>/                    a skill fetched by roj try, removed after 24 hours
@@ -130,6 +133,9 @@ spaces = ["OPS"]                  # optional: searched before the whole wiki
 [profiles.work.lookup]            # replaces the whole table while the profile is work
 tool   = "confluence"
 
+[profiles.work.wikis.notes]       # optional, this computer's file only: written by roj wiki add
+folder = "/home/you/notes"        # a folder of Markdown files, as a whole path
+
 [memory]                          # in a project's own file, only if its team wants it
 store = "project"
 
@@ -150,6 +156,7 @@ approve = "record"                # record | tty
 
 Precedence for a job's skill: the project's `roj.toml`, then `[profiles.<current>.prefer]`, then `[prefer]`, then the starter pack.
 A lookup with a missing tool name, an unknown kind or a space that is no plain key is a `parse` error naming its table; a project's own lookup is not read, and `roj doctor` says so (ADR-0046).
+A wiki with no folder, or whose name is not safe as a file name, is a `parse` error too, and a project's own is ignored in the same way (ADR-0047).
 Unknown keys are kept and reported by `roj doctor`, never dropped. `toml_edit` keeps the user's comments when Roj changes the file.
 
 ### The lock, `roj.lock`
@@ -208,6 +215,7 @@ Reading a run's latest snapshot and appending the next `seq` happen under the sa
 | `tools` | array | Objects `{name, count}` |
 | `outcome` | string | `started` while the run is open, then `done`, `partial` or `dropped` |
 | `lookup` | string, absent when there was no search | How the search for a known fix ended: `hit`, `miss` or `skipped`; never what the wiki said |
+| `wiki` | string, absent when none was given | Whether a page of the person's own wiki fitted: `hit` or `miss`; never which one |
 
 `id` is the run's id and `seq` counts the run's lines from 1. Every line is a full snapshot of the run so far: all its skills and tools, not only what changed. `roj load` writes a line with `outcome: "started"`, a later `roj load --run`, each tool's count from `roj run`, the end of a `known-fix` step and `roj done` each write a new snapshot with the next `seq`.
 A run that searched first has a line before its first load, which then fills in the playbook and, when unknown, the host.
@@ -490,6 +498,7 @@ A command whose subcommand is required, run with nothing after it, gets the same
 | [`roj doctor`](#roj-doctor) | 3 | Report problems and fixes |
 | [`roj tool`](#roj-tool) | 5 | Register, list, remove and allow tools |
 | [`roj run`](#roj-run) | 9 | Run a registered tool |
+| [`roj wiki`](#roj-wiki) | 25 | Search and read the person's own Markdown pages by section |
 | [`roj mcp`](#roj-mcp) | 9 | Serve `route`, `load`, `done`, `run` over MCP |
 | [`roj learn`](#roj-learn) | 11 | Propose notes from the journal |
 | [`roj note`](#roj-note) | 11 | Write a line in the user's words |
@@ -736,7 +745,7 @@ next: roj list
 
 ### `roj route`
 
-`roj route "<need>" [--kind <kind>] [--limit <n>] [--refresh]`
+`roj route "<need>" [--kind <kind>] [--limit <n>] [--refresh] [--words "<text>"]...`
 
 **Inputs.**
 The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
@@ -760,6 +769,12 @@ Without a lookup the key and the line are absent and the answer is unchanged.
 kind: bug  project: acme/web  host: claude-code  profile: work
 known_fix: step 1  tool confluence  spaces OPS  asks first
 ```
+**The person's own wiki** (ADR-0047).
+When the profile has a wiki and the kind is `bug` or the need says "check the wiki", the result's `wiki` holds what [`roj wiki search`](#roj-wiki) finds for the need and up to three `--words`: `wikis`, `pages`, `hits` and `problems`.
+Named skills count as for a known fix.
+The lines stand before `known_fix:`, and `next:` says to read `wiki.md` beside the skill and open at most three pages.
+A folder that cannot be read is a `problem:` line and never fails the route.
+Without a wiki, or through `roj mcp`, the key and the lines are absent, and `--words` changes nothing.
 **Refresh** (ADR-0045).
 `--refresh` first updates the sources the computer's `roj.toml` follows, as `roj update` would and with its undo record, changed scripts included, within five seconds.
 The result's `refresh` line says what changed, which edited copy was kept, which skills their source no longer has or why nothing was refreshed; it is absent when there is nothing to say.
@@ -836,17 +851,18 @@ next: read SKILL.md at path
 
 ### `roj done`
 
-`roj done --run <id> --outcome done|partial|dropped [--note "<text>"]`
+`roj done --run <id> --outcome done|partial|dropped [--note "<text>"] [--wiki hit|miss]`
 
 A ledger's id is its run's id: `roj load --run <ledger id>` opens the journal run on the first load, and `roj done` moves that ledger (`done`, or `stopped` for `partial` and `dropped`), refusing with `state` before it records anything when the ledger cannot end that way.
 The ledger ends first and the journal line follows, so a `roj done` cut short between them is run again to finish.
 
 **Inputs.**
-The run id from `roj load`; the outcome; an optional note.
+The run id from `roj load`; the outcome; an optional note; `--wiki hit` when a page of the person's own wiki fitted the need, `miss` when none did.
+With `--wiki`, a run that has a ledger and loaded no skill gets its first journal line here.
 **Output.**
 Appends a new full-snapshot line for the run with the next `seq` and the outcome.
 If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
-**Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome); `refused` (the run was forgotten and cannot continue); `state` (the ledger is not in a state that can end this way).
+**Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue); `state` (the ledger is not in a state that can end this way).
 **Agent output.**
 ```text
 done: 01JF4Z  outcome: done  profile: work
@@ -955,7 +971,7 @@ profile: work  acme/web  runs: 14  hosts: copilot-vscode 12, claude-code 2
 
 **Inputs.** `--unused` with a number of days (default 60).
 **Output.**
-Use counts per registered skill and tool; with a lookup set or counted, `lookup: hit <n> miss <n> skipped <n>`, one count per run; with `--unused`, the registered ones never used in that window, with their approximate context cost in tokens.
+Use counts per registered skill and tool; with a lookup set or counted, `lookup: hit <n> miss <n> skipped <n>`, one count per run; with a wiki set or counted, `wiki: hit <n> miss <n>`; with `--unused`, the registered ones never used in that window, with their approximate context cost in tokens.
 **Failures.** `not-found` (profile); `io`.
 **Agent output.**
 ```text
@@ -1022,6 +1038,7 @@ A host with no terminal (`claude-desktop-chat`) gets no skill: Roj merges a `roj
 This is the offline way; the usual way is the `roj` plugin marketplace in the repository, which serves the same file. `claude-duet` without `--dir`, or `--dir` without it, is a `usage` error.
 Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write.
 `known-fix.md`, the instructions of a wiki search, is written beside each `SKILL.md`; the skill reads it only when route printed a `known_fix:` line.
+`wiki.md`, how the agent uses the person's own pages, is written and read in the same way, for a `wiki:` line.
 The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`; the shared-agents hosts: the project's `AGENTS.md`; none for the chat tab) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
 The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
@@ -1042,7 +1059,7 @@ checks-proposed[3]: format, lint, test  confirm with --yes
 
 **Inputs.** `--fix` repairs what has one safe fix: a `behind` copy moved forward, a `missing` copy refetched, an `unmanaged` copy removed, each after a backup.
 **Output.**
-The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; a lookup whose tool is not registered, not installed or not allowed, with the way out, and a project's own lookup, which is ignored; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open; the followed sources (`followed`), with a warning for a follow in a project's `roj.toml` or on a source no longer registered whole (ADR-0045).
+The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; a lookup whose tool is not registered, not installed or not allowed, with the way out, and a project's own lookup, which is ignored; a wiki whose folder is gone, and a project's own wiki, which is ignored; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open; the followed sources (`followed`), with a warning for a follow in a project's `roj.toml` or on a source no longer registered whole (ADR-0045).
 Tools and jobs are checked once every scope's files read; an unreadable one is reported first.
 **Failures.** `parse`; `io`; exit `0` when only warnings, `1` when any error is found.
 **Agent output.**
@@ -1088,6 +1105,39 @@ On refusal:
 ```text
 refused: acts outside this machine, and the plan has no yes
 next: show the plan and wait for a yes
+```
+
+### `roj wiki`
+
+`roj wiki add <name> --folder <folder>` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read <wiki>:<file>[#<section>]`
+
+A wiki is a folder of Markdown files that the current profile names (ADR-0047).
+Roj reads the folder and never writes in it.
+
+**Inputs.**
+`--folder` names an existing folder; it is saved as a whole path.
+`--words` gives a short line of other words a page might use, at most three times.
+`read` takes a page as `search` prints it, with sections counted from 1.
+**Output.**
+`add` reads the pages and saves the setting: how many pages and sections, and each Markdown file left out with the reason (a link, over 2 MB, not UTF-8).
+Folders that start with a dot and `node_modules` are not looked into.
+Every other command first reads what changed in the folder, by each file's size and time; `update` reads every page again and says what was added, changed and removed.
+`remove` takes the setting and the index and leaves the folder.
+`search` gives at most five pages, each by its best section: `page`, `title`, `heading`, `link` when the page names one, `changed` and the `line` that fits, cut to 160 characters around the words that fit.
+`read` gives a page of at most 4,000 characters whole, else one section of at most 8,000, with `stops_at_line` when it goes on, and the other headings nearest to it, at most 20.
+A section starts at a heading; one over 1,600 characters is cut where a paragraph ends, never inside a code block, and its parts are numbered.
+A page's title is its front matter's `title`, else its first `#` heading, else its file's name; `link` and `changed` come from front matter too.
+Without that, `changed` is the day of the file's last commit, or of the file when it is not committed as it stands.
+**Failures.**
+`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder); `parse`; `io`.
+**Agent output.**
+```text
+wiki: notes  pages: 136  found: 5
+  notes:ops/login.md#3  changed 2026-12-14
+    Login > Password reset
+    https://wiki.example.com/pages/42
+    The login answers 401 until the session cache is cleared.
+next: roj wiki read notes:ops/login.md#3
 ```
 
 ### `roj mcp`
@@ -1282,6 +1332,7 @@ Versions are the newest releases read on 10 December 2026; `Cargo.lock` pins eve
 ```text
 crates/roj      reads arguments, calls roj-core, prints a typed result in the chosen format
 crates/roj-core every rule; one typed result per command; no printing
+crates/roj-wiki cuts, indexes and ranks Markdown pages; no dependency on the other two
 ```
 
 The program is thin so the command line and MCP mode give the same answers.
@@ -1300,6 +1351,7 @@ The voice listener, `roj-voice`, is its own Cargo workspace in `voice/`; it link
 | Skill headers | `serde-saphyr` 3.0 | The skills standard puts a YAML header in each skill; no unsafe code, which suits files written by other people | `yaml_serde` | ADR-0021 |
 | The journal | `serde_json` and `std::fs::File::lock` (stable since Rust 1.89) | Each use is one whole line written under a lock, so two agents cannot interleave; reading the latest snapshot and appending the next `seq` share one lock; no extra library | `fs4` for the lock | ADR-0022 |
 | Routing | `bm25` 2.3 | Real text ranking with no network and no model; Codex uses the same crate for tool search | About a hundred lines written by hand | ADR-0013 |
+| The person's own pages | `crates/roj-wiki`, with `rust-stemmers` 1.2 and `regex-lite` 0.1 | Ranks sections with a weight for titles and headings, which the `bm25` crate cannot; a library other tools can use | Tantivy, a whole search engine | ADR-0047 |
 | MCP mode | `rmcp` 3.14 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
 | Releases | `dist` (cargo-dist) 0.34 | One settings file builds five targets on GitHub's own runners with checksums and one shell installer that also runs in Git Bash and WSL Ubuntu; uv ships with it | A hand-written workflow like jj's | ADR-0024 |
 | Tests and the gate | `assert_cmd`, `insta`, `tempfile`, `cargo-nextest`, `clippy`, `rustfmt`, `cargo-deny` | Tests run the real program in a scratch home; the gate checks style, lints, licences and known flaws; nextest is 1.37 to 3.38 times faster than `cargo test` in its own benchmarks | n/a | ADR-0025 |

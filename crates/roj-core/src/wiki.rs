@@ -1,0 +1,351 @@
+//! The person's own documentation: folders of Markdown files a profile names as its wikis,
+//! searched offline by section (ADR-0047). The `roj-wiki` library cuts and ranks; this module
+//! says which folders a profile has, keeps each one's index in the data folder, and names a
+//! page as `<wiki>:<file>#<section>`.
+
+use crate::atomic_file;
+use crate::clock;
+use crate::commands::route::RouteArgs;
+use crate::error::{Error, Kind, Result};
+use crate::fetch;
+use crate::harmless::harmless;
+use crate::lookup;
+use crate::manifest::Manifest;
+use crate::paths::display;
+use crate::registry::Ctx;
+use crate::view::{Cell, Row, View, friendly_date};
+use roj_wiki::{Changes, Index, Page};
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// How many sections a search gives.
+const HITS: usize = 5;
+/// How many lines of search words a search takes beside the need.
+const LINES: usize = 3;
+
+/// A `[profiles.<profile>.wikis.<name>]` table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Wiki {
+    pub name: String,
+    pub folder: String,
+}
+
+/// The wikis of this profile and no other, from the computer's own `roj.toml` only: a project's
+/// file comes with a clone, and must not choose which folders of the computer an agent reads.
+pub(crate) fn of_profile(ctx: &Ctx, profile: &str) -> Result<Vec<Wiki>> {
+    Ok(Manifest::load(&ctx.machine().manifest)?.wikis(profile))
+}
+
+/// Where a wiki's index is kept: on this computer, outside every store that is shared.
+pub(crate) fn index_file(ctx: &Ctx, profile: &str, name: &str) -> PathBuf {
+    ctx.dirs
+        .data
+        .join("wiki")
+        .join(profile)
+        .join(format!("{name}.jsonl"))
+}
+
+/// A wiki's index, brought up to date with its folder.
+pub(crate) struct Opened {
+    pub wiki: Wiki,
+    pub index: Index,
+    pub changes: Changes,
+    /// The index could not be kept, so the next search reads every page again.
+    pub not_kept: Option<String>,
+}
+
+/// Reads what changed in a wiki's folder, or every page with `again`.
+pub(crate) fn open(ctx: &Ctx, profile: &str, wiki: &Wiki, again: bool) -> Result<Opened> {
+    let folder = Path::new(&wiki.folder);
+    let failed = |why: String| {
+        Error::new(
+            Kind::NotFound,
+            format!("wiki {} cannot be read: {why}", wiki.name),
+        )
+        .next(format!(
+            "bring the folder back, or roj wiki remove {}",
+            wiki.name
+        ))
+    };
+    if !folder.is_absolute() {
+        return Err(failed(format!(
+            "{} is not a whole path from the root",
+            wiki.folder
+        )));
+    }
+    let file = index_file(ctx, profile, &wiki.name);
+    // An index that cannot be read is made again, like a damaged one.
+    let kept = atomic_file::read_to_string_if_exists(&file)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut index = Index::from_text(&kept, &wiki.folder);
+    let changes = roj_wiki::refresh(&mut index, folder, again)
+        .map_err(|e| failed(format!("{}: {}", wiki.folder, e.source)))?;
+    let not_kept = if changes.worth_keeping || kept.is_empty() {
+        index
+            .to_text()
+            .map_err(|e| e.to_string())
+            .and_then(|text| atomic_file::write_atomic(&file, &text).map_err(|e| e.message))
+            .err()
+    } else {
+        None
+    };
+    Ok(Opened {
+        wiki: wiki.clone(),
+        index,
+        changes,
+        not_kept,
+    })
+}
+
+/// One section a search found.
+#[derive(Debug, Clone, Serialize)]
+pub struct WikiHit {
+    /// What `roj wiki read` takes: `<wiki>:<file>#<section>`.
+    pub page: String,
+    pub title: String,
+    /// The headings of the section; empty for the text above a page's first heading.
+    pub heading: String,
+    /// The page's address, when it names one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// The day of its last change, `2026-12-14`.
+    pub changed: String,
+    pub line: String,
+}
+
+/// What a search of a profile's wikis found.
+#[derive(Debug, Default, Serialize)]
+pub struct WikiPages {
+    /// The wikis searched.
+    pub wikis: Vec<String>,
+    /// How many pages they hold.
+    pub pages: usize,
+    pub hits: Vec<WikiHit>,
+    /// A wiki that could not be searched or kept, with the reason.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<String>,
+}
+
+pub(crate) fn check_words(words: &[String]) -> Result<()> {
+    if words.len() > LINES {
+        return Err(Error::new(
+            Kind::Usage,
+            format!(
+                "--words is given at most {LINES} times, not {}",
+                words.len()
+            ),
+        )
+        .next("keep the lines most like the words of a page"));
+    }
+    Ok(())
+}
+
+/// Searches every wiki of the profile. A wiki that cannot be read is a problem beside the
+/// others' pages, not the end of the search.
+pub(crate) fn find(ctx: &Ctx, profile: &str, need: &str, words: &[String]) -> Result<WikiPages> {
+    check_words(words)?;
+    let mut found = WikiPages::default();
+    let mut wikis = Vec::new();
+    let mut indexes = Vec::new();
+    for wiki in of_profile(ctx, profile)? {
+        match open(ctx, profile, &wiki, false) {
+            Ok(o) => {
+                found.wikis.push(wiki.name.clone());
+                found.pages += o.index.pages().count();
+                found.problems.extend(
+                    o.not_kept
+                        .map(|why| format!("the index of wiki {} was not kept: {why}", wiki.name)),
+                );
+                wikis.push(wiki);
+                indexes.push(o.index);
+            }
+            Err(e) => found.problems.push(e.message),
+        }
+    }
+    let best = roj_wiki::search(&indexes, need, words, HITS);
+    let mut committed = BTreeMap::new();
+    for (n, wiki) in wikis.iter().enumerate() {
+        let files: Vec<&str> = best
+            .iter()
+            .filter(|f| f.wiki == n)
+            .map(|f| f.page.id.as_str())
+            .collect();
+        for (file, at) in last_commits(Path::new(&wiki.folder), &files) {
+            committed.insert((n, file), at);
+        }
+    }
+    for f in &best {
+        let wiki = &wikis[f.wiki];
+        // A page that went away since the search still shows its title, without a line.
+        let text = atomic_file::read_to_string(Path::new(&wiki.folder).join(&f.page.id))
+            .unwrap_or_default();
+        let hit = f.hit(&text, need, words);
+        found.hits.push(WikiHit {
+            page: format!("{}:{}#{}", wiki.name, f.page.id, f.section + 1),
+            title: f.page.title.clone(),
+            heading: hit.heading,
+            link: f.page.link.clone(),
+            changed: changed(
+                f.page,
+                committed.get(&(f.wiki, f.page.id.as_str())).copied(),
+            ),
+            line: hit.line,
+        });
+    }
+    Ok(found)
+}
+
+/// The day a page last changed: what the page itself says, else its last commit, else its
+/// file's time. A clone gives every file the time of the clone, so the commit comes first.
+pub(crate) fn changed(page: &Page, commit: Option<i64>) -> String {
+    let said = page.changed.as_deref().and_then(clock::parse);
+    let at = said
+        .or(commit)
+        .unwrap_or_else(|| i64::try_from(page.modified).unwrap_or_default());
+    clock::rfc3339(at).chars().take(10).collect()
+}
+
+/// When each of these files was last committed. A file that is not committed as it stands, or a
+/// folder in no repository, is left out.
+pub(crate) fn last_commits<'a>(folder: &Path, files: &[&'a str]) -> Vec<(&'a str, i64)> {
+    let in_a_repository = folder.ancestors().any(|d| d.join(".git").exists());
+    if files.is_empty() || !in_a_repository {
+        return Vec::new();
+    }
+    let mut args = vec![
+        "diff",
+        "--name-only",
+        "--relative",
+        "--no-ext-diff",
+        "-z",
+        "HEAD",
+        "--",
+    ];
+    args.extend(files);
+    let edited = fetch::read_only(folder, &args);
+    let logs: Vec<_> = files
+        .iter()
+        .map(|f| {
+            let args = ["log", "-1", "--no-show-signature", "--format=%ct", "--", f];
+            (*f, fetch::read_only(folder, &args))
+        })
+        .collect();
+    // All are started before the first is waited for, so five files take the time of one.
+    let Some(edited) = edited.and_then(fetch::printed) else {
+        return Vec::new();
+    };
+    logs.into_iter()
+        .filter_map(|(f, log)| Some((f, fetch::printed(log?)?)))
+        .filter(|(f, _)| !edited.split('\0').any(|e| e == *f))
+        .filter_map(|(f, at)| Some((f, at.trim().parse().ok()?)))
+        .collect()
+}
+
+/// Which wiki, file and section `<wiki>:<file>#<section>` names. The section may be left out.
+pub(crate) fn split_page(page: &str) -> Option<(&str, &str, Option<usize>)> {
+    let (wiki, rest) = page.split_once(':')?;
+    let section = rest
+        .rsplit_once('#')
+        .and_then(|(file, n)| Some((file, n.parse::<usize>().ok()?)))
+        .filter(|(_, n)| *n > 0);
+    Some(match section {
+        Some((file, n)) => (wiki, file, Some(n - 1)),
+        None => (wiki, rest, None),
+    })
+}
+
+/// A page's name as a shell takes it: a file may hold spaces, or signs a shell would run.
+pub(crate) fn typed(page: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_-./:#@+,".contains(c);
+    if page.chars().all(plain) {
+        page.to_string()
+    } else {
+        format!("'{}'", page.replace('\'', r"'\''"))
+    }
+}
+
+/// The search `roj route` puts into a plan: a problem, or words that ask for the wiki, once the
+/// profile has one. A named skill is the whole plan (ADR-0045), so then only the words count.
+pub(crate) fn for_plan(
+    ctx: &Ctx,
+    profile: &str,
+    args: &RouteArgs,
+    kind: &str,
+    names_a_skill: bool,
+) -> Result<Option<WikiPages>> {
+    check_words(&args.words)?;
+    let covered = (kind == "bug" && !names_a_skill) || lookup::asked_for(&args.need);
+    if !covered || args.no_terminal || of_profile(ctx, profile)?.is_empty() {
+        return Ok(None);
+    }
+    find(ctx, profile, &args.need, &args.words).map(Some)
+}
+
+impl WikiPages {
+    /// The next command once there is something to open.
+    pub(crate) fn next(&self) -> Option<String> {
+        self.hits
+            .first()
+            .map(|h| format!("roj wiki read {}", typed(&h.page)))
+    }
+
+    pub(crate) fn lines(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "wiki: {}  pages: {}  found: {}",
+            self.wikis.join(" "),
+            self.pages,
+            self.hits.len()
+        )];
+        for h in &self.hits {
+            lines.push(format!("  {}  changed {}", typed(&h.page), h.changed));
+            lines.push(format!("    {}", h.named()));
+            lines.extend(h.link.iter().map(|l| format!("    {l}")));
+            if !h.line.is_empty() {
+                lines.push(format!("    {}", h.line));
+            }
+        }
+        lines.extend(self.problems.iter().map(|p| format!("  problem: {p}")));
+        lines
+    }
+
+    pub(crate) fn show(&self, v: &mut View) {
+        v.table(
+            self.hits
+                .iter()
+                .map(|h| {
+                    let mut detail = vec![typed(&h.page)];
+                    detail.extend(h.link.clone());
+                    detail.extend(Some(h.line.clone()).filter(|l| !l.is_empty()));
+                    Row::new(vec![
+                        Cell::name(h.named()),
+                        Cell::dim(format!("changed {}", friendly_date(&h.changed))),
+                    ])
+                    .detail(detail.iter().map(|l| harmless(l)).collect())
+                })
+                .collect(),
+        );
+        for p in &self.problems {
+            v.paragraph(p.clone());
+        }
+    }
+}
+
+impl WikiHit {
+    fn named(&self) -> String {
+        if self.heading.is_empty() {
+            self.title.clone()
+        } else if self.heading.starts_with("(part ") {
+            format!("{} {}", self.title, self.heading)
+        } else {
+            format!("{} > {}", self.title, self.heading)
+        }
+    }
+}
+
+/// The name of a page's file as a person reads it.
+pub(crate) fn file_of(wiki: &Wiki, id: &str) -> String {
+    display(&Path::new(&wiki.folder).join(id))
+}

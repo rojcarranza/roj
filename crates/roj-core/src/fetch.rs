@@ -294,6 +294,29 @@ fn run_by(dir: &Path, args: &[&str], deadline: Option<Instant>) -> Result<String
     Err(classify(&String::from_utf8_lossy(&out.stderr)))
 }
 
+/// Starts a Git command that only reads the repository `dir` is in: it takes no lock, writes no
+/// index and starts no file watcher the repository names. None when Git cannot be started.
+pub(crate) fn read_only(dir: &Path, args: &[&str]) -> Option<Child> {
+    Command::new("git")
+        .current_dir(dir)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .args(["--literal-pathspecs", "-c", "core.fsmonitor=false"])
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
+}
+
+/// What a command started with `read_only` printed; none when it failed.
+pub(crate) fn printed(child: Child) -> Option<String> {
+    let out = child.wait_with_output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// What a Git command printed and whether it succeeded, for a caller that reads a failing
 /// exit as an answer (`git diff --quiet`) or classifies the message itself.
 pub(crate) struct Raw {

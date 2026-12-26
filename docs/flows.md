@@ -4,7 +4,7 @@ Written 11 December 2026 for the go signal.
 Output shown is a sample to show the shape; projects and counts are invented.
 [tech-spec.md](tech-spec.md) fixes exact keys and wording.
 
-Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-run-states) - [3 brainstorm](#3-an-idea-brainstorm-first) - [4 review a plan on a page](#4-review-a-plan-on-a-page) - [5 a tool that acts outside](#5-a-tool-that-acts-outside-the-machine) - [6 add](#6-register-a-skill-or-collection) - [7 update](#7-update-and-undo) - [8 remove](#8-remove) - [9 memory](#9-memory-the-journal-profiles-and-sync) - [10 setup and install](#10-install-and-setup) - [11 Infinitary](#11-infinitary-both-ways) - [12 advice](#12-advice-and-notes) - [13 the move](#13-the-move-from-the-old-tool) - [14 voice](#14-a-spoken-request) - [15 a known fix](#15-a-known-fix-first)
+Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-run-states) - [3 brainstorm](#3-an-idea-brainstorm-first) - [4 review a plan on a page](#4-review-a-plan-on-a-page) - [5 a tool that acts outside](#5-a-tool-that-acts-outside-the-machine) - [6 add](#6-register-a-skill-or-collection) - [7 update](#7-update-and-undo) - [8 remove](#8-remove) - [9 memory](#9-memory-the-journal-profiles-and-sync) - [10 setup and install](#10-install-and-setup) - [11 Infinitary](#11-infinitary-both-ways) - [12 advice](#12-advice-and-notes) - [13 the move](#13-the-move-from-the-old-tool) - [14 voice](#14-a-spoken-request) - [15 a known fix](#15-a-known-fix-first) - [16 your own documentation](#16-your-own-documentation)
 
 ## 1. The request flow: nine steps
 
@@ -417,3 +417,31 @@ You can also say go without the search, change a step, page, or stop.
 ```
 
 What stays afterwards: the ledger's step holds `lookup: hit`, the title, the link and your choice; the journal line gains `"lookup":"hit"`; `roj stats` adds one to its count.
+
+## 16. Your own documentation
+
+With a folder of Markdown pages set ([usage](usage.md#your-own-documentation)), a problem is looked up there first, on the computer itself ([ADR-0047](adr/0047-own-documentation-by-section.md)).
+
+```mermaid
+flowchart TD
+    need["You bring a problem, or say check the wiki"] --> words["The agent adds up to 3 lines of search words"]
+    words --> route["roj route searches the folder and lists 5 sections"]
+    route --> open["The agent opens at most 3 pages with roj wiki read"]
+    open -- "a page fits" --> found["Title, link, last change, the fix with its commands quoted"]
+    open -- "none fits" --> plan["The plan as without a wiki"]
+    found --> choice{"Use this fix, look further, or ignore it?"}
+    choice -- "look further" --> open
+    choice -- "ignore" --> plan
+    choice -- "use" --> apply["A plan that applies the fix, shown with its commands; it waits for a yes"]
+```
+
+**What the agent sees.**
+
+```text
+wiki: notes  pages: 136  found: 5
+  notes:ops/login.md#3  changed 2026-12-14
+    Login > Password reset
+    The login answers 401 until the session cache is cleared.
+```
+
+What stays afterwards: the journal line gains `"wiki":"hit"` or `"wiki":"miss"`, and `roj stats` adds one to its count.

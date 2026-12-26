@@ -30,6 +30,7 @@ mod tool;
 mod r#try;
 mod update;
 mod version;
+mod wiki;
 
 use crate::cli::Cli;
 use clap::builder::{StringValueParser, TypedValueParser};
@@ -39,6 +40,7 @@ use roj_core::{Ask, Ctx, Error, Kind, Output, harmless, harmless_lines};
 use std::fmt::Write as _;
 use std::io::{BufRead, IsTerminal, Write};
 use tool::ToolCmd;
+use wiki::WikiCmd;
 
 /// The person's own words, as typed: Git Bash can change them on the way here.
 fn words() -> impl TypedValueParser<Value = String> {
@@ -89,6 +91,8 @@ pub(crate) enum Cmd {
     Tool(tool::Args),
     /// Serve route, load, done and run over standard input and output, for hosts with no terminal
     Mcp(mcp::Args),
+    /// Search your own documentation: folders of Markdown files, by section
+    Wiki(wiki::Args),
     /// Start a registered tool after three checks; its output and exit code pass through
     Run(run::Args),
     /// Offer and record a handoff of big work to Infinitary's first mate
@@ -180,6 +184,14 @@ pub(crate) fn run(
             ToolCmd::List => Output::of(&roj_core::tool_list(&ctx, &tool::list(scope))?),
             ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(&ctx, &n.to_remove(scope))?),
             ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(&ctx, &n.to_core())?),
+        },
+        Cmd::Wiki(w) => match &w.command {
+            WikiCmd::Add(a) => Output::of(&roj_core::wiki_add(&ctx, &a.to_core())?),
+            WikiCmd::Search(s) => Output::of(&roj_core::wiki_search(&ctx, &s.to_core())?),
+            WikiCmd::Read(r) => Output::of(&roj_core::wiki_read(&ctx, &r.to_core())?),
+            WikiCmd::List => Output::of(&roj_core::wiki_list(&ctx)?),
+            WikiCmd::Update(u) => Output::of(&roj_core::wiki_update(&ctx, u.name.as_deref())?),
+            WikiCmd::Remove(r) => Output::of(&roj_core::wiki_remove(&ctx, &r.name)?),
         },
         // The tool's own output is the result, so `main` runs it through `run_tool`.
         Cmd::Run(_) => Err(Error::new(Kind::Internal, "roj run is started by main")),

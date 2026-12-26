@@ -13,6 +13,9 @@ pub(crate) struct Args {
     /// A few words on why
     #[arg(long)]
     note: Option<String>,
+    /// Whether a page of your own wiki fitted: hit or miss; the journal keeps only this word
+    #[arg(long, value_name = "hit|miss")]
+    wiki: Option<String>,
 }
 
 impl Args {
@@ -21,6 +24,7 @@ impl Args {
             run: self.run.clone(),
             outcome: self.outcome.clone(),
             note: self.note.clone(),
+            wiki: self.wiki.clone(),
         }
     }
 }

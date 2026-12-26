@@ -6,7 +6,7 @@ Every command is listed here; its inputs, output and failure cases are in [tech-
 ## What you see in a terminal
 
 In a terminal Roj prints a view made for reading: a one-line answer, aligned rows, descriptions cut to the width, and one `Next:` line.
-`roj list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list` and `version` have it; the other commands still print their plain lines until they get one.
+`roj list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list`, `wiki` and `version` have it; the other commands still print their plain lines until they get one.
 Scripts and agents get compact lines instead: when standard output is a pipe or a file, or when `AGENT`, `AI_AGENT`, `CLAUDECODE`, `CURSOR_AGENT`, `GEMINI_CLI` or `CODEX_SANDBOX` is set.
 `--format text|json|agent` or `ROJ_FORMAT` overrides both, and `--agent` is the short form; an agent whose shell is a real terminal should pass `--agent`.
 
@@ -44,6 +44,8 @@ roj route "<need>"                # at most five skills and tools for a need, a 
 roj route --refresh "<need>"      # first update the sources you follow; this is what /roj runs
 roj add <source> --follow         # keep a source current as /roj routes; --no-follow ends it
 roj setup                         # write the skill to the folders the hosts here read, or the MCP entry for a host with no terminal
+roj wiki add notes --folder <folder>   # search your own Markdown files; roj wiki list, update and remove
+roj wiki search "<need>"           # the five sections that fit best, offline; roj wiki read <page> opens one
 roj mcp                           # serve route, load, done and run over MCP, for a host that has no terminal
 roj import --from-old             # register the old tool's skills at the commits its lock pins
 roj done                          # close the run a load started, with how it ended
@@ -190,6 +192,47 @@ So does any request that says "check the wiki".
 - Say "go without the search" to skip it.
   A wiki that does not answer is skipped too, and the run goes on.
 
+## Your own documentation
+
+Keep notes, runbooks or pages of a wiki as Markdown files, in a folder or a Git repository, and `/roj` uses them.
+For a problem, or a request that says "check the wiki", it looks through them on your computer, opens at most three pages, tells you which one fits and asks before it uses the fix.
+
+```sh
+roj wiki add notes --folder ~/notes --profile work
+```
+
+Then `/roj the login answers 401 after a password reset` brings the right section into the plan.
+You can search yourself too:
+
+```sh
+roj wiki search "the login answers 401" --words "stale session cache"
+roj wiki read notes:ops/login.md#3
+```
+
+- A profile sees only its own wikis, so work pages never come up in a personal chat.
+  Leave out `--profile` to use the current one.
+- Searching sends nothing anywhere, and Roj never writes in the folder.
+  A page your agent opens is read by the AI model behind it: where an employer owns the text, ask them first.
+- Changed, new and deleted files are noticed at the next search.
+  In a repository, pull first: Roj reads the files as they are.
+- Good headings help: each section is found on its own, and a title counts most.
+  A page can name its title, address and date in lines at its top:
+
+  ```yaml
+  ---
+  title: Login
+  link: https://wiki.example.com/pages/42
+  changed: 2026-12-14
+  ---
+  ```
+
+- The journal holds one word, `hit` or `miss`, and `roj stats` counts them.
+  The index, which holds the words of your pages, stays in Roj's data folder on this computer.
+- `roj wiki remove notes` forgets the folder and leaves your files.
+
+With a lookup set too ([above](#your-wiki-searched-first)), your own pages come first and the live search stays a step of the plan.
+The search works best in English: words in other languages match only as they are written.
+
 ## Runs, checks and handoff
 
 `/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
@@ -224,4 +267,5 @@ Each profile (work, personal, ...) keeps its own journal: on this machine only, 
 - `roj.lock` holds the exact commit and hash of each skill and each collection tool.
 - `allow.toml` in the data folder holds each allowed script version.
 - The store (`~/.local/share/roj` on Linux and macOS, `%LOCALAPPDATA%/roj` on Windows) holds both copies of each skill.
+- `wiki/` in the data folder holds the index of each folder you named with `roj wiki add`.
 - `ROJ_HOME` replaces both folders, which tests use for a scratch home.
