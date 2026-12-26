@@ -1,3 +1,22 @@
+# Version 1.3.0
+
+## New
+
+- `/roj` can search your own wiki for a known fix before it works on a problem.
+  Name a search tool, such as `confluence-cli`, in `roj.toml`; the plan then starts with that search, asks before it searches, shows the page it found and asks before it uses the fix.
+  See [Your wiki, searched first](https://github.com/rojcarranza/roj/blob/v1.3.0/docs/usage.md#your-wiki-searched-first).
+
+After updating Roj by any way other than the install line, run `roj setup`, so that the `/roj` skill knows how to search.
+
+## Fixed
+
+- On Windows, Roj starts a tool that npm installed, such as `confluence-cli`, instead of the shell script npm puts beside it.
+- A source you registered as `owner/repo` is fetched from GitHub in every folder, also one that holds a folder of that name.
+- `roj add`, `roj update` and `roj outdated` end on a local shallow clone served with Git's protocol 0, instead of starting Git without end.
+- A run is counted under the app that asked for it, such as OpenCode or Codex.
+- Chats in Claude Desktop are recorded under `no-project`, not under a project named after the app's install folder.
+- The commands that `roj doctor`, `roj tool allow`, `roj run` and `roj update` print to register a source again keep its address, ref, scope and follow.
+
 # Version 1.2.0
 
 ## New
