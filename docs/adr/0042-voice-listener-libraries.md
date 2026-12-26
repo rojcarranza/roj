@@ -1,6 +1,6 @@
 # ADR-0042: The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code
 
-Status: written 19 December 2026.
+Status: written 19 December 2026; revised 26 December 2026 when the voice job moved to an Intel runner.
 Where the speech-to-text model is fetched from is superseded by [ADR-0043](0043-speech-model-from-a-fixed-commit.md), which fetches it from a fixed Hugging Face commit; the rest stands.
 
 ## Context
@@ -30,6 +30,7 @@ Where the speech-to-text model is fetched from is superseded by [ADR-0043](0043-
 The first run downloads about 520 MB of models.
 The spotter reports no per-wake score, so the wake log records the time and the threshold that was met.
 The permission protocol over `stdio` is the Claude Code SDK's; a change in it breaks the listener, which a live check on the Mac covers.
+The voice workflow runs on GitHub's Intel Macs, for the reason in [ADR-0025](0025-testing-and-gate.md), so nothing automatic tests the listener on Apple silicon; the checks in `docs/voice.md` run there by hand.
 
 ## Traces to
 
