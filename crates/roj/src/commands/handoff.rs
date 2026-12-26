@@ -21,7 +21,7 @@ pub(crate) enum HandoffCmd {
 #[derive(clap::Args)]
 pub(crate) struct BeginArgs {
     /// The user's words, as they will be sent
-    #[arg(long)]
+    #[arg(long, value_parser = super::words())]
     need: String,
     /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
     #[arg(long)]
@@ -47,7 +47,7 @@ pub(crate) struct RecordArgs {
     #[arg(long)]
     run: Option<String>,
     /// The user's words, as sent; needed without --run
-    #[arg(long)]
+    #[arg(long, value_parser = super::words())]
     need: Option<String>,
     /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
     #[arg(long)]

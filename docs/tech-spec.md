@@ -42,8 +42,8 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `progress` (the fetch hook), `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `notes`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
-`lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `follow` (the refresh of followed sources, ADR-0045), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
+`lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, `as_typed`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `progress.rs` (the fetch line on standard error), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 `scripts/` holds the install smoke test, the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check and `check-models.sh` (TLC on the TLA+ models in `docs/models/`); `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`) and `models.yml` runs the models nightly.
 The async runtime is used only inside `roj mcp`.
@@ -76,7 +76,7 @@ data/
   registry.intent                             what a registry command is doing, present only while it runs; a kill leaves it
 ```
 
-Every command that changes the registry (`add`, `update` and `--undo`, `remove` and `--unused` and `--undo`, `doctor --fix`, `tool add`, `tool remove` and `tool allow`, `setup`) holds the registry lock while it writes, so two of them never save over each other; `add`, `update` and `remove --unused` fetch and ask before they take it, then read the registry again and fail with `conflict` if another command changed what they planned.
+Every command that changes the registry (`add`, `update` and `--undo`, `remove` and `--unused` and `--undo`, `doctor --fix`, `tool add`, `tool remove` and `tool allow`, `setup`, `route --refresh`) holds the registry lock while it writes, so two of them never save over each other; `add`, `update` and `remove --unused` fetch and ask before they take it, and `route --refresh` fetches; each then reads the registry again and fails with `conflict` if another command changed what it planned, though a route only says so and goes on.
 A command that cannot get the lock within two minutes fails with `state`.
 `add`, `update` and `remove` write each step to `registry.intent` before they do it and delete it last; the next command of any kind first undoes what a leftover one lists, and fails with `io` naming the step if one cannot be undone (ADR-0037).
 
@@ -98,6 +98,7 @@ name   = "superpowers"            # short name; skills are named superpowers/<sk
 repo   = "obra/superpowers"       # owner/repo, a Git address or a local folder
 ref    = "main"                   # what to follow; the lock holds the exact commit
 skills = ["*"]                    # all, or a list of skill names
+follow = true                     # optional, this computer's file only: roj route --refresh keeps it current
 
 [[tool]]
 name    = "lavish-axi"
@@ -488,9 +489,10 @@ A command whose subcommand is required, run with nothing after it, gets the same
 
 ### `roj add`
 
-`roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--yes]`
+`roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--follow|--no-follow] [--yes]`
 
 **Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
+**Following** (ADR-0045). `--follow` writes `follow = true` on the source's line, for a new or a registered source; `--no-follow` removes it, and neither leaves it as it is. Only the computer's `roj.toml` can follow (`usage` with `--project`), and only a source registered whole (`usage` when the add would leave it partial: a named or adopted skill in a new source, or any add to a partly registered one). The result carries `follow` when the source is followed.
 **Output.**
 The trust summary (licence, scripts, tools asked for, size), the number of skills registered at which commit, overlaps with other sources and the preferred pick per job; with `--adopt`, the adopted skill, its folder, the base and its state.
 A skill's licence comes from the licence file nearest its folder: its own folder first, then each folder above it up to the repository root, and `none` when no folder on the way holds one; a collection's tools read theirs from `tools/` the same way.
@@ -573,6 +575,7 @@ The skills removed, with their manifest line, lock line and stored copy; says wh
 For `--unused` it lists first and asks.
 A preference is a `[prefer]` line of any profile in the machine's or the project's `roj.toml`; a playbook names the skill when any text value in a `playbooks/*.toml` file of the config folder or the project root is its name.
 Removing a source whole takes the tools it brought, and `--undo` puts them back.
+Removing some skills of a followed source ends the follow: the output says so with the commands to follow it again, as `unfollowed` in json.
 **Failures.** `refused` when a playbook or preference names the skill (names each file and the line or playbook; `--force` overrides; routing then offers the next candidate); `not-found`; `state` for an `unmanaged` skill (names `roj add --adopt`); `conflict` is not used. `--undo` with nothing to undo: `not-found`.
 A failure removes nothing.
 **Agent output.**
@@ -593,7 +596,7 @@ The journal is never touched, and `roj remove --undo` restores the removal.
 **Inputs.**
 Scope (default `all`), an optional state filter, `--tools` to list tools.
 **Output.**
-Each registered skill: source-qualified name, source, commit, scope, state and description.
+Each registered skill: source-qualified name, source, commit, scope, state and description; `followed` is true on the skills of a source the computer keeps current (ADR-0045).
 Machine and project scopes are shown separately, the project's first.
 A skill registered in both scopes at different commits names the other scope's commit on each of its rows (`held_elsewhere`).
 `--tools` adds each tool as `roj tool list` shows it.
@@ -685,6 +688,7 @@ Each skill it wrote is listed with the files upstream changed (`changed_upstream
 The tools of a collection registered whole are compared too: each added, changed or gone tool is listed with the changed lines of its entry and script, a new or changed script needs the same yes, none runs, and a changed script that was allowed is named as having lost its allow (the allow names the old hash).
 Line endings are made equal before the merge, and a merged file keeps the line endings of the user's copy.
 Skills the source no longer has are listed as gone and keep their lock line; new skills of a source registered whole are added.
+`roj route --refresh` runs this update for followed sources, and is refused nothing that needs a yes (ADR-0045). A skill edited, or a source's line changed, between the plan and the write stops the write with `conflict`.
 State is saved first for `--undo`, which refuses with `conflict` if a skill changed since the update, and keeps a copy edited after the update aside instead of deleting it.
 **Failures.** `conflict` (a merge conflict: writes nothing for that skill, names the file and offers `--resolve`; exit `4`; the other skills still update and the run still exits `4`; with `--strict` the update stops and nothing changes); `git`; `refused` (changed scripts and no terminal to confirm, without `--yes`); `usage` (`--resolve` without one skill). `--undo` with nothing saved: `not-found`.
 **Agent output.**
@@ -707,7 +711,7 @@ next: roj list
 
 ### `roj route`
 
-`roj route "<need>" [--kind <kind>] [--limit <n>]`
+`roj route "<need>" [--kind <kind>] [--limit <n>] [--refresh]`
 
 **Inputs.**
 The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
@@ -715,7 +719,18 @@ The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `revi
 Ranks every registered skill and tool by BM25 over name, description and job, then lifts skills used in this project in the current profile, weighing the outcome (a run that ended `done` lifts most, `partial` less, `dropped` lowers the skill), and skills named by the current preference order.
 Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, `ask` (the effective setting for when Roj waits for a yes, the strictest of the project's and the machine's), and `next:`.
 Reads only the current profile's journal.
-Works offline; calls no model.
+Without `--refresh` it works offline; it calls no model.
+**Named skills** (ADR-0045).
+A need that names registered skills returns them in `named`, with them as the only candidates, no playbook and `next: roj load <names>`.
+A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before it; hyphens may be spaces in the last three, and a name inside a longer hyphenated word does not count.
+Git Bash can hand words that start with a slash to a Windows program as a path under Git's own folder; every command that takes a need (`route`, `load`, `advise`, `ledger new`, `handoff`) gives the slash back first.
+A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
+**Refresh** (ADR-0045).
+`--refresh` first updates the sources the computer's `roj.toml` follows, as `roj update` would and with its undo record, changed scripts included, within five seconds.
+The result's `refresh` line says what changed, which edited copy was kept, which skills their source no longer has or why nothing was refreshed; it is absent when there is nothing to say.
+A new commit that changes no skill or tool is not written and leaves the undo record alone.
+An interrupt, terminate or hang-up during a fetch stops Git's process group, and then ends Roj.
+A refresh never fails the route.
 **Failures.** `usage` (empty need); `parse` (an invalid manifest).
 An empty registry is success with `none_fits: true` and `next: roj add`.
 **Built.**
@@ -724,7 +739,8 @@ Ranking is the `bm25` crate with its English tokenizer over each skill's name, d
 The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
 A step names the skill that its job's preference gives, else the registered skill named like the job, else the best text match.
 A `checks` step names no skill and reads `the project's own commands` (ADR-0011), unless a preference names one for it.
-Offline: routing reads local files and one local Git setting (the project's `origin`), and starts no fetch.
+A followed skill fills a step only by preference or by the step's name.
+Offline without `--refresh`: routing reads local files and one local Git setting (the project's `origin`), and starts no fetch.
 
 **Agent output.**
 ```text
@@ -985,7 +1001,7 @@ checks-proposed[3]: format, lint, test  confirm with --yes
 
 **Inputs.** `--fix` repairs what has one safe fix: a `behind` copy moved forward, a `missing` copy refetched, an `unmanaged` copy removed, each after a backup.
 **Output.**
-The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open.
+The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open; the followed sources (`followed`), with a warning for a follow in a project's `roj.toml` or on a source no longer registered whole (ADR-0045).
 Tools and jobs are checked once every scope's files read; an unreadable one is reported first.
 **Failures.** `parse`; `io`; exit `0` when only warnings, `1` when any error is found.
 **Agent output.**
@@ -1040,7 +1056,7 @@ next: show the plan and wait for a yes
 **Inputs.**
 None; speaks MCP over standard input and output.
 **Output.**
-Four tools, `route`, `load`, `done` and `run`. `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
+Four tools, `route`, `load`, `done` and `run`. `route` refreshes the followed sources first, as `roj route --refresh` does (ADR-0045). `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
 No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
 Roj connects to no other MCP server.
 A current-thread async runtime starts only for this command.

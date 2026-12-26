@@ -32,12 +32,18 @@ mod update;
 mod version;
 
 use crate::cli::Cli;
+use clap::builder::{StringValueParser, TypedValueParser};
 use handoff::HandoffCmd;
 use ledger::LedgerCmd;
 use roj_core::{Ask, Ctx, Error, Kind, Output, harmless, harmless_lines};
 use std::fmt::Write as _;
 use std::io::{BufRead, IsTerminal, Write};
 use tool::ToolCmd;
+
+/// The person's own words, as typed: Git Bash can change them on the way here.
+fn words() -> impl TypedValueParser<Value = String> {
+    StringValueParser::new().map(|words| roj_core::as_typed(&words))
+}
 
 #[derive(clap::Subcommand)]
 pub(crate) enum Cmd {

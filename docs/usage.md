@@ -41,6 +41,8 @@ roj tool add chrome-devtools-axi --use "drive a browser: open a page, click, fil
 roj tool list                     # each tool, found or missing; roj tool allow <name> allows one script version
 roj run [--run <id>] <tool> [args]  # start a registered tool: output and exit code pass through, the call is recorded
 roj route "<need>"                # at most five skills and tools for a need, a matching playbook, offline
+roj route --refresh "<need>"      # first update the sources you follow; this is what /roj runs
+roj add <source> --follow         # keep a source current as /roj routes; --no-follow ends it
 roj setup                         # write the skill to the folders the hosts here read, or the MCP entry for a host with no terminal
 roj mcp                           # serve route, load, done and run over MCP, for a host that has no terminal
 roj import --from-old             # register the old tool's skills at the commits its lock pins
@@ -100,6 +102,17 @@ An update merges upstream's changes into your edited copy with Git's own merge; 
 A copy of a skill you already have, edited by hand or shown as `unmanaged`, registers with `roj add <source> --adopt <folder>`: its files become your working copy, recorded against the stored copy nearest to them, and the folder is left as it was.
 When a new skill can do a job another registered skill already does, `roj add` names the overlap and asks which to prefer; `roj doctor` lists any job still without a preference.
 `roj remove` stops and names the file when a preference or a playbook names the skill, unless `--force`.
+
+## Your own skills, by name
+
+Follow the repository that holds your skills once: `roj add <owner>/<repo> --follow`.
+Then name any of them after `/roj`, as in `/roj verify-code` or `/roj run new-project for a chord chart app`: the named skill is the whole plan.
+`/roj` takes every new commit of a followed source as it routes, new and changed scripts included, so follow only a repository you trust to run scripts on this computer.
+It waits at most five seconds for all followed sources together, uses the copy here when the source cannot be reached, keeps an edit that clashes with upstream's change, and `roj update --undo` takes the last refresh back.
+A skill you delete there keeps running here from its old copy, and `/roj` says so with the commands that drop it.
+The source stays followed, so the next `/roj` brings the change again unless you end following with `roj add <source> --no-follow`.
+Only your computer's `roj.toml` can follow a source; a project's cannot.
+A followed skill takes a step of a playbook only when a preference names it or it has the step's name.
 
 ## Tools
 

@@ -38,7 +38,7 @@ pub(crate) enum LedgerCmd {
 #[derive(clap::Args)]
 pub(crate) struct New {
     /// The user's words, as they said them
-    #[arg(long)]
+    #[arg(long, value_parser = super::words())]
     need: String,
     /// idea, feature, bug, refactor, review, research, docs, other or act
     #[arg(long)]

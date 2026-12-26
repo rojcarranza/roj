@@ -2,7 +2,8 @@
 (***************************************************************************)
 (* Roj's registry on one computer: the manifest (roj.toml), the lock       *)
 (* (roj.lock) and the store (working copy + meta) of one scope, written by *)
-(* `roj add`, `roj update`, `roj update --undo` and `roj remove`.          *)
+(* `roj add`, `roj update`, `roj update --undo`, `roj remove` and          *)
+(* `roj route --refresh` (ADR 0045), with a person editing a working copy. *)
 (*                                                                         *)
 (* Each process runs one command as the sequence of file-system steps the  *)
 (* code takes, in the code's order (file:line in the comments).  Between   *)
@@ -26,6 +27,16 @@
 (* c2 (upstream after an update); a skill's working copy is represented by *)
 (* the commit its meta names ("none" = no working copy); the update undo   *)
 (* record of the scope is `urec`.                                          *)
+(*                                                                         *)
+(* The refresh's rules, for every order of its steps with one other        *)
+(* command or a person's edits:                                            *)
+(*  - a refresh never changes a source that the computer's own roj.toml    *)
+(*    does not follow (OnlyFollowed);                                      *)
+(*  - a refresh never loses a person's edit (EditKept) or another          *)
+(*    command's registration (AddSticks).                                  *)
+(* A person takes no lock, so an edit saved after the refresh's last look  *)
+(* (crates/roj-core/src/commands/update.rs, `still_current`) and before    *)
+(* its move goes into the undo record, where `roj update --undo` finds it. *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
@@ -36,19 +47,31 @@ CONSTANTS Scenario,  \* which commands run at once (see Scenarios below)
 Skills == {"a", "b"}
 None == "none"
 Commits == {"c1", "c2"}
-Val == Commits \cup {None}
+\* "mine" and "mine2": a working copy holding a person's first or second edit.
+Edits == {"mine", "mine2"}
+Val == Commits \cup Edits \cup {None}
 NoRec == [s |-> None, before |-> None, after |-> None]   \* no update undo record
 Add(s) == [cmd |-> "add", s |-> s]
 Upd(s) == [cmd |-> "update", s |-> s]
 Rem(s) == [cmd |-> "remove", s |-> s]
 Undo == [cmd |-> "undo", s |-> "a"]
+Ref(s) == [cmd |-> "refresh", s |-> s]
+Unfollow(s) == [cmd |-> "unfollow", s |-> s]
+Person(s) == [cmd |-> "person", s |-> s]
 
 (* Scenarios: the commands that run, one per process, and the start.       *)
 (*  AddAdd    : `roj add A` and `roj add B` at once, nothing registered.   *)
 (*  UpdateAdd : `roj update a` and `roj add b` at once, a at c1.           *)
 (*  UndoAdd   : `roj update --undo` (a went c1 -> c2) and `roj add b`.     *)
 (*  RemoveAdd : `roj remove a` and `roj add b` at once, a at c1.           *)
-(*  Add, Update, Remove : one command alone (for Crash = TRUE).            *)
+(*  Add, Update, Remove, Refresh : one command alone (for Crash = TRUE).   *)
+(*  RefreshAdd, RefreshRemove, RefreshUpdate, RefreshRefresh : a refresh   *)
+(*               of followed a and `roj add b`, `roj remove a`,            *)
+(*               `roj update a`, or another refresh.                       *)
+(*  RefreshUndo : a refresh and `roj update --undo` (a went c1 -> c2).     *)
+(*  RefreshUnfollow : a refresh and `roj add a --no-follow`.               *)
+(*  RefreshEdit : a refresh while a person edits a's working copy.         *)
+(*  RefreshNotFollowed : a refresh with a registered but not followed.     *)
 Prog ==
   CASE Scenario = "AddAdd"    -> ("p1" :> Add("a") @@ "p2" :> Add("b"))
     [] Scenario = "UpdateAdd" -> ("p1" :> Upd("a") @@ "p2" :> Add("b"))
@@ -57,10 +80,20 @@ Prog ==
     [] Scenario = "Add"       -> ("p1" :> Add("a"))
     [] Scenario = "Update"    -> ("p1" :> Upd("a"))
     [] Scenario = "Remove"    -> ("p1" :> Rem("a"))
+    [] Scenario = "Refresh"         -> ("p1" :> Ref("a"))
+    [] Scenario = "RefreshAdd"      -> ("p1" :> Ref("a") @@ "p2" :> Add("b"))
+    [] Scenario = "RefreshRemove"   -> ("p1" :> Ref("a") @@ "p2" :> Rem("a"))
+    [] Scenario = "RefreshUpdate"   -> ("p1" :> Ref("a") @@ "p2" :> Upd("a"))
+    [] Scenario = "RefreshUndo"     -> ("p1" :> Ref("a") @@ "p2" :> Undo)
+    [] Scenario = "RefreshRefresh"  -> ("p1" :> Ref("a") @@ "p2" :> Ref("a"))
+    [] Scenario = "RefreshUnfollow" -> ("p1" :> Ref("a") @@ "p2" :> Unfollow("a"))
+    [] Scenario = "RefreshEdit"     -> ("p1" :> Ref("a") @@ "p2" :> Person("a"))
+    [] Scenario = "RefreshNotFollowed" -> ("p1" :> Ref("a"))
 Procs == DOMAIN Prog
+InitFollow == IF Scenario = "RefreshNotFollowed" THEN {} ELSE {"a"}
 InitReg == IF Scenario \in {"AddAdd", "Add"} THEN {} ELSE {"a"}
-InitCommit == IF Scenario = "UndoAdd" THEN "c2" ELSE "c1"
-InitUrec == IF Scenario = "UndoAdd" THEN [s |-> "a", before |-> "c1", after |-> "c2"] ELSE NoRec
+InitCommit == IF Scenario \in {"UndoAdd", "RefreshUndo"} THEN "c2" ELSE "c1"
+InitUrec == IF Scenario \in {"UndoAdd", "RefreshUndo"} THEN [s |-> "a", before |-> "c1", after |-> "c2"] ELSE NoRec
 
 
 VARIABLES manifest,  \* SUBSET Skills: sources with a [[source]] table in roj.toml
@@ -72,9 +105,16 @@ VARIABLES manifest,  \* SUBSET Skills: sources with a [[source]] table in roj.to
           lm, ll,    \* per process: the manifest / lock the process loaded
           saved,     \* per process: undo record parked aside by an update
           holder,    \* Fixed only: who holds the registry lock file
-          intent     \* Fixed only: None or the files as they stood before a command
+          intent,    \* Fixed only: None or the files as they stood before a command
+          follow,    \* SUBSET Skills: sources whose roj.toml table says follow
+          planW,      \* per refresh: the working copy it planned from
+          last,      \* the person's latest edit, or None
+          late,      \* that edit was saved after a refresh's last look
+          kept,      \* the working copy a refresh moved into its undo record
+          wrote      \* sources a refresh wrote while they were not followed
 
-vars == <<manifest, lock, work, urec, pc, res, lm, ll, saved, holder, intent>>
+extra == <<follow, planW, last, late, kept, wrote>>
+vars == <<manifest, lock, work, urec, pc, res, lm, ll, saved, holder, intent, extra>>
 
 Snapshot == [on |-> TRUE, m |-> manifest, l |-> lock, w |-> work, u |-> urec]
 NoIntent == [on |-> FALSE, m |-> {}, l |-> [s \in Skills |-> None], w |-> [s \in Skills |-> None], u |-> NoRec]
@@ -91,6 +131,12 @@ Init ==
   /\ saved = [p \in Procs |-> NoRec]
   /\ holder = None
   /\ intent = NoIntent
+  /\ follow = InitFollow
+  /\ planW = [p \in Procs |-> None]
+  /\ last = None
+  /\ late = FALSE
+  /\ kept = None
+  /\ wrote = {}
 
 Goto(p, step) == pc' = [pc EXCEPT ![p] = step]
 Finish(p, r) ==
@@ -283,12 +329,97 @@ RemoveStep(p, s) ==
      /\ UNCHANGED <<lock, work, urec, lm, ll, saved>>
 
 ----------------------------------------------------------------------------
+(* roj route --refresh   (commands/update.rs `refresh`, follow.rs)         *)
+(*   follow.rs `sources`   only the computer's followed sources            *)
+(*   plan                  reads the line, the lock and the working copy,  *)
+(*                         fetches and merges; no lock is held             *)
+(*   registry_lock_within  the lock, after the plan                        *)
+(*   still_current         lock line, source line (follow included) and    *)
+(*                         working copy are as planned, else nothing       *)
+(*   apply_scope           the lock file read again, then as `roj update`  *)
+RefreshStep(p, s) ==
+  \/ /\ pc[p] = "start"
+     /\ IF s \in follow /\ s \in manifest /\ lock[s] \notin {None, "c2"} /\ work[s] # None
+          THEN \/ /\ lm' = [lm EXCEPT ![p] = manifest]
+                  /\ ll' = [ll EXCEPT ![p] = lock]
+                  /\ planW' = [planW EXCEPT ![p] = work[s]]
+                  /\ Goto(p, "acquire")
+                  /\ UNCHANGED <<manifest, lock, work, urec, res, saved, holder, intent,
+                                 follow, last, late, kept, wrote>>
+               \/ /\ work[s] \in Edits           \* the edit and upstream clash: left alone
+                  /\ Finish(p, "fail")
+                  /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, extra>>
+          ELSE /\ Finish(p, "fail")
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, extra>>
+  \/ /\ pc[p] = "acquire"
+     /\ holder = None
+     /\ holder' = p
+     /\ LET base == IF intent.on THEN intent ELSE Snapshot IN
+          /\ manifest' = base.m /\ lock' = base.l /\ work' = base.w /\ urec' = base.u
+          /\ intent' = [base EXCEPT !.on = TRUE]
+     /\ Goto(p, "recheck")
+     /\ UNCHANGED <<res, lm, ll, saved, extra>>
+  \/ /\ pc[p] = "recheck"
+     /\ IF /\ lock[s] = ll[p][s]
+           /\ s \in manifest
+           /\ s \in follow
+           /\ work[s] = planW[p]
+          THEN /\ Goto(p, "park")
+               /\ UNCHANGED <<manifest, lock, work, urec, res, lm, ll, saved, holder, intent, extra>>
+          ELSE /\ Finish(p, "fail")
+               /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, extra>>
+  \/ /\ pc[p] = "park"
+     /\ saved' = [saved EXCEPT ![p] = urec]
+     /\ urec' = NoRec
+     /\ Goto(p, "move")
+     /\ UNCHANGED <<manifest, lock, work, res, lm, ll, holder, intent, extra>>
+  \/ /\ pc[p] = "move"
+     /\ kept' = work[s]
+     /\ work' = [work EXCEPT ![s] = IF planW[p] \in Edits THEN planW[p] ELSE "c2"]
+     /\ wrote' = IF s \in follow THEN wrote ELSE wrote \cup {s}
+     /\ Goto(p, "record")
+     /\ UNCHANGED <<manifest, lock, urec, res, lm, ll, saved, holder, intent,
+                    follow, planW, last, late>>
+  \/ /\ pc[p] = "record"
+     /\ urec' = [s |-> s, before |-> ll[p][s], after |-> "c2"]
+     /\ Goto(p, "savelock")
+     /\ UNCHANGED <<manifest, lock, work, res, lm, ll, saved, holder, intent, extra>>
+  \/ /\ pc[p] = "savelock"
+     /\ lock' = [lock EXCEPT ![s] = "c2"]
+     /\ Finish(p, "ok")
+     /\ UNCHANGED <<manifest, work, urec, lm, ll, saved, extra>>
+
+(* roj add a --no-follow: the line rewritten under the lock.               *)
+UnfollowStep(p, s) ==
+  /\ pc[p] = "start"
+  /\ holder = None /\ ~intent.on
+  /\ follow' = follow \ {s}
+  /\ Finish(p, "ok")
+  /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, planW, last, late, kept, wrote>>
+
+(* A person saves an edit, up to twice, at any moment and with no lock.    *)
+PersonStep(p, s) ==
+  /\ pc[p] = "start"
+  /\ work[s] # None
+  /\ LET new == IF last = None THEN "mine" ELSE "mine2" IN
+       /\ work' = [work EXCEPT ![s] = new]
+       /\ last' = new
+       /\ IF new = "mine" THEN UNCHANGED <<pc, res, holder, intent>> ELSE Finish(p, "ok")
+  /\ late' = (\E q \in Procs : Prog[q].cmd = "refresh" /\ pc[q] \in {"park", "move"})
+  /\ UNCHANGED <<manifest, lock, urec, lm, ll, saved, follow, planW, kept, wrote>>
+
+----------------------------------------------------------------------------
 Step(p) ==
   /\ pc[p] # "done"
+  \* The older commands leave the refresh's and the person's variables alone.
+  /\ Prog[p].cmd \in {"add", "update", "undo", "remove"} => UNCHANGED extra
   /\ CASE Prog[p].cmd = "add"    -> AddStep(p, Prog[p].s)
        [] Prog[p].cmd = "update" -> UpdateStep(p, Prog[p].s)
        [] Prog[p].cmd = "undo"   -> UndoStep(p)
        [] Prog[p].cmd = "remove" -> RemoveStep(p, Prog[p].s)
+       [] Prog[p].cmd = "refresh" -> RefreshStep(p, Prog[p].s)
+       [] Prog[p].cmd = "unfollow" -> UnfollowStep(p, Prog[p].s)
+       [] Prog[p].cmd = "person" -> PersonStep(p, Prog[p].s)
 
 (* A kill between two steps.  The OS releases a killed process's file     *)
 (* lock; its files stay as they are; in Fixed its intent record stays.     *)
@@ -298,7 +429,13 @@ Kill(p) ==
   /\ pc' = [pc EXCEPT ![p] = "done"]
   /\ res' = [res EXCEPT ![p] = "crashed"]
   /\ holder' = IF holder = p THEN None ELSE holder
-  /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, intent>>
+  /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, intent, extra>>
+
+(* A person may stop editing, or never start.                              *)
+NoEdit(p) ==
+  /\ Prog[p].cmd = "person" /\ pc[p] = "start"
+  /\ Finish(p, "ok")
+  /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, extra>>
 
 (* Fixed only: the next Roj command (any command; also `roj doctor`)      *)
 (* takes the lock and rolls back an intent a killed process left.          *)
@@ -307,11 +444,11 @@ Recover ==
   /\ \A p \in Procs : pc[p] = "done"
   /\ manifest' = intent.m /\ lock' = intent.l /\ work' = intent.w /\ urec' = intent.u
   /\ intent' = NoIntent
-  /\ UNCHANGED <<pc, res, lm, ll, saved, holder>>
+  /\ UNCHANGED <<pc, res, lm, ll, saved, holder, extra>>
 
 Done == \A p \in Procs : pc[p] = "done"
 
-Next == (\E p \in Procs : Step(p) \/ Kill(p)) \/ Recover
+Next == (\E p \in Procs : Step(p) \/ Kill(p) \/ NoEdit(p)) \/ Recover
         \/ (Done /\ (~Fixed \/ intent = NoIntent) /\ UNCHANGED vars)
 
 Spec == Init /\ [][Next]_vars
@@ -323,6 +460,7 @@ StateOf(s) ==
     THEN IF s \in manifest \/ lock[s] # None THEN "missing" ELSE "absent"
   ELSE IF s \notin manifest THEN "unmanaged"
   ELSE IF lock[s] = None THEN "missing"
+  ELSE IF work[s] \in Edits THEN "edited"
   ELSE IF work[s] # lock[s] THEN "behind"
   ELSE "current"
 
@@ -332,7 +470,7 @@ StateOf(s) ==
 (* registrations, lock lines without a working copy, a working copy newer  *)
 (* than its lock line.                                                     *)
 NoBrokenSkill ==
-  (Done /\ intent = NoIntent) => \A s \in Skills : StateOf(s) \in {"current", "absent"}
+  (Done /\ intent = NoIntent) => \A s \in Skills : StateOf(s) \in {"current", "edited", "absent"}
 
 (* INVARIANT AddSticks: an add that reported success is still registered   *)
 (* when everything ends, unless a remove of the same skill also succeeded. *)
@@ -351,15 +489,34 @@ AddSticks ==
 UndoStillPossible ==
   (Done /\ intent = NoIntent) =>
     \A p \in Procs :
-      (Prog[p].cmd = "update" /\ res[p] = "ok"
+      (Prog[p].cmd \in {"update", "refresh"} /\ res[p] = "ok"
        /\ ~\E q \in Procs : q # p /\ Prog[q].s = Prog[p].s) =>
         (urec # NoRec /\ lock[urec.s] = urec.after)
+
+(* INVARIANT UndoKeepsBefore: the copy a refresh put in its undo record is  *)
+(* the commit the record says it restores.                                 *)
+UndoKeepsBefore ==
+  (Done /\ intent = NoIntent /\ urec # NoRec /\ kept \in Commits) => kept = urec.before
+
+(* INVARIANT OnlyFollowed: no refresh wrote a source that was not         *)
+(* followed at the moment it wrote.                                        *)
+OnlyFollowed == wrote = {}
+
+(* INVARIANT EditKept: the person's latest edit is still the working copy, *)
+(* or, only when it was saved after a refresh's last look, is what that    *)
+(* refresh put in its undo record.                                         *)
+EditKept ==
+  (Done /\ intent = NoIntent /\ last # None) =>
+    (work["a"] = last \/ (late /\ kept = last))
 
 \* Reachability probes (run as *.probe-*.cfg): each must be VIOLATED in the fixed model,
 \* which shows it still reaches both commands succeeding and a kill mid-command.
 BothOk == ~(\A p \in Procs : res[p] = "ok")
 NeverKilledMidway == ~(\E p \in Procs : res[p] = "crashed" /\ intent.on)
+NeverRefreshed == ~(\E p \in Procs : Prog[p].cmd = "refresh" /\ res[p] = "ok")
+NeverEditedLate == ~(late /\ res["p1"] = "ok")
 TypeOK ==
+  /\ follow \subseteq Skills
   /\ manifest \subseteq Skills
   /\ lock \in [Skills -> Val]
   /\ work \in [Skills -> Val]

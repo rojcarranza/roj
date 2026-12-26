@@ -5,6 +5,7 @@ use roj_core::AdviseArgs;
 #[derive(clap::Args)]
 pub(crate) struct Args {
     /// The question, in words
+    #[arg(value_parser = super::words())]
     need: String,
 }
 

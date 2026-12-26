@@ -16,6 +16,9 @@ pub(crate) struct Source {
     pub git_ref: Option<String>,
     /// `["*"]` for all skills, or the skill names.
     pub skills: Vec<String>,
+    /// Kept current as `/roj` routes, scripts included. Read only from the computer's own
+    /// `roj.toml`, through `follow::sources`.
+    pub follow: bool,
 }
 
 impl Source {
@@ -152,6 +155,9 @@ impl Manifest {
             table["ref"] = value(r.clone());
         }
         table["skills"] = value(source.skills.iter().collect::<Array>());
+        if source.follow {
+            table["follow"] = value(true);
+        }
         let tables = self.source_tables()?;
         let existing = tables
             .iter()
@@ -168,6 +174,12 @@ impl Manifest {
                         }
                     }
                     old["skills"] = table["skills"].clone();
+                    match table.get("follow") {
+                        Some(f) => old["follow"] = f.clone(),
+                        None => {
+                            old.remove("follow");
+                        }
+                    }
                 }
             }
             None => tables.push(table),
@@ -480,11 +492,13 @@ fn read_source(t: &Table) -> Option<Source> {
             .collect(),
         None => vec!["*".to_string()],
     };
+    let follow = t.get("follow").and_then(Item::as_bool).unwrap_or_default();
     Some(Source {
         name,
         repo,
         git_ref,
         skills,
+        follow,
     })
 }
 

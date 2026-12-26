@@ -52,6 +52,7 @@ All take effect when they merge.
 | [ADR-0042](0042-voice-listener-libraries.md) | The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code |
 | [ADR-0043](0043-speech-model-from-a-fixed-commit.md) | The listener's speech-to-text model comes from a fixed Hugging Face commit, not a sherpa-onnx release file |
 | [ADR-0044](0044-flushed-saves.md) | Saves are flushed to disk, so a power cut leaves no file empty |
+| [ADR-0045](0045-follow-and-run-named-skills.md) | A followed source stays current, and a named skill is the whole plan |
 
 The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0042 (voice listener).
 

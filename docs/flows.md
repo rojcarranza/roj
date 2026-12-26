@@ -18,7 +18,7 @@ The skill's text stays under 150 lines.
 |---|---|---|---|
 | 1 | You | State the need in words, after `/roj` | Host has no `/roj`: run `roj doctor`; ask mode: Roj says to switch to agent mode |
 | 2 | Skill | Restates the need in one line; classifies it as idea, feature, bug, refactor, review, research, docs or other (`act` for a need that drives a tool) | An ambiguous need: the skill asks one question |
-| 3 | Engine | `roj route` returns at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:` | Engine missing: the skill says Roj is not installed and answers without it |
+| 3 | Engine | `roj route --refresh` updates followed sources, then returns the skills the need names as the whole plan, or at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:` | Engine missing: the skill says Roj is not installed and answers without it |
 | 4 | Skill | Writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
 | 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a one-skill request that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |
 | 6 | Engine | `roj load` prints the chosen skill's path and writes one journal line | Skill not registered: refused with the registered neighbours; nothing written |
@@ -223,6 +223,7 @@ next: roj update superpowers
 3. A conflict writes nothing for that skill and names the file; the others still update, the run exits `4`, and `roj update --strict` makes any conflict stop the whole update.
    `roj update <source>/<skill> --resolve mine` or `--resolve theirs` merges that skill again, keeping one side's lines where both changed the same lines.
 4. A changed script needs a yes before the update writes it; the update lists each skill with the files upstream changed, shows a changed tool script's lines, and a script that was allowed loses its allow, so `roj run` refuses it until `roj tool allow`.
+   A followed source is the exception: `roj route --refresh` writes its new and changed scripts with no yes ([ADR 0045](adr/0045-follow-and-run-named-skills.md)); a script that was allowed still loses its allow.
 5. `roj update --undo` restores the lock, the store and the allow state as they were: the update's undo record keeps the allows of the tools it changed, so an allow given to the new script meanwhile goes and the old one comes back.
 
 ## 8. Remove

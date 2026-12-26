@@ -65,7 +65,7 @@ fn registry(h: &Home) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
 }
 
 #[cfg(unix)]
-mod concurrent {
+pub(super) mod concurrent {
     use super::*;
     use std::path::PathBuf;
     use std::process::Output;
@@ -93,6 +93,8 @@ mod concurrent {
     }
 
     const NOT_HELD: &str = "the held command did not wait to be let go";
+    const ENDED_EARLY: &str = "the held command ended before it reached its hold point";
+    const NO_LINE: &str = "a command signalled without a line, which macOS can lose";
 
     impl Gate {
         fn pipe(&self, name: &str) -> PathBuf {
@@ -152,15 +154,17 @@ mod concurrent {
     }
 
     enum Event {
-        Started,
-        Waiting,
+        Started(String),
+        Waiting(String),
         First(Output),
         Second(Output),
     }
 
+    type Signal = fn(String) -> Event;
+
     /// Where the first command is held.
     #[derive(Clone, Copy)]
-    pub(super) enum Hold {
+    pub(crate) enum Hold {
         /// Inside its fetch, before it has any reason to take the registry lock.
         Fetch,
         /// At its n-th write of the intent file, which it makes while it holds the lock.
@@ -169,7 +173,7 @@ mod concurrent {
         BeforeLock,
     }
 
-    pub(super) struct Raced {
+    pub(crate) struct Raced {
         pub(super) first: Output,
         pub(super) second: Output,
         /// The second command had to wait for the registry lock.
@@ -178,7 +182,7 @@ mod concurrent {
 
     /// Runs `first_args` and, once that command is stopped at `hold`, `second_args`; then lets
     /// the first go on as soon as the second is either waiting for the registry lock or finished.
-    pub(super) fn race(h: &Home, first_args: &[&str], second_args: &[&str], hold: Hold) -> Raced {
+    pub(crate) fn race(h: &Home, first_args: &[&str], second_args: &[&str], hold: Hold) -> Raced {
         race_through(&shim(h, HELD), h, first_args, second_args, hold)
     }
 
@@ -202,26 +206,25 @@ mod concurrent {
         let mut second = command(h, second_args, gate);
         second.env("ROJ_TEST_LOCK_WAITING", gate.pipe("waiting"));
         let (tx, rx) = mpsc::channel();
-        let signals = [("started", Event::Started), ("waiting", Event::Waiting)];
+        let signals: [(&str, Signal); 2] =
+            [("started", Event::Started), ("waiting", Event::Waiting)];
         let mut readers = Vec::new();
         for (name, event) in signals {
             let (tx, pipe) = (tx.clone(), gate.pipe(name));
             readers.push((
                 name,
-                std::thread::spawn(move || {
-                    std::fs::read(pipe).unwrap();
-                    tx.send(event).unwrap();
-                }),
+                std::thread::spawn(move || tx.send(event(signal(pipe))).unwrap()),
             ));
         }
         let tx1 = tx.clone();
         let t1 = std::thread::spawn(move || tx1.send(Event::First(first.output().unwrap())));
         loop {
             match rx.recv().unwrap() {
-                Event::Started => break,
-                Event::First(o) => {
-                    panic!("the held command ended before it reached its hold point: {o:?}")
+                Event::Started(line) => {
+                    assert!(!line.is_empty(), "{NO_LINE}");
+                    break;
                 }
+                Event::First(o) => panic!("{ENDED_EARLY}: {o:?}"),
                 _ => {}
             }
         }
@@ -232,7 +235,8 @@ mod concurrent {
         // The second command is waiting for the lock, or it did not need to.
         loop {
             match rx.recv().unwrap() {
-                Event::Waiting => {
+                Event::Waiting(line) => {
+                    assert!(!line.is_empty(), "{NO_LINE}");
                     waited = true;
                     break;
                 }
@@ -241,7 +245,7 @@ mod concurrent {
                     break;
                 }
                 Event::First(o) => panic!("{NOT_HELD}: {o:?}"),
-                Event::Started => {}
+                Event::Started(_) => {}
             }
         }
         let release = let_go(gate.pipe("release"));
@@ -265,7 +269,35 @@ mod concurrent {
         }
     }
 
-    pub(super) fn both_ok(raced: &Raced) {
+    /// Runs `args` and, once that command has planned and is about to take the registry lock,
+    /// does `meanwhile`, as a person or another program would, then lets it go on.
+    pub(crate) fn while_held(h: &Home, args: &[&str], meanwhile: impl FnOnce()) -> Output {
+        let gate = shim(h, HELD);
+        let mut first = command(h, args, &gate);
+        first
+            .env("ROJ_TEST_PAUSE_DIR", &gate.dir)
+            .env("ROJ_TEST_PAUSE_BEFORE_LOCK", "1");
+        let (tx, rx) = mpsc::channel();
+        let (started, pipe) = (tx.clone(), gate.pipe("started"));
+        // Left blocked, and ended with the test process, when the command is never held.
+        std::thread::spawn(move || started.send(Event::Started(signal(pipe))).unwrap());
+        let run = std::thread::spawn(move || tx.send(Event::First(first.output().unwrap())));
+        match rx.recv().unwrap() {
+            Event::Started(line) => assert!(!line.is_empty(), "{NO_LINE}"),
+            Event::First(o) => panic!("{ENDED_EARLY}: {o:?}"),
+            Event::Waiting(_) | Event::Second(_) => unreachable!("only one command runs"),
+        }
+        meanwhile();
+        let release = let_go(gate.pipe("release"));
+        let Event::First(out) = rx.recv().unwrap() else {
+            unreachable!("the command signals once");
+        };
+        run.join().unwrap().unwrap();
+        assert!(release.was_read(), "{NOT_HELD}");
+        out
+    }
+
+    pub(crate) fn both_ok(raced: &Raced) {
         for o in [&raced.first, &raced.second] {
             assert!(
                 o.status.success(),

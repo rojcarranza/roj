@@ -22,7 +22,19 @@ impl Home {
 
     /// The program with the scratch home's environment, before any test adds to it.
     pub fn command(&self) -> std::process::Command {
-        let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("roj"));
+        self.at_home(Std::new(assert_cmd::cargo::cargo_bin("roj")))
+    }
+
+    /// `roj` with `args` typed as a line in the shell an agent uses, so what that shell does to
+    /// them shows. Single quotes in `args` are the shell's.
+    pub fn typed(&self, args: &str) -> Command {
+        let roj = path_arg(&assert_cmd::cargo::cargo_bin("roj"));
+        let mut line = Std::new(shell());
+        line.args(["-c", &format!("'{roj}' {args}")]);
+        Command::from_std(self.at_home(line))
+    }
+
+    fn at_home(&self, mut cmd: std::process::Command) -> std::process::Command {
         cmd.env("ROJ_HOME", self.dir.path().join("roj-home"))
             .env("HOME", self.dir.path())
             .env("USERPROFILE", self.dir.path())
@@ -239,12 +251,15 @@ pub fn assert_unchanged(
 /// other programs are found. Git's own folder is often a shared one such as `/usr/bin` or a
 /// system profile's `bin`, which can hold the very programs a test expects to be missing.
 pub fn path_with_git(first: &Path) -> std::ffi::OsString {
+    std::env::join_paths([first.to_path_buf(), git_only(first, &installed_git())]).unwrap()
+}
+
+fn installed_git() -> PathBuf {
     let git_name = if cfg!(windows) { "git.exe" } else { "git" };
-    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
         .map(|d| d.join(git_name))
         .find(|g| g.is_file())
-        .expect("git on the PATH");
-    std::env::join_paths([first.to_path_buf(), git_only(first, &git)]).unwrap()
+        .expect("git on the PATH")
 }
 
 /// A folder beside `first` with a link to `git`.
@@ -265,10 +280,27 @@ fn git_only(first: &Path, git: &Path) -> PathBuf {
 }
 
 /// Git for Windows' `git.exe` finds its installation from the folder it sits in, so a link
-/// elsewhere would not start; there the test keeps git's own folder.
+/// elsewhere would not start. The one in `cmd` also finds the `sh` a fetch starts, which the
+/// one Git Bash has first on its PATH does not.
 #[cfg(windows)]
 fn git_only(_first: &Path, git: &Path) -> PathBuf {
-    git.parent().unwrap().to_path_buf()
+    git_for_windows(git).join("cmd")
+}
+
+/// The folder Git for Windows is installed in, for any `git` in it.
+#[cfg(windows)]
+fn git_for_windows(git: &Path) -> &Path {
+    git.ancestors()
+        .find(|dir| dir.join("cmd/git.exe").is_file())
+        .expect("git from Git for Windows")
+}
+
+/// The shell an agent types its commands in: Git Bash on Windows.
+fn shell() -> PathBuf {
+    #[cfg(windows)]
+    return git_for_windows(&installed_git()).join("bin/bash.exe");
+    #[cfg(not(windows))]
+    "sh".into()
 }
 
 /// An empty program named `name` in `dir` that the PATH lookup finds.
@@ -500,6 +532,28 @@ pub fn direct_probe(args: &[&str]) -> std::process::Output {
         .args(args)
         .output()
         .unwrap()
+}
+
+/// Opening either end of a named pipe blocks until the other end is opened too.
+#[cfg(unix)]
+pub fn named_pipe(h: &Home, name: &str) -> PathBuf {
+    let path = h.dir.path().join(name);
+    let made = Std::new("mkfifo").arg(&path).status().unwrap();
+    assert!(made.success(), "mkfifo {}: {made}", path.display());
+    path
+}
+
+/// Waits for the line a command sends on `pipe` to signal a test, and returns it. Empty means
+/// the command only opened and closed the pipe, which is no signal: macOS can lose the end of
+/// such a pipe, and its reader then waits forever.
+#[cfg(unix)]
+pub fn signal(pipe: PathBuf) -> String {
+    use std::io::BufRead;
+    let mut line = String::new();
+    std::io::BufReader::new(std::fs::File::open(pipe).unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    line
 }
 
 /// The release of a command that a test holds open on a named pipe.

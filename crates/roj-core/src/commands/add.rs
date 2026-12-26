@@ -8,6 +8,7 @@ mod steps;
 use crate::ask::Ask;
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
+use crate::follow;
 use crate::index;
 use crate::lock::Lock;
 use crate::manifest::{Manifest, Source};
@@ -35,6 +36,8 @@ pub struct AddArgs {
     /// `job=source/skill` lines to record in `[prefer]` with the registration.
     pub prefer: Vec<String>,
     pub yes: bool,
+    /// Follow the source (`true`), stop following it (`false`), or leave that as it is.
+    pub follow: Option<bool>,
     /// A folder of one skill's files to use as that skill's working copy.
     pub adopt: Option<PathBuf>,
 }
@@ -63,6 +66,7 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         Some(path) => Some(adopt::parse(ctx, path, &mut wanted)?),
         None => None,
     };
+    let follow = follow_after(args, &target, existing.as_ref(), &wanted)?;
     if let Some(a) = &adopt {
         adopt::check_not_registered(a, &target, existing.as_ref(), &lock)?;
     }
@@ -79,14 +83,8 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     let explicit = !wanted.is_empty();
     steps::check_wanted(&found, &wanted, &target)?;
     let adopting = adopt.as_ref().map(|a| a.skill.as_str());
-    let fresh = steps::pick_fresh(
-        &found,
-        &wanted,
-        existing.as_ref(),
-        &lock,
-        &target.name,
-        adopting,
-    );
+    let held = existing.as_ref();
+    let fresh = steps::pick_fresh(&found, &wanted, held, &lock, &target.name, adopting);
     steps::check_no_stray_copies(
         ctx,
         &scope,
@@ -129,8 +127,10 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         brought: &brought,
         preferred: &preferred,
         adopt: adopt.as_ref(),
+        follow,
     };
     let adopted = write_registration(ctx, &planned)?;
+    let was_followed = existing.as_ref().is_some_and(|e| e.follow);
 
     Ok(AddResult {
         registered: fresh.len(),
@@ -145,7 +145,53 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
         overlaps,
         preferred,
         adopted,
+        // A project's `follow` line stays as it was written and does nothing.
+        follow: follow && !args.project,
+        follow_changed: follow != was_followed && !args.project,
     })
+}
+
+/// What the source's line says of following once this add is done.
+fn follow_after(
+    args: &AddArgs,
+    target: &index::Target,
+    existing: Option<&Source>,
+    wanted: &[String],
+) -> Result<bool> {
+    if args.follow.is_some() && args.project {
+        return Err(Error::new(
+            Kind::Usage,
+            "only the computer's own roj.toml can follow a source, not a project's",
+        )
+        .next(format!(
+            "{}, without --project",
+            follow::command(&args.target, args.git_ref.as_deref())
+        )));
+    }
+    let whole = skills_list(existing, wanted).iter().any(|s| s == "*");
+    if args.follow == Some(true) && !whole {
+        let next = if let Some(partial) = existing.filter(|e| !e.whole()) {
+            follow::again(partial)
+        } else {
+            format!(
+                "{}, with no skill named",
+                follow::command(&target.repo, args.git_ref.as_deref())
+            )
+        };
+        return Err(Error::new(
+            Kind::Usage,
+            format!(
+                "following {} needs the whole collection, so that a new skill arrives",
+                target.name
+            ),
+        )
+        .next(next));
+    }
+    // A line left partial by a removal is not followed, so this add must not say it is.
+    Ok(whole
+        && args
+            .follow
+            .unwrap_or_else(|| existing.is_some_and(|e| e.follow)))
 }
 
 /// What `add` decided without the lock, and what it read to decide it.
@@ -162,6 +208,7 @@ struct Planned<'a> {
     brought: &'a [Brought],
     preferred: &'a [Preferred],
     adopt: Option<&'a adopt::Adopt>,
+    follow: bool,
 }
 
 /// Takes the lock, reads the registry again and writes the registration, or refuses when
@@ -220,6 +267,7 @@ fn write_registration(ctx: &Ctx, p: &Planned<'_>) -> Result<Option<Adopted>> {
             repo: p.target.repo.clone(),
             git_ref: p.pinned.git_ref.map(str::to_string),
             skills: skills_list(p.existing, p.wanted),
+            follow: p.follow,
         };
         let tools = tool_lines(p.target, p.pinned.git_ref, p.pinned.commit, p.brought);
         steps::register(&mut manifest, &mut lock, &source, entries, tools)?;
@@ -332,7 +380,17 @@ pub struct AddResult {
     /// The skill `--adopt` registered from the person's folder.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adopted: Option<Adopted>,
+    /// The source is followed: `roj route --refresh` keeps it current, scripts included.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follow: bool,
+    /// This call started or stopped following it.
+    #[serde(skip)]
+    follow_changed: bool,
 }
+
+/// What following means, said wherever it starts.
+const FOLLOWING: &str = "followed: roj route --refresh takes its changes, scripts included";
+const UNFOLLOWED: &str = "no longer followed: roj update brings its changes";
 
 #[derive(Debug, Serialize)]
 pub struct AddedTool {
@@ -384,6 +442,16 @@ impl AddResult {
                 self.preferred.len(),
                 plural(self.preferred.len(), "preference", "preferences")
             ));
+        }
+        if self.follow_changed {
+            done.push(
+                if self.follow {
+                    "now follows it"
+                } else {
+                    "stopped following it"
+                }
+                .to_string(),
+            );
         }
         if done.is_empty() {
             v.answer(
@@ -493,6 +561,9 @@ impl Report for AddResult {
         if let Some(f) = facts {
             v.context(f);
         }
+        if self.follow {
+            v.context(FOLLOWING);
+        }
         if let Some(n) = self.next() {
             v.next(n, None);
         }
@@ -550,6 +621,11 @@ impl Report for AddResult {
                     o.preferred.as_deref().unwrap_or("none")
                 ));
             }
+        }
+        if self.follow {
+            lines.push(FOLLOWING.into());
+        } else if self.follow_changed {
+            lines.push(UNFOLLOWED.into());
         }
         if !self.preferred.is_empty() {
             lines.push(format!("preferred[{}]:", self.preferred.len()));
@@ -753,6 +829,8 @@ mod tests {
             overlaps: Vec::new(),
             preferred: Vec::new(),
             adopted: None,
+            follow: false,
+            follow_changed: false,
         };
         let out = crate::output::Output::of(&result).unwrap();
         let text = crate::view::plain(&out.text_lines(80));

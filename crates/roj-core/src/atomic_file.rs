@@ -497,17 +497,30 @@ fn fail_point() {
     if at("ROJ_TEST_ABORT_AFTER_INTENT_WRITES") {
         std::process::abort();
     }
-    if at("ROJ_TEST_PAUSE_AT_INTENT_WRITE")
-        && let Some(dir) = std::env::var_os("ROJ_TEST_PAUSE_DIR")
-    {
-        let dir = std::path::PathBuf::from(dir);
-        let _ = std::fs::write(dir.join("started"), "");
-        let _ = std::fs::read(dir.join("release"));
+    if at("ROJ_TEST_PAUSE_AT_INTENT_WRITE") {
+        hold_for_test();
     }
 }
 
 #[cfg(not(debug_assertions))]
 fn fail_point() {}
+
+/// Holds the command until a test lets it go, through the named pipes `started` and `release`
+/// in the folder `ROJ_TEST_PAUSE_DIR` names. Each carries a line, and the reader waits for that
+/// line and not for the pipe's end: macOS can lose the end of a pipe that is opened and closed
+/// with nothing written, and its reader then waits forever. Not in release builds.
+#[cfg(debug_assertions)]
+pub(crate) fn hold_for_test() {
+    use std::io::BufRead as _;
+    let Some(dir) = std::env::var_os("ROJ_TEST_PAUSE_DIR") else {
+        return;
+    };
+    let dir = Path::new(&dir);
+    let _ = std::fs::write(dir.join("started"), "held\n");
+    if let Ok(release) = File::open(dir.join("release")) {
+        let _ = std::io::BufReader::new(release).read_line(&mut String::new());
+    }
+}
 
 /// Makes one step of a save or a delete. Debug builds let a test see the steps: each one done
 /// is added to the file `ROJ_TEST_FILE_STEPS` names, and `ROJ_TEST_FAIL_FILE_STEP`

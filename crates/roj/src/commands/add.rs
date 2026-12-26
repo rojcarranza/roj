@@ -23,10 +23,31 @@ pub(crate) struct Args {
     /// Accept the trust summary without asking
     #[arg(long, short, requires = "source")]
     yes: bool,
+    #[command(flatten)]
+    following: Following,
     /// Use this folder of one skill's files as that skill's working copy, recorded as edited
     /// against the nearest stored copy; the folder itself is left as it is
     #[arg(long, value_name = "PATH", requires = "source")]
     adopt: Option<PathBuf>,
+}
+
+/// The two flags that start and end following a source.
+#[derive(clap::Args)]
+struct Following {
+    /// Keep the source current as /roj routes, taking its changes without asking, scripts
+    /// included; needs the whole collection, and only the computer's roj.toml can follow
+    #[arg(long, requires = "source", conflicts_with = "no_follow")]
+    follow: bool,
+    /// Stop following the source
+    #[arg(long, requires = "source")]
+    no_follow: bool,
+}
+
+impl Following {
+    /// What these flags ask for; neither leaves the source as it is.
+    fn asked(&self) -> Option<bool> {
+        (self.follow || self.no_follow).then_some(self.follow)
+    }
 }
 
 impl Args {
@@ -39,6 +60,7 @@ impl Args {
             skills: self.skills.clone(),
             prefer: self.prefer.clone(),
             yes: self.yes,
+            follow: self.following.asked(),
             adopt: self.adopt.clone(),
         }
     }

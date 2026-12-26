@@ -48,6 +48,14 @@ impl Ctx {
         crate::registry_lock::acquire(&self.dirs)
     }
 
+    /// `registry_lock`, giving up after `wait`, for a command that must not hang on another.
+    pub(crate) fn registry_lock_within(
+        &self,
+        wait: std::time::Duration,
+    ) -> Result<crate::registry_lock::RegistryLock> {
+        crate::registry_lock::acquire_within(&self.dirs, wait)
+    }
+
     /// Where this command writes down its steps so a kill can be rolled back.
     pub(crate) fn rollback(&self) -> atomic_file::Rollback {
         atomic_file::Rollback::begin(crate::registry_lock::intent_file(&self.dirs))

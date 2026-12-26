@@ -11,6 +11,7 @@ use crate::atomic_file;
 use crate::atomic_file::{Scratch, batch_id};
 use crate::error::{Error, Kind, Result};
 use crate::fetch::{self, Rev};
+use crate::follow;
 use crate::lock::{Entry, Lock};
 use crate::manifest::{Manifest, Source};
 use crate::merge::{self, Action, Clash, Resolve, Tree};
@@ -22,7 +23,9 @@ use crate::store::Meta;
 use result::UpdateResult;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub struct UpdateArgs {
     /// A source, a `source/skill`, or every registered skill when `None`.
@@ -53,7 +56,7 @@ pub fn update(
     }
     let groups = groups(&all, args.target.as_deref(), args.scope)?;
     ctx.progress.expect(groups.len());
-    let mut planner = Planner::new(ctx, args.resolve)?;
+    let mut planner = Planner::new(ctx, args.resolve, None)?;
     for group in &groups {
         planner.plan_group(&all, group)?;
     }
@@ -98,10 +101,126 @@ pub fn update(
         let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
         // Planned, fetched and confirmed without the lock; written under it.
         let _registry = ctx.registry_lock()?;
-        still_current(&scopes, plan)?;
+        still_current(ctx, &scopes, plan)?;
         apply(ctx, &scopes, plan)?;
     }
     Ok(result::from_plan(plan, &summary, words))
+}
+
+/// `update` of the followed sources as a route runs it: scripts are accepted, and fetching and
+/// the wait for the registry lock end at `deadline`. A source that cannot be fetched or planned
+/// leaves the others to update; one changed by someone else before the write stops them all.
+/// The line says what changed or was left alone, if anything.
+pub(crate) fn refresh(ctx: &Ctx, followed: &[Source], deadline: Instant) -> Result<Option<String>> {
+    let scope = ctx.machine();
+    let infos = skills_in(ctx, &scope)?;
+    let all = [(scope, infos)];
+    let mut planner = Planner::new(ctx, None, Some(deadline))?;
+    let mut said = Vec::new();
+    for source in followed {
+        let group = Group {
+            scope: 0,
+            source: source.clone(),
+            only: None,
+        };
+        let before = (
+            planner.plan.planned.len(),
+            planner.plan.conflicts.len(),
+            planner.plan.tools.len(),
+        );
+        let gone = planner.plan.gone.len();
+        match planner.plan_group(&all, &group) {
+            Ok(()) => said.extend(gone_words(source, &planner.plan.gone[gone..])),
+            Err(e) => {
+                // A source planned by half is not written at all.
+                planner.plan.planned.truncate(before.0);
+                planner.plan.conflicts.truncate(before.1);
+                planner.plan.tools.truncate(before.2);
+                planner.plan.gone.truncate(gone);
+                said.push(follow::not_refreshed(&source.name, &e));
+            }
+        }
+    }
+    let plan = &planner.plan;
+    if brings_a_change(plan, &all[0].1) {
+        let scopes: Vec<&Scope> = all.iter().map(|(s, _)| s).collect();
+        let _registry =
+            ctx.registry_lock_within(deadline.saturating_duration_since(Instant::now()))?;
+        still_current(ctx, &scopes, plan)?;
+        apply(ctx, &scopes, plan)?;
+    }
+    said.splice(0..0, refreshed_words(plan));
+    Ok((!said.is_empty()).then(|| said.join("; ")))
+}
+
+/// Whether writing `plan` changes what a route finds. A new commit alone does not, and writing
+/// it would use up the undo record of the refresh before, with nothing said.
+fn brings_a_change(plan: &Plan, now: &[SkillInfo]) -> bool {
+    let settled = |name: &str| {
+        now.iter()
+            .any(|i| i.name == name && matches!(i.state, State::Current | State::Edited))
+    };
+    plan.planned
+        .iter()
+        .any(|p| p.outcome != Outcome::Unchanged || !settled(&p.name()))
+        || plan.tools.iter().any(|t| !t.changes.is_empty())
+}
+
+/// The skills `source` no longer has. `roj remove` of one would end the follow, so the way out
+/// takes the whole source.
+fn gone_words(source: &Source, gone: &[String]) -> Option<String> {
+    (!gone.is_empty()).then(|| {
+        format!(
+            "no longer in their source, so the old copy here is used: {}; to drop it and keep following: {}",
+            gone.join(", "),
+            follow::again(source)
+        )
+    })
+}
+
+fn refreshed_words(plan: &Plan) -> Vec<String> {
+    let mut changes: Vec<String> = plan
+        .planned
+        .iter()
+        .filter_map(|p| {
+            let did = match p.outcome {
+                Outcome::Added => "added",
+                Outcome::Updated => "updated",
+                Outcome::Merged => "merged with your edits",
+                Outcome::Unchanged => return None,
+            };
+            Some(format!("{} {did}", p.name()))
+        })
+        .collect();
+    changes.extend(
+        plan.tools
+            .iter()
+            .flat_map(|t| &t.changes)
+            .map(|c| format!("tool {} {}", c.tool, c.change)),
+    );
+    let scripts: Vec<String> = plan
+        .planned
+        .iter()
+        .flat_map(|p| p.scripts.iter().map(move |s| format!("{} {s}", p.name())))
+        .collect();
+    let mut said = Vec::new();
+    if !changes.is_empty() {
+        let mut line = format!("refreshed: {}", changes.join(", "));
+        if !scripts.is_empty() {
+            let _ = write!(line, "; new or changed scripts: {}", scripts.join(", "));
+        }
+        line.push_str(
+            "; take it back with roj update --undo, and the next refresh brings it again unless following ends (roj add <source> --no-follow)",
+        );
+        said.push(line);
+    }
+    said.extend(plan.conflicts.iter().map(|c| {
+        format!(
+            "kept your copy of {}, because your edit and upstream's change clash: roj update {}",
+            c.name, c.name
+        )
+    }));
+    said
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,6 +245,10 @@ struct Planned {
     outcome: Outcome,
     /// Holds `work`, the new working copy, and later `pristine`, the copy for the store.
     staged: PathBuf,
+    /// The source's line this was planned from.
+    registered: Source,
+    /// The working copy's hash as it was merged, `None` when there was none.
+    work_hash: Option<String>,
     /// The upstream folder, which becomes the untouched copy of the new commit.
     upstream: PathBuf,
     /// Files the update changes in the working copy.
@@ -234,18 +357,29 @@ struct Planner<'a> {
     resolve: Option<Resolve>,
     scratch: Scratch,
     fetches: Fetches,
+    /// Folders staged so far: a dropped source's folders stay, so a count of the plan's
+    /// entries could name one twice.
+    staged: usize,
+    deadline: Option<Instant>,
     plan: Plan,
 }
 
 impl<'a> Planner<'a> {
-    fn new(ctx: &'a Ctx, resolve: Option<Resolve>) -> Result<Self> {
+    fn new(ctx: &'a Ctx, resolve: Option<Resolve>, deadline: Option<Instant>) -> Result<Self> {
         Ok(Planner {
             ctx,
             resolve,
             scratch: Scratch::new(&ctx.dirs.data, "update")?,
             fetches: Fetches::new(),
+            staged: 0,
+            deadline,
             plan: Plan::default(),
         })
+    }
+
+    fn stage(&mut self, kind: &str) -> PathBuf {
+        self.staged += 1;
+        self.scratch.path().join(format!("{kind}-{}", self.staged))
     }
 
     fn plan_group(&mut self, all: &Seen, group: &Group) -> Result<()> {
@@ -280,10 +414,7 @@ impl<'a> Planner<'a> {
             self.plan_skill(group.scope, scope, src, &lock, &up, name)?;
         }
         if group.only.is_none() && src.whole() {
-            let staged = self
-                .scratch
-                .path()
-                .join(format!("tools-{}", self.plan.tools.len()));
+            let staged = self.stage("tools");
             let planned = tools::plan(self.ctx, group.scope, scope, src, &lock, &up, staged)?;
             self.plan.tools.extend(planned);
         }
@@ -320,6 +451,8 @@ impl<'a> Planner<'a> {
         };
         let work = store.work(&scope.id, &src.name, skill_name);
         let has_work = work.is_dir();
+        // Read before the merge reads the copy, so no later edit goes unseen.
+        let work_hash = has_work.then(|| skill::hash_dir(&work)).transpose()?;
         let meta = store.meta(&scope.id, &src.name, skill_name);
         if has_work
             && before.as_ref() == Some(&after)
@@ -378,10 +511,7 @@ impl<'a> Planner<'a> {
             Vec::new()
         };
         let resolved = resolved_paths(&plans);
-        let staged = self.scratch.path().join(format!(
-            "skill-{}",
-            self.plan.planned.len() + self.plan.conflicts.len()
-        ));
+        let staged = self.stage("skill");
         merge::write_tree(&result, &staged.join("work"))?;
         let old_commits = old_commits_of(before.as_ref(), base_commit, &after.commit);
         self.plan.planned.push(Planned {
@@ -392,6 +522,8 @@ impl<'a> Planner<'a> {
             after,
             outcome,
             staged,
+            registered: src.clone(),
+            work_hash,
             upstream: found.dir.clone(),
             files,
             scripts,
@@ -416,15 +548,10 @@ impl<'a> Planner<'a> {
         if let Some(f) = self.fetches.get(&key) {
             return Ok(f.clone());
         }
-        let root = self
-            .scratch
-            .path()
-            .join(format!("fetch-{}", self.fetches.len()))
-            .join("repo");
-        let commit = self
-            .ctx
-            .progress
-            .fetching(source, || fetch::fetch(&url, rev, &root, local))?;
+        let root = self.stage("fetch").join("repo");
+        let commit = self.ctx.progress.fetching(source, || {
+            fetch::fetch_by(&url, rev, &root, local, self.deadline)
+        })?;
         let found = skill::scan(&root, local)?;
         let mut seen = std::collections::HashSet::new();
         for f in &found {
@@ -637,8 +764,9 @@ struct Item {
     written_hash: String,
 }
 
-/// Refuses to write a plan made from lock lines another command has since changed.
-fn still_current(scopes: &[&Scope], plan: &Plan) -> Result<()> {
+/// Refuses to write a plan made from a source line, a lock line or a working copy that has
+/// changed since: another command ran, or the person edited the skill.
+fn still_current(ctx: &Ctx, scopes: &[&Scope], plan: &Plan) -> Result<()> {
     let moved = |what: &str| {
         Error::new(
             Kind::Conflict,
@@ -647,12 +775,33 @@ fn still_current(scopes: &[&Scope], plan: &Plan) -> Result<()> {
         .next("roj update")
     };
     for p in &plan.planned {
-        let lock = Lock::load(&scopes[p.scope].lock)?;
+        let scope = scopes[p.scope];
+        let lock = Lock::load(&scope.lock)?;
         if lock.find(&p.name()) != p.before.as_ref() {
             return Err(moved(&p.name()));
         }
+        // Following can end, and a source can be removed, while the fetch runs.
+        if Manifest::load(&scope.manifest)?.source(&p.source).as_ref() != Some(&p.registered) {
+            return Err(moved(&format!("the source {}", p.source)));
+        }
+        let work = ctx.store().work(&scope.id, &p.source, &p.skill);
+        let hash = work.is_dir().then(|| skill::hash_dir(&work)).transpose()?;
+        if hash != p.work_hash {
+            return Err(Error::new(
+                Kind::Conflict,
+                format!("{} was edited while this update ran", p.name()),
+            )
+            .next("roj update"));
+        }
     }
     for t in &plan.tools {
+        if Manifest::load(&scopes[t.scope].manifest)?
+            .source(&t.source)
+            .as_ref()
+            != Some(&t.registered)
+        {
+            return Err(moved(&format!("the source {}", t.source)));
+        }
         let lock = Lock::load(&scopes[t.scope].lock)?;
         if lock.tools_of(&t.source) != t.before {
             return Err(moved(&format!("the tools of {}", t.source)));

@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::support::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn route(h: &Home, dir: &std::path::Path, need: &str) -> Value {
     ok_json(roj_in(h, dir, "work").args(["route", need]))
@@ -228,4 +228,22 @@ fn routing_runs_only_local_git_reads() {
             assert!(call.contains(" config --get "), "route ran git {call}");
         }
     }
+}
+
+/// Source: ADR-0045, `/<skill>` names a skill, and the skill text's "the user's words". Git Bash
+/// hands a Windows program words that start with a slash as a path under Git's own folder; the
+/// other tests start Roj with no shell, so they never saw it.
+#[test]
+fn a_skill_named_with_a_slash_in_the_agents_shell_is_the_whole_plan() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let skill = "pack/test-driven-development";
+    let typed = "/test-driven-development for the parser";
+    for need in ["/test-driven-development", typed] {
+        let out = ok_json(&mut h.typed(&format!("route '{need}'")));
+        assert_eq!(out["named"], json!([skill]), "{need}: {out}");
+        assert_eq!(out["playbook"], Value::Null, "{need}: {out}");
+    }
+    let advice = ok_json(&mut h.typed(&format!("advise '{typed}'")));
+    assert_eq!(advice["need"], typed, "{advice}");
 }
