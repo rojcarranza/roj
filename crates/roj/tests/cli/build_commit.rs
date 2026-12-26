@@ -1,4 +1,4 @@
-//! Intent: the approved packaging plan, "build.rs reads the commit from .cargo_vcs_info.json when
+//! Intent: the approved packaging plan, "build.rs reads the commit from `.cargo_vcs_info.json` when
 //! built from a package, and never takes the commit of an unrelated Git repository around it".
 //! Layer: the real build script, compiled and run on its own as cargo runs it.
 
