@@ -557,6 +557,7 @@ A point they do not settle is not claimed.
    `roj setup` writes the documented entry.
    With that entry, Claude Desktop 19.39161 on Windows 11 started `roj mcp` in a chat, asked before each tool, got the bug playbook from `route` and the first skill from `load`.
    That chat stopped at a plan, so `done` and `run` were not reached.
+   It started the server in its own install folder, so Roj records such runs under `no-project`.
 4. **Where does Copilot read personal skills when VS Code is connected to WSL?
    Not documented, but observed.**
    The pages never mention remote windows.

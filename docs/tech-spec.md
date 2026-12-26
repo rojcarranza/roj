@@ -187,7 +187,7 @@ Reading a run's latest snapshot and appending the next `seq` happen under the sa
 | `id` | string | A sortable unique id of the run, shared by every line of the run |
 | `seq` | integer | The line's number within the run, from 1 |
 | `t` | string | RFC 3339 time with offset |
-| `project` | string | The repository's address or folder name |
+| `project` | string | `owner/repo` from the repository's `origin`, else the project folder's name; `no-project` for a run through `roj mcp` started outside any project |
 | `host` | string | `claude-code`, `copilot-vscode`, `infinitary`, ... |
 | `profile` | string | The current profile |
 | `kind` | string | `idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, or `act` for a need that drives a tool |
@@ -1067,6 +1067,7 @@ next: show the plan and wait for a yes
 None; speaks MCP over standard input and output.
 **Output.**
 Four tools, `route`, `load`, `done` and `run`. `route` refreshes the followed sources first, as `roj route --refresh` does (ADR-0045). `route`, `load` and `done` return the command's `--format json` text; over MCP `load` adds to each loaded skill the text of its `SKILL.md` as `text` (cut at 32 KiB, with `text_cut` true when it was) or `text_error`, because the one MCP host, Claude Desktop's chat tab, cannot open the path. `run` returns the tool's standard output and standard error as text, marks a non-zero exit as a tool error, and carries `exit_code`, `stdout` and `stderr` as structured content, each stream cut at 256 KiB with a note. `run` goes through the same three checks.
+The host picks the folder the server starts in, and Claude Desktop picks its own install folder, which each update renames. So a folder with no `roj.toml` or `.git` in it or above it names no project here: the run's `project` is `no-project`, and `route` lifts the skills used in earlier `no-project` runs. `--root`, or a start inside a project, records that project.
 No MCP tool can create a ledger or record a yes, so over MCP a tool that acts outside the machine is always refused and only tools that stay on the machine run.
 Roj connects to no other MCP server.
 A current-thread async runtime starts only for this command.
