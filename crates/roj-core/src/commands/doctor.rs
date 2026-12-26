@@ -472,15 +472,7 @@ fn fix_one(ctx: &Ctx, scope: &Scope, info: &SkillInfo, fixed: &mut Vec<String>) 
                     .join("tmp")
                     .join(format!("fix-{}", std::process::id()));
                 let _ = atomic_file::remove_dir_all(&tmp);
-                let url = if entry.repo.contains("://")
-                    || entry.repo.starts_with("git@")
-                    || std::path::Path::new(&entry.repo).is_dir()
-                {
-                    entry.repo.clone()
-                } else {
-                    format!("https://github.com/{}.git", entry.repo)
-                };
-                let local = std::path::Path::new(&entry.repo).is_dir();
+                let (url, local) = fetch::address(&entry.repo);
                 fetch::fetch(&url, Rev::Commit(&entry.commit), &tmp.join("repo"), local)?;
                 from = tmp.join("repo").join(&entry.path);
                 tmp_dir = Some(tmp);

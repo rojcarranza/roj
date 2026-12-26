@@ -94,7 +94,7 @@ profile = "work"                  # this machine's profile; a project can name a
 
 [[source]]
 name   = "superpowers"            # short name; skills are named superpowers/<skill>
-repo   = "obra/superpowers"       # owner/repo, a Git address or a local folder
+repo   = "obra/superpowers"       # owner/repo, a Git address or a local folder from the root
 ref    = "main"                   # what to follow; the lock holds the exact commit
 skills = ["*"]                    # all, or a list of skill names
 follow = true                     # optional, this computer's file only: roj route --refresh keeps it current
@@ -491,6 +491,7 @@ A command whose subcommand is required, run with nothing after it, gets the same
 `roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--follow|--no-follow] [--yes]`
 
 **Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
+**Which folder an address names.** `roj add` and `roj try` take a folder below the current one when the typed `<source>` names it, also when it looks like `owner/repo`, and `roj add` saves its path from the root. A saved `owner/repo` always means GitHub: no command that fetches it, `roj sync` for a memory repository included, looks for a folder of that name.
 **A source registered in part.** A plain `roj add <source>`, naming no skill, registers the rest of a collection of which some skills are registered, such as one the starter pack took a skill from, and `roj.toml` then lists it as `["*"]`. The new skills come at the commit the source is held at, scripts among them need the same yes as a first add, and registered skills keep their edits. A skill removed earlier comes back with the others. An add that names a skill adds only that one, and one with `--no-follow` adds none.
 **Following** (ADR-0045). `--follow` writes `follow = true` on the source's line, for a new or a registered source; `--no-follow` removes it, and neither leaves it as it is, except that a plain add which makes a source whole again after a removal does not follow it again. Only the computer's `roj.toml` can follow (`usage` with `--project`), and only a source registered whole (`usage` when the add would leave it partial: a named or adopted skill in a new source, or an add with `--follow` to a partly registered one). The result carries `follow` when the source is followed.
 **Output.**
