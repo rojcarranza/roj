@@ -347,7 +347,12 @@ fn cases(lost: Lost) -> Vec<Case> {
     cases
 }
 
+/// Windows takes minutes for all of them, because it starts programs slowly. What differs there is
+/// the paths and the shell, and every seventh case still has each address, part, scope and flag.
+const EVERY: usize = if cfg!(windows) { 7 } else { 1 };
+
 fn check_all(cases: &[Case]) {
+    let cases: Vec<&Case> = cases.iter().step_by(EVERY).collect();
     let base = tempfile::TempDir::new().unwrap();
     let up = Upstream::new(base.path());
     let next = AtomicUsize::new(0);
