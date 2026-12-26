@@ -51,10 +51,10 @@ pub(crate) struct About {
 enum Kind {
     Blank,
     Heading(usize),
-    /// Any other line. `inside` marks a line that continues a block no cut may split: code, a
-    /// comment or the front matter; `indented` one that may be code by its indent.
+    /// Any other line, and every line of a block no cut may split (code, a comment or the front
+    /// matter), a blank one too: a cut goes only after a `Blank`. `indented` marks one that may
+    /// be code by its indent.
     Text {
-        inside: bool,
         indented: bool,
     },
 }
@@ -82,10 +82,7 @@ fn lines(page: &str) -> Vec<Line<'_>> {
             if ends(block, text) {
                 open = None;
             }
-            Kind::Text {
-                inside: true,
-                indented: false,
-            }
+            Kind::Text { indented: false }
         } else {
             open = opens(text, start == 0, page);
             kind_of(text, open.is_some())
@@ -104,7 +101,6 @@ fn kind_of(text: &str, opens_block: bool) -> Kind {
         Kind::Heading(level)
     } else {
         Kind::Text {
-            inside: false,
             indented: indent >= 4,
         }
     }
@@ -222,9 +218,9 @@ fn push(out: &mut Vec<Section>, lines: &[Line<'_>], path: &[(usize, String)], en
     let mut has_text = false;
     for (i, line) in lines.iter().enumerate() {
         let begins = line.start;
-        if let Kind::Text { inside, indented } = line.kind {
+        if let Kind::Text { indented } = line.kind {
             let after_blank = i > 0 && lines[i - 1].kind == Kind::Blank;
-            if after_blank && !inside && !indented && has_text {
+            if after_blank && !indented && has_text {
                 paragraph = Some(begins);
             }
             has_text = true;

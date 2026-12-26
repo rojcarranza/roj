@@ -10,6 +10,8 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["markdown", "search", "wiki", "bm25", "agents"]
 categories = ["text-processing"]
+# The tests read pages kept elsewhere in the repository.
+exclude = ["tests"]
 
 [dependencies]
 serde.workspace = true
