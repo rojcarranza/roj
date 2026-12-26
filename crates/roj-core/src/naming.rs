@@ -75,32 +75,29 @@ impl Ask {
         self.tokens.iter().find(|(t, _)| *t == full).map(|t| t.1)
     }
 
-    /// Where the ask names the skill without its source: `/skill`, a hyphenated name as
+    /// Every place the ask names the skill without its source: `/skill`, a hyphenated name as
     /// written, `the <name> skill`, the name alone, or a verb of running and then the name.
-    fn short(&self, skill: &str) -> Option<Span> {
+    fn short(&self, skill: &str) -> Vec<Span> {
         let skill = skill.to_lowercase();
         let slash = format!("/{skill}");
+        let name: Vec<&str> = skill.split('-').filter(|w| !w.is_empty()).collect();
+        let len = name.len();
+        let word = |i: usize| self.words.get(i).map(String::as_str);
         let written = self
             .tokens
             .iter()
-            .find(|(t, _)| *t == slash || (skill.contains('-') && *t == skill));
-        if let Some((_, span)) = written {
-            return Some(*span);
-        }
-        let name: Vec<&str> = skill.split('-').filter(|w| !w.is_empty()).collect();
-        let len = name.len();
-        if self.words == name {
-            return Some(Span { start: 0, len });
-        }
-        let word = |i: usize| self.words.get(i).map(String::as_str);
-        (0..self.words.len())
-            .find(|&i| {
+            .filter(|(t, _)| *t == slash || (skill.contains('-') && *t == skill))
+            .map(|t| t.1);
+        let alone = (self.words == name).then_some(Span { start: 0, len });
+        let asked_for = (0..self.words.len())
+            .filter(|&i| {
                 let here = name.iter().enumerate().all(|(n, w)| word(i + n) == Some(w));
                 let before = i.checked_sub(1).and_then(word);
                 here && (before.is_some_and(|b| RUN_VERBS.contains(&b))
                     || (before == Some("the") && word(i + len) == Some("skill")))
             })
-            .map(|start| Span { start, len })
+            .map(|start| Span { start, len });
+        written.chain(alone).chain(asked_for).collect()
     }
 }
 
@@ -112,20 +109,32 @@ pub(crate) fn named(need: &str, skills: &[SkillInfo], prefs: &[Preference]) -> N
         .filter_map(|s| ask.full(&s.source, &s.skill).map(|at| (at, s)))
         .collect();
     // A source written out settles which skill of that name was meant.
-    let short: Vec<(Span, &SkillInfo)> = skills
+    let written: Vec<(Vec<Span>, &SkillInfo)> = skills
         .iter()
         .filter(|s| !full.iter().any(|(_, f)| f.skill == s.skill))
-        .filter_map(|s| ask.short(&s.skill).map(|at| (at, s)))
+        .map(|s| (ask.short(&s.skill), s))
         .collect();
-    let spans: Vec<Span> = full.iter().chain(&short).map(|m| m.0).collect();
+    let spans: Vec<Span> = full
+        .iter()
+        .map(|m| m.0)
+        .chain(written.iter().flat_map(|m| m.0.iter().copied()))
+        .collect();
     let kept = |at: Span| !spans.iter().any(|&other| at.inside(other));
+    // A name counts where it is asked for on its own, even if it also sits in a longer one.
+    let short: Vec<(Span, &SkillInfo)> = written
+        .iter()
+        .filter_map(|(at, s)| {
+            let own = at.iter().copied().filter(|&a| kept(a));
+            own.min_by_key(|a| a.start).map(|a| (a, *s))
+        })
+        .collect();
     // (where in the ask, the skill, whether its source was left to be chosen)
     let mut found: Vec<(usize, &SkillInfo, bool)> = full
         .iter()
         .filter(|m| kept(m.0))
         .map(|&(at, s)| (at.start, s, false))
         .collect();
-    for &(at, s) in short.iter().filter(|m| kept(m.0)) {
+    for &(at, s) in &short {
         let same: Vec<&SkillInfo> = short
             .iter()
             .map(|(_, o)| *o)

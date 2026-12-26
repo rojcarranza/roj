@@ -61,11 +61,11 @@ pub fn add(ctx: &Ctx, args: &AddArgs, ask: &mut dyn Ask) -> Result<AddResult> {
     }
     let mut wanted: Vec<String> = args.skills.clone();
     wanted.extend(target.skill.clone());
-    let follow = follow_after(args, &target, existing.as_ref(), &wanted)?;
     let adopt = match &args.adopt {
         Some(path) => Some(adopt::parse(ctx, path, &mut wanted)?),
         None => None,
     };
+    let follow = follow_after(args, &target, existing.as_ref(), &wanted)?;
     if let Some(a) = &adopt {
         adopt::check_not_registered(a, &target, existing.as_ref(), &lock)?;
     }
@@ -165,7 +165,16 @@ fn follow_after(
             args.target
         )));
     }
-    if args.follow == Some(true) && (!wanted.is_empty() || existing.is_some_and(|e| !e.whole())) {
+    let whole = skills_list(existing, wanted).iter().any(|s| s == "*");
+    if args.follow == Some(true) && !whole {
+        let next = if existing.is_some_and(|e| !e.whole()) {
+            format!(
+                "roj remove {}, then roj add {} --follow",
+                target.name, target.repo
+            )
+        } else {
+            format!("roj add {} --follow, with no skill named", target.repo)
+        };
         return Err(Error::new(
             Kind::Usage,
             format!(
@@ -173,14 +182,13 @@ fn follow_after(
                 target.name
             ),
         )
-        .next(format!(
-            "roj add {} --follow, with no skill named",
-            target.repo
-        )));
+        .next(next));
     }
-    Ok(args
-        .follow
-        .unwrap_or_else(|| existing.is_some_and(|e| e.follow)))
+    // A line left partial by a removal is not followed, so this add must not say it is.
+    Ok(whole
+        && args
+            .follow
+            .unwrap_or_else(|| existing.is_some_and(|e| e.follow)))
 }
 
 /// What `add` decided without the lock, and what it read to decide it.

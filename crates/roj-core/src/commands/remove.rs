@@ -41,11 +41,17 @@ pub fn remove(ctx: &Ctx, args: &RemoveArgs) -> Result<RemoveResult> {
     }
     let chosen = resolve_targets(&all, &args.targets)?;
     check_removable(ctx, &chosen, args.force)?;
-    let (removed_names, kept_edited, tools) = apply_removal(ctx, &chosen)?;
-    Ok(RemoveResult {
-        removed: removed_names,
+    let Removed {
+        names,
+        edited,
         tools,
-        edited: kept_edited,
+        unfollowed,
+    } = apply_removal(ctx, &chosen)?;
+    Ok(RemoveResult {
+        removed: names,
+        tools,
+        unfollowed,
+        edited,
         journal_kept: true,
         undo: "roj remove --undo".into(),
     })
@@ -56,6 +62,9 @@ pub struct RemoveResult {
     pub removed: Vec<String>,
     /// The tools of a source taken out whole; they come back with `--undo`.
     pub tools: Vec<String>,
+    /// What to say of each followed source this removal left partial, so no longer followed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unfollowed: Vec<String>,
     /// An edited working copy was kept aside so `--undo` can bring the edits back.
     pub edited: bool,
     pub journal_kept: bool,
@@ -76,6 +85,9 @@ impl Report for RemoveResult {
         );
         if !self.tools.is_empty() {
             v.pairs(vec![("Tools", self.tools.join(", "))]);
+        }
+        for line in &self.unfollowed {
+            v.context(line.clone());
         }
         let mut notes = vec![format!("Undo: {}", self.undo)];
         if self.edited {
@@ -98,6 +110,7 @@ impl Report for RemoveResult {
         if !self.tools.is_empty() {
             lines.push(format!("tools: {}", self.tools.join(", ")));
         }
+        lines.extend(self.unfollowed.iter().cloned());
         if self.journal_kept {
             lines.push("kept: journal lines".into());
         }
@@ -129,6 +142,8 @@ pub struct RemoveUnusedResult {
     /// Unused skills a preference or a playbook names, or that have no manifest line.
     pub kept: Vec<Kept>,
     pub tools: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unfollowed: Vec<String>,
     pub edited: bool,
     pub journal_kept: bool,
     pub undo: String,
@@ -180,18 +195,19 @@ pub fn remove_unused(
     }
     chosen.sort_by(|a, b| (&a.0.id, &a.1.name).cmp(&(&b.0.id, &b.1.name)));
     chosen.dedup_by(|a, b| a.0.id == b.0.id && a.1.name == b.1.name);
-    let done = |removed: Vec<String>, tools, edited| RemoveUnusedResult {
+    let done = |removed: Removed| RemoveUnusedResult {
         days: args.days,
         profile: profile.clone(),
-        removed,
+        removed: removed.names,
         kept,
-        tools,
-        edited,
+        tools: removed.tools,
+        unfollowed: removed.unfollowed,
+        edited: removed.edited,
         journal_kept: true,
         undo: "roj remove --undo".into(),
     };
     if chosen.is_empty() {
-        return Ok(done(Vec::new(), Vec::new(), false));
+        return Ok(done(Removed::default()));
     }
     if !args.yes {
         let list: Vec<&str> = chosen.iter().map(|(_, i)| i.name.as_str()).collect();
@@ -217,8 +233,7 @@ pub fn remove_unused(
     let _registry = ctx.registry_lock()?;
     let fresh = read_scopes(ctx, args.scope)?;
     let now = confirmed_again(&fresh, &confirmed)?;
-    let (removed, edited, tools) = apply_removal(ctx, &now)?;
-    Ok(done(removed, tools, edited))
+    Ok(done(apply_removal(ctx, &now)?))
 }
 
 impl Report for RemoveUnusedResult {
@@ -256,6 +271,9 @@ impl Report for RemoveUnusedResult {
             }
             v.context(notes.join(" · "));
         }
+        for line in &self.unfollowed {
+            v.context(line.clone());
+        }
     }
 
     fn lines(&self) -> Vec<String> {
@@ -269,6 +287,7 @@ impl Report for RemoveUnusedResult {
         for k in &self.kept {
             lines.push(format!("kept: {}  {}", k.name, k.why));
         }
+        lines.extend(self.unfollowed.iter().cloned());
         if self.edited {
             lines.push("edited: yes, kept for undo".into());
         }
@@ -522,18 +541,17 @@ fn confirmed_again<'a>(
 }
 
 /// Removes the chosen skills scope by scope; on any failure everything is put back.
-fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool, Vec<String>)> {
+fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<Removed> {
     let batch = batch_id();
     let mut rollback = ctx.rollback();
-    let mut removed_names = Vec::new();
-    let mut kept_edited = false;
-    let mut tools = Vec::new();
+    let mut all = Removed::default();
     for (scope, items) in group_by_scope(chosen) {
         match remove_in_scope(ctx, scope, &items, batch, &mut rollback) {
-            Ok((names, edited, t)) => {
-                removed_names.extend(names);
-                kept_edited |= edited;
-                tools.extend(t);
+            Ok(one) => {
+                all.names.extend(one.names);
+                all.edited |= one.edited;
+                all.tools.extend(one.tools);
+                all.unfollowed.extend(one.unfollowed);
             }
             Err(e) => {
                 let _ = rollback.undo_all();
@@ -542,7 +560,15 @@ fn apply_removal(ctx: &Ctx, chosen: &Chosen<'_>) -> Result<(Vec<String>, bool, V
         }
     }
     rollback.commit();
-    Ok((removed_names, kept_edited, tools))
+    Ok(all)
+}
+
+#[derive(Default)]
+struct Removed {
+    names: Vec<String>,
+    edited: bool,
+    tools: Vec<String>,
+    unfollowed: Vec<String>,
 }
 
 /// `chosen` is sorted by scope, so each scope's skills sit together.
@@ -563,7 +589,7 @@ fn remove_in_scope(
     items: &[&SkillInfo],
     batch: u128,
     rollback: &mut atomic_file::Rollback,
-) -> Result<(Vec<String>, bool, Vec<String>)> {
+) -> Result<Removed> {
     let mut manifest = Manifest::load(&scope.manifest)?;
     let mut lock = Lock::load(&scope.lock)?;
 
@@ -606,9 +632,18 @@ fn remove_in_scope(
         &mut record,
         rollback,
     )?;
+    let mut unfollowed = Vec::new();
     for original in touched {
         let name = original.name.clone();
+        // A project's follow does nothing, so there is nothing for its removal to end.
+        let followed = scope.kind == ScopeKind::Machine && original.follow && original.whole();
         update_source(&mut manifest, &lock, items, original)?;
+        if followed && let Some(left) = manifest.source(&name).filter(|s| !s.whole()) {
+            unfollowed.push(format!(
+                "{name} is no longer followed, because following needs the whole collection. To follow it again: roj remove {name}, then roj add {} --follow",
+                left.repo
+            ));
+        }
         if manifest.source(&name).is_none() {
             take_out_tools(
                 ctx,
@@ -629,11 +664,12 @@ fn remove_in_scope(
     rollback.will_save(&scope.manifest)?;
     lock.save(&scope.lock)?;
     manifest.save()?;
-    Ok((
-        items.iter().map(|i| i.name.clone()).collect(),
-        kept_edited,
+    Ok(Removed {
+        names: items.iter().map(|i| i.name.clone()).collect(),
+        edited: kept_edited,
         tools,
-    ))
+        unfollowed,
+    })
 }
 
 /// A source dropped from the manifest takes its tools with it: their lock lines go into

@@ -148,7 +148,7 @@ fn a_refresh_brings_a_skill_added_later_and_plain_route_stays_offline() {
     assert_named(&out, "skills/write-release-notes", "write-release-notes");
     assert_eq!(
         out["refresh"],
-        "refreshed: skills/verify-code updated, skills/write-release-notes added; take it back with roj update --undo",
+        "refreshed: skills/verify-code updated, skills/write-release-notes added; take it back with roj update --undo, and the next refresh brings it again unless following ends (roj add <source> --no-follow)",
         "{out}"
     );
     assert!(copy_of(&h, "verify-code/SKILL.md").contains("fuzzing"));
@@ -237,17 +237,20 @@ fn only_the_computers_own_file_can_follow_a_source() {
 fn follow_is_shown_needs_the_whole_collection_and_can_be_ended() {
     let h = Home::new();
     let repo = my_skills(&h);
-    h.roj()
-        .args([
-            "add",
-            &path_arg(&repo),
-            "--follow",
-            "--skill",
-            "verify-code",
-            "--yes",
-        ])
-        .assert()
-        .failure();
+    // Naming one skill, or adopting one into a new source, would register part of it.
+    let mine = h.dir.path().join("verify-code");
+    write(&mine, "SKILL.md", &skill_md("verify-code", "My copy."));
+    for part in [
+        ["--skill", "verify-code"],
+        ["--adopt", path_arg(&mine).as_str()],
+    ] {
+        h.roj()
+            .args(["add", &path_arg(&repo), "--follow", "--yes"])
+            .args(part)
+            .assert()
+            .failure();
+    }
+    assert_eq!(ok_json(h.roj().arg("list"))["skills"], json!([]));
     register(&h, &repo);
     follow(&h, &repo);
 
@@ -268,6 +271,47 @@ fn follow_is_shown_needs_the_whole_collection_and_can_be_ended() {
     assert!(!copy_of(&h, "verify-code/SKILL.md").contains("fuzzing"));
     let doctor = ok_json(h.roj().arg("doctor"));
     assert_eq!(doctor.get("followed"), None, "{doctor}");
+}
+
+/// Source: the plan's item 1, following needs the whole collection, so whatever leaves a
+/// source partial ends the refresh and says so, with a way back that works.
+#[test]
+fn a_partly_registered_source_is_said_not_to_be_followed_and_how_to_follow_it() {
+    let h = Home::new();
+    let repo = my_skills(&h);
+    follow(&h, &repo);
+    let removed = ok_json(h.roj().args(["remove", "skills/new-project"]));
+    let line = removed["unfollowed"][0].as_str().unwrap();
+    assert!(
+        line.starts_with("skills is no longer followed"),
+        "{removed}"
+    );
+    assert!(
+        line.contains("roj remove skills, then roj add "),
+        "{removed}"
+    );
+
+    let refused = h
+        .roj()
+        .args(["add", &path_arg(&repo), "--follow", "--yes"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success(), "{refused:?}");
+    let said = String::from_utf8_lossy(&refused.stdout).into_owned()
+        + &String::from_utf8_lossy(&refused.stderr);
+    assert!(said.contains("roj remove skills, then roj add "), "{said}");
+
+    // Adding the removed skill back does not make the collection whole again.
+    let added = ok_json(
+        h.roj()
+            .args(["add", &path_arg(&repo), "--skill", "new-project", "--yes"]),
+    );
+    assert_eq!(added.get("follow"), None, "{added}");
+
+    h.roj().args(["remove", "skills"]).assert().success();
+    follow(&h, &repo);
+    let doctor = ok_json(h.roj().arg("doctor"));
+    assert_eq!(doctor["followed"], json!(["skills"]), "{doctor}");
 }
 
 /// Source: the plan's item 1, a follow is part of the source's line: removing it and taking
