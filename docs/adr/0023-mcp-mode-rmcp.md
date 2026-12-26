@@ -20,7 +20,7 @@ The protocol by hand; no MCP.
 ## Consequences
 
 The size cost of `rmcp` plus `tokio` is the largest unknown.
-Whether the chat tab accepts a local MCP server is untested.
+Claude Desktop's chat tab accepts a local MCP server: tried on 26 December 2026 (architecture, chapter 10).
 
 ## Traces to
 

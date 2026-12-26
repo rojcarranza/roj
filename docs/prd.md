@@ -688,11 +688,11 @@ Pieces 9 and 12 merged with checks still owed, which piece 23 holds.
 | 20 | Named skills and followed sources: `/roj` runs a skill you name, and `roj add --follow` keeps a source current ([ADR-0045](adr/0045-follow-and-run-named-skills.md)) | Piece 19 |
 | 21 | The 1.2 release, and the author's computers set up with it | Piece 20; the author's click to publish |
 | 22 | Small fixes: `roj plan step` names the plan-writing skill, the printed commands that add a source again work as printed, and `roj add` takes a shallow local clone or says why not | Piece 20 |
-| 23 | Checks still owed: the hosts marked untested (piece 9), and the voice listener in a real room (piece 12, [#98](https://github.com/rojcarranza/roj/issues/98)) | Pieces 9 and 12; a sign-in for each host |
+| 23 | Checks still owed: the hosts still marked untested (piece 9), and the voice listener in a real room (piece 12, [#98](https://github.com/rojcarranza/roj/issues/98)) | Pieces 9 and 12; a sign-in for each host |
 | 24 | Upkeep: the checks no longer fail only because GitHub has no Mac, and the installer's `env.sh` path fix is adopted ([#92](https://github.com/rojcarranza/roj/issues/92)) | A `cargo-dist` release with the fix, for #92 |
 
 ## 8. Open items
 
 - The exact wording of command output is fixed in the tech spec and then by tests.
-- Whether VS Code lists `/roj` twice when the skill sits in two folders, JetBrains Copilot's folders and Claude Desktop's chat tab with a local MCP server were not tested when piece 9 merged; piece 23 tests each.
+- JetBrains Copilot's folders were not tested when piece 9 merged; piece 23 tests them.
 - Whether a managed Windows computer accepts an unsigned Roj file is not known: no work computer is used for a test, so it is first known at the first install on one.
