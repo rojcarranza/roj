@@ -7,7 +7,6 @@
 use super::support::*;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Lost {
@@ -351,34 +350,80 @@ fn cases(lost: Lost) -> Vec<Case> {
 /// the paths and the shell, and every seventh case still has each address, part, scope and flag.
 const EVERY: usize = if cfg!(windows) { 7 } else { 1 };
 
-fn check_all(cases: &[Case]) {
-    let cases: Vec<&Case> = cases.iter().step_by(EVERY).collect();
+/// One test per part and scope, with no threads of its own: the runner then never starts more at
+/// once than the computer has room for, and the refresh tests beside these keep their five seconds.
+fn check_all(lost: Lost, part: Part, scope: &str) {
     let base = tempfile::TempDir::new().unwrap();
     let up = Upstream::new(base.path());
-    let next = AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get().min(8));
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            s.spawn(|| {
-                while let Some(case) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let run = std::panic::AssertUnwindSafe(|| case.check(&up));
-                    assert!(std::panic::catch_unwind(run).is_ok(), "{case:?}");
-                }
-            });
-        }
-    });
+    let all = cases(lost);
+    let mine = all.iter().step_by(EVERY);
+    let mut checked = 0;
+    for case in mine.filter(|c| c.part == part && c.scope == scope) {
+        let run = std::panic::AssertUnwindSafe(|| case.check(&up));
+        assert!(std::panic::catch_unwind(run).is_ok(), "{case:?}");
+        checked += 1;
+    }
+    assert!(checked > 0, "no case for {part:?} {scope}");
 }
 
-/// Source: issue #138, every combination of the ways a source can be registered, for a tool.
+/// Source: issue #138.
 #[test]
-fn the_commands_for_a_lost_tool_copy_bring_the_source_back_as_it_was() {
-    check_all(&cases(Lost::Tool));
+fn a_lost_tool_copy_of_a_followed_source_comes_back_as_it_was() {
+    check_all(Lost::Tool, Part::Followed, "machine");
 }
 
-/// Source: issue #138, the same for a skill's untouched copy.
+/// Source: issue #138.
 #[test]
-fn the_commands_for_a_lost_skill_copy_bring_the_source_back_as_it_was() {
-    check_all(&cases(Lost::Skill));
+fn a_lost_tool_copy_of_a_whole_source_comes_back_as_it_was() {
+    check_all(Lost::Tool, Part::Whole, "machine");
+}
+
+/// Source: issue #138.
+#[test]
+fn a_lost_tool_copy_of_a_partly_registered_source_comes_back_as_it_was() {
+    check_all(Lost::Tool, Part::Partly, "machine");
+}
+
+/// Source: issue #138.
+#[test]
+fn a_lost_tool_copy_of_a_whole_project_source_comes_back_as_it_was() {
+    check_all(Lost::Tool, Part::Whole, "project");
+}
+
+/// Source: issue #138.
+#[test]
+fn a_lost_tool_copy_of_a_partly_registered_project_source_comes_back_as_it_was() {
+    check_all(Lost::Tool, Part::Partly, "project");
+}
+
+/// Source: issue #138.
+#[test]
+fn a_lost_skill_copy_of_a_followed_source_comes_back_as_it_was() {
+    check_all(Lost::Skill, Part::Followed, "machine");
+}
+
+/// Source: issue #138.
+#[test]
+fn a_lost_skill_copy_of_a_whole_source_comes_back_as_it_was() {
+    check_all(Lost::Skill, Part::Whole, "machine");
+}
+
+/// Source: issue #138.
+#[test]
+fn a_lost_skill_copy_of_a_partly_registered_source_comes_back_as_it_was() {
+    check_all(Lost::Skill, Part::Partly, "machine");
+}
+
+/// Source: issue #138.
+#[test]
+fn a_lost_skill_copy_of_a_whole_project_source_comes_back_as_it_was() {
+    check_all(Lost::Skill, Part::Whole, "project");
+}
+
+/// Source: issue #138.
+#[test]
+fn a_lost_skill_copy_of_a_partly_registered_project_source_comes_back_as_it_was() {
+    check_all(Lost::Skill, Part::Partly, "project");
 }
 
 const SEED: u64 = 0x0013_8000;
