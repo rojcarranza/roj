@@ -1362,7 +1362,7 @@ Its first install is use, at the move from the old tool.
 
 ## 9. The gate and tests
 
-**The gate** runs on every change, with no AI step: on Linux and Windows runners for a pull request, and also on a macOS runner for a push to `main`:
+**The gate** runs on every change, with no AI step: on Linux and Windows runners for a pull request, and also on an Intel macOS runner for a push to `main`:
 
 1. `cargo fmt --check`, `cargo clippy -- -D warnings`
 2. `cargo nextest run` (unit and end-to-end)
