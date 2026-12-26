@@ -54,6 +54,29 @@ fn same_skill_name_in_two_collections_registers_side_by_side() {
     );
 }
 
+/// Source: `roj add` of a folder cloned with `--depth 1` stopped on an empty `FETCH_HEAD`.
+#[test]
+fn a_local_clone_made_with_depth_one_registers_at_its_commit() {
+    let h = Home::new();
+    let origin = collection(h.dir.path(), "origin", &[("tdd", "Tests first.")]);
+    write(
+        &origin,
+        "skills/debug/SKILL.md",
+        &skill_md("debug", "Bisect."),
+    );
+    git(&origin, &["add", "-A"]);
+    git(&origin, &["commit", "-qm", "second skill"]);
+    let clone = shallow_clone(&origin, "pack");
+
+    let added = ok_json(h.roj().args(["add", &path_arg(&clone), "--yes"]));
+    assert_eq!(added["registered"], 2, "{added}");
+    assert_eq!(added["commit"], head(&origin), "{added}");
+    assert_eq!(
+        std::fs::read_to_string(h.work_copy("pack", "debug").join("SKILL.md")).unwrap(),
+        skill_md("debug", "Bisect.")
+    );
+}
+
 /// Source: owner's check "a removed skill returns with its edits after remove --undo".
 #[test]
 fn removed_skill_returns_with_its_edits_after_undo() {

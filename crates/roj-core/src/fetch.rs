@@ -17,6 +17,10 @@ pub(crate) enum Rev<'a> {
     Commit(&'a str),
 }
 
+/// Lets a folder that is itself a `--depth` clone be fetched. Without it Git only warns, exits 0
+/// and leaves `FETCH_HEAD` empty.
+const FROM_SHALLOW: &str = "--update-shallow";
+
 pub(crate) fn is_full_commit(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -49,7 +53,9 @@ pub(crate) fn fetch_by(
     let run = |args: &[&str]| run_by(into, args, deadline);
     run(&["init", "-q"])?;
     let mut args = vec!["fetch", "-q"];
-    if !local {
+    if local {
+        args.push(FROM_SHALLOW);
+    } else {
         args.extend(["--depth", "1"]);
     }
     // `--` keeps an address or ref from being read as a git option.
@@ -106,9 +112,11 @@ pub(crate) fn fetch_history(url: &str, rev: Rev, into: &Path, local: bool) -> Re
     // A named remote, because older Git refuses a partial fetch from a bare address.
     run(into, &["remote", "add", "origin", url])?;
     let mut args = vec!["fetch", "-q"];
-    if !local {
-        args.push("--filter=blob:none");
-    }
+    args.push(if local {
+        FROM_SHALLOW
+    } else {
+        "--filter=blob:none"
+    });
     args.extend(["--", "origin", spec]);
     run(into, &args)?;
     // An annotated tag fetches as a tag object; the commit it names is what update locks.

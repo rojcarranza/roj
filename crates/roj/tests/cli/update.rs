@@ -425,6 +425,30 @@ fn outdated_counts_commits_files_and_edits_and_changes_nothing() {
     assert_unchanged(&before, &snapshot(&home));
 }
 
+/// Source: a folder cloned with `--depth 1` is a source like any other, so the commits it
+/// pulls after `roj add` are counted and taken.
+#[test]
+fn a_local_shallow_clone_that_pulled_a_change_is_outdated_and_updates() {
+    let h = Home::new();
+    let origin = collection(h.dir.path(), "origin", &[("tdd", "Tests first.")]);
+    write(&origin, "skills/tdd/SKILL.md", &long_skill("tdd"));
+    commit(&origin, "long skill");
+    let clone = shallow_clone(&origin, "pack");
+    ok_json(h.roj().args(["add", &path_arg(&clone), "--yes"]));
+    upstream(&origin, "skills/tdd/SKILL.md", DESCRIPTION);
+    let moved = commit(&origin, "upstream moves");
+    git(&clone, &["pull", "-q", "--ff-only"]);
+
+    let out = run(&h, &["outdated"], 0);
+    assert_eq!(out["outdated"][0]["upstream"], moved.as_str(), "{out}");
+    assert_eq!(out["outdated"][0]["behind"], 1);
+    run(&h, &["update"], 0);
+    assert_eq!(
+        read(&h.work_copy("pack", "tdd").join("SKILL.md")),
+        edit(&long_skill("tdd"), &[DESCRIPTION])
+    );
+}
+
 /// Source: tech spec `roj outdated`, whose `upstream` is the commit `roj update` would
 /// lock; an annotated tag fetches as a tag object with an id of its own.
 #[test]

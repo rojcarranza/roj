@@ -503,6 +503,7 @@ Prints `next:` with `roj list`, or `roj update <skill>` for an adopted copy that
 A folder holding a `SKILL.md`, at most four levels below the repository root; the folder is a leaf.
 A repository with `.claude-plugin/plugin.json` or `marketplace.json` registers only the skills under the folders that manifest names (its `skills/` folder when it names none), so work-in-progress folders stay out; this is the old tool's rule, and with it the four named collections come to 69 skills.
 A local repository's installed copies under `.claude/skills` and `.github/skills` are not sources.
+A local clone made with `--depth` is a source like a full one, holding only the commits it has.
 **Adopting a folder** (ADR-0038).
 `--adopt <path>` takes one skill's folder, which must hold a `SKILL.md`: a copy edited by hand, or a working copy `roj list` shows as `unmanaged`.
 The skill is the one the call names, as `<source>/<skill>` or a single `--skill`, else the one named like the folder, and it registers as `--skill` would.
