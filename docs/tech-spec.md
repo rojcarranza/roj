@@ -1,7 +1,6 @@
 # Roj technical specification
 
 Written 11 December 2026 for the go signal.
-Nothing is built.
 This document fixes files, commands with their inputs, outputs and failure cases, the Rust design, the gate, releases and the move from the old tool.
 Requirements are in [prd.md](prd.md), the parts and why in [architecture.md](architecture.md), the flows in [flows.md](flows.md), and each decision in [adr/](adr/README.md).
 Samples show the shape; projects and counts are invented and tests fix the exact text.
@@ -518,7 +517,6 @@ When the job has no preferred skill, `roj add` asks on a terminal which to prefe
 `--prefer` beside a source records the lines with the registration; `roj add --prefer <job>=<skill>` with no source records only the lines.
 A `--prefer` line may name only a registered skill or one this call registers (`refused` otherwise, and nothing is written).
 A collection registered whole also brings its tools (see [tool entries](#tool-entries)).
-The forbidden-names check of the gate (PRD DST-6) also waits for the list the author keeps outside the repository.
 **Failures.** `usage` (no source, an unknown short name: lists the known ones; an `--adopt` path that is not a folder with a `SKILL.md`, or whose name is not one of several skills named); `not-found` (a skill the source does not have, adopted or named); `git` (cannot fetch; says whether it was authentication, network or a missing ref); `refused` (a script collection needs `--yes` where no terminal can ask; a new skill or tool has licence `none` and the source is not `--yes`); `conflict` (the same source name already registered at a different repository; an adopted skill already registered); `state` (a working copy already in the store for a skill the call would write: names the `--adopt` that keeps it and `roj doctor --fix`); `io` (store not writable).
 A failure writes nothing.
 **Agent output.**
@@ -773,10 +771,10 @@ Next: roj list
 
 ### `roj load`
 
-`roj load <name>... [--run <id>] [--step <n>] [--need "<text>"] [--kind <kind>] [--host <host>]`
+`roj load <name>... [--run <id>] [--need "<text>"] [--kind <kind>] [--host <host>]`
 
 **Inputs.**
-One or more source-qualified skill names. `--run` and `--step` tie the load to a ledger step. `--need`, `--kind`, `--host` fill the journal line when the skill has not already given them through `roj route`; in an Infinitary crew task the line's host is `infinitary` whatever `--host` says.
+One or more source-qualified skill names. `--run` ties the load to a run that exists. `--need`, `--kind`, `--host` fill the journal line when the skill has not already given them through `roj route`; in an Infinitary crew task the line's host is `infinitary` whatever `--host` says.
 **Output.**
 For each skill, the path in the store's working copy, the file list and the skill's header.
 The host agent reads the files by path.
@@ -785,7 +783,7 @@ A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
 **Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue); `io`.
 **Built so far.**
 Built: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one; the journal line (a new run id on every load, or `--run` to add skills to a run that exists), `--need`, `--kind`, `--host`, `--playbook` and `--mode`, with `ROJ_HOST` standing for `--host`.
-`--step` arrives with the ledger, which is a later piece.
+There is no `--step`: a ledger step's state is set with `roj ledger step`.
 A load writes its line before it prints the run id, and a load that cannot write the line fails without printing.
 **Agent output.**
 ```text
@@ -1370,9 +1368,8 @@ Its first install is use, at the move from the old tool.
 4. One job builds with the oldest supported Rust (`rust-version`)
 5. A size check that the skill is under 150 lines
 6. The install command in Git Bash on the Windows runner, and in the Linux runner for the file WSL uses
-7. A check that the repository names no private repository, machine or employer (from a list kept outside the repository)
-8. A check that every test file names its intent
-9. `shellcheck` on the shell scripts and the push hook, on Linux
+7. A check that every test file names its intent
+8. `shellcheck` on the shell scripts and the push hook, on Linux
 
 Before every merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result.
 

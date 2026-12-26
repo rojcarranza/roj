@@ -11,7 +11,8 @@ The author’s dotfiles are private and Roj will be open source.
 Roj needs its own program, an installed Git and one host agent.
 It reads no dotfiles.
 Optional things (registered tools, collections, Kun’s notes, the Infinitary bridge, a memory repository) are found at run time and skipped with one line when absent.
-The repository is public under the MIT licence and names no private repository, machine or employer; a gate check enforces it.
+The repository is public under the MIT licence and names no private repository, machine or employer.
+No gate check searches for such names, because that needs a list to keep; only review catches one.
 
 ## Alternatives considered
 
