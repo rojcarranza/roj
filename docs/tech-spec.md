@@ -188,7 +188,7 @@ Reading a run's latest snapshot and appending the next `seq` happen under the sa
 | `seq` | integer | The line's number within the run, from 1 |
 | `t` | string | RFC 3339 time with offset |
 | `project` | string | `owner/repo` from the repository's `origin`, else the project folder's name; `no-project` for a run through `roj mcp` started outside any project |
-| `host` | string | `claude-code`, `copilot-vscode`, `infinitary`, ... |
+| `host` | string | The app the run was asked from: `claude-code`, `copilot-vscode`, `copilot-jetbrains`, `codex`, `opencode`, `gemini-cli`, `junie`, `claude-desktop-chat`, `voice`, `infinitary`, or another app's own name |
 | `profile` | string | The current profile |
 | `kind` | string | `idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, or `act` for a need that drives a tool |
 | `need` | string | The user's words, as given |
@@ -746,6 +746,9 @@ A refresh never fails the route.
 An empty registry is success with `none_fits: true` and `next: roj add`.
 **Built.**
 `--host` (or `ROJ_HOST`) names the asking agent and is echoed back; in an Infinitary crew task (a shell carrying `INFINITARY_AXI_KEY`) the host is always `infinitary`.
+In a shell that OpenCode (`OPENCODE`), Codex (`CODEX_THREAD_ID`) or Gemini CLI (`GEMINI_CLI`) gave its agent, the host is `opencode`, `codex` or `gemini-cli` whatever `--host` says, because an agent can name the wrong app.
+Where two apps left their variable, or Claude Code's `CLAUDECODE` is set, `--host` stands: one app was started from the other's shell, or the voice listener runs Claude Code and names itself `voice`.
+`load`, `handoff` and a `run` that starts its own journal line name the host the same way.
 Ranking is the `bm25` crate with its English tokenizer over each skill's name, description and job; an item that shares no word with the need is left out, so an unrelated need answers `none_fits: true`.
 The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
 A step names the skill that its job's preference gives, else the registered skill named like the job, else the starter pack's skill for the job when it is registered, else the best text match.

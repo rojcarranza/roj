@@ -145,3 +145,52 @@ fn eight_writers_at_once_leave_whole_lines_and_lose_none() {
     ids.dedup();
     assert_eq!(ids.len(), 8);
 }
+
+/// The host `roj load` journals for an agent that passes `--host <named>` in a shell with `env`.
+fn host_journalled(named: &str, env: &[(&str, &str)]) -> serde_json::Value {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let dir = project(&h, "app");
+    ok_json(roj_in(&h, &dir, "work").envs(env.iter().copied()).args([
+        "load",
+        "pack/systematic-debugging",
+        "--host",
+        named,
+    ]));
+    journal_lines(&local_journal(&h, "work"))[0]["host"].clone()
+}
+
+/// Source: the bug that credited `OpenCode`'s runs to Claude Code and Codex's to VS Code. The
+/// variables are the ones `OpenCode` 1.19.6, Codex 0.180.0 and Gemini CLI 0.74.1 set in the shell
+/// they gave the agent.
+#[test]
+fn a_run_is_journalled_under_the_app_whose_shell_it_ran_in_whatever_host_the_agent_names() {
+    for (variable, value, app) in [
+        ("OPENCODE", "1", "opencode"),
+        (
+            "CODEX_THREAD_ID",
+            "019b5a3e-7c1d-7e02-9f64-2f0c8f1b6a55",
+            "codex",
+        ),
+        ("GEMINI_CLI", "1", "gemini-cli"),
+    ] {
+        assert_eq!(
+            host_journalled("claude-code", &[(variable, value)]),
+            app,
+            "{variable}"
+        );
+    }
+}
+
+/// Source: the same bug, from the other side: an app started from another app's shell inherits
+/// its variable, so two of them say nothing about which one asks. Claude Code's own never beats
+/// the flag, because the voice listener runs Claude Code and names itself `voice`.
+#[test]
+fn the_named_host_stands_in_claude_code_and_where_one_app_runs_inside_another() {
+    for env in [
+        &[("CLAUDECODE", "1")][..],
+        &[("CLAUDECODE", "1"), ("OPENCODE", "1")],
+    ] {
+        assert_eq!(host_journalled("voice", env), "voice", "{env:?}");
+    }
+}
