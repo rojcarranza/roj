@@ -11,7 +11,7 @@ use crate::atomic_file::{self, Rollback};
 use crate::error::{Error, Kind, Result};
 use crate::paths::{Dirs, display};
 use std::fs::{File, TryLockError};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// A command holds the lock only for its writes, except `roj doctor --fix`, which also fetches
@@ -98,7 +98,7 @@ fn pause_before_lock() {}
 
 fn roll_back_killed(dirs: &Dirs) -> Result<()> {
     let intent = intent_file(dirs);
-    if intent.exists() {
+    if atomic_file::there(&intent)? {
         Rollback::recover(&intent)?;
     }
     Ok(())
@@ -106,7 +106,7 @@ fn roll_back_killed(dirs: &Dirs) -> Result<()> {
 
 /// Every command starts here, so a registry left half changed is never read.
 pub(crate) fn recover_if_needed(dirs: &Dirs) -> Result<()> {
-    if Path::new(&intent_file(dirs)).exists() {
+    if atomic_file::there(&intent_file(dirs))? {
         drop(acquire(dirs)?);
     }
     Ok(())
@@ -115,6 +115,7 @@ pub(crate) fn recover_if_needed(dirs: &Dirs) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     fn dirs(root: &Path) -> Dirs {
         Dirs {

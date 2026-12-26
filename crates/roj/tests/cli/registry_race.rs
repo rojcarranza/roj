@@ -528,6 +528,50 @@ fn a_killed_update_is_rolled_back_by_the_next_command() {
     h.roj().args(["update", "--undo"]).assert().success();
 }
 
+/// Source: the bug where recovery went on after a step it could not do: a folder that refused
+/// the move back made it delete the undo folder, and the person's edited copy inside it.
+#[cfg(all(unix, debug_assertions))]
+#[test]
+fn a_recovery_that_cannot_move_a_skill_back_keeps_the_persons_copy() {
+    use std::os::unix::fs::PermissionsExt;
+    let updated = || {
+        let h = Home::new();
+        let alpha_repo = collection(h.dir.path(), "alpha", &[("alpha-skill", "First.")]);
+        add(&h, &alpha_repo);
+        let work = h.work_copy("alpha", "alpha-skill");
+        write(&work, "notes.md", "my own notes");
+        moved(&alpha_repo, "alpha-skill", "First, reworded.");
+        (h, work)
+    };
+    let update = ["update", "alpha", "--yes"];
+    let kills = killed_everywhere(&updated().0, &update);
+    let (h, work) = updated();
+    let before = registry(&h);
+    let out = h
+        .roj()
+        .env("ROJ_TEST_ABORT_AFTER_INTENT_WRITES", kills.to_string())
+        .args(update)
+        .output()
+        .unwrap();
+    assert!(aborted(&out), "{out:?}");
+
+    let folder = work.parent().unwrap();
+    let mode = |m| std::fs::set_permissions(folder, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    let refused = h.roj().arg("list").output().unwrap();
+    mode(0o755);
+    let said = String::from_utf8_lossy(&refused.stdout) + String::from_utf8_lossy(&refused.stderr);
+    assert!(!refused.status.success(), "{said}");
+    assert!(said.contains("could not put back everything"), "{said}");
+
+    listed(&h);
+    assert_eq!(
+        std::fs::read_to_string(work.join("notes.md")).unwrap(),
+        "my own notes"
+    );
+    assert_unchanged(&before, &registry(&h));
+}
+
 /// Source: design-check finding R2 (CrashAdd): a kill after the copies were made left an unmanaged skill.
 #[cfg(debug_assertions)]
 #[test]
