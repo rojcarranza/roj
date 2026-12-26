@@ -97,7 +97,8 @@ Max0(S)     == IF S = {} THEN 0 ELSE CHOOSE m \in S : \A k \in S : k <= m
 
 NewStep(job, rev) == [job |-> job, st |-> "planned", rev |-> rev, ok |-> FALSE, proof |-> "none"]
 
-\* roj done needs a journal line for the run, which its first load or tool call writes.
+\* roj done needs a journal line for the run, which its first load or tool call writes, or
+\* roj done --wiki itself, in the profile that made the plan.
 InitRun ==
   /\ file = [st |-> "planned", rev |-> 1, yes |-> 0,
              steps |-> [i \in 1..Len(First) |-> NewStep(First[i], 1)]]

@@ -82,9 +82,11 @@ enum Op {
     CheckSearch(&'static str),
     CheckOther(&'static str),
     End(&'static str),
+    /// `roj done --wiki hit`, which also ends a run that has no journal line yet.
+    EndWithWiki(&'static str),
 }
 
-const OPS: [Op; 30] = [
+const OPS: [Op; 32] = [
     Op::ApprovePlan,
     Op::ApproveSearch,
     Op::ApproveOther,
@@ -115,6 +117,8 @@ const OPS: [Op; 30] = [
     Op::CheckOther("bad"),
     Op::End("done"),
     Op::End("partial"),
+    Op::EndWithWiki("done"),
+    Op::EndWithWiki("partial"),
 ];
 
 /// The yeses as the person gave them, kept apart from the program's own record of them.
@@ -173,6 +177,7 @@ struct Walk {
     refusals: usize,
     kept_while_running: usize,
     ended_and_recorded: usize,
+    ended_with_no_line: usize,
 }
 
 /// Every run and journal file under `dir`, named from `base`.
@@ -269,6 +274,7 @@ impl Walk {
             refusals: 0,
             kept_while_running: 0,
             ended_and_recorded: 0,
+            ended_with_no_line: 0,
         }
     }
 
@@ -284,6 +290,7 @@ impl Walk {
             refusals: 0,
             kept_while_running: 0,
             ended_and_recorded: 0,
+            ended_with_no_line: 0,
         }
     }
 
@@ -311,7 +318,8 @@ impl Walk {
         }
     }
 
-    /// The run's newest line in the journal, which its first load, tool or word starts.
+    /// The run's newest line in the journal, which its first load, tool, word or
+    /// `roj done --wiki` starts.
     fn line(&self) -> Option<Line> {
         let memory = profile::memory(&self.ctx, "default").unwrap();
         let journal = Journal::open(&self.ctx, &memory).unwrap();
@@ -430,17 +438,24 @@ impl Walk {
                 ran
             }
             Op::CheckOther(name) => self.check(name, other),
-            Op::End(outcome) => done(
-                &self.ctx,
-                &DoneArgs {
-                    run: id.clone(),
-                    outcome: outcome.into(),
-                    note: None,
-                    wiki: None,
-                },
-            )
-            .is_ok(),
+            Op::End(outcome) => self.end(outcome, None),
+            Op::EndWithWiki(outcome) => {
+                let first = self.line().is_none();
+                let ok = self.end(outcome, Some("hit"));
+                self.ended_with_no_line += usize::from(ok && first);
+                ok
+            }
         }
+    }
+
+    fn end(&self, outcome: &str, wiki: Option<&str>) -> bool {
+        let args = DoneArgs {
+            run: self.id.clone(),
+            outcome: outcome.into(),
+            note: None,
+            wiki: wiki.map(str::to_string),
+        };
+        done(&self.ctx, &args).is_ok()
     }
 
     fn check(&self, name: &str, step: usize) -> bool {
@@ -646,6 +661,7 @@ fn walk_every_order(table: LookupTable) {
     let (starts, refusals) = (sum(|w| w.starts), sum(|w| w.refusals));
     let kept = sum(|w| w.kept_while_running);
     let recorded = sum(|w| w.ended_and_recorded);
-    assert!(starts > 0 && refusals > 0 && kept > 0 && recorded > 0);
+    let no_line = sum(|w| w.ended_with_no_line);
+    assert!(starts > 0 && refusals > 0 && kept > 0 && recorded > 0 && no_line > 0);
     println!("{table:?}: {} states, {starts} starts", seen.len());
 }
