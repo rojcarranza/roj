@@ -37,6 +37,8 @@ pub struct RouteArgs {
     pub host: Option<String>,
     /// Update the followed sources before routing.
     pub refresh: bool,
+    /// The host has no terminal, so a search for a known fix cannot run there.
+    pub no_terminal: bool,
 }
 
 /// How a skill's past runs in this project move its place: a run that ended `done` lifts
@@ -188,7 +190,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         })
         .unwrap_or_else(|| "other".into());
     let names_a_skill = !(named.is_empty() && ask_which.is_empty());
-    let known_fix = known_fix(ctx, &profile, &kind, &args.need, names_a_skill)?;
+    let known_fix = known_fix(ctx, &profile, &kind, args, names_a_skill)?;
     let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
     let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses));
     let mut playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
@@ -243,17 +245,21 @@ fn known_fix(
     ctx: &Ctx,
     profile: &str,
     kind: &str,
-    need: &str,
+    args: &RouteArgs,
     names_a_skill: bool,
 ) -> Result<Option<KnownFix>> {
     let Some(l) = lookup::of_profile(ctx, profile)? else {
         return Ok(None);
     };
     let covered = !names_a_skill && l.kinds.iter().any(|k| k == kind);
-    if !covered && !lookup::asked_for(need) {
+    if !covered && !lookup::asked_for(&args.need) {
         return Ok(None);
     }
-    Ok(Some(KnownFix::new(&l, &tool::all_tools(ctx)?)))
+    Ok(Some(KnownFix::new(
+        &l,
+        &tool::all_tools(ctx)?,
+        args.no_terminal,
+    )))
 }
 
 /// The one command to run after this answer.
@@ -779,7 +785,7 @@ impl Report for RouteResult {
 
     fn next(&self) -> Option<String> {
         // Loading a skill comes after the search, so the agent is not sent there first.
-        if self.known_fix.is_some() && self.ask_which.is_empty() {
+        if self.known_fix.as_ref().is_some_and(|k| !k.no_terminal) && self.ask_which.is_empty() {
             return Some(
                 "read known-fix.md beside the skill, show the plan with its step 1 and wait for a yes"
                     .into(),

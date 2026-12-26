@@ -216,6 +216,7 @@ fn route_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
             limit,
             host: Some("claude-desktop-chat".into()),
             refresh: true,
+            no_terminal: true,
         },
     )?;
     Ok(text_result(&Output::of(&result)?))

@@ -600,7 +600,7 @@ fn a_search_step_with_no_tool_still_waits_and_is_skipped_and_counted() {
 }
 
 /// Source: the approved plan, "no wiki text" rests in a run's file once the search is over: a
-/// run stopped, or ended, in the middle of one ends it too.
+/// run stopped, ended, or stopped by a check that failed in the middle of one ends it too.
 #[test]
 fn a_run_that_ends_while_searching_keeps_no_wiki_text() {
     for end in [
@@ -608,15 +608,44 @@ fn a_run_that_ends_while_searching_keeps_no_wiki_text() {
             "ledger", "state", "ID", "--to", "stopped", "--reason", "enough",
         ][..],
         &["done", "--run", "ID", "--outcome", "partial"],
+        &["check", "bad", "--run", "ID", "--step", "2"],
     ] {
         let (h, dir) = home(LOOKUP);
+        write(
+            &dir,
+            "roj.toml",
+            "version = 1\n[checks]\nbad = \"git no-such-command\"\n",
+        );
         let id = searching(&h, &dir);
         assert!(wiki(&h, &dir, &id, &SEARCH).status.success());
         assert!(kept(&h).contains("PermGen"));
         let end = end.iter().map(|a| if *a == "ID" { id.as_str() } else { a });
-        ok_json(roj(&h, &dir).args(end));
+        roj(&h, &dir).args(end).output().unwrap();
+        let shown = ledger(&h, &dir, &["show", &id]);
+        assert_eq!(shown["state"], "stopped", "{shown}");
         no_wiki_text(&kept(&h));
     }
+}
+
+/// Source: ADR-0046, "a search that ended says which it was": a plan that hands the search to
+/// the project's checks would end it with no verdict, so it is refused.
+#[test]
+fn a_search_step_lists_no_checks() {
+    let (h, dir) = home(LOOKUP);
+    write(
+        &dir,
+        "roj.toml",
+        "version = 1\n[checks]\ntest = \"git --html-path\"\n",
+    );
+    let (_, err) = fails(
+        roj(&h, &dir)
+            .args(["ledger", "new", "--need", NEED, "--kind", "bug"])
+            .write_stdin(r#"{"steps":[{"job":"known-fix","checks":["test"]}]}"#),
+    );
+    assert_eq!(
+        err["error"]["message"],
+        "a known-fix step lists no checks: it ends with --lookup hit or miss"
+    );
 }
 
 /// Source: ADR-0046: the count is only as good as its word, so a search that ended says which

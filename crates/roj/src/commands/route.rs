@@ -30,6 +30,7 @@ impl Args {
             limit: self.limit,
             host: self.host.clone(),
             refresh: self.refresh,
+            no_terminal: false,
         }
     }
 }

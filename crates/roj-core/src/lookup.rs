@@ -120,19 +120,27 @@ pub struct KnownFix {
     pub ready: bool,
     /// Why the search cannot run, with the way out.
     pub not_ready: Option<String>,
+    /// The app can neither record a yes nor read the search's instructions.
+    #[serde(skip)]
+    pub(crate) no_terminal: bool,
 }
 
 impl KnownFix {
-    pub(crate) fn new(lookup: &Lookup, tools: &[ToolInfo]) -> KnownFix {
-        let problem = problem(lookup, tools);
+    pub(crate) fn new(lookup: &Lookup, tools: &[ToolInfo], no_terminal: bool) -> KnownFix {
+        let not_ready = if no_terminal {
+            Some("an app with no terminal cannot record the yes a search needs".into())
+        } else {
+            problem(lookup, tools).map(|p| p.said())
+        };
         KnownFix {
             n: 1,
             job: KNOWN_FIX.into(),
             tool: lookup.tool.clone(),
             spaces: lookup.spaces.clone(),
             asks_first: true,
-            ready: problem.is_none(),
-            not_ready: problem.map(|p| p.said()),
+            ready: not_ready.is_none(),
+            not_ready,
+            no_terminal,
         }
     }
 
@@ -224,7 +232,7 @@ pub(crate) struct Ending {
 pub(crate) fn ending(to: StepState, said: Option<Verdict>, proof: Option<&str>) -> Result<Ending> {
     let usage = |m: &str| {
         Error::new(Kind::Usage, m.to_string()).next(
-            "roj ledger step <id> <n> --state done --lookup <hit|miss> --proof \"<titles and links, or the searches tried>\"",
+            "roj ledger step <id> <n> --state done --lookup <hit|miss> --proof '<titles and links, or the searches tried>'",
         )
     };
     let verdict = match (to, said) {

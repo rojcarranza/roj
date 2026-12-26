@@ -223,9 +223,8 @@ fn record_into(
             Some(&format!("check {name} failed")),
         );
         if matches!(led.state, RunState::Running | RunState::Checking) {
-            led.state = RunState::Stopped;
-            led.push_event(
-                RunState::Stopped.name(),
+            led.enter(
+                RunState::Stopped,
                 Some(&format!("check {name} failed in step {step} ({n})")),
             );
             stopped_run = Some(led.id.clone());

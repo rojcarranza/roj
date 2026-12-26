@@ -1,5 +1,6 @@
-//! Intent: ADR-0046's rules for the search of the person's wiki, tried in every order the
-//! run's commands can come in, with the plan changed at most once: the search never starts
+//! Intent: ADR-0046's rules for the search of the person's wiki, tried in every order of
+//! the commands that move a run or its steps, start its tool or run its checks, with the plan
+//! changed at most once: the search never starts
 //! without the yes given to it as it now stands; and what the wiki said is never in the
 //! journal, nor in the run's file once the search or the run is over.
 //! A bounded check: it walks every state those commands reach, however long the order, so
@@ -9,6 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::ask::Ask;
+use crate::commands::check::{CheckArgs, check};
 use crate::commands::done::{DoneArgs, done};
 use crate::commands::ledger::{
     LedgerApproveArgs, LedgerNewArgs, LedgerReviseArgs, LedgerStateArgs, LedgerStepArgs,
@@ -30,6 +32,9 @@ const PLANS: [&str; 2] = [
     r#"{"steps":[{"job":"known-fix","tool":"git"},{"job":"debug"}]}"#,
     r#"{"steps":[{"job":"debug"},{"job":"known-fix","tool":"git"}]}"#,
 ];
+/// The project's checks. Neither prints Git's version line, which stands in for wiki text.
+const CHECKS: &str =
+    "version = 1\n[checks]\ngood = \"git --html-path\"\nbad = \"git no-such-command\"\n";
 
 struct Yes;
 impl Ask for Yes {
@@ -67,10 +72,12 @@ enum Op {
     RunWithNoStep,
     RunWithNoRun,
     RunFromMcp,
+    CheckSearch(&'static str),
+    CheckOther(&'static str),
     EndEarly,
 }
 
-const OPS: [Op; 22] = [
+const OPS: [Op; 26] = [
     Op::ApprovePlan,
     Op::ApproveSearch,
     Op::ApproveOther,
@@ -92,6 +99,10 @@ const OPS: [Op; 22] = [
     Op::RunWithNoStep,
     Op::RunWithNoRun,
     Op::RunFromMcp,
+    Op::CheckSearch("good"),
+    Op::CheckSearch("bad"),
+    Op::CheckOther("good"),
+    Op::CheckOther("bad"),
     Op::EndEarly,
 ];
 
@@ -166,6 +177,8 @@ fn ctx(base: &Path) -> Ctx {
 impl Walk {
     fn new(base: &Path) -> Walk {
         let ctx = ctx(base);
+        std::fs::create_dir_all(base).unwrap();
+        std::fs::write(base.join("roj.toml"), CHECKS).unwrap();
         // Registered without `outside`: the search waits for a yes all the same.
         tool_add(
             &ctx,
@@ -331,6 +344,8 @@ impl Walk {
             Op::RunWithNoStep => self.run(op, at, Some(&id), None, false),
             Op::RunWithNoRun => self.run(op, at, None, None, false),
             Op::RunFromMcp => self.run(op, at, Some(&id), Some(search), true),
+            Op::CheckSearch(name) => self.check(name, search),
+            Op::CheckOther(name) => self.check(name, other),
             Op::EndEarly => done(
                 &self.ctx,
                 &DoneArgs {
@@ -340,6 +355,25 @@ impl Walk {
                 },
             )
             .is_ok(),
+        }
+    }
+
+    fn check(&self, name: &str, step: usize) -> bool {
+        let args = CheckArgs {
+            names: vec![name.into()],
+            run: Some(self.id.clone()),
+            step: Some(step),
+            timeout_secs: 60,
+            keep_going: false,
+        };
+        match check(&self.ctx, &args) {
+            Ok(ran) => {
+                let expected = if name == "good" { "passed" } else { "failed" };
+                assert_eq!(ran.result, expected);
+                assert_eq!(ran.not_recorded, None);
+                true
+            }
+            Err(_) => false,
         }
     }
 

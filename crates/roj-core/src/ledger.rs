@@ -274,8 +274,18 @@ impl Ledger {
             .is_some_and(|s| s.job != lookup::KNOWN_FIX || s.state == StepState::Running)
     }
 
+    /// Moves the run to `to`. The one place a run's state is closed, so none of its ends can
+    /// leave behind what a search printed.
+    pub(crate) fn enter(&mut self, to: RunState, reason: Option<&str>) {
+        if to.closed() {
+            self.drop_unfinished_search();
+        }
+        self.state = to;
+        self.push_event(to.name(), reason);
+    }
+
     /// Drops what a search printed when the run ends before the search did.
-    pub(crate) fn drop_unfinished_search(&mut self) {
+    fn drop_unfinished_search(&mut self) {
         for (step, proof) in self.steps.iter().zip(&mut self.proofs) {
             if step.job == lookup::KNOWN_FIX && !step.state.finished() {
                 proof.clear();

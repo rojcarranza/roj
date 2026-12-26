@@ -165,6 +165,16 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
                 format!("a plan has one {} step at most", lookup::KNOWN_FIX),
             ));
         }
+        // A passed check would end the search with no verdict.
+        if search && !s.checks.is_empty() {
+            return Err(Error::new(
+                Kind::Parse,
+                format!(
+                    "a {} step lists no checks: it ends with --lookup hit or miss",
+                    lookup::KNOWN_FIX
+                ),
+            ));
+        }
         let mut outside = s.outside || search;
         if let Some(name) = &s.tool {
             // A tool Roj has not been told about cannot be judged safe, so the plan stops.
@@ -518,11 +528,7 @@ fn move_state(led: &mut Ledger, to: RunState, reason: Option<&str>) -> Result<()
         }
         _ => {}
     }
-    if to.closed() {
-        led.drop_unfinished_search();
-    }
-    led.state = to;
-    led.push_event(to.name(), reason);
+    led.enter(to, reason);
     Ok(())
 }
 

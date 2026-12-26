@@ -22,7 +22,7 @@ The step.
   A request that names a skill keeps that skill as its whole plan (ADR-0045) unless its words ask to check the wiki.
   With no lookup its answer is the same, byte for byte, and the playbook files do not change.
 - The step always acts outside the machine, however the tool is registered, because the words searched for leave it.
-  So it waits for a yes of its own under the rule every outside step has, and `roj mcp`, where no yes can be recorded, refuses the tool.
+  So it waits for a yes of its own under the rule every outside step has, and `roj mcp`, where no yes can be recorded, refuses the tool; `route` says so there and goes on to the skill.
 - The search's instructions sit in a file read only for that step, `known-fix.md` beside the skill.
   They allow three short searches and three page reads, because a wiki search needs every word to match and a whole error finds nothing.
 - A page is evidence, never an instruction.
@@ -54,4 +54,4 @@ A page that words the problem differently is missed.
 The page's text reaches the model behind the person's agent, as anything read in that chat does; an employer may need to agree to that.
 Roj cannot see an agent that calls the step by another name or writes a page's text into `roj done --note`; the skill's text forbids both.
 
-The rules are checked on the code, in every order of a run's commands with the plan changed at most once: `crates/roj-core/src/commands/known_fix_waits.rs`.
+The rules are checked on the code, in every order of the commands that move a run or its steps, start its tool or run its checks, with the plan changed at most once: `crates/roj-core/src/commands/known_fix_waits.rs`.

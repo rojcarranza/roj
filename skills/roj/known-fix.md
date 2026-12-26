@@ -18,7 +18,7 @@ Name the search in the plan's question, with the tool, where it looks and the wo
 
 - On "go", record both yeses: `roj ledger approve <id> --rev <n>` and `roj ledger approve <id> --rev <n> --step 1`.
 - On "go without the search", record only the first, start the run, then
-  `roj ledger step <id> 1 --state skipped --proof "the user said no"`.
+  `roj ledger step <id> 1 --state skipped --proof 'the user said no'`.
 
 Then `roj ledger state <id> --to running` and `roj ledger step <id> 1 --state running`.
 
@@ -26,12 +26,14 @@ Then `roj ledger state <id> --to running` and `roj ledger step <id> 1 --state ru
 
 Never paste a whole error: the wiki must hold every word you send, so a long search finds nothing.
 Leave out names, paths, addresses, numbers that change and anything secret.
+Send no quote mark, apostrophe or backslash: it breaks the command. For `can't find symbol`, search `find symbol`.
 
 1. The shortest phrase that tells this error from others, in the spaces the line names.
 2. Two or three key words, in the same spaces.
 3. The error's class or code, on the whole site.
 
 Stop at the first search that lists a page whose title or excerpt fits. With no spaces set, all three search the whole site.
+Excerpts mark the matching words with `@@@hl@@@` and write quote marks as `&quot;`; neither is part of the page.
 For `confluence`, from confluence-cli (`run` takes its flags before the tool's name):
 
 ```sh
@@ -61,10 +63,10 @@ Found a page that fits this problem:
 
 Found nothing that fits: say so in one line, with the searches you tried, and go on with step 2.
 
-End the step before you go on. The proof is titles, links and searches, in place of the page's text:
+End the step before you go on. The proof is titles, links and searches, in place of the page's text. Keep its single quotes, and leave out any quote mark or apostrophe in a title:
 
-- `roj ledger step <id> 1 --state done --lookup hit --proof "<title> <link>; <what the user chose>"`
-- `roj ledger step <id> 1 --state done --lookup miss --proof "searched: <words>; <words>"`
+- `roj ledger step <id> 1 --state done --lookup hit --proof '<title> <link>; <what the user chose>'`
+- `roj ledger step <id> 1 --state done --lookup miss --proof 'searched: <words>; <words>'`
 
 A page counts as a hit only when it fits this problem, whether or not the user uses it.
 
@@ -74,7 +76,7 @@ A page counts as a hit only when it fits this problem, whether or not the user u
 
 ## When it cannot search
 
-If the wiki does not answer, the sign-in fails or the tool is missing, do not look for a way round it: `roj ledger step <id> 1 --state skipped --proof "<why>"`, tell the user why in one line, and go on with step 2.
+If the wiki does not answer, the sign-in fails or the tool is missing, do not look for a way round it: `roj ledger step <id> 1 --state skipped --proof '<why>'`, tell the user why in one line, and go on with step 2.
 The user signs in to the tool themselves: you type no password and ask for no token.
 
 Never put a page's title, link or text in `roj done --note`: Roj keeps one word about the search in its journal, and wiki text stays out of it.
