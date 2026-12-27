@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Re-runs TLC on the TLA+ models in docs/models, each in its fixed form.
+# A spec that also checks a rule on every pull request lives in proofs/tla instead.
 # A config named *.probe-*.cfg is a reachability probe: it must be VIOLATED, which shows the
 # fixed model still reaches the order it names (otherwise a stuck model would pass vacuously).
 # Usage: scripts/check-models.sh [--large] [name-filter]
@@ -49,9 +50,11 @@ for cfg in "$configs"/*.cfg; do
   spec=${name%%.*}
   ran=$((ran + 1))
   log=$work/$name.log
+  module=$models/$spec.tla
+  [[ -f $module ]] || module=$root/proofs/tla/$spec.tla
   # TLC writes a trace module beside the spec on a violation; keep it out of the repository.
   # TLC 1.7.4 looks for the config beside the spec, so both go there.
-  cp "$models/$spec.tla" "$cfg" "$work/"
+  cp "$module" "$cfg" "$work/"
   # -deadlock: the models end in terminal states on purpose.
   status=0
   java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock \
