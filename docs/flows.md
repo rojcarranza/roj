@@ -429,6 +429,9 @@ flowchart TD
     need["You bring a problem, or say check the wiki"] --> words["The agent adds up to 3 lines of search words"]
     words --> route["roj route searches the folder and lists 5 sections"]
     route --> open["The agent opens at most 3 pages with roj wiki read"]
+    open -- "a page of a copied space fits" --> live["Step 1, after a yes: open that one page on the wiki"]
+    live -- "same version, or it still fits" --> found
+    live -- "gone, or it no longer fits" --> plan
     open -- "a page fits" --> found["Title, link, last change, the fix with its commands quoted"]
     open -- "none fits" --> plan["The plan as without a wiki"]
     found --> choice{"Use this fix, look further, or ignore it?"}
@@ -444,6 +447,24 @@ wiki: notes  pages: 136  found: 5
   notes:ops/login.md#3  changed 2026-12-14
     Login > Password reset
     The login answers 401 until the session cache is cleared.
+```
+
+**A copy of a Confluence space** ([usage](usage.md#a-copy-of-your-confluence-space), [ADR-0049](adr/0049-a-private-copy-of-a-space.md)) is such a folder too.
+`roj wiki update` makes it, all or nothing:
+
+```mermaid
+flowchart TD
+    run["roj wiki update"] --> repo{"Is the repository private, and empty or this copy?"}
+    repo -- "no" --> stop["Nothing is written; the reason is said"]
+    repo -- "yes" --> list["List every page: version, pages above, who may read it"]
+    list -- "a request fails, or the list is not whole" --> stop
+    list --> choose["Leave out restricted pages and all below them"]
+    choose --> read["Read the text of new and changed pages"]
+    read --> scan["gitleaks checks every file; a page with a finding is left out"]
+    scan -- "gitleaks is missing or cannot run" --> stop
+    scan --> push["Replace the branch's one commit, if nobody else did meanwhile"]
+    push -- "someone did" --> stop
+    push --> use["This computer searches the new copy"]
 ```
 
 What stays afterwards: the journal line gains `"wiki":"hit"` or `"wiki":"miss"`, and `roj stats` adds one to its count.

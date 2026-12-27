@@ -50,5 +50,6 @@ A page that changed meanwhile comes back in the next round.
 ## 4. Go on until none is left
 
 Repeat with the command its `next:` line gives, which names the same wiki, until it gives none: every page has its search line then. Everything is kept after each round, so you may stop at any time and go on another day.
+For a copy of a Confluence space, add that the next `roj wiki update <name>` puts the lines in their private repository, and run it only after a yes.
 Then tell the user how many lines were kept, how many were refused and why, and what the `secrets:` part said: with gitleaks installed, Roj looked for secrets in every line; without it, only you did.
 Put no page's title or text and no search line in the project, a note, a ledger or a run.

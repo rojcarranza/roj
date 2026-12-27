@@ -49,7 +49,7 @@ The tool the documents show is [confluence-cli](https://github.com/pchuri/conflu
 
 - A local copy of the wiki with an index: finds pages by more of the error's words, but copies whole spaces of an employer's text to the computer and goes stale.
   Wait for the count.
-  ADR-0047 takes this up for a folder the person keeps themselves; Roj still copies no wiki.
+  ADR-0047 takes this up for a folder the person keeps themselves, and [ADR-0049](0049-a-private-copy-of-a-space.md) for one space at a time, copied when the person asks.
 - A graph of the wiki made by a model: every page would pass through a model first, for pages that already have a tree, links and labels.
 - An MCP server for Confluence: Roj is not an MCP client (ADR-0017), and an employer's rules on MCP are often unknown.
 - A Confluence client inside Roj: a second place that keeps a token.

@@ -20,6 +20,8 @@ use crate::state::State;
 use crate::store::Meta;
 use crate::tool::{self, ToolInfo, ToolKind};
 use crate::view::{Cell, Mark, Row, View, friendly_date, friendly_path, plural};
+use crate::wiki::{self, Wiki, WikiOffer};
+use crate::wiki_copy::{self, Source};
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -168,7 +170,7 @@ fn lookup_warnings(ctx: &Ctx, tools: &[ToolInfo]) -> Result<Vec<(String, Option<
     Ok(out)
 }
 
-/// Wikis whose folder is gone, and a project's own, which are not read.
+/// Wikis whose folder is gone or whose copy is old, and a project's own, which are not read.
 fn wiki_warnings(ctx: &Ctx) -> Result<Vec<(String, Option<String>)>> {
     let mut out = Vec::new();
     for scope in ctx.scopes() {
@@ -185,6 +187,8 @@ fn wiki_warnings(ctx: &Ctx) -> Result<Vec<(String, Option<String>)>> {
                         ),
                         None,
                     ));
+                } else if let Some(source) = &w.copy {
+                    out.extend(copy_warnings(ctx, &profile, &w, source, &label));
                 } else if !folder.is_absolute() || !folder.is_dir() {
                     out.push((
                         format!("{label} {} is not a folder on this computer", w.folder),
@@ -195,6 +199,37 @@ fn wiki_warnings(ctx: &Ctx) -> Result<Vec<(String, Option<String>)>> {
         }
     }
     Ok(out)
+}
+
+/// What stands between a space and a copy of it that a search reads.
+fn copy_warnings(
+    ctx: &Ctx,
+    profile: &str,
+    w: &Wiki,
+    source: &Source,
+    label: &str,
+) -> Vec<(String, Option<String>)> {
+    let mut out = Vec::new();
+    let again = format!("roj wiki update {} --profile {profile}", w.name);
+    if tool::find_program(wiki_copy::SCANNER).is_none() {
+        out.push((
+            format!(
+                "{label} cannot be copied: {} is not on the path",
+                wiki_copy::SCANNER
+            ),
+            Some(wiki_copy::INSTALL_SCANNER.into()),
+        ));
+    }
+    if let Err(e) = wiki_copy::wiki_tool(ctx, &source.tool) {
+        out.push((format!("{label} {}", e.message), e.next));
+    }
+    if let Some(why) = wiki_copy::last_failure(ctx, profile, &w.name) {
+        out.push((format!("{label} its last update failed: {why}"), None));
+    }
+    if let Some(offer) = WikiOffer::of(w, wiki::held(ctx, profile, w).as_ref()) {
+        out.push((format!("{label} {}", offer.said()), Some(again)));
+    }
+    out
 }
 
 /// Tools that cannot start, jobs with several candidates and no preference, and preferences

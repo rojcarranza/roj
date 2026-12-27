@@ -1,0 +1,88 @@
+{
+ "id": "4588981",
+ "type": "page",
+ "status": "current",
+ "title": "Errors and Solutions",
+ "space": {
+  "id": 2686985,
+  "key": "MAVEN",
+  "name": "Apache Maven",
+  "status": "current",
+  "type": "global",
+  "creationDate": "2009-08-05T19:28:53.000Z",
+  "lastModificationDate": "2009-08-14T05:45:15.000Z",
+  "_links": {
+   "webui": "/spaces/MAVEN/overview"
+  }
+ },
+ "version": {
+  "when": "2009-10-15T10:19:50.000Z",
+  "message": "Migrated to Confluence 5.3",
+  "number": 4,
+  "minorEdit": false,
+  "hidden": false,
+  "_links": {}
+ },
+ "ancestors": [
+  {
+   "id": "2329841",
+   "type": "page",
+   "status": "current",
+   "title": "Index",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/2329841/Index"
+   }
+  },
+  {
+   "id": "2853526",
+   "type": "page",
+   "status": "current",
+   "title": "Maven 3.x",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/2853526/Maven+3.x"
+   }
+  }
+ ],
+ "body": {
+  "storage": {
+   "value": "<p>The following articles discuss the errors reported by Maven. This should enable our users to either fix the error condition or to report the issue to its origin.</p>\n\n<ac:structured-macro ac:macro-id=\"5a5a6320-6d70-4570-9cf8-c6509272eece\" ac:name=\"children\" ac:schema-version=\"1\" /> ",
+   "representation": "storage"
+  }
+ },
+ "metadata": {
+  "labels": {
+   "results": [],
+   "start": 0,
+   "limit": 200,
+   "size": 0,
+   "_links": {}
+  }
+ },
+ "restrictions": {
+  "read": {
+   "operation": "read",
+   "restrictions": {
+    "user": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    },
+    "group": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    }
+   },
+   "_links": {}
+  },
+  "_links": {}
+ },
+ "_links": {
+  "webui": "/spaces/MAVEN/pages/4588981/Errors+and+Solutions",
+  "collection": "/rest/api/content",
+  "base": "https://cwiki.apache.org/confluence",
+  "context": "/confluence"
+ }
+}

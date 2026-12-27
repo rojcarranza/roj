@@ -9,6 +9,7 @@ use crate::lookup::Lookup;
 use crate::paths::display;
 use crate::skill::ensure_clean_name;
 use crate::wiki::Wiki;
+use crate::wiki_copy;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, TableLike, value};
@@ -141,11 +142,7 @@ impl Manifest {
             if ensure_clean_name(name).is_err() {
                 return Err(format!("[{label}]: the wiki's name is not safe"));
             }
-            if read_wiki(name, item).is_none() {
-                return Err(format!(
-                    "[{label}]: folder names the folder of Markdown files"
-                ));
-            }
+            read_wiki(name, item).map_err(|m| format!("[{label}]: {m}"))?;
         }
         Ok(())
     }
@@ -434,13 +431,22 @@ impl Manifest {
         self.wiki_items()
             .into_iter()
             .filter(|(p, ..)| *p == profile)
-            .filter_map(|(_, name, item)| read_wiki(name, item))
+            .filter_map(|(_, name, item)| read_wiki(name, item).ok())
             .collect()
     }
 
     pub(crate) fn put_wiki(&mut self, profile: &str, wiki: &Wiki) -> Result<()> {
         let mut table = Table::new();
-        table["folder"] = value(wiki.folder.clone());
+        match &wiki.copy {
+            None => table["folder"] = value(wiki.folder.clone()),
+            Some(c) => {
+                table["tool"] = value(c.tool.clone());
+                table["space"] = value(c.space.clone());
+                table["repo"] = value(c.repo.clone());
+                table["offer_after_days"] = value(i64::from(c.offer_after_days));
+                table["stop_after_days"] = value(i64::from(c.stop_after_days));
+            }
+        }
         self.wiki_table(profile)?
             .insert(&wiki.name, Item::Table(table));
         Ok(())
@@ -598,7 +604,14 @@ impl Manifest {
 }
 
 const LOOKUP_KEYS: &[&str] = &["tool", "kinds", "spaces"];
-const WIKI_KEYS: &[&str] = &["folder", "space"];
+const WIKI_KEYS: &[&str] = &[
+    "folder",
+    "tool",
+    "space",
+    "repo",
+    "offer_after_days",
+    "stop_after_days",
+];
 
 /// A lookup table with one bad value is refused whole: read past it, the search would run with
 /// a setting the person did not write.
@@ -652,12 +665,53 @@ fn read_lookup(item: &Item) -> Option<Lookup> {
     })
 }
 
-fn read_wiki(name: &str, item: &Item) -> Option<Wiki> {
-    let folder = item.get("folder")?.as_str()?.trim();
-    (!folder.is_empty()).then(|| Wiki {
+/// A wiki is a folder of the person's own, or a space Roj copies, and never both.
+fn read_wiki(name: &str, item: &Item) -> std::result::Result<Wiki, String> {
+    let text = |key: &str| {
+        let value = item.get(key)?.as_str()?.trim();
+        (!value.is_empty()).then(|| value.to_string())
+    };
+    if item.get("space").is_none() {
+        let folder = text("folder").ok_or("folder names the folder of Markdown files")?;
+        return Ok(Wiki {
+            name: name.to_string(),
+            folder,
+            copy: None,
+        });
+    }
+    if item.get("folder").is_some() {
+        return Err("give folder or space, not both: Roj keeps the copy of a space itself".into());
+    }
+    let space = text("space").ok_or("space is the space's key")?;
+    if let Some(why) = wiki_copy::space_problem(&space) {
+        return Err(why);
+    }
+    let tool = text("tool").ok_or("tool names the registered tool that reads the wiki")?;
+    if tool.split('/').count() > 2 || tool.split('/').any(|p| ensure_clean_name(p).is_err()) {
+        return Err(format!("tool name {tool} is not safe"));
+    }
+    let repo = text("repo").ok_or("repo is the address of the private repository for the copy")?;
+    if let Some(why) = wiki_copy::address_problem(&repo) {
+        return Err(why);
+    }
+    let days = |key: &str, usual: u32| match item.get(key) {
+        None => Ok(usual),
+        Some(v) => v
+            .as_integer()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or(format!("{key} is a number of days")),
+    };
+    let source = wiki_copy::Source {
+        tool,
+        space,
+        repo,
+        offer_after_days: days("offer_after_days", wiki_copy::OFFER_AFTER)?,
+        stop_after_days: days("stop_after_days", wiki_copy::STOP_AFTER)?,
+    };
+    Ok(Wiki {
         name: name.to_string(),
-        folder: folder.to_string(),
-        copy: item.get("space").is_some(),
+        folder: String::new(),
+        copy: Some(source),
     })
 }
 

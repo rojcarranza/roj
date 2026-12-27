@@ -44,8 +44,7 @@ Where it is kept.
 
 - For the person's own folder, in Roj's data folder on this computer, beside the index: Roj never writes in that folder.
 - For a copy of a Confluence space, in `search-lines.jsonl` in the copy's folder, sorted by page id, so it goes where the private repository goes and no other computer pays for it again.
-  A wiki is a copy when its table in the computer's `roj.toml` has a `space`.
-  Roj cannot make such a copy yet.
+  A wiki is a copy when its table in the computer's `roj.toml` has a `space`; `roj wiki update` makes it and publishes the lines ([ADR-0049](0049-a-private-copy-of-a-space.md)).
   That file is never read or written through a link, which could lead anywhere on the computer.
 - A page that leaves takes its line along, at the next command that reads the folder.
   A page whose file is there and cannot be read for now keeps its line.
@@ -87,7 +86,8 @@ Writing a line costs about 500 tokens a page, reading included: about 63,000 for
 - The start of each page reaches the model behind the person's agent once, and again when the page changes; an employer may need to agree to that.
 - While only some pages of a wiki have a line, those have an advantage over the others.
 - A line is as good as the model that wrote it, and Roj cannot tell a poor one.
-- Without gitleaks only links and the limits are checked; a secret in a line then stays on the computer, or in the copy's private repository.
+- Without gitleaks only links and the limits are checked, and a secret in a line is then kept on the computer.
+  An update of a space's copy scans it before anything is published, and leaves its page out (ADR-0049).
 - A renamed page needs a new line.
 - Lines can be read by anyone who can read the folder they are kept in.
 

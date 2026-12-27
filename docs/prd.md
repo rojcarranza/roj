@@ -216,6 +216,15 @@ Lines for the person's own folder stay on the computer.
 Acceptance: on the same 111 questions with one line a page, the right page is one of the five for at least 75%; a page without a line is still found by its text; 5,000 pages with lines are searched in under a second.
 Sources: N28.
 
+### RTE-8 A private copy of a Confluence space
+A profile can name one Confluence space and a private Git repository; `roj wiki update` copies the space there and to the computer, and `/roj` searches the copy before the live wiki.
+Pages with a read restriction, their own or from a page above, are never copied, and neither are pictures, attachments, comments, author names, e-mail addresses or a page in which a secret is found.
+An update is all or nothing, and replaces only a repository that is empty or holds this copy, never one that anyone can read.
+A page that fits is compared with the live one, under the yes the live search already needs.
+Roj offers an update after 7 days and stops using a copy after 45.
+Acceptance: on a public space every code block is in the copy; a restricted page, a planted secret, an expired sign-in and a cut-off list are each tested; with no page that fits, the plan is the one made without a wiki.
+Sources: N28.
+
 ### 4.4 Plan, run and checks
 
 ### PLN-1 A plan before anything runs

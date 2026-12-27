@@ -22,6 +22,8 @@ Name the search in the plan's question, with the tool, where it looks and the wo
 
 Then `roj ledger state <id> --to running` and `roj ledger step <id> 1 --state running`.
 
+When a page of a copy fits (`wiki.md`, "A page of a copy"), the step opens that page first, and searches only when it is gone or no longer fits.
+
 ## Search: at most three times
 
 Never paste a whole error: the wiki must hold every word you send, so a long search finds nothing.

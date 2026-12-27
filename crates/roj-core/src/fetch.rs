@@ -212,10 +212,10 @@ fn git_command(dir: &Path, args: &[&str]) -> Command {
     command
 }
 
-/// What Git printed, or `None` when it was stopped at the deadline. Told to stop meanwhile, Roj
-/// stops Git and ends. Git prints to files, not pipes: a helper it leaves behind would hold a
+/// What a command printed, or `None` when it was stopped at the deadline. Told to stop meanwhile, Roj
+/// stops it and ends. It prints to files, not pipes: a helper it leaves behind would hold a
 /// pipe open and the wait with it.
-fn output_by(
+pub(crate) fn output_by(
     mut command: Command,
     keep: &Path,
     deadline: Instant,
@@ -325,27 +325,30 @@ pub(crate) struct Raw {
     pub err: String,
 }
 
-/// Runs `git` in `dir` with no prompt. A transfer that stalls for 20 seconds is given up, so a
+/// `git` in `dir`, with no prompt. A transfer that stalls for 20 seconds is given up, so a
 /// dead connection ends a sync instead of holding the command that ran it.
-pub(crate) fn git_raw(dir: &Path, args: &[&str]) -> Result<Raw> {
-    let out = Command::new("git")
-        .current_dir(dir)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        .env("GIT_ASKPASS", "")
+pub(crate) fn quiet_git(dir: &Path, args: &[&str]) -> Command {
+    let mut command = git_command(dir, args);
+    command
         .env("GIT_HTTP_LOW_SPEED_LIMIT", "1000")
-        .env("GIT_HTTP_LOW_SPEED_TIME", "20")
-        .args(["-c", "core.autocrlf=false", "-c", "core.longpaths=true"])
-        .args(args)
-        .output()
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                Error::new(Kind::Git, "git is not installed or not on the path")
-                    .next("install Git, then run the command again")
-            } else {
-                Error::io("git", &e)
-            }
-        })?;
+        .env("GIT_HTTP_LOW_SPEED_TIME", "20");
+    command
+}
+
+/// Runs `git` in `dir` as `quiet_git` starts it.
+pub(crate) fn git_raw(dir: &Path, args: &[&str]) -> Result<Raw> {
+    raw(quiet_git(dir, args))
+}
+
+pub(crate) fn raw(mut command: Command) -> Result<Raw> {
+    let out = command.output().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Error::new(Kind::Git, "git is not installed or not on the path")
+                .next("install Git, then run the command again")
+        } else {
+            Error::io("git", &e)
+        }
+    })?;
     Ok(Raw {
         ok: out.status.success(),
         out: String::from_utf8_lossy(&out.stdout).trim().to_string(),

@@ -709,8 +709,8 @@ pub fn wiki_dir() -> &'static Path {
     })
 }
 
-/// The folder to put on the PATH for `gitleaks`, which looks through search lines (see
-/// `gitleaks_program.rs`).
+/// The folder to put on the PATH for `gitleaks`, which looks through search lines and through a
+/// space's copy (see `gitleaks_program.rs`).
 pub fn gitleaks_dir() -> &'static Path {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {

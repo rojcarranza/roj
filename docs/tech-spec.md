@@ -45,7 +45,7 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `progress` (the fetch hook), `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `notes`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `wiki_copy` (a copy of a Confluence space, ADR-0049: `confluence` asks the wiki, `choose` decides which pages and which repository, `storage` writes Markdown, `leaks` runs gitleaks, `repository` replaces the one commit, `marker` holds the copy's own files), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, `as_typed`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `progress.rs` (the fetch line on standard error), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 `scripts/` holds the install smoke test, the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check and `check-models.sh` (TLC on the TLA+ models in `docs/models/`); `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`) and `models.yml` runs the models nightly.
@@ -71,8 +71,9 @@ data/
   profiles/<profile>/                         the four notes files of a local profile
   ledgers/<project-id>/<run-id>.md            run ledgers
   wiki/<profile>/<name>.jsonl                 the index of a wiki's folder; made again when it is missing
-  wiki/<profile>/<name>.lines                 its search lines, one JSON object a page; a Confluence copy keeps them in its own search-lines.jsonl
+  wiki/<profile>/<name>.lines                 its search lines, one JSON object a page; a Confluence copy keeps them in its search-lines.jsonl
   wiki/lines.lock                             held while search lines change
+  wiki-copies/<profile>/<name>/               a copy of a Confluence space: `current` names the folder below `copies/` that counts
   store/tools/<scope>/<source>/               a collection's tool entries and scripts at the locked commit
   allow.toml                                  scripts the user allowed, by version
   try/<time>-<id>/<skill>/                    a skill fetched by roj try, removed after 24 hours
@@ -139,7 +140,13 @@ tool   = "confluence"
 
 [profiles.work.wikis.notes]       # optional, this computer's file only: written by roj wiki add
 folder = "/home/you/notes"        # a folder of Markdown files, as a whole path
-# space = "OPS"                   # set for a copy of a Confluence space, which Roj cannot make yet (ADR-0048)
+
+[profiles.work.wikis.team]        # or a copy of a Confluence space (ADR-0049)
+tool  = "confluence"              # the registered tool that reads the wiki
+space = "OPS"
+repo  = "https://bitbucket.org/<you>/wiki-copy.git"   # private, made for this copy alone
+offer_after_days = 7              # optional: when /roj offers an update
+stop_after_days  = 45             # optional: when a search leaves the copy out
 
 [memory]                          # in a project's own file, only if its team wants it
 store = "project"
@@ -161,7 +168,7 @@ approve = "record"                # record | tty
 
 Precedence for a job's skill: the project's `roj.toml`, then `[profiles.<current>.prefer]`, then `[prefer]`, then the starter pack.
 A lookup with a missing tool name, an unknown kind or a space that is no plain key is a `parse` error naming its table; a project's own lookup is not read, and `roj doctor` says so (ADR-0046).
-A wiki with no folder, or whose name is not safe as a file name, is a `parse` error too, and a project's own is ignored in the same way (ADR-0047).
+A wiki with neither a folder nor a space, with both, with a setting that cannot be used, or whose name is not safe as a file name, is a `parse` error too, and a project's own is ignored in the same way (ADR-0047).
 Unknown keys are kept and reported by `roj doctor`, never dropped. `toml_edit` keeps the user's comments when Roj changes the file.
 
 ### The lock, `roj.lock`
@@ -797,10 +804,11 @@ kind: bug  project: acme/web  host: claude-code  profile: work
 known_fix: step 1  tool confluence  spaces OPS  asks first
 ```
 **The person's own wiki** (ADR-0047).
-When the profile has a wiki and the kind is `bug` or the need says "check the wiki", the result's `wiki` holds what [`roj wiki search`](#roj-wiki) finds for the need and up to three `--words`: `wikis`, `pages`, `hits`, `lines_due` when a wiki with search lines has pages that need one, and `problems`.
+When the profile has a wiki and the kind is `bug` or the need says "check the wiki", the result's `wiki` holds what [`roj wiki search`](#roj-wiki) finds for the need and up to three `--words`: `wikis`, `pages`, `hits`, `lines_due` when a wiki with search lines has pages that need one, `problems` and `offers`.
 Named skills count as for a known fix.
 The lines stand before `known_fix:`, and `next:` says to read `wiki.md` beside the skill and open at most three pages.
 A folder that cannot be read is a `problem:` line and never fails the route.
+A copy that is over `offer_after_days` old or was never made is an `offer:` line with the command to run; one over `stop_after_days` old is not searched, and the rest of the answer is then what it is without a wiki.
 Without a wiki, or through `roj mcp`, the key and the lines are absent, and `--words` changes nothing.
 **Refresh** (ADR-0045).
 `--refresh` first updates the sources the computer's `roj.toml` follows, as `roj update` would and with its undo record, changed scripts included, within five seconds.
@@ -1090,7 +1098,7 @@ checks-proposed[3]: format, lint, test  confirm with --yes
 
 **Inputs.** `--fix` repairs what has one safe fix: a `behind` copy moved forward, a `missing` copy refetched, an `unmanaged` copy removed, each after a backup.
 **Output.**
-The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; a lookup whose tool is not registered, not installed or not allowed, with the way out, and a project's own lookup, which is ignored; a wiki whose folder is gone, and a project's own wiki, which is ignored; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open; the followed sources (`followed`), with a warning for a follow in a project's `roj.toml` or on a source no longer registered whole (ADR-0045).
+The system Roj runs as and each host folder found; manifest errors and unknown keys; skills not `current` with the way out; tools missing, with their install hint, and scripts whose interpreter is missing or whose stored copy is missing or changed; a lookup whose tool is not registered, not installed or not allowed, with the way out, and a project's own lookup, which is ignored; a wiki whose folder is gone; for a copy of a space a missing `gitleaks`, a tool that is not ready, an old or missing copy and why the last update failed, such as a repository that is not Roj's; a project's own wiki, which is ignored; jobs with several candidates and no preference; preferred skills not registered on this machine; each profile's memory store and when it last synced; a ledger left open; the followed sources (`followed`), with a warning for a follow in a project's `roj.toml` or on a source no longer registered whole (ADR-0045).
 Tools and jobs are checked once every scope's files read; an unreadable one is reported first.
 **Failures.** `parse`; `io`; exit `0` when only warnings, `1` when any error is found.
 **Agent output.**
@@ -1141,13 +1149,15 @@ next: show the plan and wait for a yes
 
 ### `roj wiki`
 
-`roj wiki add <name> --folder <folder>` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
+`roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
 
 A wiki is a folder of Markdown files that the current profile names (ADR-0047).
-Roj reads the folder and never writes in it; only a copy of a Confluence space, whose table has a `space`, holds a file of Roj's, `search-lines.jsonl` (ADR-0048).
+Roj reads the folder and never writes in it.
+Or it is a Confluence space, which `update` copies into the private repository `--repo` and to this computer (ADR-0049); only such a copy holds a file of Roj's, `search-lines.jsonl` (ADR-0048).
 
 **Inputs.**
 `--folder` names an existing folder; it is saved as a whole path.
+`--space` takes the key of a team's space, `--repo` an `https://` or `git@` address with no password in it or the whole path of a repository, and `--tool` a registered tool, the lookup's when left out. `add` saves them and copies nothing.
 `--words` gives a short line of other words a page might use, at most three times.
 `read` takes a page as `search` prints it, with sections counted from 1.
 `lines save` takes JSON lines on standard input, at most 1 MiB, one object for each page: `page` and `version` as `lines next` gives them, `phrases` and `words`.
@@ -1155,8 +1165,11 @@ Roj reads the folder and never writes in it; only a copy of a Confluence space, 
 `add` reads the pages and saves the setting: how many pages, sections and search lines, and each Markdown file left out with the reason (a link, over 2 MB, not UTF-8).
 Folders that start with a dot and `node_modules` are not looked into.
 Every other command first reads what changed in the folder, by each file's size and time; `update` reads every page again and says what was added, changed and removed.
-`remove` takes the setting, the index and the search lines kept beside it, and leaves the folder.
-`search` gives at most five pages, each by its best section: `page`, `title`, `heading`, `link` when the page names one, `changed` and the `line` that fits, cut to 160 characters around the words that fit.
+For a space, `update` lists the pages, reads the text of new and changed ones, and says how many were restricted, how many the wiki did not say who may read, and names each page left out because it may hold a secret: by its title, or by its number when the finding is in the title or the page's other details.
+It writes the repository's branch `main` as one commit: `roj-wiki.toml` (the marker), `pages.jsonl` (a line a page: id, title, link, version, last change, labels), `search-lines.jsonl` and `<SPACE>/<id>-<title>.md`.
+The lines saved on this computer go along, also those saved while the update ran, which the next one publishes.
+`remove` takes the setting, the index, the search lines kept beside it and this computer's copy, and leaves the folder or the repository.
+`search` gives at most five pages, each by its best section: `page`, `title`, `heading`, `link` when the page names one, `changed` and the `line` that fits, cut to 160 characters around the words that fit; a page of a copy also has `page_id`, `version` and the day it was `copied`.
 `read` gives a page of at most 4,000 characters whole, else one section of at most 8,000, with `stops_at_line` when it goes on, and the other headings nearest to it, at most 20.
 A section starts at a heading; one over 1,600 characters is cut where a paragraph ends, never inside a code block, and its parts are numbered.
 A page's title is its front matter's `title`, else its first `#` heading, else its file's name; `link` and `changed` come from front matter too, and nothing else of it is searched.
@@ -1165,20 +1178,23 @@ Without that, `changed` is the day of the file's last commit, or of the file whe
 `lines next` takes the named wiki, or the profile's first that needs lines, and gives `pages`, `due` (no line, or one for an older version), `changed` (how many of those have an older one) and `tokens`, about what reading and writing all of them takes.
 `show` holds the next of them, up to about 20,000 characters: `page`, `version`, `title`, `headings` (at most 300 characters) and `text`, the first 1,400 characters without front matter.
 For a wiki with no line yet, `asks_first` is true and `show` is empty until it runs with its name and `--yes`; `--yes` without a name is a `usage` error.
+A copy of a space that was never made, or is too old to search, is a `state` error by name and a `problem` without one.
 `lines save` keeps each good line and answers with `saved`, `refused` (page and reason, never the words), `due`, `wikis_due` (the wikis that need more) and `looked_for_secrets`, false when gitleaks is not installed.
 It refuses an entry that is not an object with all four keys, a page or version that is not there, more than 4 phrases, 8 other words, 45 words or 600 characters, a control character, a link, and what gitleaks finds.
 Every command that reads the folder drops the lines of pages that left; the line of a page that cannot be read for now stays.
 **Failures.**
-`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder); `parse`; `io` (also when gitleaks is installed and fails, and then no line is kept).
+`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, space, repository or tool, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in or did not answer); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or a copy is too old to search or read); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
 `lines save` exits 3 when it refused a line.
 **Agent output.**
 ```text
-wiki: notes  pages: 136  found: 5
-  notes:ops/login.md#3  changed 2026-12-14
+wiki: team  pages: 136  found: 5
+  team:OPS/42-login.md#3  changed 2026-12-14
     Login > Password reset
     https://wiki.example.com/pages/42
+    copy: page 42 version 7, made 2026-12-14
     The login answers 401 until the session cache is cleared.
-next: roj wiki read notes:ops/login.md#3
+  offer: team was copied 9 days ago: roj wiki update team
+next: roj wiki read team:OPS/42-login.md#3
 ```
 In a wiki that has search lines, `  search lines due: 2, for pages new or changed` follows the pages when some need one.
 ```text
@@ -1409,6 +1425,7 @@ The voice listener, `roj-voice`, is its own Cargo workspace in `voice/`; it link
 | The journal | `serde_json` and `std::fs::File::lock` (stable since Rust 1.89) | Each use is one whole line written under a lock, so two agents cannot interleave; reading the latest snapshot and appending the next `seq` share one lock; no extra library | `fs4` for the lock | ADR-0022 |
 | Routing | `bm25` 2.3 | Real text ranking with no network and no model; Codex uses the same crate for tool search | About a hundred lines written by hand | ADR-0013 |
 | The person's own pages | `crates/roj-wiki`, with `rust-stemmers` 1.2 and `regex-lite` 0.1 | Ranks sections with a weight for titles and headings, which the `bm25` crate cannot; a library other tools can use | Tantivy, a whole search engine | ADR-0047 |
+| Confluence's page format | `quick-xml` 0.43 with its table of HTML entities | Reads the XML a page is stored in piece by piece, also where a page is not quite well formed; no unsafe code | An HTML-to-Markdown crate, which knows none of Confluence's own elements and drops its code blocks | ADR-0049 |
 | MCP mode | `rmcp` 3.14 with a current-thread `tokio` runtime started only for `mcp` | The official Rust library for MCP; the four tools reuse the typed results | The protocol by hand; four tools make that realistic | ADR-0023 |
 | Releases | `dist` (cargo-dist) 0.34 | One settings file builds five targets on GitHub's own runners with checksums and one shell installer that also runs in Git Bash and WSL Ubuntu; uv ships with it | A hand-written workflow like jj's | ADR-0024 |
 | Tests and the gate | `assert_cmd`, `insta`, `tempfile`, `cargo-nextest`, `clippy`, `rustfmt`, `cargo-deny` | Tests run the real program in a scratch home; the gate checks style, lints, licences and known flaws; nextest is 1.37 to 3.38 times faster than `cargo test` in its own benchmarks | n/a | ADR-0025 |

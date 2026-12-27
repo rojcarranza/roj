@@ -1,7 +1,8 @@
 //! The person's own documentation: folders of Markdown files a profile names as its wikis,
 //! searched offline by section (ADR-0047). The `roj-wiki` library cuts and ranks; this module
 //! says which folders a profile has, keeps each one's index in the data folder, and names a
-//! page as `<wiki>:<file>#<section>`.
+//! page as `<wiki>:<file>#<section>`. A copy of a Confluence space (ADR-0049) is such a folder
+//! too, for as long as it is not too old.
 
 use crate::atomic_file;
 use crate::clock;
@@ -14,7 +15,8 @@ use crate::manifest::Manifest;
 use crate::paths::display;
 use crate::registry::Ctx;
 use crate::search_lines;
-use crate::view::{Cell, Row, View, friendly_date};
+use crate::view::{Cell, Row, View, friendly_date, plural};
+use crate::wiki_copy::{self, Held, Source};
 use roj_wiki::{Changes, Index, Line, Page};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -29,16 +31,86 @@ const LINES: usize = 3;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Wiki {
     pub name: String,
+    /// Empty for a space that was not copied yet.
     pub folder: String,
-    /// The folder is a copy of a Confluence `space`, which is Roj's to fill. Only the computer's
-    /// own `roj.toml` says so: a cloned folder must not choose that Roj writes in it.
-    pub copy: bool,
+    /// The Confluence space the folder is a copy of, which is Roj's to fill; none for a folder of
+    /// the person's own. Only the computer's own `roj.toml` says so: a cloned folder must not
+    /// choose that Roj writes in it.
+    pub copy: Option<Source>,
 }
 
 /// The wikis of this profile and no other, from the computer's own `roj.toml` only: a project's
 /// file comes with a clone, and must not choose which folders of the computer an agent reads.
 pub(crate) fn of_profile(ctx: &Ctx, profile: &str) -> Result<Vec<Wiki>> {
-    Ok(Manifest::load(&ctx.machine().manifest)?.wikis(profile))
+    let mut wikis = Manifest::load(&ctx.machine().manifest)?.wikis(profile);
+    for wiki in &mut wikis {
+        if let Some(held) = held(ctx, profile, wiki) {
+            wiki.folder = display(&held.folder);
+        }
+    }
+    Ok(wikis)
+}
+
+/// The finished copy behind a wiki, when it is one of a space and was made.
+pub(crate) fn held(ctx: &Ctx, profile: &str, wiki: &Wiki) -> Option<Held> {
+    wiki_copy::held(ctx, profile, &wiki.name, wiki.copy.as_ref()?)
+}
+
+/// A copy to make again: it is older than the person's setting, or was never made.
+#[derive(Debug, Clone, Serialize)]
+pub struct WikiOffer {
+    pub wiki: String,
+    /// How many days ago the space was copied; none when it never was.
+    pub days: Option<i64>,
+    /// Whether its pages were searched all the same.
+    pub searched: bool,
+}
+
+impl WikiOffer {
+    /// None while the copy is new enough to say nothing about.
+    pub(crate) fn of(wiki: &Wiki, held: Option<&Held>) -> Option<WikiOffer> {
+        let source = wiki.copy.as_ref()?;
+        let days = held.map(Held::days);
+        let searched = days.is_some_and(|d| d <= i64::from(source.stop_after_days));
+        let new = days.is_some_and(|d| d <= i64::from(source.offer_after_days));
+        (!(new && searched)).then(|| WikiOffer {
+            wiki: wiki.name.clone(),
+            days,
+            searched,
+        })
+    }
+
+    pub(crate) fn said(&self) -> String {
+        let Some(days) = self.days else {
+            return format!("{} was not copied yet", self.wiki);
+        };
+        format!(
+            "{} was copied {days} {} ago{}",
+            self.wiki,
+            plural(usize::try_from(days).unwrap_or(0), "day", "days"),
+            if self.searched {
+                ""
+            } else {
+                ", too long to be searched"
+            }
+        )
+    }
+
+    pub(crate) fn command(&self) -> String {
+        format!("roj wiki update {}", self.wiki)
+    }
+}
+
+/// The error of a command that needs the pages of a space nobody copied yet.
+pub(crate) fn not_copied(wiki: &Wiki) -> Option<Error> {
+    let offer = WikiOffer::of(wiki, None).filter(|_| wiki.folder.is_empty())?;
+    Some(Error::new(Kind::State, offer.said()).next(offer.command()))
+}
+
+/// Why no search reads this copy: it is too old, or was never made.
+pub(crate) fn not_searched(ctx: &Ctx, profile: &str, wiki: &Wiki) -> Option<Error> {
+    let offer = WikiOffer::of(wiki, held(ctx, profile, wiki).as_ref()).filter(|o| !o.searched)?;
+    Some(Error::new(Kind::State, offer.said()).next(offer.command()))
 }
 
 /// Where a wiki's index is kept: on this computer, outside every store that is shared.
@@ -108,6 +180,9 @@ pub(crate) fn read_in(
     again: bool,
     lines: Result<String>,
 ) -> Result<Opened> {
+    if let Some(e) = not_copied(wiki) {
+        return Err(e);
+    }
     let folder = Path::new(&wiki.folder);
     let failed = |why: String| {
         Error::new(
@@ -201,6 +276,18 @@ pub struct WikiHit {
     /// The day of its last change, `2026-12-14`.
     pub changed: String,
     pub line: String,
+    /// For a page of a copy: what a look at the page itself is compared with.
+    #[serde(flatten)]
+    pub copied: Option<CopiedPage>,
+}
+
+/// Which page of the wiki a copied page is, and which version of it.
+#[derive(Debug, Clone, Serialize)]
+pub struct CopiedPage {
+    pub page_id: String,
+    pub version: u64,
+    /// The day the space was copied, `2026-12-14`.
+    pub copied: String,
 }
 
 /// What a search of a profile's wikis found.
@@ -215,6 +302,9 @@ pub struct WikiPages {
     /// have any.
     #[serde(skip_serializing_if = "is_zero")]
     pub lines_due: usize,
+    /// Copies to make again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub offers: Vec<WikiOffer>,
     /// A wiki that could not be searched or kept, with the reason.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
@@ -246,7 +336,15 @@ pub(crate) fn find(ctx: &Ctx, profile: &str, need: &str, words: &[String]) -> Re
     let mut found = WikiPages::default();
     let mut wikis = Vec::new();
     let mut indexes = Vec::new();
+    let mut copies = Vec::new();
     for wiki in of_profile(ctx, profile)? {
+        let held = held(ctx, profile, &wiki);
+        let offer = WikiOffer::of(&wiki, held.as_ref());
+        let too_old = offer.as_ref().is_some_and(|o| !o.searched);
+        found.offers.extend(offer);
+        if too_old {
+            continue;
+        }
         match open(ctx, profile, &wiki, false) {
             Ok(o) => {
                 if o.has_lines() {
@@ -261,6 +359,7 @@ pub(crate) fn find(ctx: &Ctx, profile: &str, need: &str, words: &[String]) -> Re
                 );
                 wikis.push(wiki);
                 indexes.push(o.index);
+                copies.push(held);
             }
             Err(e) => found.problems.push(e.message),
         }
@@ -277,6 +376,10 @@ pub(crate) fn find(ctx: &Ctx, profile: &str, need: &str, words: &[String]) -> Re
             committed.insert((n, file), at);
         }
     }
+    let lines: Vec<_> = copies
+        .iter()
+        .map(|held| held.as_ref().map(|h| (h.day(), h.pages())))
+        .collect();
     for f in &best {
         let wiki = &wikis[f.wiki];
         // A page that went away since the search still shows its title, without a line.
@@ -293,6 +396,14 @@ pub(crate) fn find(ctx: &Ctx, profile: &str, need: &str, words: &[String]) -> Re
                 committed.get(&(f.wiki, f.page.id.as_str())).copied(),
             ),
             line: hit.line,
+            copied: lines[f.wiki].as_ref().and_then(|(day, pages)| {
+                let page = pages.get(&f.page.id)?;
+                Some(CopiedPage {
+                    page_id: page.id.clone(),
+                    version: page.version,
+                    copied: day.clone(),
+                })
+            }),
         });
     }
     Ok(found)
@@ -393,20 +504,30 @@ impl WikiPages {
     }
 
     pub(crate) fn lines(&self) -> Vec<String> {
-        let mut lines = vec![format!(
-            "wiki: {}  pages: {}  found: {}",
-            self.wikis.join(" "),
-            self.pages,
-            self.hits.len()
-        )];
+        let mut lines = vec![if self.wikis.is_empty() {
+            "wiki: none searched".to_string()
+        } else {
+            format!(
+                "wiki: {}  pages: {}  found: {}",
+                self.wikis.join(" "),
+                self.pages,
+                self.hits.len()
+            )
+        }];
         for h in &self.hits {
             lines.push(format!("  {}  changed {}", typed(&h.page), h.changed));
             lines.push(format!("    {}", h.named()));
             lines.extend(h.link.iter().map(|l| format!("    {l}")));
+            lines.extend(h.copied.iter().map(|c| format!("    {}", c.said())));
             if !h.line.is_empty() {
                 lines.push(format!("    {}", h.line));
             }
         }
+        lines.extend(
+            self.offers
+                .iter()
+                .map(|o| format!("  offer: {}: {}", o.said(), o.command())),
+        );
         if self.lines_due > 0 {
             lines.push(format!(
                 "  search lines due: {}, for pages new or changed",
@@ -424,6 +545,7 @@ impl WikiPages {
                 .map(|h| {
                     let mut detail = vec![typed(&h.page)];
                     detail.extend(h.link.clone());
+                    detail.extend(h.copied.as_ref().map(CopiedPage::said));
                     detail.extend(Some(h.line.clone()).filter(|l| !l.is_empty()));
                     Row::new(vec![
                         Cell::name(h.named()),
@@ -433,9 +555,21 @@ impl WikiPages {
                 })
                 .collect(),
         );
+        for o in &self.offers {
+            v.paragraph(format!("{}: {}", o.said(), o.command()));
+        }
         for p in &self.problems {
             v.paragraph(p.clone());
         }
+    }
+}
+
+impl CopiedPage {
+    fn said(&self) -> String {
+        format!(
+            "copy: page {} version {}, made {}",
+            self.page_id, self.version, self.copied
+        )
     }
 }
 

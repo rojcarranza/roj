@@ -1,0 +1,97 @@
+{
+ "id": "4589160",
+ "type": "page",
+ "status": "current",
+ "title": "NoPluginFoundForPrefixException",
+ "space": {
+  "id": 2686985,
+  "key": "MAVEN",
+  "name": "Apache Maven",
+  "status": "current",
+  "type": "global",
+  "creationDate": "2009-08-05T19:28:53.000Z",
+  "lastModificationDate": "2009-08-14T05:45:15.000Z",
+  "_links": {
+   "webui": "/spaces/MAVEN/overview"
+  }
+ },
+ "version": {
+  "when": "2009-10-16T07:23:28.000Z",
+  "message": "Migrated to Confluence 4.0",
+  "number": 2,
+  "minorEdit": false,
+  "hidden": false,
+  "_links": {}
+ },
+ "ancestors": [
+  {
+   "id": "2329841",
+   "type": "page",
+   "status": "current",
+   "title": "Index",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/2329841/Index"
+   }
+  },
+  {
+   "id": "2853526",
+   "type": "page",
+   "status": "current",
+   "title": "Maven 3.x",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/2853526/Maven+3.x"
+   }
+  },
+  {
+   "id": "4588981",
+   "type": "page",
+   "status": "current",
+   "title": "Errors and Solutions",
+   "_links": {
+    "webui": "/spaces/MAVEN/pages/4588981/Errors+and+Solutions"
+   }
+  }
+ ],
+ "body": {
+  "storage": {
+   "value": "<p>This can happen when invoking a plugin from the command line by giving only its prefix instead of its group and artifact id, e.g. in <code>mvn help:effective-pom</code> the token <code>help</code> is the plugin prefix and can serve as an abbreviation of <code>org.apache.maven.plugins:maven-help-plugin</code>. Resolution of a plugin prefix can fail for a couple of reasons:</p>\n\n<ol>\n\t<li>You are referring to a non-existing plugin, e.g. due to a typo in its prefix.</li>\n\t<li>You are using a third-party Maven plugin that is not deployed to the central Maven repository and your POM/settings is missing the required <code>&lt;pluginRepository&gt;</code> to download the plugin. Note that <code>&lt;repository&gt;</code> declarations are not considered when looking for the plugin version, only <code>&lt;pluginRepositories&gt;</code> are searched for plugins.</li>\n\t<li>The plugin repository you have configured requires authentication and Maven failed to provide the correct credentials to the server. In this case, make sure your <code>${user.home}/.m2/settings.xml</code> contains a <code>&lt;server&gt;</code> declaration whose <code>&lt;id&gt;</code> matches the <code>&lt;id&gt;</code> of the plugin repository to use. See the <a href=\"http://maven.apache.org/settings.html#Servers\">Maven Settings Reference</a> for more details.</li>\n\t<li>Your settings do not list the required <code>&lt;pluginGroup&gt;</code>. When resolving a plugin prefix, Maven does not search the entire repository but only specific group ids given by <code>&lt;pluginGroups&gt;</code>. If the group id of the desired plugin is neither listed here nor given in your POM, the plugin will not be found. See the <a href=\"http://maven.apache.org/settings.html#Plugin_Groups\">Maven Settings Reference</a> for more details.</li>\n\t<li>The metadata listing the available plugins in a group is broken. For each configured plugin repository, Maven will try to download a file named <code>maven-metadata.xml</code>. If those files are not properly maintained or get corrupted upon download, the prefix resolution can fail.</li>\n</ol>\n\n\n<p>In case of any of the first four scenarios, check your command line, POM and/or settings for the proper contents. If you configured the plugin repository in a profile of your <code>settings.xml</code>, also verify that this profile gets actually activated, e.g. via invoking <code>mvn help:active-profiles</code>.</p>\n\n<p>Regarding case 4, you have the choice to either add the <code>&lt;pluginGroup&gt;</code> to your <code>setting.xml</code> or to declare the desired <code>&lt;plugin&gt;</code> in the plugin management section of your POM. The first approach works for all your projects but requires each developer to do the same on his machine. The second approach can be easily shared with other team members via the source control management but applies only to the POM in question and all POMs that inherit from it.</p>\n\n<p>To check whether the metadata files are intact, browse your local repository which is usually located at <code>${user.home}/.m2/repository</code>. For the group id <code>com.company</code>, the files to check are <code>com/company/maven-metadata-<em>&lt;repository-id&gt;</em>.xml</code> where <em>&lt;repository-id&gt;</em> indicates the repository from which the file was downloaded. If this file doesn't match the copy in the plugin repository, simply delete the local file and have Maven re-download it. If the <code>maven-metadata.xml</code> in the plugin repository itself appears to be broken, please report this to the maintainer of the plugin.</p>",
+   "representation": "storage"
+  }
+ },
+ "metadata": {
+  "labels": {
+   "results": [],
+   "start": 0,
+   "limit": 200,
+   "size": 0,
+   "_links": {}
+  }
+ },
+ "restrictions": {
+  "read": {
+   "operation": "read",
+   "restrictions": {
+    "user": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    },
+    "group": {
+     "results": [],
+     "start": 0,
+     "limit": 200,
+     "size": 0
+    }
+   },
+   "_links": {}
+  },
+  "_links": {}
+ },
+ "_links": {
+  "webui": "/spaces/MAVEN/pages/4589160/NoPluginFoundForPrefixException",
+  "collection": "/rest/api/content",
+  "base": "https://cwiki.apache.org/confluence",
+  "context": "/confluence"
+ }
+}
