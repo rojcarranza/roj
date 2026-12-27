@@ -1,7 +1,8 @@
 ----------------------------- MODULE FirstMate -----------------------------
 (***************************************************************************)
 (* Who reacts to a typed or spoken "first mate" on one computer.           *)
-(*   roj  skills/roj/SKILL.md "Handoff", commands/handoff.rs               *)
+(*   roj  crates/roj-core: embedded/skills/roj/SKILL.md "Handoff",         *)
+(*        src/commands/handoff.rs                                          *)
 (*   roj  voice/roj-voice: run.rs (ask_route), claude.rs                   *)
 (*   rojcarranza/skills  commands/firstmate.md  (/firstmate)               *)
 (* Builds on RojHandoff.tla (one handoff on its own) and RojVoice.tla (the *)

@@ -9,6 +9,7 @@ mod addresses;
 mod adopt;
 mod again;
 mod agent_lines;
+mod build_commit;
 mod check;
 mod closed_pipe;
 mod conflicts;

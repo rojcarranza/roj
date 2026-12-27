@@ -284,7 +284,7 @@ fn an_update_copies_the_space_and_reads_only_changed_pages_again() {
     assert_eq!(hit["title"], "OutOfMemoryError");
     assert_eq!([&hit["page_id"], &hit["changed"]], [MEMORY, "2011-08-02"]);
     assert_eq!(hit["version"], 10);
-    // The line the skill looks for before it trusts a page (`skills/roj/wiki.md`).
+    // The line the skill looks for before it trusts a page (`wiki.md` beside the `/roj` skill).
     let mut printed = roj(&s.h, &s.dir, &s.wiki);
     printed
         .env("ROJ_FORMAT", "agent")

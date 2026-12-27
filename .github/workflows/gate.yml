@@ -62,6 +62,17 @@ jobs:
       - run: rustup toolchain install ${{ steps.msrv.outputs.v }} --profile minimal
       - run: cargo +${{ steps.msrv.outputs.v }} check --workspace --locked
 
+  # Its own job: the packages build in a checkout without uncommitted changes, and roj-wiki is
+  # compared with crates.io, so the quick check leaves it out.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Package the three crates and run the packaged program
+        run: scripts/package-check.sh
+
   install:
     name: install command (${{ matrix.os }}, ${{ matrix.os == 'windows-latest' && 'Git Bash' || 'bash' }})
     runs-on: ${{ matrix.os }}

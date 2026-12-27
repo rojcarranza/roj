@@ -27,11 +27,11 @@ pub(crate) struct Playbook {
 }
 
 const BUILT_IN: [&str; 5] = [
-    include_str!("../../../playbooks/idea.toml"),
-    include_str!("../../../playbooks/feature.toml"),
-    include_str!("../../../playbooks/bug.toml"),
-    include_str!("../../../playbooks/refactor.toml"),
-    include_str!("../../../playbooks/review.toml"),
+    include_str!("../embedded/playbooks/idea.toml"),
+    include_str!("../embedded/playbooks/feature.toml"),
+    include_str!("../embedded/playbooks/bug.toml"),
+    include_str!("../embedded/playbooks/refactor.toml"),
+    include_str!("../embedded/playbooks/review.toml"),
 ];
 
 /// Every playbook this command sees, a person's own replacing a built-in of the same name.
