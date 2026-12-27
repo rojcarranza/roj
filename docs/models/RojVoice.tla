@@ -2,7 +2,7 @@
 (***************************************************************************)
 (* The voice listener, now built as roj-voice (docs/voice.md); this model   *)
 (* is of its design (docs/adr/0020, docs/                                  *)
-(* architecture.md section 12, docs/diagrams/voice-parts.mmd and           *)
+(* ARCHITECTURE.md section 12, docs/diagrams/voice-parts.mmd and           *)
 (* spoken-request.mmd, docs/flows.md section 14):                          *)
 (*   wake word -> speech to text -> the listener starts the user's own     *)
 (*   agent with the words -> the agent runs /roj as in flow 1 (route, plan, *)

@@ -2,7 +2,7 @@
 
 Written 11 December 2026 for the go signal.
 This document fixes files, commands with their inputs, outputs and failure cases, the Rust design, the gate, releases and the move from the old tool.
-Requirements are in [prd.md](prd.md), the parts and why in [architecture.md](architecture.md), the flows in [flows.md](flows.md), and each decision in [adr/](adr/README.md).
+Requirements are in [PRD.md](PRD.md), the parts and why in [ARCHITECTURE.md](ARCHITECTURE.md), the flows in [flows.md](flows.md), and each decision in [adr/](adr/README.md).
 Samples show the shape; projects and counts are invented and tests fix the exact text.
 
 ## Contents
@@ -1296,7 +1296,7 @@ None for an empty notes place: it reports `silent`.
 
 **Inputs.** `--dry-run` says what would register and fetches nothing; `--yes` accepts every collection's trust summary.
 **Output.**
-Registers the nineteen skills of [architecture.md, chapter 13](architecture.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
+Registers the nineteen skills of [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
 A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
 A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
 `superpowers` and `anthropic` carry scripts and `kun` has no licence, so each of the three asks for a yes that names it (`Register kun anyway?`).
@@ -1550,6 +1550,10 @@ Its first install is use, at the move from the old tool.
 7. A check that every test file names its intent
 8. `shellcheck` on the shell scripts and the push hook, on Linux
 9. `scripts/package-check.sh`, on Linux: `cargo package --workspace --locked` for the three crates, the program built from those packages, and a failure when the code of `roj-wiki` differs from the version of the same number on crates.io
+
+**The plan and proof check** (`.github/workflows/plan-first.yml`) runs on every pull request beside the gate, on Linux.
+`scripts/plan-first.sh guard` refuses a change to code whose rule in [ARCHITECTURE.md, chapter 16](ARCHITECTURE.md#16-rules-to-prove) has no proof yet, and `scripts/proofs.sh` runs every proof in `proofs/`; both need Java 11 or newer for TLA+.
+The two scripts are the `new-project` skill's, unchanged.
 
 Before every merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result.
 

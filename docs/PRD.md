@@ -1,11 +1,13 @@
 # Roj product requirements
 
+Status: approved 2026-12-27
+
 Written 11 December 2026 for the go signal.
 Merging these documents is the go signal for the build.
 
 Roj is one orchestrator skill, `/roj`, over one Rust program, `roj`, that calls no model.
 This document says what Roj must do.
-[architecture.md](architecture.md) says how the parts fit, [flows.md](flows.md) walks each flow, and [tech-spec.md](tech-spec.md) fixes files, commands and the Rust design.
+[ARCHITECTURE.md](ARCHITECTURE.md) says how the parts fit, [flows.md](flows.md) walks each flow, and [tech-spec.md](tech-spec.md) fixes files, commands and the Rust design.
 
 ## 1. Who it is for
 
@@ -20,7 +22,7 @@ This document says what Roj must do.
 
 Goals: one front door; skills registered, searched, updated and removed safely; a plan before work; per-profile memory of what was used; tools beside skills; every host reaching the same behaviour; a first release that installs the same way on macOS, Linux and Windows.
 
-Non-goals are listed in full in [architecture.md, chapter 15](architecture.md#15-scope-limits).
+Non-goals are listed in full in [ARCHITECTURE.md, chapter 15](ARCHITECTURE.md#15-scope-limits).
 The short list: Roj calls no model, is not an MCP client, installs no tool, is not a sandbox, adds no hooks, stores no password, and has no voice of its own; the separate `roj-voice` listener does that.
 
 ## 3. How to read a requirement
@@ -562,7 +564,7 @@ Sources: G2.
 ### BLT-1 The built-in set
 `roj starter` registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
 Roj's own two files come with every install: the `roj` skill and the crew agent file.
-Acceptance: the pack matches [architecture.md, chapter 13](architecture.md#13-the-built-in-set).
+Acceptance: the pack matches [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set).
 Piece 10.
 Sources: T6, D3, C1.
 
@@ -587,7 +589,7 @@ Sources: RU3.
 
 ### DOC-4 The research is recorded
 The comparison of popular projects with similar ideas, the names considered and the research behind the Rust picks are recorded in the architecture and the design records, with dates.
-Acceptance: [architecture.md, chapter 14](architecture.md#14-the-field) and the Rust design records cite what was read and when.
+Acceptance: [ARCHITECTURE.md, chapter 14](ARCHITECTURE.md#14-the-field) and the Rust design records cite what was read and when.
 Piece 2.
 Sources: T1, T3, T4.
 
