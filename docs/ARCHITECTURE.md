@@ -943,4 +943,4 @@ A change to that code waits for the rule's proof, until a piece in the [build pl
 | R14 | Every skill is in exactly one state, and every state has a way out. | Lean | `crates/roj-core/src/state.rs`, `crates/roj-core/src/skill.rs`, `crates/roj-core/src/store.rs` |
 | R15 | Removing a skill keeps your edited copy for undo and never removes a line of the journal. | Lean | `crates/roj-core/src/store.rs`, `crates/roj-core/src/journal.rs`, `crates/roj-core/src/commands/remove.rs` |
 
-Where each rule comes from: R1 PLN-3, flows 2; R2 TUL-2, TUL-4, TUL-5; R3 RTE-5; R4 TUL-3, TUL-6; R5 ADR-0037; R6 REG-4; R7 INF-1; R8 VISION 7, ADV-2; R9 MEM-4, chapter 8; R10 chapter 12; R11 MEM-2, chapter 8; R12 RTE-6; R13 RTE-8; R14 REG-12; R15 REG-5.
+Where each rule comes from: R1 PLN-3, flows 2; R2 TUL-2, TUL-4, TUL-5; R3 RTE-5; R4 TUL-3, TUL-6; R5 ADR-0037; R6 REG-4; R7 INF-1; R8 VISION 7, ADV-2, ADV-4, the RojSetup model; R9 MEM-4, chapter 8; R10 chapter 12; R11 MEM-2, chapter 8; R12 RTE-6; R13 RTE-8; R14 REG-12; R15 REG-5.

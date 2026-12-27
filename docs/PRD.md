@@ -703,7 +703,7 @@ Decision 2, where memory lives, was answered by N19.
 ## 7. Delivery pieces
 
 The build is separate pieces, because each ends in something that can be checked alone and the go signal sits between the documents and any code.
-Pieces 1 to 20 are merged, and pieces 21 to 24 are open.
+Pieces 1 to 22, 25 and 26 are merged, and pieces 23 and 24 are open.
 Pieces 9 and 12 merged with checks still owed, which piece 23 holds.
 
 | Piece | Outcome | Needs |
