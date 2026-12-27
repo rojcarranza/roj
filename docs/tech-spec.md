@@ -1481,10 +1481,9 @@ The first releases are unsigned.
 Piece 3 ends with a first release.
 Pushing a version tag, such as `v0.1.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
 Versions 1.0.0 to 1.3.0 were released before the numbering restarted at 0.1.0, and those releases were withdrawn; a document that names one means that build.
-`roj` and `roj-core` go to crates.io after the tag's GitHub release has passed, from the tagged commit; when that release fails, nothing is published.
-`roj-wiki` has its own version and goes first, since `roj-core` is built on it; a change to it alone is released with `cargo publish -p roj-wiki --locked` from a commit of `main`, with no tag.
+The three crates share one version, set once in the workspace's `Cargo.toml`, and each asks for exactly that version of the crates it is built on.
+They go to crates.io after the tag's GitHub release has passed, from the tagged commit, `roj-wiki` first, then `roj-core`, then `roj`; when that release fails, nothing is published.
 Each publish is rehearsed with `--dry-run` in a new target folder, because cargo keeps an unpacked crate by build folder, name and version.
-A change to its code after a publish needs a new version, in `crates/roj-wiki/Cargo.toml` and the workspace's `Cargo.toml`; the gate says so.
 A program built from a package takes its commit from the `.cargo_vcs_info.json` cargo puts in the package; with neither that file nor Roj's own checkout, `roj version` says `commit: unknown`.
 A published version cannot be taken back, so publishing asks first.
 
@@ -1554,7 +1553,7 @@ Its first install is use, at the move from the old tool.
 6. The install command in Git Bash on the Windows runner, and in the Linux runner for the file WSL uses
 7. A check that every test file names its intent
 8. `shellcheck` on the shell scripts and the push hook, on Linux
-9. `scripts/package-check.sh`, on Linux: `cargo package --workspace --locked` for the three crates, the program built from those packages, and a failure when the code of `roj-wiki` differs from the version of the same number on crates.io
+9. `scripts/package-check.sh`, on Linux: `cargo package --workspace --locked` for the three crates, and the program built from those packages
 
 **The plan and proof check** (`.github/workflows/plan-first.yml`) runs on every pull request beside the gate, on Linux.
 `scripts/plan-first.sh guard` refuses a change to code whose rule in [ARCHITECTURE.md, chapter 16](ARCHITECTURE.md#16-rules-to-prove) has no proof yet, and needs only a shell, awk and Git.
