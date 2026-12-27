@@ -2,7 +2,7 @@
 
 Written 11 December 2026 for the go signal.
 This document fixes files, commands with their inputs, outputs and failure cases, the Rust design, the gate, releases and the move from the old tool.
-Requirements are in [prd.md](prd.md), the parts and why in [architecture.md](architecture.md), the flows in [flows.md](flows.md), and each decision in [adr/](adr/README.md).
+Requirements are in [PRD.md](PRD.md), the parts and why in [ARCHITECTURE.md](ARCHITECTURE.md), the flows in [flows.md](flows.md), and each decision in [adr/](adr/README.md).
 Samples show the shape; projects and counts are invented and tests fix the exact text.
 
 ## Contents
@@ -42,6 +42,7 @@ crates/roj-core/embedded/  the files the program carries and `roj setup` writes,
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
 plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj
 crates/roj/tests/cli/      end-to-end tests that run the real program, one test binary
+proofs/                    the proofs of the rules in ARCHITECTURE.md, chapter 16
 fixtures/                  real skill edits the merge is checked on; later, more old-tool cases
 docs/                      these documents
 ```
@@ -50,7 +51,7 @@ docs/                      these documents
 Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `wiki_copy` (a copy of a Confluence space, ADR-0049: `confluence` asks the wiki, `choose` decides which pages and which repository, `storage` writes Markdown, `leaks` runs gitleaks, `repository` replaces the one commit, `marker` holds the copy's own files), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, `as_typed`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `progress.rs` (the fetch line on standard error), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
-`scripts/` holds the install smoke test, the package check, the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check and `check-models.sh` (TLC on the TLA+ models in `docs/models/`); `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`) and `models.yml` runs the models nightly.
+`scripts/` holds the install smoke test, the package check, the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check, `check-models.sh` (TLC on the TLA+ models in `docs/models/`), `plan-first.sh` and `proofs.sh`; `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`), `plan-first.yml` runs the plan and proof check on pull requests and `models.yml` runs the models nightly.
 The async runtime is used only inside `roj mcp`.
 
 ### Folders on a machine
@@ -1296,7 +1297,7 @@ None for an empty notes place: it reports `silent`.
 
 **Inputs.** `--dry-run` says what would register and fetches nothing; `--yes` accepts every collection's trust summary.
 **Output.**
-Registers the nineteen skills of [architecture.md, chapter 13](architecture.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
+Registers the nineteen skills of [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
 A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
 A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
 `superpowers` and `anthropic` carry scripts and `kun` has no licence, so each of the three asks for a yes that names it (`Register kun anyway?`).
@@ -1550,6 +1551,11 @@ Its first install is use, at the move from the old tool.
 7. A check that every test file names its intent
 8. `shellcheck` on the shell scripts and the push hook, on Linux
 9. `scripts/package-check.sh`, on Linux: `cargo package --workspace --locked` for the three crates, the program built from those packages, and a failure when the code of `roj-wiki` differs from the version of the same number on crates.io
+
+**The plan and proof check** (`.github/workflows/plan-first.yml`) runs on every pull request beside the gate, on Linux.
+`scripts/plan-first.sh guard` refuses a change to code whose rule in [ARCHITECTURE.md, chapter 16](ARCHITECTURE.md#16-rules-to-prove) has no proof yet, and needs only a shell, awk and Git.
+`scripts/proofs.sh` runs every proof in `proofs/`; the TLA+ ones need Java 11 or newer.
+The two scripts are the `new-project` skill's, unchanged.
 
 Before every merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result.
 

@@ -1,10 +1,12 @@
 # Roj architecture
 
+Status: approved 2026-12-27
+
 Written 11 December 2026 for the go signal.
 
 This document says what the parts of Roj are, how they fit, and where each decision lives.
 It is the "how the parts fit" document.
-For requirements see [prd.md](prd.md); for step-by-step flows see [flows.md](flows.md); for files, commands and the Rust design see [tech-spec.md](tech-spec.md).
+For requirements see [PRD.md](PRD.md); for step-by-step flows see [flows.md](flows.md); for files, commands and the Rust design see [tech-spec.md](tech-spec.md).
 Each decision has a record in [adr/](adr/README.md), cited as ADR-NNNN.
 
 ## Contents
@@ -24,6 +26,7 @@ Each decision has a record in [adr/](adr/README.md), cited as ADR-NNNN.
 13. [The built-in set](#13-the-built-in-set)
 14. [The field](#14-the-field)
 15. [Scope limits](#15-scope-limits)
+16. [Rules to prove](#16-rules-to-prove)
 
 ## 1. Overview
 
@@ -114,6 +117,7 @@ Each command has a file of the same name in both crates.
 | What the library offers the program | `crates/roj-core/src/lib.rs`, the only place with `pub use`; every module is crate-private, and `Ctx` hands the program nothing but `Ctx::new` |
 | Cutting, indexing, ranking and reading a folder of Markdown pages; a library of its own that knows nothing of Roj | `crates/roj-wiki`; `crates/roj-core/src/wiki.rs` says which folders and keeps the index |
 | Copying a Confluence space: its requests, which pages may be copied, its text as Markdown, the search for secrets and the repository | `crates/roj-core/src/wiki_copy.rs`, with one file for each beside it |
+| The proofs of the rules in chapter 16, run on each pull request | `proofs/`, `scripts/proofs.sh` |
 | End-to-end tests of the real program | `crates/roj/tests/cli/`, one test binary: `main.rs` lists the files, `support.rs` holds the shared fixtures |
 
 `roj-core` never prints: only `crates/roj` writes to the terminal, and the lints `print_stdout` and `print_stderr` enforce it.
@@ -913,3 +917,30 @@ Each limit is a decision.
     When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call is not held when it names no run, or a run with no step for that tool.
     Roj cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
 20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
+
+## 16. Rules to prove
+
+Each rule is one sentence from the [PRD](PRD.md), [VISION.md](../VISION.md) or this document, and the owner approves it by merging it.
+`Covers` names the code that could break it.
+A change to that code waits for the rule's proof, until a piece in the [build plan](BUILD-PLAN.md) that names the rule is done.
+`sh scripts/proofs.sh` runs the proofs.
+
+| Rule | In plain words | Tool | Covers |
+|---|---|---|---|
+| R1 | A run that was stopped or done never opens again, whatever other command is running. | TLA+ | `crates/roj-core/src/ledger.rs`, `crates/roj-core/src/commands/ledger.rs`, `crates/roj-core/src/commands/check.rs`, `crates/roj-core/src/commands/done.rs`, `crates/roj-core/src/commands/run.rs` |
+| R2 | A tool marked as acting outside the computer, or a step the plan marks so, starts only after a yes to the plan as it stands. | TLA+ | `crates/roj-core/src/ledger.rs`, `crates/roj-core/src/tool.rs`, `crates/roj-core/src/lookup.rs`, `crates/roj-core/src/commands/ledger.rs`, `crates/roj-core/src/commands/run.rs`, `crates/roj-core/src/commands/mcp.rs`, `crates/roj-core/src/commands/check.rs`, `crates/roj-core/src/manifest.rs`, `crates/roj-core/src/commands/tool.rs`, `crates/roj-core/src/commands/add.rs` |
+| R3 | The text of a page that a search for a known fix found is kept only while that search runs. | TLA+ | `crates/roj-core/src/ledger.rs`, `crates/roj-core/src/lookup.rs`, `crates/roj-core/src/atomic_file.rs`, `crates/roj-core/src/atomic_file/`, `crates/roj-core/src/commands/ledger.rs`, `crates/roj-core/src/commands/run.rs`, `crates/roj-core/src/commands/done.rs`, `crates/roj-core/src/commands/check.rs` |
+| R4 | Roj runs a collection's script only at a version you allowed. | TLA+ | `crates/roj-core/src/allow.rs`, `crates/roj-core/src/tool.rs`, `crates/roj-core/src/commands/run.rs`, `crates/roj-core/src/commands/tool.rs`, `crates/roj-core/src/commands/update.rs`, `crates/roj-core/src/commands/update/` |
+| R5 | Commands that run at the same time, or are killed part-way, never lose a registered skill or what another command saved. | TLA+ | `crates/roj-core/src/registry.rs`, `crates/roj-core/src/registry_lock.rs`, `crates/roj-core/src/lock.rs`, `crates/roj-core/src/manifest.rs`, `crates/roj-core/src/store.rs`, `crates/roj-core/src/follow.rs`, `crates/roj-core/src/commands/add.rs`, `crates/roj-core/src/commands/add/`, `crates/roj-core/src/commands/update.rs`, `crates/roj-core/src/commands/update/`, `crates/roj-core/src/commands/remove.rs`, `crates/roj-core/src/commands/tool.rs`, `crates/roj-core/src/commands/setup.rs`, `crates/roj-core/src/commands/doctor.rs`, `crates/roj-core/src/atomic_file.rs`, `crates/roj-core/src/atomic_file/`, `crates/roj-core/src/commands/wiki.rs` |
+| R6 | An update keeps your edits: it merges them with the new version, or on a conflict writes nothing for that skill. | Lean | `crates/roj-core/src/merge.rs`, `crates/roj-core/src/state.rs`, `crates/roj-core/src/store.rs`, `crates/roj-core/src/commands/update.rs`, `crates/roj-core/src/commands/update/` |
+| R7 | Nothing is handed to Infinitary without your yes. | TLA+ | `crates/roj-core/src/infinitary.rs`, `crates/roj-core/src/commands/handoff.rs`, `crates/roj-core/embedded/skills/roj/SKILL.md`, `crates/roj-core/embedded/call-roj.md`, `plugins/`, `voice/roj-voice/src/claude.rs`, `voice/roj-voice/src/run.rs`, `crates/roj-core/src/ledger.rs`, `crates/roj-core/src/commands/ledger.rs` |
+| R8 | Roj overwrites no file it did not write, and setting up loses nothing you wrote in your own files. | TLA+ | `crates/roj-core/src/atomic_file.rs`, `crates/roj-core/src/atomic_file/`, `crates/roj-core/src/mcp_config.rs`, `crates/roj-core/src/host.rs`, `crates/roj-core/src/notes.rs`, `crates/roj-core/src/commands/setup.rs`, `crates/roj-core/src/commands/init.rs`, `crates/roj-core/src/sync.rs` |
+| R9 | Syncing keeps every run exactly once, and a forgotten run does not come back. | TLA+ | `crates/roj-core/src/sync.rs`, `crates/roj-core/src/journal.rs`, `crates/roj-core/src/forgotten.rs`, `crates/roj-core/src/notes.rs`, `crates/roj-core/src/commands/forget.rs`, `crates/roj-core/src/commands/sync.rs` |
+| R10 | The voice listener never takes a spoken yes for a step that acts outside the computer. | TLA+ | `voice/roj-voice/src/answer.rs`, `voice/roj-voice/src/claude.rs`, `voice/roj-voice/src/run.rs`, `voice/roj-voice/src/turns.rs` |
+| R11 | A run is recorded only in the profile that made its plan, and one profile's history never ranks a skill in another. | Lean | `crates/roj-core/src/profile.rs`, `crates/roj-core/src/journal.rs`, `crates/roj-core/src/rank.rs`, `crates/roj-core/src/commands/route.rs`, `crates/roj-core/src/commands/load.rs`, `crates/roj-core/src/commands/done.rs`, `crates/roj-core/src/commands/ledger.rs`, `crates/roj-core/src/commands/run.rs`, `crates/roj-core/src/ledger.rs`, `crates/roj-core/src/commands/handoff.rs`, `crates/roj-core/src/sync.rs` |
+| R12 | No title, link or text of a wiki page reaches the journal, a shared store or the project. | Lean | `crates/roj-core/src/journal.rs`, `crates/roj-core/src/wiki.rs`, `crates/roj-core/src/commands/route.rs`, `crates/roj-core/src/commands/load.rs`, `crates/roj-core/src/commands/done.rs`, `crates/roj-core/src/commands/run.rs`, `crates/roj-core/src/commands/ledger.rs`, `crates/roj-core/src/sync.rs` |
+| R13 | A page with a read restriction, its own or from a page above, is never copied from a Confluence space, and neither is a page in which a secret is found. | Lean | `crates/roj-core/src/wiki_copy.rs`, `crates/roj-core/src/wiki_copy/`, `crates/roj-core/src/secrets.rs` |
+| R14 | Every skill is in exactly one state, and every state has a way out. | Lean | `crates/roj-core/src/state.rs`, `crates/roj-core/src/skill.rs`, `crates/roj-core/src/store.rs` |
+| R15 | Removing a skill keeps your edited copy for undo and never removes a line of the journal. | Lean | `crates/roj-core/src/store.rs`, `crates/roj-core/src/journal.rs`, `crates/roj-core/src/commands/remove.rs` |
+
+Where each rule comes from: R1 PLN-3, flows 2; R2 TUL-2, TUL-4, TUL-5; R3 RTE-5; R4 TUL-3, TUL-6; R5 ADR-0037; R6 REG-4; R7 INF-1; R8 VISION 7, ADV-2, ADV-4, the RojSetup model; R9 MEM-4, chapter 8; R10 chapter 12; R11 MEM-2, chapter 8; R12 RTE-6; R13 RTE-8; R14 REG-12; R15 REG-5.

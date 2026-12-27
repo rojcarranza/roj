@@ -1,5 +1,9 @@
 # Vision
 
+Status: approved 2026-12-27
+Size: medium
+Joined: 2026-12-27
+
 Roj is the one you talk to when you work with AI coding agents.
 
 You state a need.
@@ -97,8 +101,9 @@ It is the layer between you and the skills you chose.
 
 ## Where to read next
 
-- [docs/prd.md](docs/prd.md): what Roj must do, requirement by requirement, and where each came from.
-- [docs/architecture.md](docs/architecture.md): the parts and how they fit, the hosts, memory, the bridge, voice and the scope limits.
+- [docs/PRD.md](docs/PRD.md): what Roj must do, requirement by requirement, and where each came from.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts and how they fit, the hosts, memory, the bridge, voice and the scope limits.
 - [docs/flows.md](docs/flows.md): the request flow, run states, and every other flow step by step.
 - [docs/tech-spec.md](docs/tech-spec.md): files, commands with inputs, outputs and failure cases, the Rust design, gate, releases and the move from the old tool.
 - [docs/adr/](docs/adr/README.md): the design records, one decision each, including every Rust pick.
+- [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md): the rules still to prove, one piece each.
