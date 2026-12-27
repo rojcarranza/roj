@@ -6,7 +6,8 @@ slow-timeout = { period = "60s", terminate-after = 2 }
 
 # The tests that try every order of commands, or every way of naming a skill, take minutes on
 # GitHub's Windows runner by design, and its speed varies threefold. Another test is added
-# here only when its cases need the time.
+# here only when its cases need the time. They also start first: a long test that starts late
+# runs on alone while the other threads have nothing left to do.
 [[profile.ci.overrides]]
 filter = """
 package(roj-core) & (
@@ -21,3 +22,4 @@ package(roj-core) & (
 )
 """
 slow-timeout = { period = "60s", terminate-after = 10 }
+priority = 100

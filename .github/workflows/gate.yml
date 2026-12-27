@@ -37,6 +37,9 @@ jobs:
           # faster than the system drive that holds the usual temporary folder.
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
+          # Those tests mostly wait for the disk and for started programs, so Windows runs
+          # more of them at once than it has cores.
+          NEXTEST_TEST_THREADS: ${{ runner.os == 'Windows' && '8' || 'num-cpus' }}
       # The README's example of the library; nextest runs no examples.
       - run: cargo test --doc -p roj-wiki --locked
       - name: Every test file names its intent
