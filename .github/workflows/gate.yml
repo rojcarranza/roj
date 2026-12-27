@@ -71,8 +71,8 @@ jobs:
       - run: rustup toolchain install ${{ steps.msrv.outputs.v }} --profile minimal
       - run: cargo +${{ steps.msrv.outputs.v }} check --workspace --locked
 
-  # Its own job: the packages build in a checkout without uncommitted changes, and roj-wiki is
-  # compared with crates.io, so the quick check leaves it out.
+  # Its own job: the packages build in a checkout without uncommitted changes, so the quick check
+  # leaves it out.
   package:
     runs-on: ubuntu-latest
     steps:
