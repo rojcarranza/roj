@@ -354,7 +354,7 @@ fn a_forgotten_ledger_run_is_not_opened_again_by_load() {
     assert_eq!(runs(&a, &dir), 0);
 }
 
-/// Source: docs/architecture.md, "`roj forget --profile work` removes one profile's history and
+/// Source: docs/ARCHITECTURE.md, "`roj forget --profile work` removes one profile's history and
 /// nothing else": in a project store, shared by two profiles, a merge that brings lines back
 /// leaves the forgetting profile's run hidden and the other profile's run in view.
 #[test]
