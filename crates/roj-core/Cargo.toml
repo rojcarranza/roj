@@ -19,6 +19,7 @@ exclude = [
     "src/commands/run_words_stay_apart.rs",
     "src/commands/run_words_stay_home.rs",
     "src/commands/wikis_stay_apart.rs",
+    "src/wiki_copy/rules.rs",
 ]
 
 [dependencies]
