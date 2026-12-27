@@ -52,16 +52,18 @@ Keep one.
 From the one command to cargo, with no `roj` still running:
 
 ```sh
-cargo install roj && rm ~/.local/bin/roj && hash -r && roj init
+cargo install roj && ~/.cargo/bin/roj setup && rm ~/.local/bin/roj
 ```
 
-The old program goes only after cargo has built the new one, and `roj init` rewrites the program's path that the `/roj` skill holds.
+Then open a new terminal window, or run `hash -r` in bash or zsh.
+The old program goes only after cargo's copy has run `roj setup`, which rewrites the program's path that the `/roj` skill holds.
 Your registry and journal stay as they are.
+cargo's folder must be on your `PATH`, or the shell will not find `roj` once the old copy is gone; if you set `CARGO_HOME`, use its `bin` folder in the line.
 
 From cargo back to the one command, remove cargo's copy first, then run [the one command](#the-one-command):
 
 ```sh
-cargo uninstall roj && hash -r
+cargo uninstall roj
 ```
 
 ## Using roj in the same shell
@@ -137,7 +139,7 @@ Delete the program (`~/.local/bin/roj`, or `cargo uninstall roj` for a copy carg
 `roj init` also wrote files that point at the program you are deleting: the `roj` skill and the `roj-crew` agent file in the agent folders it found (`~/.claude/skills/roj`, `~/.claude/agents/roj-crew.md`, `~/.agents/skills/roj`), the `roj` entry in Claude Desktop's `claude_desktop_config.json` and, if you used `--start-line`, the sentence between the `roj:start-line` markers in your instruction files.
 Delete each by hand; `roj setup --remove-start-line` takes out the sentence.
 
-If you installed with the one command, also remove the line the installer added to your start-up files, or every new shell prints "No such file or directory" for `env.sh`.
+If you ever installed with the one command, also after switching to cargo, remove the line the installer added to your start-up files, or every new shell prints "No such file or directory" for `env.sh`.
 The line ends in `/roj/env.sh"`, whatever folder it names.
 It sits in `~/.profile`, `~/.bashrc`, `~/.bash_profile`, `~/.bash_login`, `~/.zshrc` and `~/.zshenv`, whichever of them exist; zsh reads the last two from `$ZDOTDIR` when you set it.
 Delete that line by hand, or run this, which works on Linux, macOS and Git Bash:
