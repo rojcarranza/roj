@@ -24,7 +24,7 @@ Samples show the shape; projects and counts are invented and tests fix the exact
 
 ```text
 Cargo.toml                 workspace
-rust-toolchain.toml        pins the exact Rust version
+rust-toolchain.toml        pins the exact Rust version and the Windows target the lint adds
 deny.toml                  licences, advisories, bans
 dist-workspace.toml        release settings
 crates/roj/                the program: reads arguments, prints a result
@@ -1556,6 +1556,8 @@ Its first install is use, at the move from the old tool.
 `scripts/plan-first.sh guard` refuses a change to code whose rule in [ARCHITECTURE.md, chapter 16](ARCHITECTURE.md#16-rules-to-prove) has no proof yet, and needs only a shell, awk and Git.
 `scripts/proofs.sh` runs every proof in `proofs/`; the TLA+ ones need Java 11 or newer.
 The two scripts are the `new-project` skill's, unchanged.
+
+The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 
 Before every merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result.
 

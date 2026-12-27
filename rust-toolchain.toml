@@ -1,3 +1,5 @@
 [toolchain]
 channel = "1.100.1"
 components = ["clippy", "rustfmt"]
+# scripts/lint.sh runs Clippy for Windows too.
+targets = ["x86_64-pc-windows-gnu"]
