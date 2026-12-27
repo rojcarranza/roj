@@ -19,11 +19,12 @@ trap 'rm -rf "$scratch"' EXIT
 wiki=$(version_of roj-wiki)
 roj=$(version_of roj)
 
-# A program left by another build must not stand in for the packaged one.
-rm -f "$target/debug/roj" "$target/debug/roj.exe"
-# Out of the package, Git would find this checkout and hide a program that does not read the
-# commit from its package; with the ceiling it finds none.
-GIT_CEILING_DIRECTORIES="$target/package" cargo package --workspace --locked
+# cargo keeps a crate it unpacked by the folder it was packaged in, its name and its version, so
+# a second run in one folder builds against the first run's code. A new folder each time avoids
+# that, and lies outside this checkout, where Git would hide a program that does not read the
+# commit from its package. The other crates' builds are reused from the usual folder.
+packages="$scratch/target/package"
+CARGO_BUILD_BUILD_DIR="$target" cargo package --workspace --locked --target-dir "$scratch/target"
 
 # The files of the modules a source file declares behind `#[cfg(test)]`, which hold only tests.
 test_files() {
@@ -41,7 +42,7 @@ test_files() {
 }
 for crate in "roj-core-$roj" "roj-$roj"; do
   # cargo unpacked each package here to build it.
-  sources="$target/package/$crate"
+  sources="$packages/$crate"
   held=$(
     find "$sources" -path "$sources/tests/*"
     find "$sources/src" -name '*.rs' | while read -r source; do test_files "$source"; done
@@ -53,7 +54,7 @@ done
 mkdir -p "$scratch/home/.claude"
 packaged() {
   env HOME="$scratch/home" USERPROFILE="$scratch/home" ROJ_HOME="$scratch/home/roj" \
-    "$target/debug/roj" "$@"
+    "$scratch/target/debug/roj" "$@"
 }
 said=$(packaged --version)
 echo "$said"
@@ -90,7 +91,7 @@ echo "$sum  $scratch/published.crate" | sha256sum --check --status ||
   fail "the downloaded roj-wiki $wiki does not match its checksum"
 mkdir "$scratch/published" "$scratch/here"
 code_of "$scratch/published.crate" "$scratch/published"
-code_of "$target/package/roj-wiki-$wiki.crate" "$scratch/here"
+code_of "$packages/roj-wiki-$wiki.crate" "$scratch/here"
 for part in src builds.json; do
   diff -r "$scratch/published/$part" "$scratch/here/$part" ||
     fail "roj-wiki $wiki is on crates.io with other code: raise its version in crates/roj-wiki/Cargo.toml and Cargo.toml"
