@@ -54,7 +54,7 @@ enum Named {
 enum Start {
     Nothing,
     OwnLine,
-    /// A line that Roj 1.3.0 wrote to the other profile's journal.
+    /// A line that a 1.x build wrote to the other profile's journal.
     LeakedLine,
 }
 

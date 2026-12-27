@@ -178,7 +178,7 @@ pub(crate) struct Event {
 pub(crate) struct Ledger {
     pub id: String,
     pub project: String,
-    /// The project's folder when the plan was made; Roj 1.3.0 and older kept none.
+    /// The project's folder when the plan was made; the 1.x builds kept none.
     pub root: Option<String>,
     pub profile: String,
     pub kind: String,

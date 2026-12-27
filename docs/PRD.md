@@ -289,7 +289,7 @@ The starter pack's review pick is Ponytail's review skill, registered from sourc
 Piece 10 compares them on three real changes before the pack is fixed.
 The review playbook runs the checks first and the review second, in a fresh subagent where the host has one.
 Ponytail's main skill, hooks and status band are not registered by default.
-Acceptance: the comparison's result is in the 1.0 release notes.
+Acceptance: the comparison's result is in the release notes.
 Piece 10.
 Sources: N11, T6.
 
@@ -717,7 +717,7 @@ Pieces 9 and 12 merged with checks still owed, which piece 23 holds.
 | 7 | The orchestrator skill, playbooks, crew file, plan step, checks, brainstorm, page review, ask Kun | Piece 6 |
 | 8 | The Infinitary bridge | Piece 7; one handoff sent by the author from their own chat |
 | 9 | Other hosts, `roj run`, `roj mcp`, start line | Piece 7 |
-| 10 | Starter pack, the move from the old tool and the 1.0 release | Pieces 8 and 9; the author at a work computer |
+| 10 | Starter pack, the move from the old tool and the first full release | Pieces 8 and 9; the author at a work computer |
 | 11 | The author's own notes and advice | Piece 10 |
 | Voice plan | The plan for the voice listener, made after piece 10 as the answer to decision 4; it leads to piece 12 | Piece 10 |
 | 12 | Voice listener: `roj-voice`, a Mac-only program in its own workspace that wakes on a spoken phrase and hands the request to the user's own agent | The voice plan |

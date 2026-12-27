@@ -36,7 +36,7 @@ enum Here {
     AnotherAddress,
     /// Another folder of the same name, neither with an address.
     ANamesake,
-    /// As above, for a plan that Roj 1.3.0 made, which does not say its folder.
+    /// As above, for a plan that a 1.x build made, which does not say its folder.
     ItsOwnByOldPlan,
     ACloneByOldPlan,
     AnotherProjectByOldPlan,

@@ -392,7 +392,7 @@ A ledger names the profile that made its plan, and only that profile's journal t
 Given in another profile, `roj load --run`, `roj run --run` and a `roj ledger step` that records a verdict are `refused`, exit `3`, before a file changes or a tool starts.
 The error names both profiles, and `next:` gives the way on: `roj --profile <name> <the same command>`.
 `roj done` answers `not-found` for a run its journal does not hold, whichever profile planned it.
-A line that Roj 1.3.0 or older wrote to another profile's journal stays there until `roj forget` removes it.
+A line that a 1.x build wrote to another profile's journal stays there until `roj forget` removes it.
 
 ### A run stays out of another project's shared journal
 
@@ -402,7 +402,7 @@ In any other project with such a store, `roj load --run`, `roj run --run`, `roj 
 While the plan's folder is there, `next:` gives a line that works from the folder you are in: `roj --root <that folder> <the same command>`.
 The plan's own project is that folder, also after its repository got another address, and every clone with the `owner/repo` it had.
 A folder with no address is known by its name, and that counts for another folder only once the plan's own is gone.
-A ledger that Roj 1.3.0 or older made names no folder, so its project is compared by name alone.
+A ledger that a 1.x build made names no folder, so its project is compared by name alone.
 A line that such a Roj wrote to another project's journal stays there until `roj forget` removes it, and in the repository's Git history after that.
 
 **`roj sync`.**
@@ -1396,7 +1396,7 @@ The version and the commit the binary was built from, and the system and archite
 None; exits `0`.
 **Agent output.**
 ```text
-roj 1.0.0  commit: 5d3c1ab  target: x86_64-pc-windows-msvc
+roj 0.1.0  commit: 5d3c1ab  target: x86_64-pc-windows-msvc
 ```
 
 ## 7. The Rust design
@@ -1479,7 +1479,8 @@ So the spec keeps types plain: concrete structs and enums, no heavy generics.
 `dist` 0.34 builds five targets on native GitHub runners: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`, with checksums and one shell installer.
 The first releases are unsigned.
 Piece 3 ends with a first release.
-Pushing a version tag, such as `v1.2.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
+Pushing a version tag, such as `v0.1.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
+Versions 1.0.0 to 1.3.0 were released before the numbering restarted at 0.1.0, and those releases were withdrawn; a document that names one means that build.
 `roj` and `roj-core` go to crates.io after the tag's GitHub release has passed, from the tagged commit; when that release fails, nothing is published.
 `roj-wiki` has its own version and goes first, since `roj-core` is built on it; a change to it alone is released with `cargo publish -p roj-wiki --locked` from a commit of `main`, with no tag.
 Each publish is rehearsed with `--dry-run` in a new target folder, because cargo keeps an unpacked crate by build folder, name and version.
@@ -1623,5 +1624,5 @@ Open dependency-update pull requests and the instruction-file cleanup are specif
 
 A clean machine goes from download to a working slash command on the Mac, on Linux and on the Windows VM in both shells.
 The starter pack's review pick is fixed only after Ponytail's and Addy Osmani's review skills are compared on three real changes.
-The 1.0 release follows.
+The first full release follows.
 A managed Windows computer's first install of Roj is the user's own step at this point.
