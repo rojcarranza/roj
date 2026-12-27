@@ -7,6 +7,7 @@
 //! per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::cheap_child::{Git, ran_cheaply};
 use super::run_words_stay_apart::{
     COMMANDS, Command, ENDED, Files, WORDS, ctx_in, first_home, gained, give, planned, read, turn,
 };
@@ -154,6 +155,10 @@ fn plan_and_go(home: &Path, here: Here) -> (String, PathBuf, PathBuf) {
 
 #[test]
 fn a_shared_journal_takes_only_the_runs_its_own_project_planned() {
+    let test = "commands::run_words_stay_home::a_shared_journal_takes_only_the_runs_its_own_project_planned";
+    if ran_cheaply(test, Git::Found) {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let first = first_home(tmp.path());
     let (accepted, refused) = (AtomicUsize::new(0), AtomicUsize::new(0));

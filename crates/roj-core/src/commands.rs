@@ -34,6 +34,8 @@ pub(crate) mod wiki;
 pub(crate) mod wiki_lines;
 
 #[cfg(test)]
+mod cheap_child;
+#[cfg(test)]
 mod known_fix_waits;
 #[cfg(test)]
 mod lines_follow_pages;

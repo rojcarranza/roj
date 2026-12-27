@@ -1,0 +1,25 @@
+# GitHub's gate runs this profile. A test there is stopped, and fails, after two minutes, so a
+# new slow test fails in its own change. Local runs and the Mac check have no limit: a busy
+# computer makes any test slow.
+[profile.ci]
+slow-timeout = { period = "60s", terminate-after = 2 }
+
+# The tests that try every order of commands, or every way of naming a skill, take minutes on
+# GitHub's Windows runner by design, and its speed varies threefold. Another test is added
+# here only when its cases need the time. They also start first: a long test that starts late
+# runs on alone while the other threads have nothing left to do.
+[[profile.ci.overrides]]
+filter = """
+package(roj-core) & (
+  test(=commands::known_fix_waits::in_every_order_of_commands_the_search_waits_and_leaves_no_wiki_text)
+  | test(=commands::known_fix_waits::the_plans_mark_alone_holds_the_search_in_every_order_of_commands)
+  | test(=commands::named_is_the_plan::an_ask_that_names_a_skill_has_it_as_its_whole_plan)
+  | test(=commands::run_words_stay_apart::a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it)
+  | test(=commands::run_words_stay_home::a_shared_journal_takes_only_the_runs_its_own_project_planned)
+  | test(=commands::lines_follow_pages::a_line_stays_with_its_page_and_leaves_with_it_in_every_order_of_events)
+  | test(=commands::wikis_stay_apart::a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it)
+  | test(=commands::wikis_stay_apart::a_profile_finds_lists_and_opens_only_the_copies_the_computer_gives_it)
+)
+"""
+slow-timeout = { period = "60s", terminate-after = 10 }
+priority = 100

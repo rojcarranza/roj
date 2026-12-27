@@ -6,6 +6,7 @@
 //! per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::cheap_child::{Git, ran_cheaply};
 use super::known_fix_waits::Heard;
 use super::named_is_the_plan::{Yes, register};
 use crate::commands::done::{DoneArgs, done};
@@ -319,6 +320,10 @@ pub(super) fn first_home(base: &Path) -> Files {
 
 #[test]
 fn a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it() {
+    let test = "commands::run_words_stay_apart::a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it";
+    if ran_cheaply(test, Git::Found) {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let first = first_home(tmp.path());
     let (accepted, refused) = (AtomicUsize::new(0), AtomicUsize::new(0));

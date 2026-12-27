@@ -5,6 +5,7 @@
 //! of them, because the end-to-end tests run the program once per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::cheap_child::{Git, ran_cheaply};
 use crate::ask::Ask;
 use crate::commands::add::{AddArgs, add};
 use crate::commands::route::{RouteArgs, route};
@@ -212,8 +213,14 @@ fn a_longer_word_that_holds_a_name_names_nothing() {
 
 #[test]
 fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
+    let test = "commands::named_is_the_plan::an_ask_that_names_a_skill_has_it_as_its_whole_plan";
+    if ran_cheaply(test, Git::Found) {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
-    let ctx = register(tmp.path(), &SKILLS);
+    let mut ctx = register(tmp.path(), &SKILLS);
+    // Which project the route is in decides nothing here, and learning it starts Git.
+    ctx.folder_names_project = false;
     let skills = skills_in(&ctx, &ctx.machine()).unwrap();
     let mut rng = Rng(SEED);
     let kinds = [

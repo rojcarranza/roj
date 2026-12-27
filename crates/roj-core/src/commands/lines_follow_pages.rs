@@ -5,6 +5,7 @@
 //! end-to-end tests run the program once per step.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::cheap_child::{Git, ran_cheaply};
 use crate::commands::wiki::{WikiSearchArgs, wiki_search};
 use crate::commands::wiki_lines::{WikiLinesNextArgs, wiki_lines_next, wiki_lines_save};
 use crate::paths::Dirs;
@@ -224,6 +225,10 @@ impl Wiki {
 /// lines a person expects.
 #[test]
 fn a_line_stays_with_its_page_and_leaves_with_it_in_every_order_of_events() {
+    let test = "commands::lines_follow_pages::a_line_stays_with_its_page_and_leaves_with_it_in_every_order_of_events";
+    if ran_cheaply(test, Git::Found) {
+        return;
+    }
     let kinds = EVENTS.len();
     let all = kinds.pow(3);
     let check = |copy: bool, part: usize| {

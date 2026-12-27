@@ -1568,6 +1568,10 @@ Before every merge, `scripts/mac-check.sh <head commit>` runs the macOS job's st
 Probes that can fail without a code change (the network fetch from real GitHub, the Windows VM runs) run when their coverage changes and before a release.
 The whole suite runs before release.
 
+**Slow tests.** On GitHub's Linux and Windows runners a test is stopped, and fails, after two minutes (the `ci` profile in `.config/nextest.toml`), so a new slow test fails in its own change.
+The tests that try every order of commands are listed there with a longer limit.
+They run themselves again in a child process whose saves are not forced to disk and, where no rule looks at the project's name, that does not start Git to learn it; the tests of the saves themselves keep the real flushes.
+
 **Tests.**
 Each test names the stated intent it checks (the user's ask, a standing ruling or a bug).
 Expected values are typed or read from the constant another test owns, never computed by the code under test.

@@ -30,7 +30,16 @@ jobs:
           tool: cargo-nextest
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo nextest run --workspace --locked
+      # The profile in .config/nextest.toml stops a test that runs too long.
+      - run: cargo nextest run --workspace --locked --profile ci
+        env:
+          # On Windows the tests' scratch homes go on the runner's work drive, which is much
+          # faster than the system drive that holds the usual temporary folder.
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          # Those tests mostly wait for the disk and for started programs, so Windows runs
+          # more of them at once than it has cores.
+          NEXTEST_TEST_THREADS: ${{ runner.os == 'Windows' && '8' || 'num-cpus' }}
       # The README's example of the library; nextest runs no examples.
       - run: cargo test --doc -p roj-wiki --locked
       - name: Every test file names its intent
