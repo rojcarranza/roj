@@ -4,7 +4,6 @@
 # It publishes nothing. It needs jq, the network and a checkout without uncommitted changes.
 set -euo pipefail
 
-target=$(cargo metadata --no-deps --format-version 1 --locked | jq -r .target_directory)
 version_of() {
   cargo metadata --no-deps --format-version 1 --locked |
     jq -r --arg name "$1" '.packages[] | select(.name == $name) | .version'
@@ -19,12 +18,13 @@ trap 'rm -rf "$scratch"' EXIT
 wiki=$(version_of roj-wiki)
 roj=$(version_of roj)
 
-# cargo keeps a crate it unpacked by the folder it was packaged in, its name and its version, so
-# a second run in one folder builds against the first run's code. A new folder each time avoids
-# that, and lies outside this checkout, where Git would hide a program that does not read the
-# commit from its package. The other crates' builds are reused from the usual folder.
-packages="$scratch/target/package"
-CARGO_BUILD_BUILD_DIR="$target" cargo package --workspace --locked --target-dir "$scratch/target"
+# cargo keeps a crate it unpacked by the build folder it was packaged in, its name and its version,
+# so a second run in one folder builds against the first run's code. A new folder each time avoids
+# that, though every dependency is compiled again. It lies outside this checkout, where Git would
+# hide a program that does not read the commit from its package.
+export CARGO_TARGET_DIR="$scratch/target" CARGO_BUILD_BUILD_DIR="$scratch/target"
+packages="$CARGO_TARGET_DIR/package"
+cargo package --workspace --locked
 
 # The files of the modules a source file declares behind `#[cfg(test)]`, which hold only tests.
 test_files() {
@@ -54,7 +54,7 @@ done
 mkdir -p "$scratch/home/.claude"
 packaged() {
   env HOME="$scratch/home" USERPROFILE="$scratch/home" ROJ_HOME="$scratch/home/roj" \
-    "$scratch/target/debug/roj" "$@"
+    "$CARGO_TARGET_DIR/debug/roj" "$@"
 }
 said=$(packaged --version)
 echo "$said"
