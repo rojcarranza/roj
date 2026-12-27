@@ -11,28 +11,29 @@
 (*   crates/roj-core/src/commands/done.rs    (roj done)                    *)
 (*   crates/roj-core/src/commands/run.rs     (roj run gate and record)     *)
 (*                                                                         *)
-(* Every ledger command loads the whole file, checks its rules on that     *)
-(* copy and saves the whole copy back. Load and save are separate steps    *)
-(* and nothing locks the file between them, so another command's save in   *)
-(* between is overwritten. roj check holds its copy while the project's    *)
-(* checks run (minutes for a test suite).                                  *)
+(* Every ledger command changes the file under its own lock: it reads the  *)
+(* file again there, applies its rules to that copy and saves it. roj      *)
+(* check holds no lock while the project's checks run (minutes for a test  *)
+(* suite) and records their result on the file as it is by then.           *)
 (*                                                                         *)
 (* The plan has two steps. Step 1 is a verify step with checks; step 2     *)
 (* acts outside the machine (needs its own yes). A step's content is "x"   *)
 (* or "y": a revise can change an unstarted step's content.                *)
 (*                                                                         *)
-(* FIX = FALSE models the code as built. FIX = TRUE models the proposed    *)
-(* design: (1) every command re-reads and re-validates under a lock (or a  *)
-(* compare-and-swap on a version) before it saves, so no save starts from  *)
-(* a stale copy; (2) roj ledger approve takes the revision the person saw  *)
-(* (--rev N) and refuses any other; (3) roj done ends the ledger first and *)
-(* writes the journal line after; (4) an approved run can be stopped.      *)
+(* FIX = TRUE is the shipped code. FIX = FALSE is the code before the fix: *)
+(* each command loaded the whole file, checked its rules on that copy and  *)
+(* saved the whole copy back with no lock, so another command's save in    *)
+(* between was overwritten. The fix: (1) every save re-reads and checks    *)
+(* again under a lock; (2) roj ledger approve takes the revision the       *)
+(* person saw (--rev N) and refuses any other; (3) roj done ends the       *)
+(* ledger before it writes the journal line; (4) an approved run can be    *)
+(* stopped.                                                                *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Procs,    \* processes that run roj ledger commands: "chat", maybe "bg"
           BgCmds,   \* commands the second process ("bg") may run
-          FIX,      \* FALSE = as built, TRUE = proposed design
+          FIX,      \* FALSE = before the fix, TRUE = shipped
           CRASH,    \* TRUE lets roj done stop part-way (a crash or a kill)
           MaxRev    \* plan revisions the model explores (2 = one revise)
 
@@ -119,8 +120,8 @@ Init ==
 
 May(p, cmd) == p = "chat" \/ cmd \in BgCmds
 
-\* The copy a save starts from: as built, the copy loaded at the start of the
-\* command; in the proposed design, the file as it is now, re-read under a lock.
+\* The copy a save starts from: before the fix, the copy loaded at the start of
+\* the command; as shipped, the file as it is now, re-read under a lock.
 Base(p) == IF FIX THEN file ELSE local[p]
 
 \* A command starts: it loads the file.
@@ -163,7 +164,7 @@ ReviseSave(p) ==
 
 (* roj ledger approve <id>: the run's yes. The agent runs it only after the  *)
 (* person said yes to a plan it showed; arg is that plan's revision, which   *)
-(* only the proposed design passes to the engine (--rev).                   *)
+(* only the fixed code passes to the engine (--rev).                         *)
 ApproveRunSave(p) ==
   /\ pc[p] = "approve"
   /\ LET L == Base(p)
@@ -300,7 +301,7 @@ DoneLedger(p) ==
              /\ pc' = [pc EXCEPT ![p] = IF FIX THEN "doneJournal" ELSE "idle"]
              /\ arg' = IF FIX THEN arg ELSE [arg EXCEPT ![p] = None]
              /\ UNCHANGED <<local, ghosts, journal>>
-        ELSE Refuse(p)   \* as built the journal line is already written
+        ELSE Refuse(p)   \* before the fix the journal line was already written
 
 Crash(p) ==
   /\ CRASH /\ pc[p] \in {"doneJournal", "doneLedger"}
@@ -354,8 +355,9 @@ NoLostUpdate == ~lost
 
 \* Bad state: a run that ended (done or stopped) is open again. The run-state
 \* table gives done and stopped no moves.
-ClosedStaysClosed == everClosed => Closed(file.st)
-R1 == ClosedStaysClosed
+R1 == everClosed => Closed(file.st)
+
+ClosedStaysClosed == R1
 
 \* Bad state: the ledger says done while a step is unfinished.
 DoneMeansFinished == file.st = "done" => \A n \in Steps : Finished(file.ss[n])
