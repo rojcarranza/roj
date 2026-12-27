@@ -1,3 +1,25 @@
+# Version 1.4.0
+
+## New
+
+- With Rust, `cargo install roj && roj init` installs Roj from crates.io.
+  The pasted install line stays the main way, and needs no Rust.
+  See [With cargo](https://github.com/rojcarranza/roj/blob/v1.4.0/docs/install.md#with-cargo), which also says how to switch without keeping two copies.
+- `/roj` can search your own Markdown files, a Git clone included, for a section that fits a problem, on your computer, and asks before it uses the fix.
+  See [Your own documentation](https://github.com/rojcarranza/roj/blob/v1.4.0/docs/usage.md#your-own-documentation).
+- Your AI can write a search line for each page, with the words people type for it, so that the page is found more often.
+- `roj wiki update` copies one Confluence space into a private repository of yours, without restricted pages, their authors' names or pages in which `gitleaks` finds a secret, and `/roj` searches the copy before the live wiki.
+  See [A copy of your Confluence space](https://github.com/rojcarranza/roj/blob/v1.4.0/docs/usage.md#a-copy-of-your-confluence-space).
+
+After updating Roj by any way other than the install line, run `roj setup`, so that the `/roj` skill knows the new searches.
+
+## Fixed
+
+- A step the plan marks as acting outside asks for your yes before it starts, also when its tool was registered without `--outside`.
+- A wiki search that has ended stays ended, and its outcome is not lost.
+- A run's words are no longer written into another profile's journal, or into another project's shared journal.
+- A command that was killed or failed no longer loses an edited skill it had set aside: recovery puts it back.
+
 # Version 1.3.0
 
 ## New

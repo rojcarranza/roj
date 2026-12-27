@@ -1,6 +1,7 @@
 # Install
 
 Roj is one program with no runtime.
+The one command below is the main way to install it; a computer with Rust can also [install it with cargo](#with-cargo).
 The installer puts it in `~/.local/bin` and adds that folder to the start-up files of `sh`, `bash`, `zsh` and `fish`, so a new Git Bash, bash, zsh or fish window finds `roj`.
 The shell you ran it in does not change, and PowerShell and cmd do not read those files.
 
@@ -27,6 +28,41 @@ The installer picks the file for the system it runs on:
 | Linux, 64-bit x86 or Arm | the Linux file |
 | WSL Ubuntu | the Linux file |
 | Git Bash on Windows | the Windows file, a `tar.gz`, so nothing beyond Git Bash is needed |
+
+## With cargo
+
+A computer with Rust can build the latest release from [crates.io](https://crates.io/crates/roj):
+
+```sh
+cargo install roj && roj init
+```
+
+It needs Git and Rust 1.95 or newer, and downloads and compiles Roj and the libraries it uses.
+On Windows outside WSL it also needs Microsoft's C++ build tools.
+Elsewhere it needs the linker Rust already asks for, such as `build-essential` on Ubuntu or Xcode's command line tools on macOS.
+cargo puts `roj` in `~/.cargo/bin`, or in `$CARGO_HOME/bin`; Rust's installer, `rustup`, adds that folder to your `PATH`, and if yours does not hold it, add it, or the shell will not find `roj`.
+
+To update, run the same line again: cargo builds only when there is a newer version, and `roj init` refreshes Roj's own skill files.
+
+### Switching between the two
+
+The two ways put `roj` in different folders, so using both leaves two programs, and the order of your `PATH` decides which one runs.
+Keep one.
+
+From the one command to cargo, with no `roj` still running:
+
+```sh
+cargo install roj && rm ~/.local/bin/roj && hash -r && roj init
+```
+
+The old program goes only after cargo has built the new one, and `roj init` rewrites the program's path that the `/roj` skill holds.
+Your registry and journal stay as they are.
+
+From cargo back to the one command, remove cargo's copy first, then run [the one command](#the-one-command):
+
+```sh
+cargo uninstall roj && hash -r
+```
 
 ## Using roj in the same shell
 
@@ -96,12 +132,12 @@ Delete the old skill folder and the start rule yourself once `roj doctor` is cle
 
 ## Uninstall
 
-Delete the program (`~/.local/bin/roj`) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).
+Delete the program (`~/.local/bin/roj`, or `cargo uninstall roj` for a copy cargo built) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).
 
 `roj init` also wrote files that point at the program you are deleting: the `roj` skill and the `roj-crew` agent file in the agent folders it found (`~/.claude/skills/roj`, `~/.claude/agents/roj-crew.md`, `~/.agents/skills/roj`), the `roj` entry in Claude Desktop's `claude_desktop_config.json` and, if you used `--start-line`, the sentence between the `roj:start-line` markers in your instruction files.
 Delete each by hand; `roj setup --remove-start-line` takes out the sentence.
 
-Also remove the line the installer added to your start-up files, or every new shell prints "No such file or directory" for `env.sh`.
+If you installed with the one command, also remove the line the installer added to your start-up files, or every new shell prints "No such file or directory" for `env.sh`.
 The line ends in `/roj/env.sh"`, whatever folder it names.
 It sits in `~/.profile`, `~/.bashrc`, `~/.bash_profile`, `~/.bash_login`, `~/.zshrc` and `~/.zshenv`, whichever of them exist; zsh reads the last two from `$ZDOTDIR` when you set it.
 Delete that line by hand, or run this, which works on Linux, macOS and Git Bash:

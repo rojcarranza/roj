@@ -901,7 +901,8 @@ Each limit is a decision.
     Sync carries the journal and the user's notes.
 14. **The first releases are unsigned.**
     Signing is considered only if the Windows side is needed and refused.
-15. **No PowerShell installer** and no `cargo install` route tested as a way to install.
+15. **No PowerShell installer.**
+    `cargo install roj` is a second way, for a computer with Rust; the pasted line stays the main install.
     A Homebrew tap and a `winget` entry are later public listings and ask first.
 16. **No voice in `roj`.**
     The skill answers to its spoken name when a host has dictation; the listener is a separate Mac-only program, `roj-voice`.

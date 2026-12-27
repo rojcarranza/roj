@@ -15,6 +15,20 @@ next: roj load superpowers/systematic-debugging
 It offers one short list of skills per request, offline and with no model call.
 It pins each skill at a commit, and brings upstream's changes in without losing your edits.
 
+## Install
+
+With Rust 1.95 or newer and Git:
+
+```sh
+cargo install roj && roj init
+```
+
+On Windows outside WSL, the build also needs Microsoft's C++ build tools.
+Run the line again to update.
+Without Rust, or to switch from a copy the pasted install line put in `~/.local/bin`, see [Install](https://github.com/rojcarranza/roj/blob/main/docs/install.md).
+
+## Read more
+
 - [Install](https://github.com/rojcarranza/roj/blob/main/docs/install.md)
 - [Usage](https://github.com/rojcarranza/roj/blob/main/docs/usage.md)
 - [Source, design and issues](https://github.com/rojcarranza/roj)
