@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Packages the three crates as a publish would, runs the program built from the packages, and
-# refuses a roj-wiki whose code differs from the version of the same number on crates.io.
+# Packages the three crates as a publish would and runs the program built from the packages.
 # It publishes nothing. It needs jq, the network and a checkout without uncommitted changes.
 set -euo pipefail
 
@@ -15,7 +14,6 @@ fail() {
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
-wiki=$(version_of roj-wiki)
 roj=$(version_of roj)
 
 # cargo keeps a crate it unpacked by the build folder it was packaged in, its name and its version,
@@ -67,33 +65,3 @@ packaged setup --hosts claude-code --agent
 for file in skills/roj/SKILL.md agents/roj-crew.md; do
   [ -s "$scratch/home/.claude/$file" ] || fail "the packaged program did not write $file"
 done
-
-# The code of an unpacked roj-wiki, and the parts of its manifest that change what it builds.
-# The readme, the oldest Rust and the lock file can change without a new version.
-code_of() {
-  tar -xzf "$1" -C "$2" --strip-components 1
-  cargo metadata --no-deps --format-version 1 --manifest-path "$2/Cargo.toml" |
-    jq -S '.packages[0] | {edition, features, dependencies: [.dependencies[]
-      | select(.kind != "dev")
-      | {name, rename, req, kind, target, optional, features, uses_default_features}]}' >"$2/builds.json"
-}
-# The index lists every version ever published, yanked ones too. A failed download fails here.
-curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$scratch/index" \
-  https://index.crates.io/ro/j-/roj-wiki
-sum=$(jq -r --arg v "$wiki" 'select(.vers == $v) | .cksum' "$scratch/index")
-if [ -z "$sum" ]; then
-  echo "roj-wiki $wiki is not on crates.io yet, so there is nothing to compare it with"
-  exit 0
-fi
-curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$scratch/published.crate" \
-  "https://static.crates.io/crates/roj-wiki/roj-wiki-$wiki.crate"
-echo "$sum  $scratch/published.crate" | sha256sum --check --status ||
-  fail "the downloaded roj-wiki $wiki does not match its checksum"
-mkdir "$scratch/published" "$scratch/here"
-code_of "$scratch/published.crate" "$scratch/published"
-code_of "$packages/roj-wiki-$wiki.crate" "$scratch/here"
-for part in src builds.json; do
-  diff -r "$scratch/published/$part" "$scratch/here/$part" ||
-    fail "roj-wiki $wiki is on crates.io with other code: raise its version in crates/roj-wiki/Cargo.toml and Cargo.toml"
-done
-echo "roj-wiki $wiki has the code published on crates.io"

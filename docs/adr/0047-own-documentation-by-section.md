@@ -50,7 +50,8 @@ What is kept.
 
 The library.
 
-- Cutting, indexing, ranking and reading are a crate of their own, `crates/roj-wiki`, with its own version and no dependency on Roj, so other tools can use it.
+- Cutting, indexing, ranking and reading are a crate of their own, `crates/roj-wiki`, with no dependency on Roj, so other tools can use it.
+  It was first published with a version of its own; it now shares Roj's, so one number names all three crates.
   It never decides where an index is kept: it hands the caller text to save.
 - A page is one record in the index, so anything kept about a page later goes when the page goes.
 
