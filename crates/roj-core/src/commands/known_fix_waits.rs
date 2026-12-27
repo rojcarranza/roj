@@ -11,6 +11,7 @@
 //! per command and the walk gives thousands.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::cheap_child::{Git, ran_cheaply};
 use crate::ask::Ask;
 use crate::commands::check::{CheckArgs, check};
 use crate::commands::done::{DoneArgs, done};
@@ -614,6 +615,10 @@ impl Walk {
 /// 4 to 6 of `docs/models/RojLookup.tla`.
 #[test]
 fn in_every_order_of_commands_the_search_waits_and_leaves_no_wiki_text() {
+    let test = "commands::known_fix_waits::in_every_order_of_commands_the_search_waits_and_leaves_no_wiki_text";
+    if ran_cheaply(test, Git::Found) {
+        return;
+    }
     walk_every_order(LookupTable::Kept);
 }
 
@@ -621,6 +626,10 @@ fn in_every_order_of_commands_the_search_waits_and_leaves_no_wiki_text() {
 /// sends, pays or deletes, waits for a yes": the plan marks the step, the tool's entry does not.
 #[test]
 fn the_plans_mark_alone_holds_the_search_in_every_order_of_commands() {
+    let test = "commands::known_fix_waits::the_plans_mark_alone_holds_the_search_in_every_order_of_commands";
+    if ran_cheaply(test, Git::Found) {
+        return;
+    }
     walk_every_order(LookupTable::TakenOut);
 }
 

@@ -5,6 +5,7 @@
 //! themselves, because the end-to-end tests run the program once per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::cheap_child::{Git, ran_cheaply};
 use crate::commands::route::{RouteArgs, route};
 use crate::commands::wiki::{WikiReadArgs, WikiSearchArgs, wiki_list, wiki_read, wiki_search};
 use crate::paths::Dirs;
@@ -109,11 +110,19 @@ fn copied_space(base: &Path, [file, profile, name]: [&str; 3]) -> String {
 
 #[test]
 fn a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it() {
+    let test = "commands::wikis_stay_apart::a_profile_finds_lists_and_opens_only_the_wikis_the_computer_gives_it";
+    if ran_cheaply(test, Git::Missing) {
+        return;
+    }
     every_layout(folder_of_pages, "login.md");
 }
 
 #[test]
 fn a_profile_finds_lists_and_opens_only_the_copies_the_computer_gives_it() {
+    let test = "commands::wikis_stay_apart::a_profile_finds_lists_and_opens_only_the_copies_the_computer_gives_it";
+    if ran_cheaply(test, Git::Missing) {
+        return;
+    }
     every_layout(copied_space, "OPS/login.md");
 }
 
