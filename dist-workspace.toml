@@ -11,3 +11,12 @@ install-path = "~/.local/bin"
 install-updater = false
 # Git Bash has tar but may lack unzip, which the shell installer needs for zips.
 windows-archive = ".tar.gz"
+# Runs after the GitHub release, never for a prerelease.
+publish-jobs = ["./publish-crates"]
+
+[dist.github-custom-job-permissions]
+"publish-crates" = { id-token = "write" }
+
+[dist.github-custom-runners]
+# GitHub often has no Apple silicon runner free, and an Intel one builds the same file.
+aarch64-apple-darwin = "macos-26-intel"

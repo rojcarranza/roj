@@ -22,6 +22,7 @@ It is written in Rust and calls no model itself.
 - On a Windows test computer, run the tests in a Git clone, not a copied folder: one test asks Git about this repository.
   A `follow` test that fails with "its fetch did not finish in time" there means the computer was too busy for Roj's five-second refresh limit; run it again when the computer is quieter.
 - Packages for crates.io, on a commit: `scripts/package-check.sh` (needs `jq` and the network).
+- A version tag also publishes the crates to crates.io for good, so say that when asking to merge a release pull request; `scripts/publish-crates.sh` rehearses it.
 - Release files and the install smoke test: `scripts/install-smoke.sh` (needs `dist` 0.34).
 ## Working rules
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.

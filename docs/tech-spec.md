@@ -1476,16 +1476,22 @@ So the spec keeps types plain: concrete structs and enums, no heavy generics.
 
 ### Release targets
 
-`dist` 0.34 builds five targets on native GitHub runners: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`, with checksums and one shell installer.
+`dist` 0.34 builds five targets on GitHub runners: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`, with checksums and one shell installer.
+The `aarch64-apple-darwin` file is built on an Intel runner, because GitHub often has no Apple silicon one free.
 The first releases are unsigned.
 Piece 3 ends with a first release.
 Pushing a version tag, such as `v0.1.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
 Versions 1.0.0 to 1.3.0 were released before the numbering restarted at 0.1.0, and those releases were withdrawn; a document that names one means that build.
 The three crates share one version, set once in the workspace's `Cargo.toml`, and each asks for exactly that version of the crates it is built on.
-They go to crates.io after the tag's GitHub release has passed, from the tagged commit, `roj-wiki` first, then `roj-core`, then `roj`; when that release fails, nothing is published.
-Each publish is rehearsed with `--dry-run` in a new target folder, because cargo keeps an unpacked crate by build folder, name and version.
+The same tag publishes them to crates.io: after its GitHub release has passed, the release workflow calls `publish-crates.yml`, which uploads them from the tagged commit, `roj-wiki` first, then `roj-core`, then `roj`.
+When that release fails, or the version is a prerelease, nothing is published.
+`scripts/publish-crates.sh` leaves out a version crates.io already has, so running the failed jobs again after a partial upload finishes the rest.
+No token is stored: crates.io trusts `release.yml` of this repository and gives the upload a token that ends with its job.
+The packages are built in a job of their own that cannot ask for that token, because a build runs code of every dependency.
+Each publish is rehearsed with `--dry-run`, on the release pull request before the tag and again before the upload, in a new target folder, because cargo keeps an unpacked crate by build folder, name and version.
 A program built from a package takes its commit from the `.cargo_vcs_info.json` cargo puts in the package; with neither that file nor Roj's own checkout, `roj version` says `commit: unknown`.
-A published version cannot be taken back, so publishing asks first.
+A published version cannot be taken back, and publishing does not ask again: the owner's yes to a release covers crates.io too.
+So the request to merge a release pull request says that its version is published to crates.io for good.
 
 ### One install command
 
