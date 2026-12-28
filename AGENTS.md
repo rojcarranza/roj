@@ -11,7 +11,7 @@ It is written in Rust and calls no model itself.
 - `docs/`: PRD, architecture, tech spec, flows, build plan and decision records. `scripts/`: gate helpers.
 - `proofs/`: the proofs of the rules in `docs/ARCHITECTURE.md` chapter 16; run them with `sh scripts/proofs.sh`.
 ## Run and test
-- Needs Rust (pinned in `rust-toolchain.toml`), `cargo-nextest`, `cargo-deny`, `shellcheck` and installed Git.
+- Needs Rust (pinned in `rust-toolchain.toml`), `cargo-nextest`, `cargo-deny`, `shellcheck`, installed Git and, on Linux, `jq`.
 - Run: `cargo run -p roj -- list`.
 - Tests: `cargo nextest run --workspace`.
 - Quick check: `scripts/quick-check.sh`.

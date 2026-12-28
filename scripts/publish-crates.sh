@@ -37,8 +37,15 @@ while read -r name version; do
     echo "publish-crates: crates.io did not list the versions of $name" >&2
     exit 1
   fi
+  # Anything but lines about this crate, such as an empty answer or a web page, is no version list.
   # A yanked version is listed too, and cannot be uploaded again either.
-  if [ "$(jq -s --arg version "$version" 'any(.vers == $version)' <<<"$versions")" = true ]; then
+  if ! listed=$(jq -s --arg name "$name" --arg version "$version" \
+    'if length > 0 and all(.name == $name) then any(.vers == $version) else error("no version list") end' \
+    <<<"$versions"); then
+    echo "publish-crates: crates.io's answer for $name is not its list of versions" >&2
+    exit 1
+  fi
+  if [ "$listed" = true ]; then
     echo "$name $version is already on crates.io"
   else
     missing+=(--package "$name")

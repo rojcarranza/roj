@@ -134,16 +134,34 @@ fn a_run_takes_exactly_the_crates_crates_io_lacks() {
     }
 }
 
-/// Same rule, when crates.io gives no answer for one crate: that is not taken for "not there".
+/// Same rule, when crates.io gives no version list for one crate: that is not taken for "not
+/// there", whether the request fails or its answer is empty, a web page or some other JSON.
 #[test]
-fn no_answer_from_crates_io_uploads_nothing() {
-    for (silent, _) in CRATES {
-        let crates_io = CratesIo::new();
-        for (name, place) in CRATES.iter().filter(|(name, _)| *name != silent) {
-            crates_io.list(place, name, Listed::No);
+fn no_version_list_from_crates_io_uploads_nothing() {
+    let answers = [
+        None,
+        Some(""),
+        Some("<html><body>503 Service Unavailable</body></html>\n"),
+        Some("{\"errors\":[{\"detail\":\"try again later\"}]}\n"),
+    ];
+    for (silent, silent_place) in CRATES {
+        for answer in answers {
+            let crates_io = CratesIo::new();
+            for (name, place) in CRATES {
+                crates_io.list(place, name, Listed::No);
+            }
+            let file = crates_io.dir.path().join("index").join(silent_place);
+            match answer {
+                Some(text) => fs::write(file, text).unwrap(),
+                None => fs::remove_file(file).unwrap(),
+            }
+            let (output, ran) = crates_io.publish(&["--upload"]);
+            assert_eq!(ran, None, "{silent}, {answer:?}");
+            assert_eq!(
+                output.status.code(),
+                Some(1),
+                "{silent}, {answer:?}: {output:?}"
+            );
         }
-        let (output, ran) = crates_io.publish(&["--upload"]);
-        assert_eq!(output.status.code(), Some(1), "{silent}: {output:?}");
-        assert_eq!(ran, None, "{silent}");
     }
 }
