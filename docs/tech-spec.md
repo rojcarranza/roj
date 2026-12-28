@@ -1539,7 +1539,7 @@ Its first install is use, at the move from the old tool.
 - **What a VM cannot show.**
   A company's policy and security tools.
 - **The gate stays.**
-  GitHub's Windows runner runs the Git Bash install at every change; the VM adds WSL Ubuntu and a real desktop.
+  GitHub's Windows runner runs the Git Bash install at every change that needs a Windows run (chapter 9); the VM adds WSL Ubuntu and a real desktop.
 
 ## 9. The gate and tests
 
@@ -1562,7 +1562,11 @@ The two scripts are the `new-project` skill's, unchanged.
 
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 
-Before every merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result.
+Before a merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result; GitHub requires that status on `main`.
+
+**Changes that need no Windows or Mac run.** `scripts/linux-only-change.sh` holds the one list of files that no Windows or Mac test reads: the agent instructions, the vision, `docs/` except `docs/install.md`, and the plan and proof check.
+A pull request into `main` that touches only listed files skips the two Windows jobs, and the gate posts the Mac status for it.
+Any other change runs everything, as does a change to the list, a pull request from a fork, and every push to `main`.
 
 Probes that can fail without a code change (the network fetch from real GitHub, the Windows VM runs) run when their coverage changes and before a release.
 The whole suite runs before release.

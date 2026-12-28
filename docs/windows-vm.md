@@ -6,7 +6,7 @@ The recipe below is how to make it again.
 
 ## Why
 
-The gate's Windows runner runs the Git Bash install at every change.
+The gate's Windows runner runs the Git Bash install at every change that `scripts/linux-only-change.sh` does not exempt.
 The virtual machine adds what a runner cannot: WSL Ubuntu, a real desktop, and what plain Windows does with an unsigned file.
 A managed work computer is used for no test.
 

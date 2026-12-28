@@ -16,8 +16,9 @@ It is written in Rust and calls no model itself.
 - Tests: `cargo nextest run --workspace`.
 - Quick check: `scripts/quick-check.sh`.
 - TLA+ models of the design (needs Java; about ten minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
-- Before every merge, run `scripts/mac-check.sh <head commit>` on the owner's Mac and post the status it prints; GitHub runs its macOS job only on `main`.
-- Built on a computer that is not a Mac: ask the first mate for a Mac run before merge.
+- Before a merge, run `scripts/mac-check.sh <head commit>` on the owner's Mac and post the status it prints; GitHub requires it, and runs its macOS job only on `main`.
+  A change that touches only files listed in `scripts/linux-only-change.sh` needs no Mac or Windows run: the gate skips them and posts that status itself.
+- Built on a computer that is not a Mac: ask the first mate for that Mac run.
 - On a Windows test computer, run the tests in a Git clone, not a copied folder: one test asks Git about this repository.
   A `follow` test that fails with "its fetch did not finish in time" there means the computer was too busy for Roj's five-second refresh limit; run it again when the computer is quieter.
 - Packages for crates.io, on a commit: `scripts/package-check.sh` (needs `jq` and the network).
