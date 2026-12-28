@@ -12,13 +12,52 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Picks the systems for the two jobs below: Linux alone for a pull request that touches only
+  # files on the list in scripts/linux-only-change.sh, else Linux and Windows.
+  systems:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    outputs:
+      systems: ${{ steps.pick.outputs.systems }}
+    steps:
+      # On a pull request this is its merge into the base branch, so HEAD^1 is the base.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # The base's copy of the list judges the change, so a pull request cannot add its own files.
+      # A status stays on its commit whatever branch that is later merged into, so only a pull
+      # request into the default branch gets one. A fork's token cannot post it.
+      # The Mac check is a status posted here and not a job of that name: GitHub counts a skipped
+      # job as passed, which would let every other change through.
+      - id: pick
+        env:
+          MAY_SKIP: ${{ github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          systems='["ubuntu-latest","windows-latest"]'
+          list=$RUNNER_TEMP/linux-only-change.sh
+          if [ "$MAY_SKIP" = true ] &&
+            git show HEAD^1:scripts/linux-only-change.sh > "$list" &&
+            bash "$list" HEAD^1 HEAD; then
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent -f state=success \
+              -f context='test and install command (own Mac)' \
+              -f description='Not needed: no changed file is read by a Mac test'
+            systems='["ubuntu-latest"]'
+          fi
+          echo "systems=$systems" >> "$GITHUB_OUTPUT"
+
   test:
     name: test (${{ matrix.os }})
+    needs: systems
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.systems.outputs.systems) }}
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain from rust-toolchain.toml
@@ -84,11 +123,12 @@ jobs:
 
   install:
     name: install command (${{ matrix.os }}, ${{ matrix.os == 'windows-latest' && 'Git Bash' || 'bash' }})
+    needs: systems
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.systems.outputs.systems) }}
     defaults:
       run:
         shell: bash
