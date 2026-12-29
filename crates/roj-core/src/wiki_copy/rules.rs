@@ -736,7 +736,7 @@ fn a_page_restricted_before_its_last_answer_is_not_copied_or_kept() {
             shut_from,
             ..three_pages(shape, version, textless)
         };
-        for textless in ["", "1", "2", "3"] {
+        for textless in ["none", "1", "2", "3"] {
             let last = tmp.path().join(format!("{shape:?} {textless}"));
             copied(&wiki(1, "", usize::MAX), None, &last).unwrap();
             let held = held_at(&last);
