@@ -15,8 +15,22 @@ const SKILL: &str = include_str!("../embedded/skills/roj/SKILL.md");
 const KNOWN_FIX: &str = include_str!("../embedded/skills/roj/known-fix.md");
 const WIKI: &str = include_str!("../embedded/skills/roj/wiki.md");
 const WIKI_LINES: &str = include_str!("../embedded/skills/roj/wiki-lines.md");
+const WIKI_COMMAND: &str = include_str!("../embedded/skills/roj-wiki/SKILL.md");
+const WIKI_AGENT: &str = include_str!("../embedded/agents/roj-wiki.md");
 const CREW: &str = include_str!("../embedded/agents/roj-crew.md");
 const CALL_ROJ: &str = include_str!("../embedded/call-roj.md");
+/// Copilot runs the first of these models that the person's plan has, and the model of the chat
+/// when it has neither, with no warning. Each is there twice: Copilot's command line knows the id,
+/// and the chat of VS Code only the name it shows. `execute` is its name for the terminal.
+const COPILOT_WIKI_HEAD: &str = "\
+---
+name: roj-wiki
+description: Answers one question from the user's own wiki with `roj wiki`. Use only when the roj skill hands over a wiki question.
+model: ['claude-haiku-5.5', 'Claude Haiku 5.5', 'gpt-6-luna', 'GPT-6 Luna']
+reasoning-effort: low
+tools: ['execute']
+---
+";
 const PATH_LINE: &str = "<!-- roj-path -->";
 /// Present in every file `roj setup` writes, so a later run knows the file is its own to
 /// replace and never replaces one it did not write.
@@ -35,6 +49,9 @@ pub(crate) enum Via {
         skill_dir: &'static str,
         /// The crew agent file, for a host that has a file for one.
         crew_file: Option<&'static str>,
+        /// The small-model wiki helper, and the command that asks it directly, for a host that
+        /// has files for them.
+        wiki_files: &'static [(WikiFile, &'static str)],
     },
     /// A JSON config file, below the home folder, with an `mcpServers` object.
     Mcp { config: &'static [&'static str] },
@@ -60,6 +77,13 @@ enum StartLine {
     Project(&'static str),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WikiFile {
+    ClaudeAgent,
+    ClaudeCommand,
+    CopilotAgent,
+}
+
 /// The folder the shared `agents` layout reads; every host that is not Claude reads it.
 const SHARED_SKILLS: &str = ".agents/skills";
 
@@ -71,6 +95,10 @@ pub(crate) const HOSTS: [Host; 6] = [
         via: Via::Folder {
             skill_dir: ".claude/skills",
             crew_file: Some(".claude/agents/roj-crew.md"),
+            wiki_files: &[
+                (WikiFile::ClaudeAgent, ".claude/agents/roj-wiki.md"),
+                (WikiFile::ClaudeCommand, ".claude/skills/roj-wiki/SKILL.md"),
+            ],
         },
         start_line: Some(StartLine::Home(".claude/CLAUDE.md")),
     },
@@ -92,6 +120,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         via: Via::Folder {
             skill_dir: SHARED_SKILLS,
             crew_file: None,
+            wiki_files: &[(WikiFile::CopilotAgent, ".copilot/agents/roj-wiki.agent.md")],
         },
         start_line: Some(StartLine::Project(".github/copilot-instructions.md")),
     },
@@ -106,6 +135,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         via: Via::Folder {
             skill_dir: SHARED_SKILLS,
             crew_file: None,
+            wiki_files: &[],
         },
         start_line: Some(StartLine::Project(".github/copilot-instructions.md")),
     },
@@ -116,6 +146,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         via: Via::Folder {
             skill_dir: SHARED_SKILLS,
             crew_file: None,
+            wiki_files: &[],
         },
         start_line: Some(StartLine::Project("AGENTS.md")),
     },
@@ -209,6 +240,17 @@ impl Host {
         }
     }
 
+    /// The wiki helper's files of this host, each with its text.
+    pub(crate) fn wiki_files(&self, home: &Path, roj: &Path) -> Vec<(PathBuf, String)> {
+        let Via::Folder { wiki_files, .. } = self.via else {
+            return Vec::new();
+        };
+        wiki_files
+            .iter()
+            .map(|(kind, file)| (home.join(file), wiki_text(*kind, roj)))
+            .collect()
+    }
+
     /// The config file of an MCP host: the one on this machine, else the one this platform uses.
     pub(crate) fn mcp_config(&self, home: &Path) -> Option<PathBuf> {
         let Via::Mcp { config } = self.via else {
@@ -242,17 +284,32 @@ impl Host {
     }
 }
 
-/// The skill as written to a host: Roj's full path goes in, because an agent's terminal can
-/// be a shell that does not find `roj` on its path.
 pub(crate) fn skill_text(roj: &Path) -> String {
+    with_path(SKILL, roj)
+}
+
+/// Roj's full path goes into the text, because an agent's terminal can be a shell that does not
+/// find `roj` on its path.
+fn with_path(text: &str, roj: &Path) -> String {
     let line = format!(
         "Roj's program on this machine: `{}`. If your terminal does not find `roj`, run that path instead.",
         display(roj)
     );
-    let mut text = SKILL.replace(PATH_LINE, &line);
-    text.push_str(WRITTEN);
-    text.push('\n');
-    text
+    format!("{}{WRITTEN}\n", text.replace(PATH_LINE, &line))
+}
+
+fn wiki_text(kind: WikiFile, roj: &Path) -> String {
+    match kind {
+        WikiFile::ClaudeAgent => with_path(WIKI_AGENT, roj),
+        WikiFile::ClaudeCommand => with_path(WIKI_COMMAND, roj),
+        // One text of instructions for both apps, under each app's own settings.
+        WikiFile::CopilotAgent => {
+            let body = WIKI_AGENT
+                .split_once("\n---\n")
+                .map_or(WIKI_AGENT, |(_, body)| body);
+            with_path(&format!("{COPILOT_WIKI_HEAD}{body}"), roj)
+        }
+    }
 }
 
 /// The files in the same folder as the skill, each read only when the skill

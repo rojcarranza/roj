@@ -291,7 +291,7 @@ $ roj stats --unused
 3. A collection that cannot be fetched is left out with its reason, the rest of the run goes on, and the exit code is 1.
 4. A host file Roj did not write is kept, named as the problem, and the rest of the run goes on.
 5. It prints one summary that ends with what only the person can do: the Claude Duet steps, named once and pointing at docs/usage.md, a sync sign-in, and the way out of anything left.
-6. Running it again changes nothing that is right; after an update it refreshes the skill and crew files Roj wrote.
+6. Running it again changes nothing that is right; after an update it refreshes the skill, crew and wiki helper files Roj wrote.
 
 **Setup, step by step: `roj setup`.**
 
@@ -448,6 +448,21 @@ wiki: notes  pages: 136  found: 5
   notes:ops/login.md#3  changed 2026-12-14
     Login > Password reset
     The login answers 401 until the session cache is cleared.
+```
+
+**A question for the wiki.**
+A request that only asks what the wiki says takes a shorter way, on a small model ([ADR-0050](adr/0050-a-small-model-looks-up-the-wiki.md)):
+
+```mermaid
+flowchart TD
+    ask["You ask what your wiki says"] --> work{"Do you also ask for work?"}
+    work -- "yes" --> plan["roj route and a plan, as above"]
+    work -- "no" --> has{"Does the app have the roj-wiki agent?"}
+    has -- "yes" --> helper["The helper searches once and opens the page whole, on a small model"]
+    has -- "no" --> chat["The chat does the same: one search, one whole page"]
+    direct["/roj-wiki in Claude Code"] --> helper
+    helper --> answer["Title, link, last change and the facts asked for"]
+    chat --> answer
 ```
 
 **A copy of a Confluence space** ([usage](usage.md#a-copy-of-your-confluence-space), [ADR-0049](adr/0049-a-private-copy-of-a-space.md)) is such a folder too.

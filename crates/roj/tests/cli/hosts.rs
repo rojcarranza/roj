@@ -60,6 +60,98 @@ fn setup_writes_the_skill_to_both_hosts_and_the_crew_file_where_a_host_has_one()
     assert_eq!(out["start_line"], "off");
 }
 
+/// Source: ADR-0050, "roj setup writes the wiki helper where a host has a file for one": Claude Code
+/// and Copilot in VS Code each get it in their own words with the same instructions, also when
+/// another host already writes the shared skill folder.
+#[test]
+fn setup_writes_the_wiki_helper_for_claude_code_and_copilot() {
+    let h = Home::new();
+    let out = setup(
+        &h,
+        &["--hosts", "claude-code,copilot-jetbrains,copilot-vscode"],
+    );
+    let claude = read(&h, ".claude/agents/roj-wiki.md");
+    let copilot = read(&h, ".copilot/agents/roj-wiki.agent.md");
+    let command = read(&h, ".claude/skills/roj-wiki/SKILL.md");
+    let split = |text: &str| {
+        let (head, body) = text
+            .strip_prefix("---\n")
+            .and_then(|t| t.split_once("\n---\n"))
+            .unwrap();
+        let head: Vec<String> = head.lines().map(str::to_string).collect();
+        (head, body.to_string())
+    };
+    let (claude_head, claude_body) = split(&claude);
+    let (copilot_head, copilot_body) = split(&copilot);
+    let (command_head, command_body) = split(&command);
+    assert_eq!(claude_body, copilot_body, "both get the same instructions");
+    assert!(claude_body.contains("Roj's program on this machine: `"));
+    assert!(!claude_body.contains("<!-- roj-path -->"));
+    for (head, line) in [
+        (&claude_head, "model: haiku"),
+        (&claude_head, "effort: low"),
+        (&claude_head, "tools: Bash"),
+        (
+            &copilot_head,
+            "model: ['claude-haiku-5.5', 'Claude Haiku 5.5', 'gpt-6-luna', 'GPT-6 Luna']",
+        ),
+        (&copilot_head, "reasoning-effort: low"),
+        (&copilot_head, "tools: ['execute']"),
+        (&command_head, "context: fork"),
+        (&command_head, "agent: roj-wiki"),
+        (&command_head, "disable-model-invocation: true"),
+    ] {
+        assert!(head.iter().any(|l| l == line), "{line} is not in {head:?}");
+    }
+    assert!(command_body.contains("$ARGUMENTS"));
+    // The skill hands a wiki question to an agent of this very name.
+    for head in [&claude_head, &copilot_head] {
+        assert!(head.iter().any(|l| l == "name: roj-wiki"));
+    }
+    assert!(read(&h, ".claude/skills/roj/SKILL.md").contains("`roj-wiki` agent"));
+
+    let names = |n: usize| -> Vec<String> {
+        out["hosts"][n]["wiki_files"]
+            .as_array()
+            .map(|files| {
+                files
+                    .iter()
+                    .map(|f| f.as_str().unwrap().rsplit('/').next().unwrap().to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(names(0), ["roj-wiki.md", "SKILL.md"]);
+    assert_eq!(names(1), Vec::<String>::new());
+    assert_eq!(names(2), ["roj-wiki.agent.md"]);
+    assert_eq!(out["hosts"][2]["shared_with"], "copilot-jetbrains");
+}
+
+/// Source: ADV-2, "never replaces a file it did not write", for the wiki helper's files: setup
+/// stops before it writes anything.
+#[test]
+fn a_wiki_helper_roj_did_not_write_stops_setup_with_nothing_changed() {
+    for theirs in [
+        ".claude/agents/roj-wiki.md",
+        ".claude/skills/roj-wiki/SKILL.md",
+        ".copilot/agents/roj-wiki.agent.md",
+    ] {
+        let h = Home::new();
+        write(h.dir.path(), theirs, "my own helper\n");
+        let before = snapshot(h.dir.path());
+        let (code, err) = fails(
+            h.roj()
+                .args(["setup", "--hosts", "claude-code,copilot-vscode"]),
+        );
+        assert_eq!((code, &err["error"]["kind"]), (3, &"refused".into()));
+        assert!(
+            err["error"]["message"].as_str().unwrap().contains(theirs),
+            "{err}"
+        );
+        assert_unchanged(&before, &snapshot(h.dir.path()));
+    }
+}
+
 /// Source: tech spec, `roj setup`: "Re-running changes nothing."
 #[test]
 fn running_setup_again_changes_nothing() {
@@ -668,7 +760,9 @@ fn every_file_setup_writes_as_it_is_stays_lf_on_every_checkout() {
         "crates/roj-core/embedded/skills/roj/known-fix.md",
         "crates/roj-core/embedded/skills/roj/wiki.md",
         "crates/roj-core/embedded/skills/roj/wiki-lines.md",
+        "crates/roj-core/embedded/skills/roj-wiki/SKILL.md",
         "crates/roj-core/embedded/agents/roj-crew.md",
+        "crates/roj-core/embedded/agents/roj-wiki.md",
         "crates/roj-core/embedded/call-roj.md",
         "plugins/call-roj/skills/call-roj/SKILL.md",
     ] {

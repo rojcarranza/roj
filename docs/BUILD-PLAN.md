@@ -16,8 +16,8 @@ The pieces of the build itself are in [PRD.md, section 7](PRD.md#7-delivery-piec
 | [ ] | 4 | Prove R4 | 1 | R4 | `sh scripts/proofs.sh R4` | independent | the check passes |
 | [x] | 5 | Prove R5 | 1 | R5 | `sh scripts/proofs.sh R5` | independent | the check passes |
 | [ ] | 6 | Prove R6 | 1 | R6 | `sh scripts/proofs.sh R6` | independent | the check passes |
-| [ ] | 7 | Prove R7 | 1 | R7 | `sh scripts/proofs.sh R7` | independent | the check passes |
-| [ ] | 8 | Prove R8 | 1 | R8 | `sh scripts/proofs.sh R8` | independent | the check passes |
+| [x] | 7 | Prove R7 | 1 | R7 | `sh scripts/proofs.sh R7` | independent | the check passes |
+| [x] | 8 | Prove R8 | 1 | R8 | `sh scripts/proofs.sh R8` | independent | the check passes |
 | [ ] | 9 | Prove R9 | 1 | R9 | `sh scripts/proofs.sh R9` | independent | the check passes |
 | [ ] | 10 | Prove R10 | 1 | R10 | `sh scripts/proofs.sh R10` | independent | the check passes |
 | [x] | 11 | Prove R11 | 1 | R11 | `sh scripts/proofs.sh R11` | independent | the check passes |

@@ -375,11 +375,15 @@ fn setup_lists_each_agent_and_the_steps_left_for_the_person() {
 
   ✓  claude-code  written  {}
       crew file: {}
+      wiki helper: {}
+      wiki helper: {}
 
 profile default · memory local · {}
 ",
             shown(&h, ".claude/skills/roj/SKILL.md"),
             shown(&h, ".claude/agents/roj-crew.md"),
+            shown(&h, ".claude/agents/roj-wiki.md"),
+            shown(&h, ".claude/skills/roj-wiki/SKILL.md"),
             shown(&h, "roj-home/config/roj.toml"),
         )
     );

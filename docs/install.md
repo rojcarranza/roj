@@ -14,7 +14,7 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/release
 It needs `curl` and Git.
 The line does three things in order: it installs Roj, puts `~/.local/bin` on the `PATH` of the shell you pasted it in, and runs `roj init`.
 The installer has no step to run after it, so the line runs `roj init` itself; a program cannot change the `PATH` of the shell that started it, so the line's own `export` does that.
-`roj init` registers the starter pack and Roj's own collection, writes the `/roj` skill and crew file for the hosts found, runs `roj doctor` and prints one summary that ends with what only you can do.
+`roj init` registers the starter pack and Roj's own collection, writes the `/roj` skill, the crew file and the wiki helper for the hosts found, runs `roj doctor` and prints one summary that ends with what only you can do.
 
 It shows the trust summaries of `superpowers`, `anthropic` and `kun` and asks once for all three.
 To answer yes ahead of time, end the line with `roj init --yes`.
@@ -104,7 +104,7 @@ Open an issue if you need Roj on the Windows side of a managed computer.
 
 ## First steps after installing
 
-`roj init` is all of it, and it is safe to run again: it changes nothing that is already right and, after an update, refreshes the `/roj` skill and crew file Roj wrote.
+`roj init` is all of it, and it is safe to run again: it changes nothing that is already right and, after an update, refreshes the `/roj` skill, crew file and wiki helper Roj wrote.
 It never replaces a file Roj did not write.
 Its steps are also commands of their own:
 
@@ -139,7 +139,7 @@ Delete the old skill folder and the start rule yourself once `roj doctor` is cle
 
 Delete the program (`~/.local/bin/roj`, or `cargo uninstall roj` for a copy cargo built) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).
 
-`roj init` also wrote files that point at the program you are deleting: the `roj` skill and the `roj-crew` agent file in the agent folders it found (`~/.claude/skills/roj`, `~/.claude/agents/roj-crew.md`, `~/.agents/skills/roj`), the `roj` entry in Claude Desktop's `claude_desktop_config.json` and, if you used `--start-line`, the sentence between the `roj:start-line` markers in your instruction files.
+`roj init` also wrote files that point at the program you are deleting: the `roj` skill, the `/roj-wiki` command and the `roj-crew` and `roj-wiki` agent files in the agent folders it found (`~/.claude/skills/roj`, `~/.claude/skills/roj-wiki`, `~/.claude/agents/roj-crew.md`, `~/.claude/agents/roj-wiki.md`, `~/.copilot/agents/roj-wiki.agent.md`, `~/.agents/skills/roj`), the `roj` entry in Claude Desktop's `claude_desktop_config.json` and, if you used `--start-line`, the sentence between the `roj:start-line` markers in your instruction files.
 Delete each by hand; `roj setup --remove-start-line` takes out the sentence.
 
 If you ever installed with the one command, also after switching to cargo, remove the line the installer added to your start-up files, or every new shell prints "No such file or directory" for `env.sh`.

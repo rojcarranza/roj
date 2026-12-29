@@ -135,6 +135,13 @@ fn a_long_page_gives_the_section_that_fits_with_its_command_whole() {
     let page = format!("{}#{}", read["page"].as_str().unwrap(), next["section"]);
     let other = run(&h, &dir, &["wiki", "read", &page]);
     assert!(other["text"].as_str().unwrap().contains("beeline"));
+
+    // Source: ADR-0050, "a page opened without a section number comes whole up to about 6,000 tokens".
+    let whole = run(&h, &dir, &["wiki", "read", read["page"].as_str().unwrap()]);
+    assert_eq!(whole["heading"], Value::Null);
+    assert_eq!(whole["others"], serde_json::json!([]));
+    let text = whole["text"].as_str().unwrap();
+    assert!(text.contains("STEP 1") && text.contains("beeline"));
 }
 
 /// Source: the approved plan, "a search first checks which files changed": what the person

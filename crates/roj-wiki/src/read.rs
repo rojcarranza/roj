@@ -1,9 +1,12 @@
-//! Opens one page for few tokens: a short page whole, else one section and the other headings.
+//! Opens one page for few tokens: whole up to a size, else one section and the other headings.
 
 use crate::cut::{Section, about, cut};
 
-/// A page up to this size is given whole, in tokens.
-const WHOLE: usize = 1000;
+/// A page up to this size is given whole when only the page is named, in tokens: its reader wants
+/// the page, and opening its sections one by one costs a call for each.
+const WHOLE: usize = 6000;
+/// A page up to this size is given whole even when one of its sections is named, in tokens.
+const WHOLE_FOR_SECTION: usize = 1000;
 /// The most of one section that is given, in tokens.
 const MOST: usize = 2000;
 /// The most headings listed beside a section, the nearest ones: a long page's whole list costs
@@ -41,10 +44,16 @@ pub struct Heading {
     pub heading: String,
 }
 
-/// Opens a page at a section, or at its first. None when the page has no such section.
+/// Opens a page at a section, or whole when none is named and it is not too long; a longer one
+/// opens at its first section. None when the page has no such section.
 pub fn read(page: &str, section: Option<usize>) -> Option<Reading> {
     let title = about(page).title;
-    if tokens(page) <= WHOLE {
+    let limit = if section.is_some() {
+        WHOLE_FOR_SECTION
+    } else {
+        WHOLE
+    };
+    if tokens(page) <= limit {
         return Some(Reading {
             title,
             heading: None,

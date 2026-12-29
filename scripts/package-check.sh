@@ -62,6 +62,6 @@ case "$said" in
 esac
 packaged route "fix the failing login test" --agent
 packaged setup --hosts claude-code --agent
-for file in skills/roj/SKILL.md agents/roj-crew.md; do
+for file in skills/roj/SKILL.md skills/roj-wiki/SKILL.md agents/roj-crew.md agents/roj-wiki.md; do
   [ -s "$scratch/home/.claude/$file" ] || fail "the packaged program did not write $file"
 done
