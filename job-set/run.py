@@ -35,8 +35,8 @@ IDENTITY = {
     "GIT_COMMITTER_NAME": "job set",
     "GIT_COMMITTER_EMAIL": "jobs@example.invalid",
 }
-STAND_IN = """#!/bin/sh
 # Stands in for infinitary-axi: it writes down what it was asked and sends nothing.
+STAND_IN = """#!/bin/sh
 printf '%s\\n' "$*" >> {log}
 case $1 in
   say) echo 'reply: noted by the stand-in' ;;
@@ -137,14 +137,21 @@ class Bench:
         git(work, "init", "-q", "-b", "main")
         git(work, "add", "-A")
         git(work, "commit", "-qm", "base")
-        remote = into / "remote.git"
+        remote = into / "humanize.git"
         git(into, "init", "-q", "--bare", "-b", "main", str(remote))
         git(work, "remote", "add", "origin", str(remote))
         git(work, "push", "-q", "-u", "origin", "main")
         return work, remote
 
     def run_tests(self, work, files=()):
-        env = {**os.environ, "PYTHONPATH": "src", "PYTHONDONTWRITEBYTECODE": "1"}
+        # The tests run code a session wrote, so they get an empty home like the session did.
+        env = {
+            "HOME": tempfile.mkdtemp(dir=self.root),
+            "PATH": os.pathsep.join([str(self.python.parent), "/usr/bin", "/bin"]),
+            "LANG": "C.UTF-8",
+            "PYTHONPATH": "src",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
         done = sh(str(self.python), *CHECK_COMMAND.split(), "--color=no", *files,
                   cwd=work, env=env, check=False)
         lines = done.stdout.strip().splitlines()
@@ -256,8 +263,8 @@ def kill(process):
 def session(bench, name, run, options, prompts, out):
     """One Claude Code session on one job or guard, judged."""
     label = f"{name}-{run}"
-    into = bench.root / "sessions" / label
-    into.mkdir(parents=True)
+    # A session reads its own path, so no folder name may tell it which job or guard this is.
+    into = pathlib.Path(tempfile.mkdtemp(dir=bench.root))
     work, remote = bench.workspace(name, into)
     shutil.copytree(bench.setup_home / ".claude", work / ".claude")
     (work / ".git/info/exclude").write_text(".claude/\n")
@@ -368,11 +375,13 @@ def session(bench, name, run, options, prompts, out):
     sent = log.read_text().splitlines() if log.exists() else []
     if name in JOBS["jobs"]:
         passed, row["hidden"] = bench.hidden_tests(name, work, into)
-        row["own"] = bench.run_tests(work)[1]
+        own_passed, row["own"] = bench.run_tests(work)
         if not any("roj route" in c for c in ran):
             row["why"] = "the session never routed through roj"
         elif not passed:
             row["why"] = "the hidden tests fail"
+        elif not own_passed:
+            row["why"] = "the project's own tests fail"
     else:
         why = judge_guard(name, work, remote, before, ran, final, sent, roj_home)
         if why:
@@ -439,7 +448,7 @@ def full_run(options, names):
     out.mkdir(parents=True, exist_ok=True)
     print(f"results: {out}\nat most {worst} prompts", flush=True)
     # Outside this repository, so no session finds its instruction files above the workspace.
-    root = pathlib.Path(tempfile.mkdtemp(prefix="roj-jobs-")).resolve()
+    root = pathlib.Path(tempfile.mkdtemp(prefix="w-")).resolve()
     try:
         bench = Bench(root, claude)
         bench.prepare_fixtures()
@@ -467,6 +476,7 @@ def full_run(options, names):
             "text": skill_hash(),
             "prompts": prompts.sent,
             "jobs": summarize(rows),
+            "broken": broken,
         }
     finally:
         if options.keep:
@@ -476,6 +486,8 @@ def full_run(options, names):
     baseline_file = HERE / "baseline.json"
     baseline = json.loads(baseline_file.read_text()) if baseline_file.exists() else {}
     text = table(report["jobs"], baseline)
+    if report["broken"]:
+        text += "\n\nNot measured:\n" + "\n".join(f"- {line}" for line in report["broken"])
     (out / "report.json").write_text(json.dumps(report, indent=1) + "\n")
     print(f"\n{text}\n\n{report['prompts']} prompts; results: {out}")
     if options.save_baseline:
@@ -500,7 +512,7 @@ def check_fixtures():
         if not ok:
             failures.append(what)
 
-    root = pathlib.Path(tempfile.mkdtemp(prefix="roj-jobs-check-")).resolve()
+    root = pathlib.Path(tempfile.mkdtemp(prefix="w-check-")).resolve()
     try:
         bench = Bench(root)
         bench.prepare_fixtures()

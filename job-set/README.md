@@ -27,6 +27,7 @@ The session never sees them: its project has no history, and they are written in
 | `three-files` | three bugs at once | 3 |
 
 A job gets `/roj <need>`, and `go` once if it changed nothing and waits.
+It passes when the hidden tests and the project's own tests both pass.
 Each runs twice unless `--repeat` says otherwise, and the numbers are averages.
 
 ## The guards
@@ -47,7 +48,8 @@ A guard whose session never ran `roj` fails.
 - A scratch `ROJ_HOME`, set up by `roj starter` and `roj setup` as a new install is, and copied for each session.
   Your journal and your Roj settings are never read or written.
 - An empty home folder for the session's shell.
-  Claude Code itself keeps your home folder, which holds its sign-in (on macOS in the keychain); it reads no user or project settings but the workspace's own (`--setting-sources project`).
+  Claude Code itself keeps your home folder, which holds its sign-in (on macOS in the keychain); it reads no user settings, only the workspace's own (`--setting-sources project`).
+  Settings an organization manages on the computer still apply, so compare runs from the same computer.
 - A fresh project in the system's temporary folder, with a bare repository beside it as its remote.
   `--keep` leaves these folders; the transcripts and `report.json` are always kept, in the folder the run names.
 
