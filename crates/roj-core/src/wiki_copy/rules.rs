@@ -2,7 +2,9 @@
 //! up to a bound: "no page with a read restriction, its own or from a page above, is in a
 //! finished copy", also "when the setting cannot be read"; "an update that did not see the whole
 //! list removes and publishes nothing"; "Roj replaces only a repository that is empty or carries
-//! its marker"; "every search line belongs to a page in the same copy".
+//! its marker"; "every search line belongs to a page in the same copy". And of issue 233: "a page
+//! that is already in the copy stays there" when the wiki cannot give its text, and "a failure that
+//! is not about one page still ends the update".
 //! Layer: unit, on the functions that decide, with a wiki that answers in the two shapes
 //! Confluence has; the end-to-end tests run the program once for each kind of case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -11,7 +13,7 @@ use super::choose::{Found, Place, Reading, open_places, refusal};
 use super::confluence::{Ask, Failure, find_space};
 use super::*;
 use serde_json::json;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 const SITE: &str = "https://wiki.example.com";
 const SPACE: &str = "OPS";
@@ -116,6 +118,8 @@ enum Shape {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
     Refused,
+    /// A 500, which only for one page's text is not the end.
+    Broke,
     /// A 403 as for one page this person may not view.
     NotShown,
     SignInPage,
@@ -137,6 +141,8 @@ struct Page {
     listed: bool,
     /// Whether this person may view it when it is asked for by itself.
     shown: bool,
+    /// Whether the wiki can give its text.
+    text: bool,
 }
 
 struct Wiki {
@@ -148,6 +154,10 @@ struct Wiki {
     part: usize,
     fault: Option<(usize, Fault)>,
     asked: Cell<usize>,
+    /// From this request on every page is restricted.
+    shut_from: usize,
+    /// What it last said of who may read each page.
+    said: RefCell<BTreeMap<String, Reading>>,
 }
 
 impl Wiki {
@@ -165,37 +175,60 @@ impl Wiki {
         self.pages.iter().find(|p| p.id == id)
     }
 
+    /// Who may read the page, for an answer that says so.
+    fn say(&self, page: &Page) -> Reading {
+        let shut = self.asked.get() > self.shut_from;
+        let reading = if shut {
+            Reading::Restricted
+        } else {
+            page.reading
+        };
+        self.said.borrow_mut().insert(page.id.clone(), reading);
+        reading
+    }
+
     /// The fields Data Center gave for a page of a public wiki, with this page's values.
-    fn content(&self, page: &Page) -> Value {
+    fn content(&self, page: &Page, fields: &[(&str, &str)]) -> Value {
         let nobody = json!({ "results": [], "size": 0 });
-        let user = match page.reading {
-            Reading::Open => nobody.clone(),
-            Reading::Restricted => json!({ "results": [{ "type": "known" }], "size": 1 }),
-            Reading::Unknown => Value::Null,
+        // It says so only when it is asked.
+        let asked = fields.iter().any(|(_, v)| v.contains("restrictions"));
+        let user = match asked.then(|| self.say(page)) {
+            Some(Reading::Open) => nobody.clone(),
+            Some(Reading::Restricted) => json!({ "results": [{ "type": "known" }], "size": 1 }),
+            Some(Reading::Unknown) | None => Value::Null,
         };
         let id = &page.id;
-        json!({
+        let mut v = json!({
             "id": id, "type": "page", "status": "current", "title": format!("Page {id}"),
             "space": { "key": SPACE },
             "version": { "number": self.version, "when": "2024-03-05T12:00:00.000Z" },
             "ancestors": self.above(page),
             "restrictions": { "read": { "restrictions": { "user": user, "group": nobody } } },
             "metadata": { "labels": { "results": [], "size": 0 } },
-            "body": { "storage": { "value": format!("<p>Text of {id}</p>") } },
             "_links": { "webui": format!("/pages/viewpage.action?pageId={id}") },
-        })
+        });
+        self.add_text(page, &mut v);
+        v
+    }
+
+    fn add_text(&self, page: &Page, v: &mut Value) {
+        if page.text {
+            let text = format!("<p>Text {} of {}</p>", self.version, page.id);
+            v["body"] = json!({ "storage": { "value": text } });
+        }
     }
 
     /// The fields Atlassian's published interface gives a page of its second version.
     fn second(&self, page: &Page) -> Value {
         let id = &page.id;
-        json!({
+        let mut v = json!({
             "id": id, "status": "current", "title": format!("Page {id}"), "spaceId": "77",
             "parentId": page.parent, "parentType": "page",
             "version": { "number": self.version, "createdAt": "2024-03-05T12:00:00.000Z" },
-            "body": { "storage": { "value": format!("<p>Text of {id}</p>") } },
             "_links": { "webui": format!("/spaces/{SPACE}/pages/{id}") },
-        })
+        });
+        self.add_text(page, &mut v);
+        v
     }
 
     fn part_of<'a>(&'a self, from: &str) -> (Vec<&'a Page>, Option<usize>) {
@@ -216,7 +249,11 @@ impl Wiki {
             let found = fields.iter().find(|(n, _)| *n == name);
             found.map_or("", |(_, v)| *v)
         };
-        let list = |items: Vec<Value>, next: Option<String>| {
+        let list = |mut items: Vec<Value>, next: Option<String>| {
+            // As Data Center does; that Cloud does the same is assumed.
+            if wants_text(fields) {
+                items.retain(|v| v.get("body").is_some());
+            }
             let size = items.len();
             let mut v = json!({ "results": items, "size": size, "_links": { "base": SITE } });
             if let Some(next) = next {
@@ -226,7 +263,10 @@ impl Wiki {
         };
         if path == "content/search" {
             let named = self.named(field("cql"));
-            return list(named.iter().map(|p| self.content(p)).collect(), None);
+            return list(
+                named.iter().map(|p| self.content(p, fields)).collect(),
+                None,
+            );
         }
         let second = path.strip_prefix("../../api/v2/");
         if let (Shape::Cloud, Some(path)) = (self.shape, second) {
@@ -256,7 +296,7 @@ impl Wiki {
                 .page(id)
                 .filter(|p| kind == if p.listed { "pages" } else { "folders" })?;
             if state {
-                return match page.reading {
+                return match self.say(page) {
                     Reading::Open => Some(json!({ "state": "OPEN" })),
                     Reading::Restricted => Some(json!({ "state": "VIEW_RESTRICTED" })),
                     Reading::Unknown => None,
@@ -274,23 +314,35 @@ impl Wiki {
             "content" => {
                 let (part, next) = self.part_of(field("start"));
                 let next = next.map(|n| format!("/rest/api/content?spaceKey=OPS&start={n}"));
-                list(part.into_iter().map(|p| self.content(p)).collect(), next)
+                list(
+                    part.into_iter().map(|p| self.content(p, fields)).collect(),
+                    next,
+                )
             }
             _ => self
                 .page(path.strip_prefix("content/")?)
-                .map(|p| self.content(p)),
+                .map(|p| self.content(p, fields)),
         }
     }
+}
+
+/// Whether a request asks for texts, in the words of either kind of Confluence.
+fn wants_text(fields: &[(&str, &str)]) -> bool {
+    fields.iter().any(|(name, value)| {
+        *name == "body-format" || (*name == "expand" && value.contains("body.storage"))
+    })
 }
 
 impl Ask for Wiki {
     fn get(&self, path: &str, fields: &[(&str, &str)]) -> std::result::Result<Value, Failure> {
         let n = self.asked.get();
         self.asked.set(n + 1);
+        let broke = || Failure::Broke(Error::new(Kind::Network, "status code 500"));
         let not_shown = || Failure::NotShown(Error::new(Kind::Network, "not for you"));
         let asked_alone = |p: &&Page| path.rsplit('/').next() == Some(p.id.as_str());
         let answer = match self.pages.iter().find(asked_alone) {
             Some(page) if !page.shown => Err(not_shown()),
+            Some(page) if !page.text && wants_text(fields) => Err(broke()),
             _ => self.answer(path, fields).ok_or(Failure::Missing),
         };
         let Some((_, fault)) = self.fault.filter(|(at, _)| *at == n) else {
@@ -298,6 +350,7 @@ impl Ask for Wiki {
         };
         match fault {
             Fault::Refused => Err(Failure::Other(Error::new(Kind::Network, "no sign-in"))),
+            Fault::Broke => Err(broke()),
             Fault::NotShown => Err(not_shown()),
             Fault::SignInPage => Err(Failure::NotConfluence),
             Fault::NotThere => Err(Failure::Missing),
@@ -345,10 +398,18 @@ fn line(page: &str, version: &str, word: &str) -> Line {
 /// Writes a copy of the wiki into `to` and gives the numbers of the pages in it, once every
 /// list in the copy names exactly the pages that are there.
 fn copied(wiki: &Wiki, base: Option<&Held>, to: &Path) -> Result<BTreeSet<String>> {
+    copied_with(wiki, base, to, &mut Outcome::default())
+}
+
+fn copied_with(
+    wiki: &Wiki,
+    base: Option<&Held>,
+    to: &Path,
+    outcome: &mut Outcome,
+) -> Result<BTreeSet<String>> {
     let space = find_space(wiki, SPACE)?;
     let lines = lines(1..=9);
-    let mut outcome = Outcome::default();
-    write_copy(wiki, &space, &source(), base, &lines, to, &mut outcome)?;
+    write_copy(wiki, &space, &source(), base, &lines, to, outcome)?;
     let files: BTreeSet<String> = std::fs::read_dir(to.join(SPACE))
         .unwrap()
         .map(|f| format!("{SPACE}/{}", f.unwrap().file_name().to_string_lossy()))
@@ -395,6 +456,7 @@ fn a_copy_holds_exactly_the_pages_nothing_restricts_and_their_lines() {
                             reading: reading[i],
                             listed: listed || i > 0,
                             shown: shown || i > 0,
+                            text: true,
                         })
                         .collect();
                     let places = pages
@@ -423,6 +485,8 @@ fn a_copy_holds_exactly_the_pages_nothing_restricts_and_their_lines() {
                         part: 2,
                         fault: None,
                         asked: Cell::new(0),
+                        shut_from: usize::MAX,
+                        said: RefCell::default(),
                     };
                     n += 1;
                     let got = copied(&wiki, None, &tmp.path().join(n.to_string())).unwrap();
@@ -434,7 +498,7 @@ fn a_copy_holds_exactly_the_pages_nothing_restricts_and_their_lines() {
     assert_eq!(n, 972);
 }
 
-/// Each request of an update goes wrong in turn, in each of six ways: in the first copy, when no
+/// Each request of an update goes wrong in turn, in each of seven ways: in the first copy, when no
 /// page changed since and when every page did. The wiki still has all five pages, so an update
 /// that ends well has them too, and any other leaves nothing to publish. What no update can
 /// notice is left out here: the first copy of a list that is cut short and does not say so, which
@@ -451,10 +515,12 @@ fn a_request_that_goes_wrong_never_makes_a_copy_with_fewer_pages() {
             reading: Reading::Open,
             listed: true,
             shown: true,
+            text: true,
         })
         .collect();
     let faults = [
         Fault::Refused,
+        Fault::Broke,
         Fault::NotShown,
         Fault::SignInPage,
         Fault::NotThere,
@@ -469,6 +535,8 @@ fn a_request_that_goes_wrong_never_makes_a_copy_with_fewer_pages() {
             part: 2,
             fault,
             asked: Cell::new(0),
+            shut_from: usize::MAX,
+            said: RefCell::default(),
         };
         let whole = tmp.path().join(format!("{shape:?}"));
         assert_eq!(copied(&wiki(1, None), None, &whole).unwrap().len(), 5);
@@ -504,6 +572,189 @@ fn a_request_that_goes_wrong_never_makes_a_copy_with_fewer_pages() {
                     Err(_) => assert!(!to.join(MARKER).exists(), "{case}"),
                 }
             }
+        }
+    }
+}
+
+/// Three pages, the second below the first, over every way in which the wiki could not give the text
+/// of some when the last copy was made, cannot give the text of some now, changed them all or none
+/// since, and restricts one or none now. The copy has a page as the wiki has it when it can give
+/// its text, and else as the last copy had it; it leaves out what is restricted and what neither
+/// has, and says so. When the wiki gives no text it is asked for, the update ends.
+#[test]
+fn a_page_whose_text_the_wiki_cannot_give_stays_in_the_copy_or_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ids = ["1", "2", "3"];
+    let has = |set: usize, i: usize| set & (1 << i) != 0;
+    let mut n = 0;
+    for shape in [Shape::DataCenter, Shape::Cloud] {
+        let wiki = |version, textless: usize, shut: usize| Wiki {
+            shape,
+            pages: (0..3)
+                .map(|i| Page {
+                    id: ids[i].into(),
+                    parent: (i == 1).then(|| "1".into()),
+                    reading: READINGS[usize::from(i == shut)],
+                    listed: true,
+                    shown: true,
+                    text: !has(textless, i),
+                })
+                .collect(),
+            version,
+            part: 2,
+            fault: None,
+            asked: Cell::new(0),
+            shut_from: usize::MAX,
+            said: RefCell::default(),
+        };
+        for lost_then in 0..8 {
+            let last = tmp.path().join(format!("{shape:?} {lost_then}"));
+            let mut outcome = Outcome::default();
+            let first = copied_with(&wiki(1, lost_then, 3), None, &last, &mut outcome);
+            if lost_then == 7 {
+                assert!(first.is_err() && !last.join(MARKER).exists(), "{shape:?}");
+                continue;
+            }
+            let want = (0..3)
+                .filter(|i| !has(lost_then, *i))
+                .map(|i| ids[i].into());
+            assert_eq!(first.unwrap(), want.collect(), "{shape:?} {lost_then}");
+            assert_eq!(outcome.unreadable.len(), 3 - outcome.read, "{lost_then}");
+            let held = held_at(&last);
+            for (lost, shut, version) in
+                (0..8).flat_map(|l| (0..4).flat_map(move |s| [(l, s, 1), (l, s, 2)]))
+            {
+                let case = format!(
+                    "{shape:?}, no text of {lost_then:03b} then and {lost:03b} now, {shut} shut, version {version}"
+                );
+                n += 1;
+                let to = tmp.path().join(n.to_string());
+                let mut outcome = Outcome::default();
+                let got = copied_with(&wiki(version, lost, shut), Some(&held), &to, &mut outcome);
+
+                let open = |i: usize| i != shut && !(i == 1 && shut == 0);
+                let had = |i: usize| !has(lost_then, i);
+                let same = |i: usize| had(i) && version == 1;
+                let failed = |i: usize| open(i) && !same(i) && has(lost, i);
+                if (0..3).any(failed) && (0..3).all(|i| !open(i) || has(lost, i)) {
+                    assert!(got.is_err() && !to.join(MARKER).exists(), "{case}");
+                    continue;
+                }
+                let want = (0..3).filter(|i| open(*i) && (had(*i) || !failed(*i)));
+                assert_eq!(
+                    got.unwrap(),
+                    want.map(|i| ids[i].into()).collect(),
+                    "{case}"
+                );
+                let names = |of: &dyn Fn(usize) -> bool| -> Vec<&str> {
+                    (0..3)
+                        .filter(|i| failed(*i) && of(*i))
+                        .map(|i| ids[i])
+                        .collect()
+                };
+                assert_eq!(outcome.kept, names(&had), "{case}");
+                let left_out = names(&|i| !had(i))
+                    .iter()
+                    .map(|id| format!("page {id}: the wiki answered 500 for its text"))
+                    .collect::<Vec<_>>();
+                assert_eq!(outcome.unreadable, left_out, "{case}");
+                for (file, page) in page_lines(&to, SPACE) {
+                    let i = ids.iter().position(|id| *id == page.id).unwrap();
+                    let at = if failed(i) { 1 } else { version };
+                    let text = std::fs::read_to_string(to.join(file)).unwrap();
+                    let said = format!("Text {at} of {}", page.id);
+                    assert!(text.contains(&said) && page.version == at, "{case}: {text}");
+                }
+            }
+        }
+    }
+    assert_eq!(n, 2 * 7 * 64);
+}
+
+/// Three pages, the second below the first, one of which may have no text the wiki can give.
+fn three_pages(shape: Shape, version: u64, textless: &str) -> Wiki {
+    Wiki {
+        shape,
+        pages: ["1", "2", "3"]
+            .map(|id| Page {
+                id: id.into(),
+                parent: (id == "2").then(|| "1".into()),
+                reading: Reading::Open,
+                listed: true,
+                shown: true,
+                text: id != textless,
+            })
+            .into(),
+        version,
+        part: 2,
+        fault: None,
+        asked: Cell::new(0),
+        shut_from: usize::MAX,
+        said: RefCell::default(),
+    }
+}
+
+/// The same update, in which the wiki also answers 500 for each request in turn: it ends, or its
+/// copy has every page the last one had.
+#[test]
+fn a_500_for_any_other_request_ends_the_update_or_loses_no_page() {
+    let tmp = tempfile::tempdir().unwrap();
+    for shape in [Shape::DataCenter, Shape::Cloud] {
+        let wiki = |version, textless: &str, fault| Wiki {
+            fault,
+            ..three_pages(shape, version, textless)
+        };
+        let last = tmp.path().join(format!("{shape:?}"));
+        copied(&wiki(1, "", None), None, &last).unwrap();
+        let held = held_at(&last);
+        let quiet = wiki(2, "1", None);
+        copied(&quiet, Some(&held), &last.join("quiet")).unwrap();
+        let mut ended = 0;
+        for at in 0..quiet.asked.get() {
+            let to = last.join(at.to_string());
+            let ill = wiki(2, "1", Some((at, Fault::Broke)));
+            if let Ok(got) = copied(&ill, Some(&held), &to) {
+                assert_eq!(got.len(), 3, "{shape:?} {at}");
+            } else {
+                ended += 1;
+                assert!(!to.join(MARKER).exists(), "{shape:?} {at}");
+            }
+        }
+        // Only the text of page 1 by itself and the first page asked for after it may fail.
+        assert_eq!(ended, quiet.asked.get() - 2, "{shape:?}");
+    }
+}
+
+/// Rule R13 for a page that is restricted while it is read: every page is restricted from each
+/// request of an update on, with a text the wiki can give or not. The copy has no page of which the
+/// wiki last said that it is.
+#[test]
+fn a_page_restricted_before_its_last_answer_is_not_copied_or_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    for shape in [Shape::DataCenter, Shape::Cloud] {
+        let wiki = |version, textless: &str, shut_from| Wiki {
+            shut_from,
+            ..three_pages(shape, version, textless)
+        };
+        for textless in ["", "1", "2", "3"] {
+            let last = tmp.path().join(format!("{shape:?} {textless}"));
+            copied(&wiki(1, "", usize::MAX), None, &last).unwrap();
+            let held = held_at(&last);
+            let mut sizes = BTreeSet::new();
+            for from in 0..20 {
+                let wiki = wiki(2, textless, from);
+                let got = copied(&wiki, Some(&held), &last.join(from.to_string()));
+                let got = got.unwrap_or_default();
+                let said = wiki.said.borrow();
+                for id in &got {
+                    assert_eq!(said[id], Reading::Open, "{shape:?} {textless} {from}: {id}");
+                }
+                sizes.insert(got.len());
+            }
+            assert!(
+                sizes.contains(&0) && sizes.contains(&3),
+                "{shape:?} {textless}: {sizes:?}"
+            );
         }
     }
 }

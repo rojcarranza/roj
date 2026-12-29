@@ -460,7 +460,7 @@ flowchart TD
     repo -- "yes" --> list["List every page: version, pages above, who may read it"]
     list -- "a request fails, or the list is not whole" --> stop
     list --> choose["Leave out restricted pages and all below them"]
-    choose --> read["Read the text of new and changed pages"]
+    choose --> read["Read the text of new and changed pages; one the wiki cannot give is left out, or stays as the last copy has it"]
     read --> scan["gitleaks checks every file; a page with a finding is left out"]
     scan -- "gitleaks is missing or cannot run" --> stop
     scan --> push["Replace the branch's one commit, if nobody else did meanwhile"]

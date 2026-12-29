@@ -46,11 +46,12 @@ fn main() {
 }
 
 /// Answers one request the way the tool printed Data Center's answers. The folder holds `list`
-/// (the numbers of the pages it lists), `<number>.json` a page, `hidden` (the numbers of the pages
-/// this person may not view), and `space.json`; `part` caps a list as a server may, `fault` has a
-/// line for each request that goes wrong, its number and what, `signed-out-from` the number of the
-/// first request after the sign-in ended, `meanwhile` is a command somebody runs before the list is
-/// read, a word a line, with `meanwhile-input`, and `log` keeps every request.
+/// (the numbers of the pages it lists), `<number>.json` a page, which has no `body` when the wiki
+/// cannot give its text, `hidden` (the numbers of the pages this person may not view), and
+/// `space.json`; `part` caps a list as a server may, `fault` has a line for each request that goes
+/// wrong, its number and what, `signed-out-from` the number of the first request after the sign-in
+/// ended, `meanwhile` is a command somebody runs before the list is read, a word a line, with
+/// `meanwhile-input`, and `log` keeps every request.
 fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
     if std::env::var("CONFLUENCE_READ_ONLY").as_deref() != Ok("true") {
@@ -79,6 +80,9 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
         .map(|(_, what)| what.trim().to_string());
     match fault.as_deref() {
         Some("stall") => stall(),
+        Some("broken") => return refused(500, "API_ERROR", BROKEN),
+        Some("unavailable") => return refused(503, "API_ERROR", UNAVAILABLE),
+        Some("unreachable") => return unreachable_wiki(),
         Some("signed-out") => return refused(401, "AUTH_FAILED", "null"),
         Some("not-allowed") => return refused(403, "AUTH_FAILED", NOT_ALLOWED),
         Some("not-valid") => return refused(403, "AUTH_FAILED", NOT_VALID),
@@ -102,6 +106,9 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     let hidden = read("hidden").unwrap_or_default();
     let hidden = |id: &str| hidden.lines().any(|h| h == id);
     let shown = |id: &str| read(&format!("{id}.json")).filter(|_| !hidden(id));
+    let wants_text = field("expand").is_some_and(|e| e.contains("body.storage"));
+    // A list or a search leaves such a page out and does not count it, as the wiki of issue 233 did.
+    let given = |page: &String| !wants_text || page.contains(r#""body":"#);
     let answer = match path {
         "content" => {
             let ids = read("list").unwrap();
@@ -110,7 +117,11 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
             let cap = read("part").and_then(|p| p.trim().parse().ok()).unwrap_or(50);
             let (start, limit) = (number("start"), number("limit").min(cap));
             let to = (start + limit).min(ids.len());
-            let mut pages: Vec<String> = ids[start.min(to)..to].iter().filter_map(|id| read(&format!("{id}.json"))).collect();
+            let mut pages: Vec<String> = ids[start.min(to)..to]
+                .iter()
+                .filter_map(|id| read(&format!("{id}.json")))
+                .filter(given)
+                .collect();
             let size = pages.len();
             if fault.as_deref() == Some("cut") {
                 pages.pop();
@@ -128,7 +139,7 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
         "content/search" => {
             let cql = field("cql").unwrap();
             let ids = cql.strip_prefix("id in (").and_then(|c| c.strip_suffix(')')).unwrap();
-            let pages: Vec<String> = ids.split(',').filter_map(shown).collect();
+            let pages: Vec<String> = ids.split(',').filter_map(shown).filter(given).collect();
             Some(format!(r#"{{"results":[{}],"size":{}}}"#, pages.join(","), pages.len()))
         }
         "space/MAVEN" => read("space.json"),
@@ -137,7 +148,11 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
             if id.is_some_and(hidden) {
                 return refused(403, "AUTH_FAILED", NOT_ALLOWED);
             }
-            id.and_then(shown)
+            let page = id.and_then(shown);
+            if page.as_ref().is_some_and(|page| !given(page)) {
+                return refused(500, "API_ERROR", BROKEN);
+            }
+            page
         }
     };
     match answer {
@@ -168,6 +183,20 @@ fn answer_signed_out(path: &str) {
 /// What Data Center says with a 403 for a page this person may not view, as issue 217 recorded it.
 const NOT_ALLOWED: &str = r#"{"statusCode":403,"data":{"authorized":false,"valid":true,"allowedInReadOnlyMode":true}}"#;
 const NOT_VALID: &str = r#"{"statusCode":403,"data":{"authorized":false,"valid":false,"allowedInReadOnlyMode":true}}"#;
+
+/// What Data Center says with a 500, for the text of page 13850 of a public wiki on 2026-12-29.
+const BROKEN: &str = r#"{"statusCode":500,"message":"Please contact your admin passing attached Log's referral number: ca113feb-a9e5-4420-a367-872ba5edaf8a","reason":"Internal Server Error"}"#;
+
+/// What confluence-cli 2.31.7 made of a server that answered 503 with a page of HTML.
+const UNAVAILABLE: &str = r#""<html><body><h1>503</h1></body></html>""#;
+
+/// What confluence-cli 2.31.7 said of a server that took no connection.
+fn unreachable_wiki() {
+    eprintln!(
+        r#"{{"error":"connect ECONNREFUSED 127.0.0.1:443","code":"NETWORK","status":null,"details":null}}"#
+    );
+    std::process::exit(1);
+}
 
 /// The tool passes on the wiki's own words as `details`.
 fn refused(status: u16, code: &str, details: &str) {

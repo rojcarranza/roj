@@ -504,8 +504,12 @@ pub struct WikiCopied {
     pub unknown: usize,
     /// The pages in which a secret was found: a title, or a number when the title may hold it.
     pub secrets: Vec<String>,
-    /// The numbers of the pages that could not be written, each with the reason.
+    /// The numbers of the pages the wiki could not give or that could not be written, each with
+    /// the reason.
     pub unreadable: Vec<String>,
+    /// The numbers of the pages that stay as they were, because the wiki could not give their new
+    /// text.
+    pub kept: Vec<String>,
 }
 
 impl WikiCopied {
@@ -516,6 +520,7 @@ impl WikiCopied {
             unknown: done.unknown,
             secrets: done.secrets,
             unreadable: done.unreadable,
+            kept: done.kept.iter().map(|id| format!("page {id}")).collect(),
         }
     }
 
@@ -535,6 +540,10 @@ impl WikiCopied {
         };
         lines.extend(titled("left out, it may hold a secret", &self.secrets));
         lines.extend(titled("left out", &self.unreadable));
+        lines.extend(titled(
+            "kept as it was, the wiki answered 500 for its new text",
+            &self.kept,
+        ));
         lines
     }
 }

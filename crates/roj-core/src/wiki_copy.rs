@@ -166,9 +166,12 @@ pub(crate) struct Outcome {
     /// The pages left out because a secret was found in them, each by its title, or by its number
     /// when the title may hold the secret.
     pub secrets: Vec<String>,
-    /// The pages that could not be written as Markdown, by number, with the reason. No scan has
-    /// seen their titles.
+    /// The pages left out because the wiki could not give their text or it could not be written as
+    /// Markdown, by number, with the reason. No scan has seen their titles.
     pub unreadable: Vec<String>,
+    /// The numbers of the pages the new copy has as the last one had them, because the wiki could
+    /// not give their new text.
+    pub kept: Vec<String>,
 }
 
 /// Runs the wiki's tool, once a request.
@@ -244,13 +247,18 @@ impl Ask for Tool<'_> {
                     },
                 )
             }
-            _ => {
+            status => {
                 let why = answer["error"]
                     .as_str()
                     .or_else(|| said.lines().map(str::trim).find(|l| !l.is_empty()))
                     .unwrap_or("it failed without a word");
                 let why: String = why.chars().take(200).collect();
-                Err(Failure::Other(self.failed(Kind::Network, &why)))
+                let failed = self.failed(Kind::Network, &why);
+                Err(if status == Some(500) {
+                    Failure::Broke(failed)
+                } else {
+                    Failure::Other(failed)
+                })
             }
         }
     }
@@ -526,12 +534,20 @@ fn write_copy(
         .map(|p| p.id.clone())
         .collect();
     let mut texts: BTreeMap<String, String> = BTreeMap::new();
+    let mut textless = BTreeSet::new();
     for text in space.texts(ask, &due, listing.pages.len())? {
         let id = text.page.id.clone();
         listing.pages.insert(id.clone(), text.page);
-        texts.insert(id, text.storage);
+        if let Some(storage) = text.storage {
+            texts.insert(id, storage);
+        } else {
+            textless.insert(id);
+        }
     }
-    for id in due.iter().filter(|id| !texts.contains_key(*id)) {
+    for id in due
+        .iter()
+        .filter(|id| !texts.contains_key(*id) && !textless.contains(*id))
+    {
         // It went away between the list and now, and what is below it is no longer known.
         listing.pages.remove(id);
     }
@@ -539,6 +555,15 @@ fn write_copy(
     outcome.read = texts.len();
     // Asked again, because the texts came with a newer answer on who may read each page.
     let open = open_places(&listing.places());
+    if !textless.is_empty() {
+        let unchanged = old.keys().filter(|id| !due.contains(*id));
+        let others: Vec<&String> = texts
+            .keys()
+            .chain(unchanged)
+            .filter(|id| open.contains(*id))
+            .collect();
+        space.still_gives_texts(ask, &others)?;
+    }
 
     let folder_name = pages_folder(&source.space);
     atomic_file::create_dir_all(new.join(&folder_name))?;
@@ -552,8 +577,13 @@ fn write_copy(
             }
             continue;
         }
-        let line = PageLine::new(&space.site, page);
-        let body = match (texts.get(&page.id), old.get(&page.id), base) {
+        let last = old.get(&page.id);
+        let line = match last {
+            // With its old version too, so the next update asks for its new text again.
+            Some((_, line)) if textless.contains(&page.id) => line.clone(),
+            _ => PageLine::new(&space.site, page),
+        };
+        let body = match (texts.get(&page.id), last, base) {
             (Some(storage), ..) => storage::markdown(storage),
             (None, Some((file, _)), Some(b)) => {
                 let text = atomic_file::read_to_string(b.folder.join(file))?;
@@ -561,7 +591,7 @@ fn write_copy(
                     .map(str::to_string)
                     .ok_or_else(|| "its file in the repository was changed by hand".into())
             }
-            _ => Err("its text was not read".into()),
+            _ => Err("the wiki answered 500 for its text".into()),
         };
         let text = body.map(|b| line.front() + &b).and_then(|t| {
             if t.len() > LARGEST {
@@ -573,6 +603,9 @@ fn write_copy(
         match text {
             Ok(text) => {
                 atomic_file::write(new.join(line.file(&folder_name)), text)?;
+                if textless.contains(&page.id) {
+                    outcome.kept.push(page.id.clone());
+                }
                 pages.insert(page.id.clone(), line);
             }
             Err(why) => outcome.unreadable.push(format!("page {}: {why}", line.id)),
@@ -769,6 +802,7 @@ fn without_secrets(
         for (id, title_is_clean) in named {
             if let Some(page) = files.pages.remove(&id) {
                 atomic_file::remove_file(new.join(page.file(&files.folder_name)))?;
+                outcome.kept.retain(|kept| *kept != id);
                 outcome.secrets.push(if title_is_clean {
                     page.title
                 } else {

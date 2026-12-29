@@ -30,6 +30,13 @@ Reading the wiki.
   `confluence-cli` waits without a limit, so Roj has to set one.
   Two copies of a public space of 1,714 pages ended on such a request; 1,059 later ones to that wiki were all answered, so what held those two up is not known.
   It may have been a lost connection, or a wiki that said "too many requests": `confluence-cli` then waits without a word, for as long as the wiki asks but at most a minute, and does so three times.
+- A page whose text the wiki cannot give is left out and named by its number, and the update goes on.
+  When the last copy has the page, the new one keeps it as it was, with its old version, so each update asks for its new text again.
+  Data Center leaves such a page out of a list and a search that ask for texts, without a word, and answers 500 when it is asked for by itself.
+  Of four public spaces two had such pages, 7 and 9 of them, and could not be copied at all.
+  A 500 counts as being about one page only when three things hold: the request was for that page's text by itself, the wiki still shows the page without its text, and it gives the text of one of up to five other pages when asked right after.
+  The second answer also says who may read the page now, so a page that was restricted meanwhile is not kept.
+  Any other 500 ends the update, which then changes nothing.
 
 What is left out.
 
@@ -85,6 +92,7 @@ The third rule accounts for the page of Maven and 3 of Hive's 6; they say things
 - Pushing each update as a new commit: keeps every deleted and restricted page in the history.
 - A clone that is pulled and committed to: the same history on each computer, and a second copy of everything.
 - A pause between requests, against a request that gets no answer: those 1,059 requests had none, up to five of them at a time, and the wiki never answered "too many requests". Three seconds each would add five minutes to a space of 1,700 pages.
+- Asking again for a text the wiki answered 500 for: the pages that were seen gave the same answer every time, and the next update asks again anyway.
 - Asking for changed pages by date: misses deletions and restrictions, which change no page's date.
 - Copying what is restricted for this person too: the repository's readers are other people than the page's.
 - `git-filter-repo` or a finished exporter: neither knows which page the wiki restricts.
@@ -98,9 +106,10 @@ The third rule accounts for the page of Maven and 3 of Hive's 6; they say things
 - A page that says "password is incorrect" or "token is required" is left out too, and the user sees its title.
 - In a search line, a password of letters alone after "is" is missed (ADR-0048).
 - A server can keep replaced commits until it cleans up; only the person can delete the repository.
+- A page that is kept without its new text is older than the day of the copy says; the version and the day of change that a search shows with it are its own.
 - The first copy of a list that is cut short and says it is whole cannot be told from a small space.
 - The repository's address answers "sign in first" for a missing repository as well; the push then fails and nothing is copied.
 - The requests for Cloud follow Atlassian's published interface and were checked against answers in its shape, not on a real site.
 
 What is left out is rule R13 of [ARCHITECTURE.md, chapter 16](../ARCHITECTURE.md#16-rules-to-prove), proved in Lean in `proofs/Rules/R13.lean` and compared with the program on the cases in `proofs/cases/R13.txt`.
-The rules are also checked on the code: `crates/roj-core/src/wiki_copy/rules.rs` (restrictions, requests that go wrong, whose repository, search lines), `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles) and `crates/roj/tests/cli/wiki_copy.rs` with `wiki_copy/restricted.rs`.
+The rules are also checked on the code: `crates/roj-core/src/wiki_copy/rules.rs` (restrictions, requests that go wrong, pages without a text, whose repository, search lines), `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles) and `crates/roj/tests/cli/wiki_copy.rs` with `wiki_copy/restricted.rs` and `wiki_copy/textless.rs`.

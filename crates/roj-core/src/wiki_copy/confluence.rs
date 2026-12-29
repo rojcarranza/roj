@@ -12,6 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 const WINDOW: usize = 50;
 /// With their text, some servers give at most this many.
 const TEXTS: usize = 25;
+/// How many pages are asked for before the wiki counts as one that gives no page's text. One is
+/// too few: that very page may have lost its text too, and it would be asked for in every update.
+const OTHERS: usize = 5;
 const SETTINGS: &str =
     "restrictions.read.restrictions.user,restrictions.read.restrictions.group,metadata.labels";
 /// From the tool's own `rest/api/` to Cloud's second interface.
@@ -26,6 +29,9 @@ pub(crate) enum Failure {
     NotShown(Error),
     /// It answered with something else than Confluence's own answers, such as a sign-in page.
     NotConfluence,
+    /// It answered 500, as it also does each time for one page whose text it cannot give. The
+    /// error is for every other request.
+    Broke(Error),
     Other(Error),
 }
 
@@ -51,7 +57,8 @@ pub(crate) struct Listed {
 /// A page with its text, as Confluence stores it.
 pub(crate) struct Text {
     pub page: Listed,
-    pub storage: String,
+    /// None when the wiki answers 500 for it and still shows the page without it.
+    pub storage: Option<String>,
 }
 
 pub(crate) struct Space {
@@ -79,7 +86,7 @@ fn fatal(failure: Failure) -> Error {
             "the wiki answered with something else than its own data, often a sign-in page",
         )
         .next("sign in to the wiki's tool again, then run it again"),
-        Failure::NotShown(e) | Failure::Other(e) => e,
+        Failure::NotShown(e) | Failure::Broke(e) | Failure::Other(e) => e,
     }
 }
 
@@ -97,6 +104,10 @@ fn if_shown(answer: std::result::Result<Value, Failure>) -> Result<Option<Value>
         Err(Failure::Missing | Failure::NotShown(_)) => Ok(None),
         Err(e) => Err(fatal(e)),
     }
+}
+
+fn storage(v: &Value) -> Option<&str> {
+    v.pointer("/body/storage/value").and_then(Value::as_str)
 }
 
 fn text_at<'a>(v: &'a Value, path: &str) -> &'a str {
@@ -231,12 +242,12 @@ fn server_page(v: &Value) -> Result<Listed> {
 
 /// A page of Data Center's with its text; none when the answer has no text.
 fn server_text(v: &Value) -> Result<Option<Text>> {
-    let Some(storage) = v.pointer("/body/storage/value").and_then(Value::as_str) else {
+    let Some(storage) = storage(v) else {
         return Ok(None);
     };
     Ok(Some(Text {
         page: server_page(v)?,
-        storage: storage.to_string(),
+        storage: Some(storage.to_string()),
     }))
 }
 
@@ -447,10 +458,6 @@ impl Space {
         page.map(|v| Ok(server_page(&v)?.place)).transpose()
     }
 
-    fn server_one(&self, ask: &dyn Ask, id: &str, more: &str) -> Result<Option<Value>> {
-        if_shown(self.server_answer(ask, id, more))
-    }
-
     /// A page of another space, or one that is no longer current, counts as missing.
     fn server_answer(
         &self,
@@ -471,12 +478,36 @@ impl Space {
     /// the list was not whole.
     pub(crate) fn still_there(&self, ask: &dyn Ask, id: &str) -> Result<bool> {
         let Some(space) = &self.cloud else {
-            return Ok(self.server_one(ask, id, "")?.is_some());
+            return Ok(if_shown(self.server_answer(ask, id, ""))?.is_some());
         };
         let v = if_shown(ask.get(&format!("{V2}pages/{id}"), &[]))?;
         Ok(v.is_some_and(|v| {
             v["status"] == "current" && number(&v["spaceId"]).is_ok_and(|s| s == *space)
         }))
+    }
+
+    /// Asked when the wiki could not give some page's text. A wiki that can give no text at all
+    /// answers just the same for each page, so it has to give one of `others`, as it did before.
+    pub(crate) fn still_gives_texts(&self, ask: &dyn Ask, others: &[&String]) -> Result<()> {
+        for id in others.iter().take(OTHERS) {
+            let answer = match &self.cloud {
+                None => ask.get(&format!("content/{id}"), &[("expand", "body.storage")]),
+                Some(_) => cloud_answer(ask, id),
+            };
+            match answer {
+                Err(Failure::Broke(_)) => {}
+                answer => {
+                    if if_shown(answer)?.is_some_and(|v| storage(&v).is_some()) {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        Err(Error::new(
+            Kind::Network,
+            "the wiki answers 500 for the text of every page asked for, so the fault is not in one page",
+        )
+        .next("run it again later; nothing was changed"))
     }
 
     /// Asked once every page is read. To a caller whose sign-in has ended, a wiki answers that
@@ -551,14 +582,26 @@ impl Space {
                 got.insert(text.page.id.clone(), text);
             }
         }
-        // The search is an index of its own, which may not know a new page yet.
+        // The search is an index of its own, which may not know a new page yet. A page whose text
+        // the wiki cannot give is missing from it too, and from the list, without a word.
         for id in ids {
-            if !got.contains_key(id)
-                && let Some(v) = self.server_one(ask, id, ",body.storage")?
-            {
-                let text = server_text(&v)?.ok_or_else(|| broken("a page without its text"))?;
-                got.insert(id.clone(), text);
+            if got.contains_key(id) {
+                continue;
             }
+            let mut answer = self.server_answer(ask, id, ",body.storage");
+            let textless = matches!(answer, Err(Failure::Broke(_)));
+            if textless {
+                answer = self.server_answer(ask, id, "");
+            }
+            let Some(v) = if_shown(answer)? else {
+                continue;
+            };
+            let storage = storage(&v).map(str::to_string);
+            if storage.is_none() && !textless {
+                return Err(broken("a page without its text"));
+            }
+            let page = server_page(&v)?;
+            got.insert(id.clone(), Text { page, storage });
         }
         Ok(got)
     }
@@ -600,8 +643,13 @@ fn list_cloud(ask: &dyn Ask, space: &str) -> Result<Listing> {
     })
 }
 
+fn cloud_answer(ask: &dyn Ask, id: &str) -> std::result::Result<Value, Failure> {
+    ask.get(&format!("{V2}pages/{id}"), &[("body-format", "storage")])
+}
+
 fn cloud_texts(ask: &dyn Ask, ids: &[String]) -> Result<BTreeMap<String, Text>> {
     let mut found = Vec::new();
+    let mut textless = BTreeSet::new();
     let named: Vec<String> = ids.iter().map(|id| format!("id={id}")).collect();
     let path = format!("{V2}pages?{}", named.join("&"));
     let limit = WINDOW.to_string();
@@ -614,8 +662,12 @@ fn cloud_texts(ask: &dyn Ask, ids: &[String]) -> Result<BTreeMap<String, Text>> 
             .iter()
             .any(|p| number(&p["id"]).is_ok_and(|n| n == *id))
         {
-            let one = ask.get(&format!("{V2}pages/{id}"), &[("body-format", "storage")]);
-            found.extend(if_shown(one)?);
+            let mut answer = cloud_answer(ask, id);
+            if let Err(Failure::Broke(_)) = answer {
+                textless.insert(id.clone());
+                answer = ask.get(&format!("{V2}pages/{id}"), &[]);
+            }
+            found.extend(if_shown(answer)?);
         }
     }
     let mut settings = cloud_settings(ask, ids)?;
@@ -625,11 +677,10 @@ fn cloud_texts(ask: &dyn Ask, ids: &[String]) -> Result<BTreeMap<String, Text>> 
         if v["status"] != "current" {
             continue;
         }
-        let storage = v
-            .pointer("/body/storage/value")
-            .and_then(Value::as_str)
-            .ok_or_else(|| broken("a page without its text"))?
-            .to_string();
+        let storage = storage(&v).map(str::to_string);
+        if storage.is_none() && !textless.contains(&page.id) {
+            return Err(broken("a page without its text"));
+        }
         if let Some((reading, labels)) = settings.remove(&page.id) {
             page.place.reading = reading;
             page.labels = labels;
