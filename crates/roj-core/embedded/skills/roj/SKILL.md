@@ -46,12 +46,12 @@ Read a file beside this one only when its line applies, in the same turn as `roj
 
 ## 2. Plan
 
-Pick the smallest mode that does the job well, and name the other in one line:
-- **Direct**: the job is small and stays in this project: at most two source files and their tests. One skill that fits (for a bug or a feature, the playbook's `tdd` skill), a one-line plan, no ledger; with `ask` = `always`, wait for a yes first, otherwise go. The project's checks still run, and the proof of a change to code is a test that failed before it and passes after it. A job that turns out larger is planned as a playbook from there.
-- **Playbook**: the job needs a design, touches several parts, or its cause is unclear after one look. The playbook's steps are the plan, with a ledger on disk, in this chat, in order.
-- **Crew**: a playbook step that will read or change many files gets its own subagent, and the plan says `subagent` beside it. A small step stays in this chat.
+Pick the smallest mode that does the job well:
+- **Direct**: a small job in this project, at most two source files and their tests, also when `roj route` names a playbook. One skill that fits (for a bug or a feature, the playbook's `tdd` skill) and no ledger. Say the plan in one line, such as `Direct: a/b on src/auth, nothing outside, checks: test`, and start in the same turn without asking; only `ask` = `always` waits for a yes. The proof of a code change is a test that failed before it and passes after it. A job that turns out larger becomes a playbook.
+- **Playbook**: it needs a design, touches several parts, or its cause is unclear after one look. Its steps are the plan, in order, in this chat, with a ledger on disk.
+- **Crew**: only a playbook step that will read or change many files gets its own subagent, and the plan says `subagent` beside it.
 
-Show the plan like this, then ask "Go, change a step, page, or stop?"
+Show a playbook or crew plan like this, then ask "Go, change a step, page, or stop?"
 
 ```text
 This is a bug. Plan:
