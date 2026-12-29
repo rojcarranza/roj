@@ -4,12 +4,14 @@
 # and the commands `roj doctor` prints as the way out are run in that home until the state is at rest.
 # Needs Git and jq.
 set -eu
-cargo build --quiet --locked -p roj >&2
-roj=${CARGO_TARGET_DIR:-target}/debug/roj
-case $roj in /*) ;; *) roj=$PWD/$roj ;; esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/r14.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 work=$(cd "$work" && pwd -P)
+# The program is this case's own copy, built from the shared cache: cases beside this one write other bytes to
+# target/debug/roj, and on a Mac each cargo call replaces that file while it may be running.
+shared=${CARGO_BUILD_BUILD_DIR:-${CARGO_TARGET_DIR:-$PWD/target}}
+CARGO_BUILD_BUILD_DIR=$shared CARGO_TARGET_DIR=$work/build cargo build --quiet --locked -p roj >&2
+roj=$work/build/debug/roj
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ROJ_FORMAT=json HOME="$work/home" ROJ_HOME="$work/one"
 mkdir -p "$HOME"; cd "$HOME"
 

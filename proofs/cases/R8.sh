@@ -1,6 +1,7 @@
 #!/bin/sh
 # Replays the order R8.broken.cfg prints on the shipped code: a person's file made between setup's look and its write.
 # The other tests hold a person's file that is there before, their linked files, and their own notes.
+[ -n "${ROJ_CASES_ALONE:-}" ] || exec perl proofs/cases/alone.pl sh "$0" "$@" # alone.pl says why
 cargo test --quiet --locked -p roj-core --lib -- --exact \
   commands::setup::tests::a_file_a_person_makes_after_the_plan_is_kept \
   commands::setup::tests::an_edit_made_after_the_plan_survives_the_start_line_write \

@@ -2,10 +2,13 @@
 # Gives each case of R12.txt to the shipped program and prints what cases/R12.lean prints.
 # Needs jq, and echo as a program: it stands in for the wiki tool and prints the page it is given.
 set -eu
-cargo build --quiet --locked -p roj --bin roj
-roj=${CARGO_TARGET_DIR:-$PWD/target}/debug/roj
 work=$(mktemp -d "${TMPDIR:-/tmp}/r12.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+# The program is this case's own copy, built from the shared cache: cases beside this one write other bytes to
+# target/debug/roj, and on a Mac each cargo call replaces that file while it may be running.
+shared=${CARGO_BUILD_BUILD_DIR:-${CARGO_TARGET_DIR:-$PWD/target}}
+CARGO_BUILD_BUILD_DIR=$shared CARGO_TARGET_DIR=$work/build cargo build --quiet --locked -p roj --bin roj
+roj=$work/build/debug/roj
 unset ROJ_PROFILE XDG_CONFIG_HOME INFINITARY_AXI_KEY
 export HOME="$work" ROJ_FORMAT=json GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 need="the payroll export fails"
