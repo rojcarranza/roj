@@ -5,7 +5,7 @@ machine find:maple end:miss:stone
 machine find:maple read:maple
 machine find:maple search:stone
 machine find:maple route:river
-machine find:maple load
+machine find:maple load:river
 machine find:maple done:hit:fine
 machine find:maple done:-:later
 machine find:maple sync
@@ -16,7 +16,7 @@ machine find:river end:miss:stone
 machine find:river read:maple
 machine find:river search:stone
 machine find:river route:river
-machine find:river load
+machine find:river load:stone
 machine find:river done:hit:fine
 machine find:river done:-:later
 machine find:river sync
@@ -27,7 +27,7 @@ machine end:hit:river end:miss:stone
 machine end:hit:river read:maple
 machine end:hit:river search:stone
 machine end:hit:river route:river
-machine end:hit:river load
+machine end:hit:river load:maple
 machine end:hit:river done:hit:fine
 machine end:hit:river done:-:later
 machine end:hit:river sync
@@ -38,7 +38,7 @@ machine end:miss:stone end:miss:stone
 machine end:miss:stone read:maple
 machine end:miss:stone search:stone
 machine end:miss:stone route:river
-machine end:miss:stone load
+machine end:miss:stone load:river
 machine end:miss:stone done:hit:fine
 machine end:miss:stone done:-:later
 machine end:miss:stone sync
@@ -49,7 +49,7 @@ machine read:maple end:miss:stone
 machine read:maple read:maple
 machine read:maple search:stone
 machine read:maple route:river
-machine read:maple load
+machine read:maple load:stone
 machine read:maple done:hit:fine
 machine read:maple done:-:later
 machine read:maple sync
@@ -60,7 +60,7 @@ machine search:stone end:miss:stone
 machine search:stone read:maple
 machine search:stone search:stone
 machine search:stone route:river
-machine search:stone load
+machine search:stone load:maple
 machine search:stone done:hit:fine
 machine search:stone done:-:later
 machine search:stone sync
@@ -71,21 +71,21 @@ machine route:river end:miss:stone
 machine route:river read:maple
 machine route:river search:stone
 machine route:river route:river
-machine route:river load
+machine route:river load:river
 machine route:river done:hit:fine
 machine route:river done:-:later
 machine route:river sync
-machine load find:maple
-machine load find:river
-machine load end:hit:river
-machine load end:miss:stone
-machine load read:maple
-machine load search:stone
-machine load route:river
-machine load load
-machine load done:hit:fine
-machine load done:-:later
-machine load sync
+machine load:stone find:maple
+machine load:maple find:river
+machine load:river end:hit:river
+machine load:stone end:miss:stone
+machine load:maple read:maple
+machine load:river search:stone
+machine load:stone route:river
+machine load:maple load:river
+machine load:stone done:hit:fine
+machine load:maple done:-:later
+machine load:river sync
 machine done:hit:fine find:maple
 machine done:hit:fine find:river
 machine done:hit:fine end:hit:river
@@ -93,7 +93,7 @@ machine done:hit:fine end:miss:stone
 machine done:hit:fine read:maple
 machine done:hit:fine search:stone
 machine done:hit:fine route:river
-machine done:hit:fine load
+machine done:hit:fine load:stone
 machine done:hit:fine done:hit:fine
 machine done:hit:fine done:-:later
 machine done:hit:fine sync
@@ -104,7 +104,7 @@ machine done:-:later end:miss:stone
 machine done:-:later read:maple
 machine done:-:later search:stone
 machine done:-:later route:river
-machine done:-:later load
+machine done:-:later load:maple
 machine done:-:later done:hit:fine
 machine done:-:later done:-:later
 machine done:-:later sync
@@ -115,13 +115,13 @@ machine sync end:miss:stone
 machine sync read:maple
 machine sync search:stone
 machine sync route:river
-machine sync load
+machine sync load:river
 machine sync done:hit:fine
 machine sync done:-:later
 machine sync sync
-machine find:maple find:river end:hit:river load done:miss:fine sync
-machine load find:stone read:river done:hit:fine end:hit:maple find:maple sync
-machine find:maple end:miss:stone end:miss:river sync read:maple load done:-:fine done:hit:later
+machine find:maple find:river end:hit:river load:stone done:miss:fine sync
+machine load:maple find:stone read:river done:hit:fine end:hit:maple find:maple sync
+machine find:maple end:miss:stone end:miss:river sync read:maple load:river done:-:fine done:hit:later
 sync find:maple find:maple
 sync find:maple find:river
 sync find:maple end:hit:river
@@ -129,7 +129,7 @@ sync find:maple end:miss:stone
 sync find:maple read:maple
 sync find:maple search:stone
 sync find:maple route:river
-sync find:maple load
+sync find:maple load:stone
 sync find:maple done:hit:fine
 sync find:maple done:-:later
 sync find:maple sync
@@ -140,7 +140,7 @@ sync find:river end:miss:stone
 sync find:river read:maple
 sync find:river search:stone
 sync find:river route:river
-sync find:river load
+sync find:river load:maple
 sync find:river done:hit:fine
 sync find:river done:-:later
 sync find:river sync
@@ -151,7 +151,7 @@ sync end:hit:river end:miss:stone
 sync end:hit:river read:maple
 sync end:hit:river search:stone
 sync end:hit:river route:river
-sync end:hit:river load
+sync end:hit:river load:river
 sync end:hit:river done:hit:fine
 sync end:hit:river done:-:later
 sync end:hit:river sync
@@ -162,7 +162,7 @@ sync end:miss:stone end:miss:stone
 sync end:miss:stone read:maple
 sync end:miss:stone search:stone
 sync end:miss:stone route:river
-sync end:miss:stone load
+sync end:miss:stone load:stone
 sync end:miss:stone done:hit:fine
 sync end:miss:stone done:-:later
 sync end:miss:stone sync
@@ -173,7 +173,7 @@ sync read:maple end:miss:stone
 sync read:maple read:maple
 sync read:maple search:stone
 sync read:maple route:river
-sync read:maple load
+sync read:maple load:maple
 sync read:maple done:hit:fine
 sync read:maple done:-:later
 sync read:maple sync
@@ -184,7 +184,7 @@ sync search:stone end:miss:stone
 sync search:stone read:maple
 sync search:stone search:stone
 sync search:stone route:river
-sync search:stone load
+sync search:stone load:river
 sync search:stone done:hit:fine
 sync search:stone done:-:later
 sync search:stone sync
@@ -195,21 +195,21 @@ sync route:river end:miss:stone
 sync route:river read:maple
 sync route:river search:stone
 sync route:river route:river
-sync route:river load
+sync route:river load:stone
 sync route:river done:hit:fine
 sync route:river done:-:later
 sync route:river sync
-sync load find:maple
-sync load find:river
-sync load end:hit:river
-sync load end:miss:stone
-sync load read:maple
-sync load search:stone
-sync load route:river
-sync load load
-sync load done:hit:fine
-sync load done:-:later
-sync load sync
+sync load:maple find:maple
+sync load:river find:river
+sync load:stone end:hit:river
+sync load:maple end:miss:stone
+sync load:river read:maple
+sync load:stone search:stone
+sync load:maple route:river
+sync load:river load:stone
+sync load:maple done:hit:fine
+sync load:river done:-:later
+sync load:stone sync
 sync done:hit:fine find:maple
 sync done:hit:fine find:river
 sync done:hit:fine end:hit:river
@@ -217,7 +217,7 @@ sync done:hit:fine end:miss:stone
 sync done:hit:fine read:maple
 sync done:hit:fine search:stone
 sync done:hit:fine route:river
-sync done:hit:fine load
+sync done:hit:fine load:maple
 sync done:hit:fine done:hit:fine
 sync done:hit:fine done:-:later
 sync done:hit:fine sync
@@ -228,7 +228,7 @@ sync done:-:later end:miss:stone
 sync done:-:later read:maple
 sync done:-:later search:stone
 sync done:-:later route:river
-sync done:-:later load
+sync done:-:later load:river
 sync done:-:later done:hit:fine
 sync done:-:later done:-:later
 sync done:-:later sync
@@ -239,13 +239,13 @@ sync sync end:miss:stone
 sync sync read:maple
 sync sync search:stone
 sync sync route:river
-sync sync load
+sync sync load:stone
 sync sync done:hit:fine
 sync sync done:-:later
 sync sync sync
-sync find:maple find:river end:hit:river load done:miss:fine sync
-sync load find:stone read:river done:hit:fine end:hit:maple find:maple sync
-sync find:maple end:miss:stone end:miss:river sync read:maple load done:-:fine done:hit:later
+sync find:maple find:river end:hit:river load:maple done:miss:fine sync
+sync load:river find:stone read:river done:hit:fine end:hit:maple find:maple sync
+sync find:maple end:miss:stone end:miss:river sync read:maple load:stone done:-:fine done:hit:later
 project find:maple find:maple
 project find:maple find:river
 project find:maple end:hit:river
@@ -253,7 +253,7 @@ project find:maple end:miss:stone
 project find:maple read:maple
 project find:maple search:stone
 project find:maple route:river
-project find:maple load
+project find:maple load:maple
 project find:maple done:hit:fine
 project find:maple done:-:later
 project find:maple sync
@@ -264,7 +264,7 @@ project find:river end:miss:stone
 project find:river read:maple
 project find:river search:stone
 project find:river route:river
-project find:river load
+project find:river load:river
 project find:river done:hit:fine
 project find:river done:-:later
 project find:river sync
@@ -275,7 +275,7 @@ project end:hit:river end:miss:stone
 project end:hit:river read:maple
 project end:hit:river search:stone
 project end:hit:river route:river
-project end:hit:river load
+project end:hit:river load:stone
 project end:hit:river done:hit:fine
 project end:hit:river done:-:later
 project end:hit:river sync
@@ -286,7 +286,7 @@ project end:miss:stone end:miss:stone
 project end:miss:stone read:maple
 project end:miss:stone search:stone
 project end:miss:stone route:river
-project end:miss:stone load
+project end:miss:stone load:maple
 project end:miss:stone done:hit:fine
 project end:miss:stone done:-:later
 project end:miss:stone sync
@@ -297,7 +297,7 @@ project read:maple end:miss:stone
 project read:maple read:maple
 project read:maple search:stone
 project read:maple route:river
-project read:maple load
+project read:maple load:river
 project read:maple done:hit:fine
 project read:maple done:-:later
 project read:maple sync
@@ -308,7 +308,7 @@ project search:stone end:miss:stone
 project search:stone read:maple
 project search:stone search:stone
 project search:stone route:river
-project search:stone load
+project search:stone load:stone
 project search:stone done:hit:fine
 project search:stone done:-:later
 project search:stone sync
@@ -319,21 +319,21 @@ project route:river end:miss:stone
 project route:river read:maple
 project route:river search:stone
 project route:river route:river
-project route:river load
+project route:river load:maple
 project route:river done:hit:fine
 project route:river done:-:later
 project route:river sync
-project load find:maple
-project load find:river
-project load end:hit:river
-project load end:miss:stone
-project load read:maple
-project load search:stone
-project load route:river
-project load load
-project load done:hit:fine
-project load done:-:later
-project load sync
+project load:river find:maple
+project load:stone find:river
+project load:maple end:hit:river
+project load:river end:miss:stone
+project load:stone read:maple
+project load:maple search:stone
+project load:river route:river
+project load:stone load:maple
+project load:river done:hit:fine
+project load:stone done:-:later
+project load:maple sync
 project done:hit:fine find:maple
 project done:hit:fine find:river
 project done:hit:fine end:hit:river
@@ -341,7 +341,7 @@ project done:hit:fine end:miss:stone
 project done:hit:fine read:maple
 project done:hit:fine search:stone
 project done:hit:fine route:river
-project done:hit:fine load
+project done:hit:fine load:river
 project done:hit:fine done:hit:fine
 project done:hit:fine done:-:later
 project done:hit:fine sync
@@ -352,7 +352,7 @@ project done:-:later end:miss:stone
 project done:-:later read:maple
 project done:-:later search:stone
 project done:-:later route:river
-project done:-:later load
+project done:-:later load:stone
 project done:-:later done:hit:fine
 project done:-:later done:-:later
 project done:-:later sync
@@ -363,10 +363,10 @@ project sync end:miss:stone
 project sync read:maple
 project sync search:stone
 project sync route:river
-project sync load
+project sync load:maple
 project sync done:hit:fine
 project sync done:-:later
 project sync sync
-project find:maple find:river end:hit:river load done:miss:fine sync
-project load find:stone read:river done:hit:fine end:hit:maple find:maple sync
-project find:maple end:miss:stone end:miss:river sync read:maple load done:-:fine done:hit:later
+project find:maple find:river end:hit:river load:river done:miss:fine sync
+project load:stone find:stone read:river done:hit:fine end:hit:maple find:maple sync
+project find:maple end:miss:stone end:miss:river sync read:maple load:maple done:-:fine done:hit:later

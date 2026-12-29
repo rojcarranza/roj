@@ -244,6 +244,9 @@ fn load_call(ctx: &Ctx, args: &JsonObject) -> Result<CallToolResult> {
             let Some(entry) = entry.as_object_mut() else {
                 continue;
             };
+            // The chat gets the longer text below instead of the command's.
+            entry.shift_remove("text");
+            entry.shift_remove("text_left_out");
             match skill_text(std::path::Path::new(&skill.path)) {
                 Ok((text, cut)) => {
                     entry.insert("text".into(), json!(text));

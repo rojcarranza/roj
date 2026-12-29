@@ -129,12 +129,14 @@ fn add_list_and_load_print_every_field_of_their_result() {
         json!({
             "loaded": [
                 {"name": "pack/tdd", "state": "current", "scope": "machine", "commit": "<c1>",
-                 "description": "Tests first.", "path": copy("tdd", "pack"), "files": ["SKILL.md"]},
+                 "description": "Tests first.", "path": copy("tdd", "pack"), "files": ["SKILL.md"],
+                 "text": "\n# tdd\n\nRead the failing test first.\n", "text_left_out": null},
                 {"name": "other/tdd", "state": "current", "scope": "machine", "commit": "<o1>",
-                 "description": "Tests first.", "path": copy("tdd", "other"), "files": ["SKILL.md"]},
+                 "description": "Tests first.", "path": copy("tdd", "other"), "files": ["SKILL.md"],
+                 "text": "\n# tdd\n\nRead the failing test first.\n", "text_left_out": null},
             ],
             "journal": "default",
-            "next": "read SKILL.md at path",
+            "next": "follow the text; open another file at path only when it names one",
         })
     );
 

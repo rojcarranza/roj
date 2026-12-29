@@ -14,12 +14,14 @@ done.rs; wiki.rs, where a search or a read writes nothing; and what sync.rs push
 
 Left out: words that a person or an agent types as a need or a note, which Roj cannot tell from its
 own. The skill tells the agent to put nothing of a page there. Also left out are the lines of a
-Confluence copy, which are for a repository made for them (rule R13).
+Confluence copy, which are for a repository made for them (rule R13), and a skill's own files in
+Roj's store, where a page that somebody quoted in a skill stays.
 -/
 
 namespace PageText
 
-/-- The title, link or text of a wiki page. Only commands that find or read a page bring one. -/
+/-- The title, link or text of a wiki page. Only commands that find or read a page bring one, and
+a load, which prints a skill whose text may quote a page. -/
 abbrev Page := String
 
 /-- The two words that say how a look into a wiki went. -/
@@ -68,8 +70,8 @@ inductive Command where
   | finish (word : Word) (page : Page)
   /-- `roj wiki read`, `roj wiki search` or `roj route`, which print a page of the own wiki. -/
   | read (page : Page)
-  /-- `roj load <skill> --run <id>` -/
-  | load (skill : String)
+  /-- `roj load <skill> --run <id>`, which prints the skill's text. -/
+  | load (skill : String) (text : Page)
   /-- `roj done --run <id> --outcome partial --note <note>`, with `--wiki <word>` or without. -/
   | done (wiki : Option Word) (note : String)
   /-- `roj sync` -/
@@ -116,7 +118,7 @@ def give (s : State) : Command → Option State
         kept := [page], search := .ended word }
     else none
   | .read _ => some s
-  | .load skill => some (write s (withSkill · skill))
+  | .load skill _ => some (write s (withSkill · skill))
   | .done wiki note => some (push (record (stop s) wiki note))
   | .sync => some (push s)
 
@@ -130,6 +132,7 @@ def Command.withPages (f : Page → Page) : Command → Command
   | .find page => .find (f page)
   | .finish word page => .finish word (f page)
   | .read page => .read (f page)
+  | .load skill text => .load skill (f text)
   | c => c
 
 /-! ## The proof -/
@@ -174,7 +177,7 @@ theorem give_swapped (f s c) : give (swapped f s) (c.withPages f) = (give s c).m
       rw [ite_eq_right h, ite_eq_right h']
       rfl
   | read page => rfl
-  | load skill => rfl
+  | load skill text => rfl
   | sync => exact congrArg some (push_swapped f s)
   | done wiki note =>
     show some (push (record (stop (swapped f s)) wiki note)) = _

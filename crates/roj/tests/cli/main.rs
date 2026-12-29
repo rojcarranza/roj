@@ -27,6 +27,7 @@ mod ledger;
 mod ledger_races;
 mod licence;
 mod linux_only_change;
+mod load_text;
 mod lookup;
 mod lookup_orders;
 mod mac_check;

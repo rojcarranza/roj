@@ -108,7 +108,7 @@ roj add <source>              # register a collection by short name, owner/repo,
 roj try <source>/<skill>      # fetch one skill to use once; nothing is registered
 roj search "test first"       # registered skills by text; --known adds the built-in collections
 roj list                      # every skill as source/skill, with commit and state
-roj load <source/skill>       # where the skill's files are, ready to read
+roj load <source/skill>       # where the skill's files are, and its text to follow
 roj update                    # bring upstream changes in and keep your edits; --undo reverts
 roj remove <source/skill>     # remove a skill; --undo puts it back
 roj outdated                  # per source: commits behind and skills you edited
