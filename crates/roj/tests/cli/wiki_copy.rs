@@ -56,13 +56,6 @@ impl Wiki {
         write(&self.0, "list", &ids.join("\n"));
     }
 
-    /// Pages this person may no longer view, which the wiki's list then leaves out.
-    fn hide(&self, ids: &[&str]) {
-        write(&self.0, "hidden", &ids.join("\n"));
-        let listed: Vec<&str> = PAGES.into_iter().filter(|p| !ids.contains(p)).collect();
-        self.list(&listed);
-    }
-
     fn page(&self, id: &str) -> Value {
         let text = std::fs::read_to_string(self.0.join(format!("{id}.json"))).unwrap();
         serde_json::from_str(&text).unwrap()

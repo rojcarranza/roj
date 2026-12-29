@@ -5,6 +5,15 @@
 //! tool prints to the files in the repository.
 use super::*;
 
+impl Wiki {
+    /// Pages this person may no longer view, which the wiki's list then leaves out.
+    fn hide(&self, ids: &[&str]) {
+        write(&self.0, "hidden", &ids.join("\n"));
+        let listed: Vec<&str> = PAGES.into_iter().filter(|p| !ids.contains(p)).collect();
+        self.list(&listed);
+    }
+}
+
 /// A bug this fixes (issue 217): Data Center answers 403, not 404, for a page this person may not
 /// view, and that ended the update as a refused sign-in. Every page below such a page is left out
 /// and counted, in a first copy too.
