@@ -1,5 +1,5 @@
 //! `roj load`: where a registered skill's files are and what its `SKILL.md` says, so the agent
-//! follows it without opening the file, and one journal line for the choice. `--step` arrives with the ledger.
+//! follows it without opening the file, and one journal line for the choice.
 
 use crate::clock;
 use crate::error::{Error, Kind, Result};
@@ -226,7 +226,9 @@ pub struct LoadedSkill {
     pub files: Vec<String>,
     /// `SKILL.md` below its header.
     pub text: Option<String>,
-    /// Why there is no `text`.
+    /// Why there is no `text`. The JSON leaves it out: `roj mcp` passes that on with a text of its
+    /// own, beside which a reason would be untrue.
+    #[serde(skip)]
     pub text_left_out: Option<String>,
 }
 

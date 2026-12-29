@@ -14,8 +14,8 @@ done.rs; wiki.rs, where a search or a read writes nothing; and what sync.rs push
 
 Left out: words that a person or an agent types as a need or a note, which Roj cannot tell from its
 own. The skill tells the agent to put nothing of a page there. Also left out are the lines of a
-Confluence copy, which are for a repository made for them (rule R13), and a skill's own files in
-Roj's store, where a page that somebody quoted in a skill stays.
+Confluence copy, which are for a repository made for them (rule R13), and the stored copy of a
+skill in which somebody quoted a page.
 -/
 
 namespace PageText

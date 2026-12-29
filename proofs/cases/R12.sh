@@ -97,9 +97,10 @@ part() {
       git -C "$home/remote.git" grep -h "^" main -- journal >"$out.remote" || :
     fi
     # Every file but the run's own, the index of the person's own wiki, the pages themselves and
-    # the skills in Roj's store.
+    # the one skill that this script writes them into.
+    stored=$(skill)
     outside=$({ (cd "$home" && find app roj -type f ! -path 'roj/data/ledgers/*' ! -path 'roj/data/wiki/*' \
-      ! -path 'roj/data/store/*' -exec cat {} +)
+      ! -path "${stored#"$home/"}" -exec cat {} +)
       cat "$out.pushed"; } | tr -d '\0' | named)
     echo "$taken$(line journal "$machine")$(line project "$home/app/.roj/journal.jsonl")$(line remote "$out.remote")" \
       "kept=$(find "$home/roj/data/ledgers" -name "*.md" -exec cat {} + | named) outside=$outside"

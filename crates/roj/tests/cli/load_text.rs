@@ -9,7 +9,7 @@
 
 use super::support::*;
 
-/// Registers `pack` with one skill, whose `SKILL.md` has `body` below its header.
+/// Registers `pack` with these skills, each a name and what its `SKILL.md` has below its header.
 fn with_skill(h: &Home, skills: &[(&str, &str)]) {
     let pack = collection(h.dir.path(), "pack", &[]);
     for (name, body) in skills {
@@ -124,10 +124,6 @@ fn a_text_over_24000_characters_is_left_out_and_said_so() {
     let both = json(loaded(&h, "json", &["pack/fits", "pack/long"]).as_bytes());
     assert_eq!(both["loaded"][0]["text"], fits);
     assert_eq!(both["loaded"][1]["text"], serde_json::Value::Null);
-    assert_eq!(
-        both["loaded"][1]["text_left_out"],
-        "24001 characters, more than the 24000 that roj load prints"
-    );
 }
 
 /// Source: the brief: the same cleaning of control characters as roj's other output. A line that
