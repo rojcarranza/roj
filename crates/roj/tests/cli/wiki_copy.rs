@@ -126,12 +126,15 @@ fn home(wiki: &Wiki, repo: &Path) -> (Home, PathBuf) {
     let add = ["tool", "add", "confluence", "--use", "Read our wiki"];
     h.roj().args(add).arg("--outside").assert().success();
     let dir = project(&h, "app");
+    add_space(&h, &dir, wiki, repo);
+    (h, dir)
+}
+
+fn add_space(h: &Home, dir: &Path, wiki: &Wiki, repo: &Path) -> Value {
     let repo = path_arg(repo);
     let space = ["wiki", "add", "maven", "--space", "MAVEN", "--repo", &repo];
-    let mut args = space.to_vec();
-    args.extend(["--tool", "confluence"]);
-    run(&h, &dir, wiki, &args);
-    (h, dir)
+    let args = [&space[..], &["--tool", "confluence"]].concat();
+    run(h, dir, wiki, &args)
 }
 
 struct Setup {
@@ -420,6 +423,24 @@ fn a_restricted_page_and_all_below_it_are_left_out() {
     s.wiki.change(PARENT, restrict);
     s.update();
     assert_eq!(s.pages(), ["30740239".to_string()].into());
+}
+
+/// A bug this fixes: `add` given again, as a setup script does, said a copy was not made yet.
+#[test]
+fn a_copied_space_added_again_shows_its_copy() {
+    let s = setup();
+    let again = || add_space(&s.h, &s.dir, &s.wiki, &s.repo);
+    s.update();
+    let added = again();
+    assert_eq!(added["pages"], 5, "{added}");
+    assert_eq!(added["problem"], Value::Null);
+    assert_eq!(added["next"], "roj wiki search \"<a problem>\"");
+    // Its folder is Roj's to fill, so a copy with no page left asks for no file either.
+    s.wiki.change(PARENT, restrict);
+    s.update();
+    let added = again();
+    assert_eq!(added["pages"], 0, "{added}");
+    assert_eq!(added["next"], "roj wiki update maven");
 }
 
 /// Checks: "an update is all or nothing", "an expired sign-in and a cut-off listing".
@@ -970,11 +991,7 @@ fn a_name_that_is_a_space_already_takes_no_other_space_repository_or_tool() {
         assert!(said.contains("already a copy of space MAVEN"), "{said}");
         assert!(said.contains("roj wiki remove maven"), "{said}");
     }
-    let same = add("MAVEN", &repo, "confluence");
-    assert_eq!(
-        s.run(&same.lines().collect::<Vec<_>>())["already"],
-        true,
-        "the same settings again are no other wiki"
-    );
+    let same = add_space(&s.h, &s.dir, &s.wiki, &s.repo);
+    assert_eq!(same["already"], true, "no other wiki");
     assert_unchanged(&config, &snapshot(&s.h.config()));
 }

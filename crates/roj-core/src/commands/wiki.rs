@@ -178,8 +178,12 @@ impl WikiRow {
     }
 
     /// The wiki as it is now, a copy with its age.
-    fn read(ctx: &Ctx, profile: &str, wiki: Wiki) -> WikiRow {
+    fn read(ctx: &Ctx, profile: &str, mut wiki: Wiki) -> WikiRow {
         let held = wiki::held(ctx, profile, &wiki);
+        // The setting of a space names no folder, so the copy says where its pages are.
+        if let Some(held) = &held {
+            wiki.folder = display(&held.folder);
+        }
         let offer = WikiOffer::of(&wiki, held.as_ref());
         let row = if wiki.copy.is_some() && held.is_none() {
             WikiRow::unread(wiki, None)
@@ -328,10 +332,12 @@ impl Report for WikiAddResult {
     fn next(&self) -> Option<String> {
         Some(if let Some(offer) = &self.row.offer {
             offer.command()
-        } else if self.row.pages == 0 {
-            format!("put .md files in {}", self.row.folder)
-        } else {
+        } else if self.row.pages > 0 {
             "roj wiki search \"<a problem>\"".into()
+        } else if self.row.space.is_some() {
+            format!("roj wiki update {}", self.row.name)
+        } else {
+            format!("put .md files in {}", self.row.folder)
         })
     }
 }
