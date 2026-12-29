@@ -582,7 +582,7 @@ Sources: G2.
 `roj starter` registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
 It also registers the whole of Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), at its newest commit and followed, with no question, so that installing Roj is all a person does to have those skills.
 That repository is the only place they are listed and versioned: Roj holds its address and nothing else of it.
-Roj's own two files come with every install: the `roj` skill and the crew agent file.
+Roj's own files come with every install: the `roj` skill, the crew agent file, and the wiki helper with its `/roj-wiki` command.
 Acceptance: the pack matches [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), and Roj's own collection is registered also when every question is answered no or nobody can answer.
 Piece 10.
 Sources: T6, D3, C1.
