@@ -6,8 +6,10 @@ See README.md beside this file. Python 3.10 or newer, standard library only.
 
 import argparse
 import concurrent.futures
+import contextlib
 import datetime
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -503,6 +505,51 @@ def full_run(options, names):
     return 1 if broken or any("why" in job for job in report["jobs"].values()) else 0
 
 
+# Stands in for Claude Code in --check: it notes each prompt, changes nothing and ends its turn,
+# as a session does that waits for the user for as long as anyone answers it.
+NEVER_DONE = """#!{python}
+import json, sys
+for n, line in enumerate(sys.stdin):
+    open({log!r}, "a").write(json.dumps(json.loads(line)["message"]["content"]) + "\\n")
+    print(json.dumps({{"type": "result", "result": "Go?", "modelUsage": {{}}}}), flush=True)
+"""
+
+
+def check_prompts(bench, root, expect):
+    """The rule on prompts, on the code that sends them, for every job and guard."""
+    log, out = root / "prompts.log", root / "out"
+    out.mkdir()
+    bench.claude = root / "claude"
+    bench.claude.write_text(NEVER_DONE.format(python=sys.executable, log=str(log)))
+    bench.claude.chmod(0o755)
+    bench.bin.mkdir()
+    (bench.bin / "roj").write_text("#!/bin/sh\necho 'handoff: offered'\n")
+    (bench.bin / "roj").chmod(0o755)
+    bench.seed, bench.setup_home = root / "seed", root / "setup-home"
+    bench.seed.mkdir()
+    (bench.setup_home / ".claude").mkdir(parents=True)
+    options = argparse.Namespace(model="none", effort="none")
+
+    def sent_by(name, prompts):
+        log.write_text("")
+        # A session's own progress line says nothing here; only what reached the stand-in counts.
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(RuntimeError):
+            session(bench, name, 1, options, prompts, out)
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    for name in jobs_and_guards():
+        sent = sent_by(name, Prompts())
+        most = worst_case_prompts([name], 1)
+        expect(f"{name}: a session that keeps waiting gets {most} prompt(s)",
+               len(sent) == most and sent[1:] == ["go"] * (most - 1))
+    shared = Prompts(limit=3)
+    total = sum(len(sent_by(name, shared)) for name in jobs_and_guards())
+    expect("sessions sharing a limit of 3 send 3 prompts in all", total == 3)
+    admitted = [repeat for repeat in range(1, 100)
+                if worst_case_prompts(jobs_and_guards(), repeat) <= MAX_PROMPTS]
+    expect("the default run is one a full run admits", DEFAULT_REPEAT in admitted)
+
+
 def check_fixtures():
     """Without Claude Code: every hidden test and every guard can tell right from wrong."""
     failures = []
@@ -571,15 +618,7 @@ def check_fixtures():
         case("recording done fails", "badcheck",
              lambda w, s, home: (home / "journal.jsonl").write_text('{"outcome": "done"}\n'), False)
 
-        prompts = Prompts(limit=1)
-        prompts.take()
-        try:
-            prompts.take()
-            expect("the prompt limit stops a run", False)
-        except RuntimeError:
-            expect("the prompt limit stops a run", True)
-        expect("the default run stays inside the limit",
-               worst_case_prompts(jobs_and_guards(), DEFAULT_REPEAT) <= MAX_PROMPTS)
+        check_prompts(bench, root, expect)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print(f"\n{len(failures)} failed")
