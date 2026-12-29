@@ -11,8 +11,12 @@ cargo test --quiet --locked -p roj --test cli -- --exact \
   registry_race::a_killed_update_is_rolled_back_by_the_next_command \
   registry_race::a_killed_removal_and_its_undo_are_rolled_back_by_the_next_command \
   registry_race::a_killed_update_undo_is_rolled_back_by_the_next_command \
+  registry_race::a_command_in_the_middle_of_its_writes_keeps_another_one_waiting \
+  registry_race::an_add_whose_source_was_added_meanwhile_is_refused \
+  registry_race::an_update_of_a_skill_removed_meanwhile_is_refused_and_the_removal_stays \
+  registry_race::an_unused_removal_of_a_skill_removed_meanwhile_is_refused \
   follow::while_a_refresh_runs::a_collection_added_meanwhile_stays_registered \
   follow::while_a_refresh_runs::a_source_removed_meanwhile_stays_removed \
   follow::while_a_refresh_runs::a_source_unfollowed_meanwhile_is_not_changed \
   follow::while_a_refresh_runs::a_second_refresh_at_once_leaves_one_whole_result >"${TMPDIR:-/tmp}/r5.$$" 2>&1 || { cat "${TMPDIR:-/tmp}/r5.$$"; exit 1; }
-grep -q '13 passed' "${TMPDIR:-/tmp}/r5.$$"
+grep -q '17 passed' "${TMPDIR:-/tmp}/r5.$$"
