@@ -120,6 +120,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Package the three crates and run the packaged program
         run: scripts/package-check.sh
+      # Only a version crates.io does not have yet is packaged, so this has work to do from the
+      # release pull request until its tag has published.
+      - name: Rehearse the publish to crates.io
+        run: scripts/publish-crates.sh
 
   install:
     name: install command (${{ matrix.os }}, ${{ matrix.os == 'windows-latest' && 'Git Bash' || 'bash' }})

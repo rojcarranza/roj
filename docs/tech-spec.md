@@ -51,7 +51,7 @@ docs/                      these documents
 Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `wiki_copy` (a copy of a Confluence space, ADR-0049: `confluence` asks the wiki, `choose` decides which pages and which repository, `storage` writes Markdown, `leaks` runs gitleaks, `repository` replaces the one commit, `marker` holds the copy's own files), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, `as_typed`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `progress.rs` (the fetch line on standard error), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
-`scripts/` holds the install smoke test, the package check, the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check, `check-models.sh` (TLC on the TLA+ models in `docs/models/`), `plan-first.sh` and `proofs.sh`; `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`), `plan-first.yml` runs the plan and proof check on pull requests and `models.yml` runs the models nightly.
+`scripts/` holds the install smoke test, the package check, `publish-crates.sh` (the publish to crates.io and its rehearsal), the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check, `check-models.sh` (TLC on the TLA+ models in `docs/models/`), `plan-first.sh` and `proofs.sh`; `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`), `plan-first.yml` runs the plan and proof check on pull requests, `models.yml` runs the models nightly, and `release.yml` calls `publish-crates.yml` for the upload to crates.io.
 The async runtime is used only inside `roj mcp`.
 
 ### Folders on a machine
@@ -1476,16 +1476,22 @@ So the spec keeps types plain: concrete structs and enums, no heavy generics.
 
 ### Release targets
 
-`dist` 0.34 builds five targets on native GitHub runners: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`, with checksums and one shell installer.
+`dist` 0.34 builds five targets on GitHub runners: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`, with checksums and one shell installer.
+The `aarch64-apple-darwin` file is built on an Intel runner, because GitHub often has no Apple silicon one free.
 The first releases are unsigned.
 Piece 3 ends with a first release.
 Pushing a version tag, such as `v0.1.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
 Versions 1.0.0 to 1.3.0 were released before the numbering restarted at 0.1.0, and those releases were withdrawn; a document that names one means that build.
 The three crates share one version, set once in the workspace's `Cargo.toml`, and each asks for exactly that version of the crates it is built on.
-They go to crates.io after the tag's GitHub release has passed, from the tagged commit, `roj-wiki` first, then `roj-core`, then `roj`; when that release fails, nothing is published.
-Each publish is rehearsed with `--dry-run` in a new target folder, because cargo keeps an unpacked crate by build folder, name and version.
+The same tag publishes them to crates.io: after its GitHub release has passed, the release workflow calls `publish-crates.yml`, which uploads them from the tagged commit, `roj-wiki` first, then `roj-core`, then `roj`.
+When that release fails, or the version is a prerelease, nothing is published.
+`scripts/publish-crates.sh` leaves out a version crates.io already has, so running the failed jobs again after a partial upload finishes the rest.
+No token is stored: crates.io trusts `release.yml` of this repository and gives the upload a token that ends with its job.
+The packages are built in a job of their own that cannot ask for that token, because a build runs code of every dependency.
+Each publish is rehearsed with `--dry-run`, on the release pull request before the tag and again before the upload, in a new target folder, because cargo keeps an unpacked crate by build folder, name and version.
 A program built from a package takes its commit from the `.cargo_vcs_info.json` cargo puts in the package; with neither that file nor Roj's own checkout, `roj version` says `commit: unknown`.
-A published version cannot be taken back, so publishing asks first.
+A published version cannot be taken back, and publishing does not ask again: the owner's yes to a release covers crates.io too.
+So the request to merge a release pull request says that its version is published to crates.io for good.
 
 ### One install command
 
@@ -1554,6 +1560,7 @@ Its first install is use, at the move from the old tool.
 7. A check that every test file names its intent
 8. `shellcheck` on the shell scripts and the push hook, on Linux
 9. `scripts/package-check.sh`, on Linux: `cargo package --workspace --locked` for the three crates, and the program built from those packages
+10. `scripts/publish-crates.sh`, on Linux: the rehearsal of the publish to crates.io, which uploads nothing
 
 **The plan and proof check** (`.github/workflows/plan-first.yml`) runs on every pull request beside the gate, on Linux.
 `scripts/plan-first.sh guard` refuses a change to code whose rule in [ARCHITECTURE.md, chapter 16](ARCHITECTURE.md#16-rules-to-prove) has no proof yet, and needs only a shell, awk and Git.

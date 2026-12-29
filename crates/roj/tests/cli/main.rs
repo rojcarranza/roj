@@ -36,6 +36,7 @@ mod migrate;
 mod names;
 mod notes;
 mod profiles;
+mod publish_crates;
 mod push_hook;
 mod registry;
 mod registry_race;
