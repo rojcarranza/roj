@@ -66,6 +66,39 @@ Coming from the old tool?
 Run `roj import --from-old`.
 Claude Duet can call Roj too, through a Claude Code session on your computer: add the `rojcarranza/roj` plugin marketplace on claude.ai once (it holds `call-roj`), then see [Calling Roj from Claude Duet](docs/usage.md#calling-roj-from-claude-duet).
 
+## Use a copy of your Confluence space
+
+Roj keeps the text of one space in a private Git repository of yours and on your computer, and `/roj` searches it there, without sending your problem to the wiki.
+Where an employer owns the wiki, ask them first: its text goes into that repository, and a page that is opened reaches the AI model behind your agent.
+
+You need:
+
+- [confluence-cli](https://github.com/pchuri/confluence-cli) (Node 20 or newer), signed in to your wiki and registered with Roj:
+
+  ```sh
+  npm install -g confluence-cli
+  confluence init --read-only
+  roj tool add confluence --use "Search and read our Confluence wiki" --install "npm install -g confluence-cli" --outside
+  ```
+
+- [gitleaks](https://github.com/gitleaks/gitleaks); without it nothing is copied.
+- An empty, private repository for the copy alone, without a first file, that lets you rewrite the history of `main`.
+  Run `git ls-remote <its address>` once, so that Git has its sign-in.
+
+Then name the space by its key, the short word after `/spaces/` or `/display/` in a page's address, and copy it:
+
+```sh
+roj wiki add team --space OPS --repo https://bitbucket.org/you/wiki-copy.git --tool confluence --profile work
+roj wiki update team --profile work
+```
+
+Now type `/roj` and the problem, such as `/roj the login answers 401 after a password reset`.
+`/roj` looks through the copy before the live wiki, tells you which page fits and asks before it uses the fix.
+Only the profile you named sees the copy, so run your agent in that profile (`ROJ_PROFILE=work`, or `profile = "work"` in the project's `roj.toml`), or leave out `--profile` in the commands above.
+Run `roj wiki update` again to bring the copy up to date; after 7 days `/roj` offers it, and after 45 it stops using an old copy.
+
+What is left out, the other settings and a public wiki to try it on: [A copy of your Confluence space](docs/usage.md#a-copy-of-your-confluence-space).
+
 ## Usage
 
 ```sh
