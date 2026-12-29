@@ -1160,7 +1160,7 @@ Or it is a Confluence space, which `update` copies into the private repository `
 
 **Inputs.**
 `--folder` names an existing folder; it is saved as a whole path.
-`--space` takes the key of a team's space, `--repo` an `https://` or `git@` address with no password in it or the whole path of a repository, and `--tool` a registered tool, the lookup's when left out. `add` saves them and copies nothing.
+`--space` takes the key of a team's space, `--repo` an `https://` or `git@` address with no password in it or the whole path of a repository, and `--tool` a registered tool, the lookup's when left out. `add` saves them and copies nothing; given again, it shows the copy that is there.
 `--words` gives a short line of other words a page might use, at most three times.
 `read` takes a page as `search` prints it, with sections counted from 1.
 `lines save` takes JSON lines on standard input, at most 1 MiB, one object for each page: `page` and `version` as `lines next` gives them, `phrases` and `words`.
