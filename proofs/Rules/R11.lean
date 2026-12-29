@@ -11,7 +11,8 @@ load.rs, run.rs, ledger.rs (word_for), done.rs and the history that route.rs rea
 
 Left out: a line that a 1.x build wrote to the wrong journal, since every state here starts from
 empty journals, and so a run that two journals have, which is a conflict; `roj sync` and `roj forget`, which move or remove lines and write none (rule R9);
-and what else orders skills, which is the same whatever the journals hold.
+what else orders skills, which is the same whatever the journals hold; and the text of the skill,
+which `roj load` prints and writes in no file (rule R12 has it).
 -/
 
 namespace Profiles

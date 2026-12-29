@@ -50,6 +50,9 @@ line() {
       + "|\(.outcome)|\(.lookup // "-")|\(.wiki // "-")|\(.note // "-")"' "$2" --args "$id"
 }
 
+# skill: the stored copy of the skill that a load prints.
+skill() { find "$home/roj/data/store/work" -path '*/pack/review/SKILL.md'; }
+
 # named: the pages that the text on standard input names, in their order there.
 named() { tr -cs 'a-z' '\n' | grep -Ex "$(echo "$pages" | tr ' ' '|')" | awk '!seen[$0]++' | paste -sd + - | grep . || echo -; }
 
@@ -71,23 +74,33 @@ part() {
         read) set -- wiki read "notes:$word.md" ;;
         search) set -- wiki search "$word page" ;;
         route) set -- route "$word page" ;;
-        load) set -- load pack/review --run "$id" ;;
+        load)
+          printf '\nThe %s page says how the export is mended.\n' "$word" >>"$(skill)"
+          set -- load pack/review --run "$id" ;;
         done)
           set -- "done" --run "$id" --outcome partial --note "$last"
           [ "$word" = - ] || set -- "$@" --wiki "$word" ;;
         sync) set -- sync ;;
         *) echo "not a command: $command" >&2; exit 1 ;;
       esac
-      if at "$@" >/dev/null; then taken="$taken+"; else taken="$taken-"; fi
+      if at "$@" >"$out.printed"; then
+        taken="$taken+"
+        # Without the text in what it printed, a load would show nothing about where the text goes.
+        [ "$name" != load ] || grep -q "The $word page" "$out.printed" ||
+          { echo "roj load did not print the skill's text" >&2; exit 1; }
+      else taken="$taken-"; fi
     done
     machine=$(ls "$home"/roj/data/journal/*.jsonl "$home"/roj/data/sync/work/journal/*.jsonl 2>/dev/null || :)
     : >"$out.remote"; : >"$out.pushed"
     if [ "$store" = sync ] && git -C "$home/remote.git" rev-parse -q --verify main >/dev/null; then
       git -C "$home/remote.git" log -p --format=%B main >"$out.pushed"
-      git -C "$home/remote.git" grep -h "" main -- journal >"$out.remote" || :
+      git -C "$home/remote.git" grep -h "^" main -- journal >"$out.remote" || :
     fi
-    # Every file but the run's own, the index of the person's own wiki and the pages themselves.
-    outside=$({ (cd "$home" && find app roj -type f ! -path 'roj/data/ledgers/*' ! -path 'roj/data/wiki/*' -exec cat {} +)
+    # Every file but the run's own, the index of the person's own wiki, the pages themselves and
+    # the one skill that this script writes them into.
+    stored=$(skill)
+    outside=$({ (cd "$home" && find app roj -type f ! -path 'roj/data/ledgers/*' ! -path 'roj/data/wiki/*' \
+      ! -path "${stored#"$home/"}" -exec cat {} +)
       cat "$out.pushed"; } | tr -d '\0' | named)
     echo "$taken$(line journal "$machine")$(line project "$home/app/.roj/journal.jsonl")$(line remote "$out.remote")" \
       "kept=$(find "$home/roj/data/ledgers" -name "*.md" -exec cat {} + | named) outside=$outside"

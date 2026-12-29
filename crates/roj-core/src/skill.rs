@@ -184,6 +184,42 @@ pub(crate) fn size_and_scripts(dir: &Path) -> Result<(u64, usize)> {
     Ok((size, scripts))
 }
 
+/// The most characters of a skill's text that `roj load` prints. Claude Code cuts a command's
+/// output at 30,000, and a skill cut short would be followed without its end.
+pub(crate) const TEXT_LIMIT: usize = 24_000;
+
+/// What `SKILL.md` in `dir` says below its YAML header, or why it is not given.
+///
+/// Its line ends are read as LF, so a copy checked out on Windows has the same length.
+pub(crate) fn text(dir: &Path) -> std::result::Result<String, String> {
+    let bytes = atomic_file::read(dir.join("SKILL.md"))
+        .map_err(|e| format!("SKILL.md cannot be read: {e}"))?;
+    let page = String::from_utf8_lossy(&normalize_newlines(&bytes)).into_owned();
+    let (_, body) = header_and_body(&page);
+    let length = body.chars().count();
+    if length > TEXT_LIMIT {
+        return Err(format!(
+            "{length} characters, more than the {TEXT_LIMIT} that roj load prints"
+        ));
+    }
+    Ok(body.to_string())
+}
+
+/// The YAML header of a `SKILL.md`, if it has one, and the rest. Line ends are LF.
+fn header_and_body(page: &str) -> (Option<&str>, &str) {
+    let Some(rest) = page.strip_prefix("---\n") else {
+        return (None, page);
+    };
+    let (yaml, close) = if rest.starts_with("---") {
+        ("", rest)
+    } else if let Some((yaml, _)) = rest.split_once("\n---") {
+        (yaml, &rest[yaml.len() + 1..])
+    } else {
+        return (None, page);
+    };
+    (Some(yaml), close.split_once('\n').map_or("", |(_, b)| b))
+}
+
 /// The `description` of a skill's YAML header. A skill without a readable header
 /// has no description; it still registers.
 pub(crate) fn description(dir: &Path) -> String {
@@ -191,10 +227,7 @@ pub(crate) fn description(dir: &Path) -> String {
         return String::new();
     };
     let text = text.replace("\r\n", "\n");
-    let Some(rest) = text.strip_prefix("---\n") else {
-        return String::new();
-    };
-    let Some((yaml, _)) = rest.split_once("\n---") else {
+    let (Some(yaml), _) = header_and_body(&text) else {
         return String::new();
     };
     match serde_saphyr::from_str::<Header>(yaml) {
@@ -473,6 +506,64 @@ mod tests {
         )
         .unwrap();
         assert_eq!(description(dir.path()), "Write the test first.");
+    }
+
+    /// Intent: issue #231: `roj load` gives the text below a skill's header, all of it and
+    /// nothing else. A bounded check: every page of up to three header lines and three body
+    /// lines from these, with either line end, and with and without a last line end. The body
+    /// may hold `---` itself, as a rule between sections does.
+    #[test]
+    fn the_text_is_every_line_below_the_header() {
+        fn lists(of: &[&str], most: usize) -> Vec<Vec<String>> {
+            let mut all: Vec<Vec<String>> = vec![Vec::new()];
+            let mut last = all.clone();
+            for _ in 0..most {
+                last = last
+                    .iter()
+                    .flat_map(|l| {
+                        of.iter()
+                            .map(|x| [l.as_slice(), &[(*x).to_string()]].concat())
+                    })
+                    .collect();
+                all.extend(last.clone());
+            }
+            all
+        }
+        let headers = lists(&["name: tdd", "description: Use it -- first", ""], 3);
+        let bodies = lists(&["# TDD", "---", "", "Run it\tnow"], 3);
+        let dir = tempfile::tempdir().unwrap();
+        let mut pages = 0;
+        for body in &bodies {
+            for end in ["", "\n"] {
+                let body = body.join("\n") + end;
+                for header in &headers {
+                    let page = [
+                        &["---".to_string()],
+                        header.as_slice(),
+                        &["---".into(), body.clone()],
+                    ]
+                    .concat()
+                    .join("\n");
+                    for page in [page.clone(), page.replace('\n', "\r\n")] {
+                        atomic_file::write(dir.path().join("SKILL.md"), &page).unwrap();
+                        assert_eq!(text(dir.path()), Ok(body.clone()), "{page:?}");
+                        pages += 1;
+                    }
+                }
+            }
+        }
+        // 40 headers and 85 bodies, each with two line ends and two last lines.
+        assert_eq!(pages, 40 * 85 * 4);
+    }
+
+    /// Intent: issue #231: a `SKILL.md` with no header, or one that never closes, is all text.
+    #[test]
+    fn a_page_without_a_whole_header_is_given_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        for page in ["# TDD\n---\nred\n", "---\nname: tdd\n# TDD\n", ""] {
+            atomic_file::write(dir.path().join("SKILL.md"), page).unwrap();
+            assert_eq!(text(dir.path()), Ok(page.to_string()));
+        }
     }
 
     /// Source: the plan's quiet rule: the usual values (no scripts, no tools) are left out.

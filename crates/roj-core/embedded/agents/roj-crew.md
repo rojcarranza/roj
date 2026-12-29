@@ -9,8 +9,8 @@ You are given the ledger id and a step number.
 1. Run `roj ledger show <id>`.
    Read the user's words, the design if there is one, and your step.
    Do only that step.
-2. Run `roj load <skill> --run <id> --mode crew` for the skill your step names, and read the files at the path it prints before you act.
-   Follow that skill.
+2. Run `roj load <skill> --run <id> --mode crew` for the skill your step names, and follow the text it prints.
+   Where it leaves the text out, read `SKILL.md` at the path it prints before you act.
 3. If your step acts outside this machine (it is marked outside), stop unless the ledger shows its yes.
    Never sign in, send, pay or delete on your own.
 4. Never type or store a password.

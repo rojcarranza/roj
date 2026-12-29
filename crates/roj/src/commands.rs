@@ -76,7 +76,7 @@ pub(crate) enum Cmd {
     Search(search::Args),
     /// One skill or tool in detail
     Show(show::Args),
-    /// Print where a registered skill's files are, ready to read
+    /// Print where a registered skill's files are, and its text
     Load(load::Args),
     /// Remove skills; --undo restores the last removal
     Remove(remove::Args),

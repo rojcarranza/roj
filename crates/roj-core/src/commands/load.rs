@@ -1,5 +1,5 @@
-//! `roj load`: where a registered skill's files are, so the host reads them by path, and one
-//! journal line for the choice. `--step` arrives with the ledger.
+//! `roj load`: where a registered skill's files are and what its `SKILL.md` says, so the agent
+//! follows it without opening the file, and one journal line for the choice.
 
 use crate::clock;
 use crate::error::{Error, Kind, Result};
@@ -104,6 +104,10 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
 
     let mut loaded = Vec::new();
     for info in &chosen {
+        let (text, text_left_out) = match skill::text(&info.work_dir) {
+            Ok(text) => (Some(text), None),
+            Err(why) => (None, Some(why)),
+        };
         loaded.push(LoadedSkill {
             name: info.name.clone(),
             state: info.state,
@@ -112,6 +116,8 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
             description: info.description.clone(),
             path: display(&info.work_dir),
             files: skill::file_list(&info.work_dir)?,
+            text,
+            text_left_out,
         });
     }
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
@@ -218,6 +224,26 @@ pub struct LoadedSkill {
     pub description: String,
     pub path: String,
     pub files: Vec<String>,
+    /// `SKILL.md` below its header.
+    pub text: Option<String>,
+    /// Why there is no `text`. The JSON leaves it out: `roj mcp` passes that on with a text of its
+    /// own, beside which a reason would be untrue.
+    #[serde(skip)]
+    pub text_left_out: Option<String>,
+}
+
+impl LoadedSkill {
+    /// The line above the skill's text, or the one in its place, and the text's own lines.
+    fn text_lines(&self) -> (String, Vec<String>) {
+        let Some(text) = &self.text else {
+            let why = self.text_left_out.as_deref().unwrap_or_default();
+            return (format!("text of {} left out: {why}", self.name), Vec::new());
+        };
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        // The count says where the skill's words end, whatever they look like.
+        let head = format!("text of {} [{} lines]:", self.name, lines.len());
+        (head, lines)
+    }
 }
 
 impl Report for LoadResult {
@@ -257,6 +283,16 @@ impl Report for LoadResult {
             ]);
         }
         v.context(format!("run {} · journal {}", self.run, self.journal));
+        let mut texts = Vec::new();
+        for s in &self.loaded {
+            if !texts.is_empty() {
+                texts.push(String::new());
+            }
+            let (head, text) = s.text_lines();
+            texts.push(head);
+            texts.extend(text);
+        }
+        v.raw(texts);
         if let Some(n) = self.next() {
             v.next(n, None);
         }
@@ -282,11 +318,27 @@ impl Report for LoadResult {
             lines.push(format!("path: {}", s.path));
             lines.push(format!("files[{}]: {}", s.files.len(), s.files.join(", ")));
         }
+        // Before the texts: an app that cuts a long output keeps its start, and the run id with it.
         lines.push(format!("run: {}  journal: {}", self.run, self.journal));
+        for s in &self.loaded {
+            let (head, text) = s.text_lines();
+            lines.push(head);
+            lines.extend(text);
+        }
         lines
     }
 
     fn next(&self) -> Option<String> {
-        Some("read SKILL.md at path".into())
+        let printed = self.loaded.iter().filter(|s| s.text.is_some()).count();
+        Some(
+            if printed == self.loaded.len() {
+                "follow the text; open another file at path only when it names one"
+            } else if printed == 0 {
+                "read SKILL.md at path"
+            } else {
+                "follow each text; read SKILL.md at path for a skill whose text is left out"
+            }
+            .into(),
+        )
     }
 }

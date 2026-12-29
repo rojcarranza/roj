@@ -29,7 +29,7 @@ roj try matt/grill-me             # fetch one skill to use once; nothing is regi
 roj search "test first"           # registered skills by text; --known adds the built-in collections and tools
 roj show superpowers/test-driven-development   # source, commit, licence, scripts, job and what names it
 roj list                          # every skill as source/skill, with its commit and state; --tools adds tools
-roj load <source/skill>           # where the skill's files are, ready to read; the project's copy wins inside a project
+roj load <source/skill>           # where the skill's files are, and its text up to 24,000 characters; the project's copy wins inside a project
 roj remove superpowers/brainstorming
 roj remove --undo                 # put the last removal back, edits included
 roj doctor                        # what is wrong and the way out; --fix repairs what has one safe fix

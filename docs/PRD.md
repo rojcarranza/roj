@@ -151,9 +151,9 @@ Piece 3.
 Sources: G4, G5.
 
 ### REG-11 Load by path
-A chosen skill is read from Roj's store.
+A chosen skill is read from Roj's store, and `roj load` prints its text, so no request goes only to opening the file.
 Nothing is added to a host's skill folders except the `roj` skill, and no editor restart is needed.
-Acceptance: after `roj add`, host skill folders are unchanged; `roj load` prints the files' paths and content summary.
+Acceptance: after `roj add`, host skill folders are unchanged; `roj load` prints the files' paths and then what `SKILL.md` says below its header, up to 24,000 characters; for a longer skill it prints the path and says that the text is left out.
 Piece 3.
 Sources: G1, G2.
 

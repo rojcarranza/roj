@@ -20,7 +20,7 @@ The skill's text stays under 150 lines.
 | 3 | Engine | `roj route --refresh` updates followed sources, then returns the skills the need names as the whole plan, or at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:` | Engine missing: the skill says Roj is not installed and answers without it |
 | 4 | Skill | Writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
 | 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a one-skill request that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |
-| 6 | Engine | `roj load` prints the chosen skill's path and writes one journal line | Skill not registered: refused with the registered neighbours; nothing written |
+| 6 | Engine | `roj load` prints the chosen skill's path and text and writes one journal line | Skill not registered: refused with the registered neighbours; nothing written |
 | 7 | Skill and subagents | Run the steps. Each subagent reads its step and the user's words from the ledger and reads its skill first, then reports what it followed | A subagent ignores its skill: the crew file tells it to report what it followed |
 | 8 | Engine | `roj check` runs `[checks]`, saves output as proof | A check fails: the run stops with the output; nothing is claimed done |
 | 9 | Engine, skill | `roj done` records the outcome (`done`, `partial` or `dropped`); the skill reports with evidence | n/a |

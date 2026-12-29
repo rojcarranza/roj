@@ -79,7 +79,7 @@ Skills
   list      What is registered
   search    Find skills and tools by text
   show      One skill or tool in detail
-  load      Where a skill's files are
+  load      Where a skill's files are, and its text
   remove    Remove skills; --undo puts them back
   outdated  What changed upstream
   update    Bring upstream changes in, keep your edits

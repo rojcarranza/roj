@@ -91,8 +91,9 @@ Serves the same typed results as text, JSON or compact agent output, and over MC
 
 ### The three calls of a normal request
 
-A request costs three short engine calls: `roj route` (shortlist), `roj load` (read the chosen skills and write the journal line), `roj done` (record the outcome).
+A request costs three short engine calls: `roj route` (shortlist), `roj load` (print the chosen skills' text and write the journal line), `roj done` (record the outcome).
 Runs with a plan add `roj ledger` calls and `roj check`.
+`roj load` prints the text itself, because an agent that opens the file in a request of its own sends the whole chat again; see [ADR-0052](adr/0052-load-prints-the-skills-text.md).
 
 ### One type per command
 
