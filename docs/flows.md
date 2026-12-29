@@ -29,12 +29,14 @@ The skill's text stays under 150 lines and 9,000 bytes.
 
 ```text
 Roj: This is a bug. Plan:
-  1 debug   superpowers/systematic-debugging           in this chat
-  2 tdd     superpowers/test-driven-development        in this chat
-  3 verify  checks: format, lint, test                 this project's own commands
+  1 debug   superpowers/systematic-debugging
+  2 tdd     superpowers/test-driven-development
+  3 verify  checks: test
   touches: src/auth, tests/auth      acts outside this machine: no
 Go, change a step, or stop?
 ```
+
+A step that goes to a subagent has the word `subagent` beside it.
 
 **When Roj waits for the yes.**
 A small job, one skill and at most two source files of the project: the plan is one line and Roj goes on; the project's checks still run.
@@ -411,9 +413,9 @@ flowchart TD
 ```text
 Roj: This is a bug. Plan:
   1 known-fix  confluence, space MAVEN                asks first
-  2 debug      superpowers/systematic-debugging       in this chat
-  3 tdd        superpowers/test-driven-development    in this chat
-  4 verify     checks: test                           this project's own commands
+  2 debug      superpowers/systematic-debugging
+  3 tdd        superpowers/test-driven-development
+  4 verify     checks: test
 Go? Step 1 searches Confluence (space MAVEN) for "Java heap space".
 You can also say go without the search, change a step, page, or stop.
 ```

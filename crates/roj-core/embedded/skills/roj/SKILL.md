@@ -47,9 +47,9 @@ Read a file beside this one only when its line applies, in the same turn as `roj
 ## 2. Plan
 
 Pick the smallest mode that does the job well, and name the other in one line:
-- **Direct**: the job is small and stays in this project: you expect to change at most two source files and their tests. One skill that fits (for a bug or a feature, the playbook's `tdd` skill), a one-line plan, no ledger; with `ask` = `always`, wait for a yes first, otherwise go. The project's checks still run, and the proof of a change to code is a test that failed before it and passes after it. A job that turns out larger is planned as a playbook from there.
+- **Direct**: the job is small and stays in this project: at most two source files and their tests. One skill that fits (for a bug or a feature, the playbook's `tdd` skill), a one-line plan, no ledger; with `ask` = `always`, wait for a yes first, otherwise go. The project's checks still run, and the proof of a change to code is a test that failed before it and passes after it. A job that turns out larger is planned as a playbook from there.
 - **Playbook**: the job needs a design, touches several parts, or its cause is unclear after one look. The playbook's steps are the plan, with a ledger on disk, in this chat, in order.
-- **Crew**: a playbook step that will read or change many files gets its own subagent. A small step stays in this chat.
+- **Crew**: a playbook step that will read or change many files gets its own subagent, and the plan says `subagent` beside it. A small step stays in this chat.
 
 Show the plan like this, then ask "Go, change a step, page, or stop?"
 
