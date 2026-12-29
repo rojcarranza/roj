@@ -158,6 +158,8 @@ See ADR-0006.
 Two scopes: **machine** (every project, in the machine's config) and **project** (the project's committed `roj.toml`). `roj list` shows both.
 Inside a project, the project's pin wins.
 
+A repository that is registered keeps the name it has when it is added again, by short name or by any form of its GitHub address.
+
 A **trust summary** is printed on add and on update: licence, scripts, tools asked for, size.
 A skill's licence is the one in the licence file nearest its folder, so a skill that ships its own licence file is shown under it rather than under the repository root's.
 Nothing third-party is copied into Roj's repository; skills come from their source at a pinned commit and keep their licence.
@@ -743,6 +745,7 @@ A starter pack of nineteen skills, one per job, registered by `roj starter`, pin
 Each is fetched from its own repository.
 Where collections overlap one is picked and the runner-up named.
 The pack is fixed in piece 10, after the review comparison.
+Beside the pack, the same command registers Roj's own collection whole; it is described under the table.
 
 | # | Job | Skill | From | Why this one |
 |---|---|---|---|---|
@@ -765,6 +768,12 @@ The pack is fixed in piece 10, after the review comparison.
 | 17 | Retro | `retro` | `mattpocock/skills` | Turns a session into improvements |
 | 18 | Skill writing | `skill-creator` | `anthropics/skills` | Tunes a description with trigger tests; Apache-2.0 |
 | 19 | Second opinion | `kun` | `kunchenguid/kun` | Has no licence, so Roj only points at it |
+
+Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), comes with every install, whole, at the newest commit of its main branch.
+Roj holds its address only; its skills are listed in that repository's README, so a skill added there needs no change here.
+Installing Roj is the yes for it: `roj init` and `roj starter` register it without the trust question, also when the other collections are refused, and print its licence, scripts and size.
+They also follow it (ADR-0045): the next `/roj` takes its changes, new and changed scripts included, without asking, until `roj add roj --no-follow`.
+A computer that already has the repository keeps its name for it and its choice about following.
 
 Roj's own two files come with every install: the `roj` skill and the crew agent file.
 A user's own skills stay in the user's repositories and register as usual.
@@ -860,7 +869,7 @@ Names set aside in an earlier draft: Muster, Quartermaster, Matey, Maren, Tala, 
 | Language | Rust from nothing | Choose by evidence and task shape; Rust led easy compiled command-line tasks | None; he also names its cost, the compiler's extra fixing loop |
 | Tests | Old approved cases become fixtures; real program end to end | Trusts tests a person gave authority, and end-to-end over unit | None in aim; each test names its intent |
 | Memory | A plain journal file the user owns | Memory in files you own | None |
-| Defaults | One skill per job, pinned, on demand | Popular skills should prove their worth before default install | None |
+| Defaults | One skill per job, pinned, on demand; Roj's own collection whole, followed, on demand | Popular skills should prove their worth before default install | None |
 | Running tools | `roj run` starts a registered tool; a script waits for an allow | Agent-first command-line tools the agent runs itself; clear ownership; allow lists | Roj's own skill uses `roj run` for the record and the check; never required |
 | Notes | Four files in the root of the memory store | His repository keeps the same four files at its root | None |
 

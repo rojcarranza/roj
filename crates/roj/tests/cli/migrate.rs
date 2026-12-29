@@ -204,9 +204,10 @@ fn an_import_takes_no_folder_with_only_a_skill_md_document_for_a_skill() {
     assert_eq!(out["old_skill"], json!([]), "{out}");
 }
 
-/// Source: the captain's answer to question 3 of the plan: nineteen skills, one per job.
+/// Source: PRD BLT-1: nineteen skills, one per job, and Roj's own collection whole, whose skills
+/// a run that fetches nothing cannot name or count.
 #[test]
-fn the_dry_run_of_the_starter_pack_lists_nineteen_skills_and_fetches_nothing() {
+fn the_dry_run_of_the_starter_pack_lists_its_sources_and_fetches_nothing() {
     let h = Home::new();
     let out = ok_json(h.roj().args(["starter", "--dry-run"]));
     assert_eq!(out["registered"], 19);
@@ -224,9 +225,12 @@ fn the_dry_run_of_the_starter_pack_lists_nineteen_skills_and_fetches_nothing() {
             "addy",
             "ponytail",
             "anthropic",
-            "kun"
+            "kun",
+            "roj"
         ]
     );
+    assert_eq!(out["rows"][6]["skills"], json!(["*"]));
+    assert_eq!(out["rows"][6]["commit"], "newest");
     assert!(!h.config().join("roj.toml").exists());
 }
 

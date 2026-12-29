@@ -1,6 +1,7 @@
 # ADR-0045: a followed source stays current, and a named skill is the whole plan
 
 Status: written 25 December 2026; in effect once it merges.
+Changed 29 December 2026: setup follows Roj's own collection (issue #224).
 
 ## Context
 
@@ -16,6 +17,9 @@ Following.
   `roj doctor` says when one tries.
 - Following needs the whole collection, so that a skill added upstream arrives.
   Removing one skill of a followed source therefore ends the refresh of the others; `roj remove` and `roj doctor` say so.
+- `roj init` and `roj starter` follow one source by themselves: Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), when they first register it.
+  They print that its later changes, new and changed scripts included, come without asking, and that `roj add roj --no-follow` ends that.
+  A registration that is already there keeps its choice, because setup runs again at every update of Roj.
 
 Refreshing.
 
@@ -48,12 +52,14 @@ Naming.
 - Refresh on every `roj route`: the offline promise of ADR-0013 would depend on the registry's content.
 - A background job: a program to install and watch, and nothing says which version a run used.
 - Follow from a project's `roj.toml`: cloning a repository would be enough to run its scripts.
+- Leave Roj's own collection to `roj update` like every other: changed scripts would wait for a yes, but most computers would keep an old version; the owner chose the newest for everyone.
 - Ask before changed scripts: the person who asked for this chose to take every change.
 
 ## Consequences
 
 Whoever can push to a followed repository can change the scripts an agent may run on this computer, with no yes.
 Follow only a repository you trust that far.
+For Roj's own collection this holds on every computer where setup registered it, until its person ends following.
 `roj update --undo` restores the last refresh until a later update or refresh replaces the record.
 A refresh that brings a change replaces the record of an earlier `roj update` in the same way, so that update can no longer be undone.
 The source stays followed, so the next refresh brings the same change again unless following is ended with `roj add <source> --no-follow`.

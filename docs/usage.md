@@ -22,7 +22,7 @@ It shows only when standard error is a terminal and the format is text: a pipe, 
 
 ```sh
 roj init [--yes] [--memory local|sync|project] [--remote <repo>] [--hosts <list>] [--start-line]   # set this computer up in one go: starter pack, host skill files, doctor
-roj starter [--dry-run] [--yes]   # register the nineteen starter skills at pinned commits
+roj starter [--dry-run] [--yes]   # register the nineteen starter skills at pinned commits, and Roj's own collection
 roj add superpowers               # register a collection by its short name, or owner/repo, a Git address or a folder
 roj add superpowers/brainstorming --adopt <folder>   # register your own copy of a skill, edits kept
 roj try matt/grill-me             # fetch one skill to use once; nothing is registered
@@ -63,7 +63,9 @@ roj handoff check|begin|record  # offer and record a handoff of big work to Infi
 roj version                       # the version, commit and target
 ```
 
-The short names are `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic` and `awesome-copilot`.
+The short names are `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot` and `roj`.
+A short name always means its collection; a folder of that name is `./<name>`.
+A repository you have already keeps the name it has here, whichever way you type it.
 
 ## The starter pack
 
@@ -94,11 +96,22 @@ The short names are `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic
 A playbook step uses the pack's skill for its job unless a `[prefer]` line names another or a registered skill is named like the job.
 The run is safe to repeat: skills already registered are left as they are, and a source you registered yourself keeps the ref it follows.
 `superpowers`, `anthropic` and `kun` carry scripts or have no licence, so `roj starter` shows each one's trust summary and asks `Register <collection> anyway?`; y to all three registers the nineteen.
-Where no terminal can ask, such as an agent's shell, every answer is no: the other eight register, the exit code is 1, and `roj starter --yes` registers the rest.
+Where no terminal can ask, such as an agent's shell, every answer is no: the other eight and Roj's own collection register, the exit code is 1, and `roj starter --yes` registers the rest.
 Of Ponytail the pack takes only the review skill; `roj add ponytail` brings its other skills, the main one among them, and never its hooks or status band.
 The same works for every collection in the table: a plain `roj add <collection>` registers the skills you do not have yet, at the commit you hold, and asks for a yes when they carry scripts or have no licence.
 It also brings back skills of it you removed; to add only one, run `roj add <collection>/<skill>`.
-A newer commit of any of them reaches you only through `roj update`.
+A newer commit of any collection in the table reaches you only through `roj update`.
+
+### Roj's own collection
+
+`roj init` and `roj starter` also register all of [rojcarranza/skills](https://github.com/rojcarranza/skills), at its newest commit; its README says what each skill does.
+They ask nothing for it, because installing Roj is the yes, and print its licence, scripts and size.
+Name any of its skills after `/roj`, as in `/roj verify-code`.
+
+It is followed: the next `/roj` takes its later changes, new and changed scripts included, without asking.
+`roj add roj --no-follow` ends that, and its changes then come through `roj update`, which asks before changed scripts.
+Setup keeps that choice when you run it again.
+A computer that had the repository before keeps the name it gave it, and whether it follows it.
 
 ## Names, edits and conflicts
 
@@ -305,7 +318,7 @@ For Confluence Cloud the requests follow Atlassian's published interface and wer
 
 `/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
 `roj handoff` offers and records a handoff of big work to Infinitary's first mate; it is absent where `infinitary-axi` is not installed and off inside a crew task.
-`roj init` is the one command after an install: it runs the starter pack, `roj setup` for the hosts found and `roj doctor`, asks one trust question for `superpowers`, `anthropic` and `kun`, and ends with what only you can do (the Claude Duet steps below).
+`roj init` is the one command after an install: it runs the starter pack, `roj setup` for the hosts found and `roj doctor`, asks one trust question for `superpowers`, `anthropic` and `kun` and none for Roj's own collection, and ends with what only you can do (the Claude Duet steps below).
 It is safe to run again and refreshes the `roj` skill and crew file Roj wrote; it never replaces one it did not write.
 With no terminal every answer is no unless `--yes` is given.
 `roj setup` writes the `roj` skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code.

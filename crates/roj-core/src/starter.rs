@@ -1,6 +1,11 @@
 //! The starter pack: nineteen skills, one per job, each from its own repository at one
-//! pinned commit (architecture, chapter 13). Only names and addresses live here; the skills
-//! stay under their own licences.
+//! pinned commit, and Roj's own collection whole (architecture, chapter 13). Only names and
+//! addresses live here; the skills stay under their own licences.
+
+/// The short name of Roj's own collection, `rojcarranza/skills`, which every install brings
+/// whole at its newest commit and follows. It is kept out of `PACK` so that no commit, skill name
+/// or count of it stands here: its repository is the one place where it is maintained.
+pub(crate) const OWN: &str = "roj";
 
 /// One collection's share of the pack.
 pub(crate) struct Group {
@@ -106,6 +111,7 @@ mod tests {
         for g in PACK {
             assert!(crate::index::INDEX.iter().any(|k| k.name == g.source));
         }
+        assert!(crate::index::INDEX.iter().any(|k| k.name == OWN));
     }
 
     /// Source: PRD RTE-3 ends a job's order with the starter pack; a pick the pack does not

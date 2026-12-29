@@ -85,6 +85,7 @@ pub use commands::load::{LoadArgs, LoadResult, LoadedSkill, load};
 pub use commands::mcp::mcp;
 pub use commands::note::{NoteArgs, NoteResult, note};
 pub use commands::outdated::{FailedSource, OutdatedArgs, OutdatedResult, OutdatedRow, outdated};
+pub use commands::own_collection::{OwnCollection, WithOwn};
 pub use commands::remove::{
     Kept, RemoveArgs, RemoveResult, RemoveUndoResult, RemoveUnusedArgs, RemoveUnusedResult, remove,
     remove_undo, remove_unused,

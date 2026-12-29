@@ -303,7 +303,9 @@ fn register_group(
     let scope = if place.project { "project" } else { "machine" };
     let pinned = skills.iter().find_map(|m| m.commit.clone());
     let repo = skills[0].repo.clone();
-    let source = crate::index::name_for_repo(&repo);
+    // An address that `add` refuses too: its reason goes on the row there.
+    let source = crate::index::parse_target(ctx, &repo)
+        .map_or_else(|_| crate::index::name_for_repo(&repo), |t| t.name);
     let git_ref = skills.iter().find_map(|m| m.git_ref.clone());
     let names: Vec<String> = skills.iter().map(|m| m.skill.clone()).collect();
     let scope_files = super::add::target_scope(ctx, place.project)?;

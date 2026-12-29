@@ -24,7 +24,7 @@ fn init(h: &Home, args: &[&str]) -> Output {
 }
 
 /// The starter pack already registered, so no collection is fetched and the exit code shows
-/// only what setup and doctor found. Fixture: the six sources of the pack, whole.
+/// only what setup and doctor found. Fixture: the sources of the pack, whole.
 fn pack_registered(h: &Home) {
     let sources = [
         ("superpowers", "obra/superpowers"),
@@ -33,6 +33,7 @@ fn pack_registered(h: &Home) {
         ("ponytail", "DietrichGebert/ponytail"),
         ("anthropic", "anthropics/skills"),
         ("kun", "kunchenguid/kun"),
+        ("roj", "rojcarranza/skills"),
     ];
     let mut toml = String::from("version = 1\n");
     for (name, repo) in sources {
@@ -61,7 +62,7 @@ fn an_unreachable_collection_does_not_stop_setup_or_doctor_and_the_exit_code_is_
     let v = json(&out.stdout);
     assert_eq!(v["starter"]["registered"], 0);
     let rows = v["starter"]["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 6);
+    assert_eq!(rows.len(), 7);
     assert!(rows.iter().all(|r| r["failed"].is_string()), "{v}");
     assert_eq!(v["setup"]["hosts"][0]["host"], "claude-code");
     assert!(read(&h, ".claude/skills/roj/SKILL.md").contains(MARKER));
@@ -140,7 +141,7 @@ fn a_skill_file_roj_did_not_write_is_kept_and_the_rest_of_init_still_runs() {
         read(&h, ".claude/skills/roj/SKILL.md"),
         "my own roj skill\n"
     );
-    assert_eq!(v["starter"]["rows"].as_array().unwrap().len(), 6);
+    assert_eq!(v["starter"]["rows"].as_array().unwrap().len(), 7);
     assert!(v["doctor"]["git"].is_string());
 }
 

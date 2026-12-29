@@ -302,6 +302,14 @@ impl View {
         self
     }
 
+    /// A wrapped paragraph for a view that is already whole, so that its `next` still ends it.
+    pub fn wrapped_before_next(&mut self, text: impl Into<String>) -> &mut View {
+        let ends_with_next = matches!(self.blocks.last(), Some(Block::Next(..)));
+        let at = self.blocks.len() - usize::from(ends_with_next);
+        self.blocks.insert(at, Block::Wrapped(text.into()));
+        self
+    }
+
     /// The one line that ends the view: the command to run, and optionally why.
     pub fn next(&mut self, command: impl Into<String>, why: Option<&str>) -> &mut View {
         self.blocks

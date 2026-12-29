@@ -74,7 +74,7 @@ One orchestrator skill, `/roj`, over one Rust program, `roj`.
 
 ## Where it is going
 
-The first release is the orchestrator skill, the Rust program, a starter pack of nineteen skills, five playbooks, tools, profiles, three memory stores, a bridge to Infinitary, and a way off the old tool.
+The first release is the orchestrator skill, the Rust program, a starter pack of nineteen skills, Roj's own collection of skills, five playbooks, tools, profiles, three memory stores, a bridge to Infinitary, and a way off the old tool.
 
 After the first release:
 
