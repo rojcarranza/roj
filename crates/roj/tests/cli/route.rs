@@ -75,7 +75,8 @@ fn fixed_real_needs_return_the_playbook_and_skill_that_do_the_job() {
 
 /// Source: ADR-0053, "a small job runs direct: one skill, a one-line plan, no ledger", and PRD
 /// PLN-2's `always`. A smaller model in VS Code Copilot took this line as its order and planned a
-/// playbook for a one-file fix while it named the playbook's first skill.
+/// playbook for a one-file fix while it named the playbook's first skill. PLN-2 lets only a job that
+/// "touches only the project" start without a yes, so the line says that too.
 #[test]
 fn the_next_line_offers_a_small_bug_or_feature_its_one_skill() {
     let h = Home::new();
@@ -83,7 +84,7 @@ fn the_next_line_offers_a_small_bug_or_feature_its_one_skill() {
     let dir = project(&h, "app");
     let small = |yes: &str, kind: &str| {
         format!(
-            "small job (at most two source files and their tests): go on {yes}, roj load pack/test-driven-development --kind {kind} --mode direct; larger: plan the playbook"
+            "small job in this project (at most two source files and their tests, nothing sent outside): go on {yes}, roj load pack/test-driven-development --kind {kind} --mode direct; larger: plan the playbook"
         )
     };
     let bug = "the login test fails with a bug";

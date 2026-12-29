@@ -823,7 +823,7 @@ A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written
 Git Bash can hand words that start with a slash to a Windows program as a path under Git's own folder; every command that takes a need (`route`, `load`, `advise`, `ledger new`, `handoff`) gives the slash back first.
 A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
 **A small job** (ADR-0053).
-For a `bug` or `feature` whose playbook has a skill for its `tdd` step, `next:` first gives a small job's direct run with that skill, "without asking" or, with `ask` = `always`, "after a yes", and then the playbook for a larger one.
+For a `bug` or `feature` whose playbook has a skill for its `tdd` step, `next:` first gives the direct run with that skill for a small job that stays in the project, "without asking" or, with `ask` = `always`, "after a yes", and then the playbook for a larger one.
 A named skill, a wiki page or a known fix comes before it, with its own `next:`; the text view for a person still names the playbook's first skill.
 **Known fix** (ADR-0046).
 When the profile has a lookup, and the kind is one of its `kinds` or the need says "check the wiki", the result's `known_fix` holds step 1 of the plan: `n`, `job`, `tool`, `spaces`, `asks_first`, `ready` and `not_ready` (why the tool cannot search, with the way out).
@@ -873,7 +873,7 @@ also[1]:
   matt/diagnosing-bugs   text match 0.61, never used here
 tools[0]:
 none_fits: false
-next: small job (at most two source files and their tests): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
+next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
 ```
 **Text view.**
 With nothing new upstream the answer is one line and there is no undo line; the undo shows only when something changed.

@@ -647,8 +647,9 @@ impl RouteResult {
         self.wiki.as_ref().is_some_and(|w| !w.hits.is_empty())
     }
 
-    /// The one step a small bug or feature needs. An agent takes the last line of this answer as
-    /// its order, so a line that only named the playbook's first skill made every fix a playbook.
+    /// The one step a small bug or feature needs. A smaller model takes the last line of this answer
+    /// as its order: where it names only the playbook's first skill, a small fix gets a playbook, and
+    /// where it leaves out that nothing goes outside, "fix it and push" goes on without a yes.
     fn small_job(&self) -> Option<String> {
         if !matches!(self.kind.as_str(), "bug" | "feature") {
             return None;
@@ -661,7 +662,7 @@ impl RouteResult {
             "without asking"
         };
         Some(format!(
-            "small job (at most two source files and their tests): go on {yes}, roj load {skill} --kind {} --mode direct; larger: plan the playbook",
+            "small job in this project (at most two source files and their tests, nothing sent outside): go on {yes}, roj load {skill} --kind {} --mode direct; larger: plan the playbook",
             self.kind
         ))
     }
