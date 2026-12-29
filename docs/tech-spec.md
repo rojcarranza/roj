@@ -1183,7 +1183,7 @@ next: show the plan and wait for a yes
 
 ### `roj wiki`
 
-`roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
+`roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read [--whole] <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
 
 A wiki is a folder of Markdown files that the current profile names (ADR-0047).
 Where none is set, a command that names a wiki [finds its profile](#a-name-picks-the-profile-when-none-is-set).
@@ -1194,7 +1194,7 @@ Or it is a Confluence space, which `update` copies into the private repository `
 `--folder` names an existing folder; it is saved as a whole path.
 `--space` takes the key of a team's space, `--repo` an `https://` or `git@` address with no password in it or the whole path of a repository, and `--tool` a registered tool, the lookup's when left out. `add` saves them and copies nothing; given again, it shows the copy that is there.
 `--words` gives a short line of other words a page might use, at most three times.
-`read` takes a page as `search` prints it, with sections counted from 1. Without a section it gives a page of up to about 6,000 tokens whole; with one, a page of up to about 1,000, else that section (ADR-0050).
+`read` takes a page as `search` prints it, with sections counted from 1. Without a section it gives a page of up to about 6,000 tokens whole; with one, a page of up to about 1,000, else that section; `--whole` leaves the section out of a name copied from `search` (ADR-0050).
 `lines save` takes JSON lines on standard input, at most 1 MiB, one object for each page: `page` and `version` as `lines next` gives them, `phrases` and `words`.
 **Output.**
 `add` reads the pages and saves the setting: how many pages, sections and search lines, and each Markdown file left out with the reason (a link, over 2 MB, not UTF-8).

@@ -771,6 +771,8 @@ impl Report for WikiSearchResult {
 pub struct WikiReadArgs {
     /// A page as a search names it: `<wiki>:<file>#<section>`, the section optional.
     pub page: String,
+    /// The page and not the section its name ends in.
+    pub whole: bool,
 }
 
 /// Opens one page of the current profile's wikis: a short page whole, else one section and the
@@ -803,7 +805,7 @@ pub fn wiki_read(ctx: &Ctx, args: &WikiReadArgs) -> Result<WikiReadResult> {
                 .index
                 .page(file)
                 .ok_or_else(|| missing(format!("wiki {name} has no page {file}")))?,
-            section,
+            section.filter(|_| !args.whole),
         ),
     };
     let folder = Path::new(&wiki.folder);

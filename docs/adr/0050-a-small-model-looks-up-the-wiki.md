@@ -38,6 +38,7 @@ Whole pages.
 
 - `roj wiki read <page>` with no section number gives a page of up to about 6,000 tokens whole.
   A longer one opens at its first section, with the numbers of the others.
+- `--whole` takes a page's name as a search prints it, with the section, and opens the page: a small model copies the name but often did not take the number off.
 - `roj wiki read <page>#<n>` is as before: whole up to about 1,000 tokens, else that section.
   The plan for a problem opens pages in this way, so its cost does not change.
 
