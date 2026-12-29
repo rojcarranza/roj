@@ -84,6 +84,9 @@ jobs:
       - name: Every test file names its intent
         run: scripts/check-intent.sh
         shell: bash
+      - name: No code file is over 1,000 lines
+        run: scripts/check-size.sh
+        shell: bash
 
   # Its own Linux job: the Windows and macOS runner images do not promise shellcheck.
   shellcheck:

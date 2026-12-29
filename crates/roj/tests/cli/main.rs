@@ -48,6 +48,7 @@ mod route;
 mod run;
 mod scopes;
 mod session;
+mod size_check;
 mod stores;
 mod support;
 mod sync_forget;
