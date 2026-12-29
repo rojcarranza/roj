@@ -28,9 +28,18 @@ const CARGO_BIN: &str = "cargo-home/bin";
 const PATH_BIN: &str = "profile/bin";
 
 /// A repository holding the two real scripts, with stand-ins for every tool and step they
-/// start: each notes that it ran and fails when its name is in the `fail` file.
+/// start: each notes that it ran and the limits it was given, and fails when its name is in
+/// the `fail` file.
 struct Mac {
     dir: TempDir,
+}
+
+/// Shell that notes, for `step`, how many processors cargo and nextest are told to use.
+fn note_limits(step: &str) -> String {
+    format!(
+        "echo \"{step} ${{CARGO_BUILD_JOBS:-all}} ${{NEXTEST_TEST_THREADS:-all}}\" \
+         >>\"$CARGO_HOME/limits\"\n"
+    )
 }
 
 impl Mac {
@@ -43,7 +52,9 @@ impl Mac {
         let step = |name: &str| {
             format!(
                 "command -v not-needed >>\"$CARGO_HOME/ran\"\n\
-                 echo {name} >>\"$CARGO_HOME/ran\"\n! grep -qx {name} \"$CARGO_HOME/fail\"\n"
+                 echo {name} >>\"$CARGO_HOME/ran\"\n{}\
+                 ! grep -qx {name} \"$CARGO_HOME/fail\"\n",
+                note_limits(name)
             )
         };
         mac.rustup(CARGO_BIN);
@@ -83,9 +94,13 @@ impl Mac {
     fn rustup(&self, folder: &str) {
         self.program(
             &format!("{folder}/rustup"),
-            "case ${0##*/} in rustup) exit 97 ;; cargo) ;; *) exit 0 ;; esac\n\
-             case $1 in --version) exit 0 ;; esac\necho $1 >>\"$CARGO_HOME/ran\"\n\
-             ! grep -qx $1 \"$CARGO_HOME/fail\"\n",
+            &[
+                "case ${0##*/} in rustup) exit 97 ;; cargo) ;; *) exit 0 ;; esac\n\
+                 case $1 in --version) exit 0 ;; esac\necho $1 >>\"$CARGO_HOME/ran\"\n",
+                &note_limits("$1"),
+                "! grep -qx $1 \"$CARGO_HOME/fail\"\n",
+            ]
+            .concat(),
         );
         for tool in TOOLS {
             symlink("rustup", self.dir.path().join(folder).join(tool)).unwrap();
@@ -115,13 +130,27 @@ impl Mac {
 
     /// Runs the check on `HEAD` with `failing` steps, and returns its output and the steps run.
     fn check(&self, failing: &[&str]) -> (Output, Vec<String>) {
+        self.check_on(failing, None)
+    }
+
+    /// The same, with `MAC_CHECK_PROCESSORS` set to `processors`.
+    fn check_on(&self, failing: &[&str], processors: Option<&str>) -> (Output, Vec<String>) {
         let cargo_home = self.dir.path().join("cargo-home");
         fs::write(cargo_home.join("fail"), failing.join("\n")).unwrap();
         fs::write(cargo_home.join("ran"), "").unwrap();
-        let output = Command::new("bash")
+        fs::write(cargo_home.join("limits"), "").unwrap();
+        let mut command = Command::new("bash");
+        match processors {
+            Some(number) => command.env("MAC_CHECK_PROCESSORS", number),
+            None => command.env_remove("MAC_CHECK_PROCESSORS"),
+        };
+        let output = command
             .arg("scripts/mac-check.sh")
             .envs(NO_GIT_SETTINGS)
             .env("CARGO_HOME", &cargo_home)
+            // The caller's own limits, which the job must not take.
+            .env("CARGO_BUILD_JOBS", "9")
+            .env("NEXTEST_TEST_THREADS", "9")
             // Without the test runner's own folders, so no tool of this computer is found.
             .env(
                 "PATH",
@@ -135,6 +164,12 @@ impl Mac {
             .unwrap();
         let ran = fs::read_to_string(cargo_home.join("ran")).unwrap();
         (output, ran.lines().map(str::to_owned).collect())
+    }
+
+    /// The limits each step of the last check was given: its name, cargo's and nextest's.
+    fn limits(&self) -> Vec<String> {
+        let limits = fs::read_to_string(self.dir.path().join("cargo-home/limits")).unwrap();
+        limits.lines().map(str::to_owned).collect()
     }
 }
 
@@ -225,5 +260,36 @@ fn a_tool_found_nowhere_stops_the_check_before_the_job() {
             "{tool}: {errors}"
         );
         assert_eq!(ran, Vec::<String>::new(), "{tool}");
+    }
+}
+
+// Intent: the Mac keeps room for other work: every step builds and tests on 4 processors, or
+// on the number the caller gives, whatever limits the caller's own shell has.
+#[test]
+fn every_step_keeps_to_the_processors_the_check_may_use() {
+    let mac = Mac::new();
+    for (given, used) in [(None, "4"), (Some("6"), "6")] {
+        let (output, _) = mac.check_on(&[], given);
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(0), "{given:?}: {errors}");
+        assert_eq!(
+            mac.limits(),
+            STEPS.map(|step| format!("{step} {used} {used}")),
+            "{given:?}"
+        );
+    }
+}
+
+// Intent: a limit cargo or nextest would refuse gives nothing to record, rather than a failed job.
+#[test]
+fn a_limit_that_is_no_number_of_processors_stops_the_check_before_the_job() {
+    let mac = Mac::new();
+    for given in ["0", "-2", "four"] {
+        let (output, ran) = mac.check_on(&[], Some(given));
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{given}: {errors}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "", "{given}");
+        assert!(errors.contains("MAC_CHECK_PROCESSORS"), "{given}: {errors}");
+        assert_eq!(ran, Vec::<String>::new(), "{given}");
     }
 }

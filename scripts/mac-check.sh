@@ -3,12 +3,15 @@
 # scripts/linux-only-change.sh lists all its files (GitHub runs that job only on main), and prints
 # the commit status that records the result.
 #
-# Usage: scripts/mac-check.sh [commit]
+# Usage: [MAC_CHECK_PROCESSORS=<number>] scripts/mac-check.sh [commit]
 # Exit: 0 the job passed, 1 it failed, 2 it could not run and there is nothing to record.
 #
 # It runs the commit's code under your account, in a scratch home and with a clean
 # environment but no sandbox, so it takes only commits on a branch of origin.
 # It installs nothing.
+#
+# It builds and tests on 4 processors unless MAC_CHECK_PROCESSORS says another number, so the
+# Mac keeps room for other work.
 set -euo pipefail
 
 cannot() {
@@ -17,6 +20,9 @@ cannot() {
 }
 
 [ "$(uname -s)" = Darwin ] || cannot "this is not a Mac"
+processors=${MAC_CHECK_PROCESSORS:-4}
+[[ $processors =~ ^[1-9][0-9]*$ ]] ||
+  cannot "MAC_CHECK_PROCESSORS is '$processors', not a number of processors"
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
 # The job's PATH gets these tools and no folder of yours. rustup from Homebrew or Nix leaves
@@ -83,6 +89,7 @@ fi
 clean() {
   env -i CI=true HOME="$scratch/home" TMPDIR="$scratch/tmp" \
     CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" RUSTUP_AUTO_INSTALL=0 \
+    CARGO_BUILD_JOBS="$processors" NEXTEST_TEST_THREADS="$processors" \
     PATH="$scratch/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@"
 }
 cd "$tree"

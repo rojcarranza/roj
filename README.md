@@ -105,6 +105,7 @@ A pull request that touches only files listed in `scripts/linux-only-change.sh`,
 On those Linux and Windows runners a test fails after two minutes unless `.config/nextest.toml` gives it longer.
 GitHub often has no Apple silicon Mac to give, so before any other merge run `scripts/mac-check.sh <head commit>` on your own Mac; GitHub requires its status.
 It runs the job's steps on the commit merged into `main`, installs nothing, and prints the commit status that records the result; post it with the line it prints.
+It builds and tests on 4 processors, so the Mac keeps room for other work; `MAC_CHECK_PROCESSORS=<number>` before the command gives it another number.
 The commit must be on a branch of `origin`: its code runs under your account without a sandbox, so a fork's commit is refused.
 The Mac needs Rust and `cargo-nextest`, found in `$CARGO_HOME/bin` or else on your `PATH`, and `curl` fetches `dist` into a temporary folder when it is missing.
 The Windows test machine is described in [docs/windows-vm.md](docs/windows-vm.md).
