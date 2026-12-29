@@ -537,8 +537,13 @@ mod tests {
             for end in ["", "\n"] {
                 let body = body.join("\n") + end;
                 for header in &headers {
-                    let above: String = header.iter().map(|l| format!("{l}\n")).collect();
-                    let page = format!("---\n{above}---\n{body}");
+                    let page = [
+                        &["---".to_string()],
+                        header.as_slice(),
+                        &["---".into(), body.clone()],
+                    ]
+                    .concat()
+                    .join("\n");
                     for page in [page.clone(), page.replace('\n', "\r\n")] {
                         atomic_file::write(dir.path().join("SKILL.md"), &page).unwrap();
                         assert_eq!(text(dir.path()), Ok(body.clone()), "{page:?}");
