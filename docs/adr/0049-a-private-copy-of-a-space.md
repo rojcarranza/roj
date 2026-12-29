@@ -112,4 +112,4 @@ The third rule accounts for the page of Maven and 3 of Hive's 6; they say things
 - The requests for Cloud follow Atlassian's published interface and were checked against answers in its shape, not on a real site.
 
 What is left out is rule R13 of [ARCHITECTURE.md, chapter 16](../ARCHITECTURE.md#16-rules-to-prove), proved in Lean in `proofs/Rules/R13.lean` and compared with the program on the cases in `proofs/cases/R13.txt`.
-The rules are also checked on the code: `crates/roj-core/src/wiki_copy/rules.rs` (restrictions, requests that go wrong, pages without a text, whose repository, search lines), `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles) and `crates/roj/tests/cli/wiki_copy.rs` with `wiki_copy/restricted.rs` and `wiki_copy/textless.rs`.
+The rules are also checked on the code: `crates/roj-core/src/wiki_copy/rules.rs` (restrictions, requests that go wrong, pages without a text, whose repository, search lines), `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles) and `crates/roj/tests/cli/wiki_copy.rs` with `wiki_copy/repository.rs`, `wiki_copy/restricted.rs` and `wiki_copy/textless.rs`.
