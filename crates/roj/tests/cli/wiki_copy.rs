@@ -7,6 +7,8 @@
 //! (`fixtures/wiki/README.md`) through `confluence_program.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod restricted;
+
 use super::git_server::GitServer;
 use super::support::*;
 use serde_json::{Value, json};

@@ -21,6 +21,9 @@ const V2: &str = "../../api/v2/";
 pub(crate) enum Failure {
     /// The wiki has no such thing, or does not show it to this person.
     Missing,
+    /// The wiki has the thing and does not let the caller view it, who may be signed out by now. The
+    /// error is for a request the update cannot do without.
+    NotShown(Error),
     /// It answered with something else than Confluence's own answers, such as a sign-in page.
     NotConfluence,
     Other(Error),
@@ -76,14 +79,22 @@ fn fatal(failure: Failure) -> Error {
             "the wiki answered with something else than its own data, often a sign-in page",
         )
         .next("sign in to the wiki's tool again, then run it again"),
-        Failure::Other(e) => e,
+        Failure::NotShown(e) | Failure::Other(e) => e,
     }
 }
 
-fn missing_is_none(answer: std::result::Result<Value, Failure>) -> Result<Option<Value>> {
+/// A page or folder this person may not view. What the wiki would say of it stays unknown, but
+/// that alone is a restriction on everything below it.
+const NOT_SHOWN: Place = Place {
+    reading: Reading::Restricted,
+    above: Some(Vec::new()),
+};
+
+/// One page or folder; none when the wiki has no such thing or does not show it.
+fn if_shown(answer: std::result::Result<Value, Failure>) -> Result<Option<Value>> {
     match answer {
         Ok(v) => Ok(Some(v)),
-        Err(Failure::Missing) => Ok(None),
+        Err(Failure::Missing | Failure::NotShown(_)) => Ok(None),
         Err(e) => Err(fatal(e)),
     }
 }
@@ -275,8 +286,11 @@ pub(crate) fn find_space(ask: &dyn Ask, key: &str) -> Result<Space> {
         own["_links"]["base"] = v["_links"]["base"].clone();
         (own, Some(id))
     } else {
-        let v = missing_is_none(ask.get(&format!("space/{key}"), &[]))?;
-        (v.ok_or_else(no_space)?, None)
+        match ask.get(&format!("space/{key}"), &[]) {
+            Ok(v) => (v, None),
+            Err(Failure::Missing) => return Err(no_space()),
+            Err(e) => return Err(fatal(e)),
+        }
     };
     if found["key"] != key {
         return Err(no_space());
@@ -394,7 +408,7 @@ impl Space {
     }
 
     /// Asks for each place named above a page and not listed, until no new one is named. One the
-    /// wiki does not show stays unknown.
+    /// wiki refuses to show counts as restricted, and one it does not have stays unknown.
     fn look_up_above(&self, ask: &dyn Ask, listing: &mut Listing) -> Result<()> {
         let mut asked = BTreeSet::new();
         loop {
@@ -425,20 +439,32 @@ impl Space {
     }
 
     fn server_place(&self, ask: &dyn Ask, id: &str) -> Result<Option<Place>> {
-        let page = self.server_one(ask, id, "")?;
+        let answer = self.server_answer(ask, id, "");
+        if let Err(Failure::NotShown(_)) = answer {
+            return Ok(Some(NOT_SHOWN));
+        }
+        let page = if_shown(answer)?;
         page.map(|v| Ok(server_page(&v)?.place)).transpose()
     }
 
     fn server_one(&self, ask: &dyn Ask, id: &str, more: &str) -> Result<Option<Value>> {
+        if_shown(self.server_answer(ask, id, more))
+    }
+
+    /// A page of another space, or one that is no longer current, counts as missing.
+    fn server_answer(
+        &self,
+        ask: &dyn Ask,
+        id: &str,
+        more: &str,
+    ) -> std::result::Result<Value, Failure> {
         let expand = format!("version,ancestors,space,{SETTINGS}{more}");
         let path = format!("content/{id}");
-        let Some(v) = missing_is_none(ask.get(&path, &[("expand", &expand)]))? else {
-            return Ok(None);
-        };
+        let v = ask.get(&path, &[("expand", &expand)])?;
         if text_at(&v, "/space/key") != self.key || v["status"] != "current" {
-            return Ok(None);
+            return Err(Failure::Missing);
         }
-        Ok(Some(v))
+        Ok(v)
     }
 
     /// Whether a page the list no longer names is still a current page of the space, which means
@@ -447,10 +473,28 @@ impl Space {
         let Some(space) = &self.cloud else {
             return Ok(self.server_one(ask, id, "")?.is_some());
         };
-        let v = missing_is_none(ask.get(&format!("{V2}pages/{id}"), &[]))?;
+        let v = if_shown(ask.get(&format!("{V2}pages/{id}"), &[]))?;
         Ok(v.is_some_and(|v| {
             v["status"] == "current" && number(&v["spaceId"]).is_ok_and(|s| s == *space)
         }))
+    }
+
+    /// Asked once every page is read. To a caller whose sign-in has ended, a wiki answers that
+    /// pages may not be viewed, are missing or are not in a list, just as it does for pages that
+    /// were restricted or deleted. Whoever still sees the space sees each page nothing restricts.
+    pub(crate) fn still_shown(&self, ask: &dyn Ask) -> Result<()> {
+        match find_space(ask, &self.key) {
+            Ok(_) => Ok(()),
+            Err(e) if e.kind == Kind::NotFound => Err(Error::new(
+                Kind::Network,
+                format!(
+                    "the wiki stopped showing space {} during the update, as when a sign-in ends",
+                    self.key
+                ),
+            )
+            .next("sign in to the wiki's tool again, then run it again; nothing was changed")),
+            Err(e) => Err(e),
+        }
     }
 
     /// The text of these pages, with who may read them as the wiki says it now. A page that went
@@ -571,7 +615,7 @@ fn cloud_texts(ask: &dyn Ask, ids: &[String]) -> Result<BTreeMap<String, Text>> 
             .any(|p| number(&p["id"]).is_ok_and(|n| n == *id))
         {
             let one = ask.get(&format!("{V2}pages/{id}"), &[("body-format", "storage")]);
-            found.extend(missing_is_none(one)?);
+            found.extend(if_shown(one)?);
         }
     }
     let mut settings = cloud_settings(ask, ids)?;
@@ -627,7 +671,7 @@ fn cloud_settings(
 }
 
 fn cloud_state(ask: &dyn Ask, kind: &str, id: &str) -> Result<Reading> {
-    let v = missing_is_none(ask.get(&format!("{V2}{kind}/{id}/restriction-state"), &[]))?;
+    let v = if_shown(ask.get(&format!("{V2}{kind}/{id}/restriction-state"), &[]))?;
     Ok(match v.as_ref().and_then(|v| v["state"].as_str()) {
         Some("OPEN" | "EDIT_RESTRICTED") => Reading::Open,
         Some("VIEW_RESTRICTED") => Reading::Restricted,
@@ -639,7 +683,11 @@ fn cloud_state(ask: &dyn Ask, kind: &str, id: &str) -> Result<Reading> {
 /// is, so each kind that can hold a page is asked for.
 fn cloud_place(ask: &dyn Ask, id: &str) -> Result<Option<Place>> {
     for kind in ["folders", "pages", "whiteboards", "databases", "embeds"] {
-        let Some(v) = missing_is_none(ask.get(&format!("{V2}{kind}/{id}"), &[]))? else {
+        let answer = ask.get(&format!("{V2}{kind}/{id}"), &[]);
+        if let Err(Failure::NotShown(_)) = answer {
+            return Ok(Some(NOT_SHOWN));
+        }
+        let Some(v) = if_shown(answer)? else {
             continue;
         };
         return Ok(Some(Place {

@@ -1169,7 +1169,7 @@ Or it is a Confluence space, which `update` copies into the private repository `
 `add` reads the pages and saves the setting: how many pages, sections and search lines, and each Markdown file left out with the reason (a link, over 2 MB, not UTF-8).
 Folders that start with a dot and `node_modules` are not looked into.
 Every other command first reads what changed in the folder, by each file's size and time; `update` reads every page again and says what was added, changed and removed.
-For a space, `update` lists the pages, reads the text of new and changed ones, and says how many were restricted, how many the wiki did not say who may read, and names each page left out because it may hold a secret: by its title, or by its number when the finding is in the title or the page's other details.
+For a space, `update` lists the pages, reads the text of new and changed ones, and says how many were restricted (also by a page above that this person may not view), how many the wiki did not say who may read, and names each page left out because it may hold a secret: by its title, or by its number when the finding is in the title or the page's other details.
 It writes the repository's branch `main` as one commit: `roj-wiki.toml` (the marker), `pages.jsonl` (a line a page: id, title, link, version, last change, labels), `search-lines.jsonl` and `<SPACE>/<id>-<title>.md`.
 The lines saved on this computer go along, also those saved while the update ran, which the next one publishes.
 `remove` takes the setting, the index, the search lines kept beside it and this computer's copy, and leaves the folder or the repository.
@@ -1566,6 +1566,7 @@ Its first install is use, at the move from the old tool.
 **The plan and proof check** (`.github/workflows/plan-first.yml`) runs on every pull request beside the gate, on Linux.
 `scripts/plan-first.sh guard` refuses a change to code whose rule in [ARCHITECTURE.md, chapter 16](ARCHITECTURE.md#16-rules-to-prove) has no proof yet, and needs only a shell, awk and Git.
 `scripts/proofs.sh` runs every proof in `proofs/`; the TLA+ ones need Java 11 or newer.
+A Lean rule also has cases in `proofs/cases/`, which the proof's own definitions and the program must answer alike; the tests run those of R13 without Lean too.
 The cases that compare the program with a Lean proof need `jq`.
 The two scripts are the `new-project` skill's, unchanged.
 

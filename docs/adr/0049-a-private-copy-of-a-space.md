@@ -30,6 +30,12 @@ What is left out.
 
 - A page is copied only when the wiki said that nobody is named in its read restriction, and said so of everything above it.
   "The wiki did not say" counts as restricted.
+- A page the wiki refuses to show this person counts as restricted too.
+  Data Center answers 403 for such a page, with `authorized` false and `valid` true (the request had no errors), and its list leaves the page out but still names it above the pages below it.
+  The update goes on without everything below it, and a page of the last copy that is refused this way leaves the copy.
+  Any other 401 or 403, and every one for the space itself or a list, is a refused sign-in and ends the update.
+  A caller whose sign-in has ended gets that same 403, or a 404 or an empty list.
+  So the update asks for the space once more after it has read every page, and ends without a change when the wiki no longer shows it.
 - Pictures, attachments, comments, older versions, author names, mentions and personal spaces.
   E-mail addresses are masked, but `git@` is kept, because it starts a repository's address.
 - A page in which `gitleaks` finds something, in its text, title or search line, with its own rules and the two that search lines are checked with (ADR-0048).
@@ -90,4 +96,5 @@ The third rule accounts for the page of Maven and 3 of Hive's 6; they say things
 - The repository's address answers "sign in first" for a missing repository as well; the push then fails and nothing is copied.
 - The requests for Cloud follow Atlassian's published interface and were checked against answers in its shape, not on a real site.
 
-The rules are checked on the code: `crates/roj-core/src/wiki_copy/rules.rs` (restrictions, requests that go wrong, whose repository, search lines), `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles) and `crates/roj/tests/cli/wiki_copy.rs`.
+What is left out is rule R13 of [ARCHITECTURE.md, chapter 16](../ARCHITECTURE.md#16-rules-to-prove), proved in Lean in `proofs/Rules/R13.lean` and compared with the program on the cases in `proofs/cases/R13.txt`.
+The rules are also checked on the code: `crates/roj-core/src/wiki_copy/rules.rs` (restrictions, requests that go wrong, whose repository, search lines), `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles) and `crates/roj/tests/cli/wiki_copy.rs` with `wiki_copy/restricted.rs`.
