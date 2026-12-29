@@ -17,6 +17,7 @@ pub(crate) mod load;
 pub(crate) mod mcp;
 pub(crate) mod note;
 pub(crate) mod outdated;
+pub(crate) mod own_collection;
 pub(crate) mod remove;
 pub(crate) mod route;
 pub(crate) mod run;

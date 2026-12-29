@@ -141,7 +141,7 @@ fn starter_lists_the_pack_by_source() {
     assert_eq!(
         r.out,
         "\
-✓ Would register 19 starter skills from 6 sources
+✓ Would register 19 starter skills and every skill of roj from 7 sources
 
   superpowers  522986d  9 new
   matt         61703f8  4 new
@@ -149,6 +149,7 @@ fn starter_lists_the_pack_by_source() {
   ponytail     c018488  1 new
   anthropic    c82f95b  1 new
   kun          8c21ab6  1 new
+  roj          newest   every skill
 
 Next: roj starter   registers them
 "
@@ -167,7 +168,7 @@ fn starter_says_which_sources_were_left_out() {
     let first = r.out.lines().next().unwrap();
     assert_eq!(
         first,
-        "! No starter skill was registered; 6 sources were left out"
+        "! No starter skill was registered; 7 sources were left out"
     );
     let lines: Vec<&str> = r.out.lines().collect();
     let at = lines

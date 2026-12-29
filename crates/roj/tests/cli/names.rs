@@ -10,13 +10,14 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 /// The built-in short names and the repositories the documents name for them.
-const KNOWN: [(&str, &str); 7] = [
+const KNOWN: [(&str, &str); 8] = [
     ("superpowers", "obra/superpowers"),
     ("addy", "addyosmani/agent-skills"),
     ("matt", "mattpocock/skills"),
     ("kun", "kunchenguid/kun"),
     ("ponytail", "DietrichGebert/ponytail"),
     ("anthropic", "anthropics/skills"),
+    ("roj", "rojcarranza/skills"),
     ("awesome-copilot", "github/awesome-copilot"),
 ];
 

@@ -287,6 +287,7 @@ $ roj stats --unused
 
 1. `roj init` runs `roj setup` for the hosts found, then the starter pack, then `roj doctor`.
 2. On a terminal it shows the trust summaries of `superpowers`, `anthropic` and `kun` and asks once; with `--yes` it asks nothing, and with no terminal every answer is no.
+   Roj's own collection registers without a question and is followed; its licence, scripts and size print first.
 3. A collection that cannot be fetched is left out with its reason, the rest of the run goes on, and the exit code is 1.
 4. A host file Roj did not write is kept, named as the problem, and the rest of the run goes on.
 5. It prints one summary that ends with what only the person can do: the Claude Duet steps, named once and pointing at docs/usage.md, a sync sign-in, and the way out of anything left.

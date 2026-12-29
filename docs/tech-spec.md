@@ -48,7 +48,7 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `progress` (the fetch hook), `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `notes`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `wiki_copy` (a copy of a Confluence space, ADR-0049: `confluence` asks the wiki, `choose` decides which pages and which repository, `storage` writes Markdown, `leaks` runs gitleaks, `repository` replaces the one commit, `marker` holds the copy's own files), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills; and the short name of Roj's own collection), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `wiki_copy` (a copy of a Confluence space, ADR-0049: `confluence` asks the wiki, `choose` decides which pages and which repository, `storage` writes Markdown, `leaks` runs gitleaks, `repository` replaces the one commit, `marker` holds the copy's own files), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `own_collection` (what `starter` and `init` say of Roj's own collection), `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, `as_typed`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `progress.rs` (the fetch line on standard error), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 `scripts/` holds the install smoke test, the package check, `publish-crates.sh` (the publish to crates.io and its rehearsal), the intent check, the lint steps the push hook and the quick check share (`lint.sh`), the quick check, `check-models.sh` (TLC on the TLA+ models in `docs/models/`), `plan-first.sh` and `proofs.sh`; `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`), `plan-first.yml` runs the plan and proof check on pull requests, `models.yml` runs the models nightly, and `release.yml` calls `publish-crates.yml` for the upload to crates.io.
@@ -485,7 +485,7 @@ A command that fetches from the network says so while it waits: `add`, `try`, `o
 `Ctx` carries a `Progress` hook, a trait object with `fetching(source, n, of)` and `done()`; the core calls it around each fetch and prints nothing itself, and with no hook set it is silent.
 `roj` sets the hook only when standard error is a terminal, the format is text and `--quiet` is not given, so agent and JSON output, a pipe and a file never see it.
 The hook draws one line on standard error, `Fetching <source>  n of m …`, with the source in bold and the rest dim when standard error has colour, in place with a carriage return and cut one column short of the width, and clears the row when the fetch ends, before any question or result prints.
-`m` is the number of fetches the command expects, counted from the same list the command then walks (`starter`: the sources with skills left to register, at most six; `outdated` and `update`: the sources it checks; `import`: the repositories it registers; `sync`: the profiles that sync); a command that fetches more than it expected shows the larger count, and one that said nothing shows `1 of 1`.
+`m` is the number of fetches the command expects, counted from the same list the command then walks (`starter`: the sources with skills left to register, at most seven; `outdated` and `update`: the sources it checks; `import`: the repositories it registers; `sync`: the profiles that sync); a command that fetches more than it expected shows the larger count, and one that said nothing shows `1 of 1`.
 `roj sync` names its fetch `the sync repository`, never the remote's address, which can carry a sign-in.
 
 **Questions.**
@@ -550,8 +550,9 @@ A command whose subcommand is required, run with nothing after it, gets the same
 
 `roj add <source> [--project] [--ref <ref>] [--skill <name>...] [--prefer <job>=<skill>...] [--adopt <path>] [--follow|--no-follow] [--yes]`
 
-**Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
-**Which folder an address names.** `roj add` and `roj try` take a folder below the current one when the typed `<source>` names it, also when it looks like `owner/repo`, and `roj add` saves its path from the root. A saved `owner/repo` always means GitHub: no command that fetches it, `roj sync` for a memory repository included, looks for a folder of that name.
+**Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`, `roj`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
+**Which folder an address names.** `roj add` and `roj try` take a folder below the current one when the typed `<source>` names it, also when it looks like `owner/repo`, and `roj add` saves its path from the root. A built-in short name is the one exception: it always means its collection, because `roj starter` and `roj init` use these names in whatever folder they run and ask nothing for `roj`; `./<name>` is the folder. A saved `owner/repo` always means GitHub: no command that fetches it, `roj sync` for a memory repository included, looks for a folder of that name.
+**One name for one repository.** A repository a scope already holds keeps its name there, whether the short name, `owner/repo` or another form of its GitHub address is typed (letter case, `.git` and https or ssh make no difference; an unencrypted `http://` or `git://` address, or one on another server, is only itself). `roj add`, `roj try`, `roj starter` and `roj import` all use that name. When this project and the computer hold it under names with none in common, `roj add` and `roj try` answer `conflict` and name both.
 **A source registered in part.** A plain `roj add <source>`, naming no skill, registers the rest of a collection of which some skills are registered, such as one the starter pack took a skill from, and `roj.toml` then lists it as `["*"]`. The new skills come at the commit the source is held at, scripts among them need the same yes as a first add, and registered skills keep their edits. A skill removed earlier comes back with the others. An add that names a skill adds only that one, and one with `--no-follow` adds none.
 **Following** (ADR-0045). `--follow` writes `follow = true` on the source's line, for a new or a registered source; `--no-follow` removes it, and neither leaves it as it is, except that a plain add which makes a source whole again after a removal does not follow it again. Only the computer's `roj.toml` can follow (`usage` with `--project`), and only a source registered whole (`usage` when the add would leave it partial: a named or adopted skill in a new source, or an add with `--follow` to a partly registered one). The result carries `follow` when the source is followed.
 **Output.**
@@ -1298,18 +1299,26 @@ None for an empty notes place: it reports `silent`.
 
 **Inputs.** `--dry-run` says what would register and fetches nothing; `--yes` accepts every collection's trust summary.
 **Output.**
-Registers the nineteen skills of [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), each collection fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
+Registers the nineteen skills of [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), each of the pack's collections fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
 A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
 A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
 `superpowers` and `anthropic` carry scripts and `kun` has no licence, so each of the three asks for a yes that names it (`Register kun anyway?`).
 With no terminal every answer is no: a plain run registers the other eight and exits `1`, and `--yes` registers the rest.
+Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), is registered whole and asks nothing, whatever the answers were: at the newest commit of its default branch, as `roj add roj --follow` would (ADR-0033, ADR-0045).
+Its row shows `newest` for the commit in a dry run, which fetches nothing and so names no skill.
+A source the person registered under one of the pack's short names from another repository, such as a fork, counts for that collection.
+Where the repository is registered already it keeps its name, commit and choice about following; one registered in part becomes whole and is not followed.
+After the result come two lines, also in the JSON as `own_collection`: its name here with its licence, scripts, tools and size, and whether it is followed, with the command that changes that.
 **Failures.**
 None as a whole; each collection's `git`, `refused` or `conflict` is reported on its own row.
 **Agent output.**
 ```text
-starter pack: registered 19 skills
+starter pack: registered <n> skills
   superpowers  522986d  9 new, 0 already  brainstorming executing-plans ...
   (a source registered before keeps its own commit and is marked not the pack's)
+  roj  <commit>  <m> new, 0 already  <every skill of the collection>
+roj's own collection: rojcarranza/skills  registered as: roj  licence: MIT  scripts: <s>  tools: <t>  size: <k> KiB
+followed: the next /roj takes its changes, new and changed scripts included, without asking; roj add roj --no-follow ends that
 next: roj setup
 ```
 
@@ -1321,11 +1330,12 @@ next: roj setup
 `--profile`, `--memory`, `--remote`, `--hosts` and `--start-line` mean what they do for [`roj setup`](#roj-setup), and `--yes` what it does for [`roj starter`](#roj-starter): accept every collection's trust summary without asking.
 `claude-duet` among `--hosts` is a `usage` error naming `roj setup --hosts claude-duet --dir <folder>`, because that host reads no folder on the computer.
 **Built.**
-In one run, in this order: `roj setup` (the profile and memory flags, then the `roj` skill and crew agent file for the hosts found, as it writes them: a file Roj did not write is never replaced, and an older file Roj wrote is refreshed); the starter pack; `roj doctor` without `--fix`.
+In one run, in this order (the two lines on Roj's own collection, as in `roj starter`, print first, so that the output still ends with what is left): `roj setup` (the profile and memory flags, then the `roj` skill and crew agent file for the hosts found, as it writes them: a file Roj did not write is never replaced, and an older file Roj wrote is refreshed); the starter pack; `roj doctor` without `--fix`.
 The trust question is one question.
 A first pass registers the collections that need no yes and keeps each trust summary the others put, answering no; on a terminal Roj shows those summaries together (`superpowers`, `anthropic` and `kun`) and asks `Trust these 3 collections and register them?` once, and a yes registers them in a second pass.
 The yes covers only the summaries shown: a collection that failed to fetch in the first pass and fetches in the second stays out.
 `--yes` asks nothing; with no terminal every answer is no, so the three are left out and named.
+Roj's own collection registers in the first pass and is in neither question.
 A bad flag is refused before anything is written.
 Every other stop is reported in the summary and the run goes on: a collection that cannot be fetched or whose yes was not given, and a host file Roj did not write (`setup_problem`).
 Running it again changes nothing that is right.
@@ -1337,12 +1347,15 @@ Exit `1` when a collection is left out, setup stopped on a refused file, or doct
 **Failures.** `usage` (a bad flag, before anything is written); every other failure is a row of the result, not an error, except `io` or `parse` from doctor.
 **Agent output.**
 ```text
+roj's own collection: rojcarranza/skills  registered as: roj  licence: MIT  scripts: <s>  tools: <t>  size: <k> KiB
+followed: the next /roj takes its changes, new and changed scripts included, without asking; roj add roj --no-follow ends that
 setup:
   profile: default  memory: local
   hosts[1]:
     claude-code  skill: ~/.claude/skills/roj/SKILL.md  new  crew file: ~/.claude/agents/roj-crew.md
 starter:
-  starter pack: registered 19 skills
+  starter pack: registered <n> skills
+  (a row per source, as `roj starter` prints them)
 doctor:
   problems[0]:
 left for you[1]:
@@ -1376,10 +1389,17 @@ next: roj setup
 ```
 **Text view.**
 ```text
-✓ Registered 19 starter skills from 6 sources
+✓ Registered <n> starter skills from 7 sources
 
-  superpowers  522986d  9 new
-  matt         61703f8  4 new
+  superpowers  522986d   9 new
+  matt         61703f8   4 new
+  (a row per source)
+  roj          <commit>  <m> new
+
+roj is Roj's own collection, rojcarranza/skills: MIT · <s> scripts · <k> KiB
+
+It is followed: the next /roj takes its changes, new and changed scripts included, without asking; roj
+add roj --no-follow ends that
 
 Next: roj setup   writes /roj into the agents on this computer
 ```

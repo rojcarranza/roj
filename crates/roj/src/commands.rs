@@ -113,7 +113,7 @@ pub(crate) enum Cmd {
     Run(run::Args),
     /// Offer and record a handoff of big work to Infinitary's first mate
     Handoff(handoff::Args),
-    /// Register the starter pack: nineteen skills, one per job, each at a pinned commit
+    /// Register the starter pack: nineteen skills, each at a pinned commit, and Roj's own collection
     Starter(starter::Args),
     /// Set this computer up in one go: the starter pack, the host skill files and doctor
     Init(init::Args),
@@ -210,12 +210,15 @@ pub(crate) fn run(
             HandoffCmd::Begin(b) => Output::of(&roj_core::handoff_begin(&ctx, &b.to_core())?),
             HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(&ctx, &r.to_core())?),
         },
-        Cmd::Starter(s) => Output::of(&roj_core::starter(&ctx, &s.to_core(), &mut Terminal)?),
-        Cmd::Init(i) => Output::of(&roj_core::init(
-            &ctx,
-            &i.to_core(cli.profile.as_deref()),
-            &mut Terminal,
-        )?),
+        Cmd::Starter(s) => {
+            let done = roj_core::starter(&ctx, &s.to_core(), &mut Terminal)?;
+            Output::of(&roj_core::WithOwn::after(&ctx, done)?)
+        }
+        Cmd::Init(i) => {
+            let args = i.to_core(cli.profile.as_deref());
+            let done = roj_core::init(&ctx, &args, &mut Terminal)?;
+            Output::of(&roj_core::WithOwn::before(&ctx, done)?)
+        }
         Cmd::Import(i) => Output::of(&roj_core::import(&ctx, &i.to_core(), &mut Terminal)?),
         Cmd::Note(n) => Output::of(&roj_core::note(&ctx, &n.to_core(), &mut Terminal)?),
         Cmd::Learn(l) => Output::of(&roj_core::learn(&ctx, &l.to_core(), &mut Terminal)?),

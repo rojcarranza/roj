@@ -27,7 +27,7 @@ Roj keeps one registry of them and one short list per request.
 - **A private copy of your Confluence space.** `roj wiki update` keeps one space in a private repository of yours, without restricted pages, their authors' names or any page in which `gitleaks` finds a secret, and `/roj` searches it before the live wiki ([how](docs/usage.md#a-copy-of-your-confluence-space)).
 - **A memory per profile.**
   Work and personal keep separate journals of what you used and how it ended.
-- **Nineteen skills to start.** `roj starter` registers one skill per job, each at a pinned commit.
+- **Skills to start with.** Installing Roj brings nineteen skills, one per job, each at a pinned commit, and all of [Roj's own skills](https://github.com/rojcarranza/skills), which stay current.
 
 ## Install
 
@@ -37,10 +37,12 @@ Needs `curl` and Git, on macOS, Linux, Git Bash on Windows or WSL Ubuntu.
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh && export PATH="$HOME/.local/bin:$PATH" && roj init
 ```
 
-That one line installs Roj, puts it on the `PATH` of the shell you pasted it in, and runs `roj init`, which sets the computer up: it registers the nineteen starter skills, writes the `/roj` skill and crew file for the agents found here, runs `roj doctor` and prints what is left for you.
+That one line installs Roj, puts it on the `PATH` of the shell you pasted it in, and runs `roj init`, which sets the computer up: it registers the starter skills, writes the `/roj` skill and crew file for the agents found here, runs `roj doctor` and prints what is left for you.
 `roj init` shows the trust summaries of `superpowers`, `anthropic` and `kun`, which carry scripts or have no licence, and asks one question for the three.
+It asks nothing for [Roj's own collection](https://github.com/rojcarranza/skills): it prints its licence, scripts and size, and follows it.
+Each `/roj` then takes that collection's later changes, new and changed scripts included, without asking; `roj add roj --no-follow` ends that.
 Add `--yes` to the end of the line to answer yes ahead of time.
-Where no terminal can ask, such as an agent's shell, every answer is no unless `--yes` is there.
+Where no terminal can ask, such as an agent's shell, every answer is no unless `--yes` is there; Roj's own collection comes either way.
 In Git Bash, ignore the `source` line the installer prints.
 
 With Rust 1.95 or newer, this shorter line builds the latest release from [crates.io](https://crates.io/crates/roj) instead:

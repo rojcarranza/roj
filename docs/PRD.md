@@ -127,15 +127,19 @@ Sources: T4.
 
 ### REG-8 A trust summary before anything lands
 On add and on update, Roj shows licence, scripts, tools asked for and size, and writes nothing until the user has seen them in the output.
-The one exception is a source the user follows on their own computer: `roj route --refresh` takes its changes, scripts included, names the changed scripts and can be undone (ADR-0045).
+There are two exceptions.
+Roj's own collection, `rojcarranza/skills`, needs no yes: installing Roj is the yes, and `roj init` and `roj starter` print the four facts (ADR-0033).
+A source the user follows on their own computer needs none for its changes: `roj route --refresh` takes them, scripts included, names the changed scripts and can be undone (ADR-0045).
+Setup follows Roj's own collection, and says so with the command that ends it.
 Acceptance: `roj add` output carries those four facts.
 Pieces 3 and 5.
 Sources: T4.
 
 ### REG-9 Short names for known collections
-A built-in index maps `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic` and `awesome-copilot` to their repositories.
+A built-in index maps `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot` and `roj` to their repositories.
+A repository that is registered keeps the name it has, whichever form of its address is typed, so no skill is listed twice.
 Nothing third-party is copied into Roj's repository.
-Acceptance: `roj add superpowers` resolves without a URL.
+Acceptance: `roj add superpowers` resolves without a URL, and `roj add roj` on a computer that has the repository under another name adds no second entry.
 Piece 5.
 Sources: C1, T4.
 
@@ -563,8 +567,10 @@ Sources: G2.
 
 ### BLT-1 The built-in set
 `roj starter` registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
+It also registers the whole of Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), at its newest commit and followed, with no question, so that installing Roj is all a person does to have those skills.
+That repository is the only place they are listed and versioned: Roj holds its address and nothing else of it.
 Roj's own two files come with every install: the `roj` skill and the crew agent file.
-Acceptance: the pack matches [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set).
+Acceptance: the pack matches [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), and Roj's own collection is registered also when every question is answered no or nobody can answer.
 Piece 10.
 Sources: T6, D3, C1.
 
@@ -644,7 +650,7 @@ Each is paraphrased.
 | N27 | Look for a solution on the work wiki first, before exploring a new one. |
 | N28 | Keep the content of the work wiki in a private place of its own, and find the right part of it. |
 | D1 | Decision 1, how much `/roj` does before asking: ask before chains only. |
-| D3 | Decision 3, what is built in: a starter pack of nineteen. |
+| D3 | Decision 3, what is built in: a starter pack of nineteen, and since issue #224 Roj's own collection. |
 | D4 | Decision 4, how far voice goes: design now, build after the first release. |
 
 Decision 2, where memory lives, was answered by N19.

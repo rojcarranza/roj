@@ -40,7 +40,7 @@ All take effect when they merge.
 | [ADR-0030](0030-independent-open-source.md) | Roj is open source and independent of anyone’s setup |
 | [ADR-0031](0031-optional-start-line.md) | The start line is optional and off by default |
 | [ADR-0032](0032-hosts-first-set.md) | Hosts are entries; the first set is documented, the rest are untested |
-| [ADR-0033](0033-starter-pack.md) | A starter pack of nineteen skills, one per job |
+| [ADR-0033](0033-starter-pack.md) | A starter pack of nineteen skills, one per job, and Roj's own collection |
 | [ADR-0034](0034-engine-core-dependencies.md) | The engine core keeps its dependencies few |
 | [ADR-0035](0035-merge-with-git-merge-file.md) | Updates merge with the installed `git merge-file` |
 | [ADR-0036](0036-strict-lints.md) | Strict lints are set once for the workspace; only the program prints |
@@ -52,7 +52,7 @@ All take effect when they merge.
 | [ADR-0042](0042-voice-listener-libraries.md) | The voice listener uses cpal, sherpa-onnx, `say` and the user's own Claude Code |
 | [ADR-0043](0043-speech-model-from-a-fixed-commit.md) | The listener's speech-to-text model comes from a fixed Hugging Face commit, not a sherpa-onnx release file |
 | [ADR-0044](0044-flushed-saves.md) | Saves are flushed to disk, so a power cut leaves no file empty |
-| [ADR-0045](0045-follow-and-run-named-skills.md) | A followed source stays current, and a named skill is the whole plan |
+| [ADR-0045](0045-follow-and-run-named-skills.md) | A followed source stays current, Roj's own collection among them, and a named skill is the whole plan |
 | [ADR-0046](0046-a-known-fix-first.md) | A problem is looked up on the person's own wiki first, live and with a yes |
 | [ADR-0047](0047-own-documentation-by-section.md) | A person's own documentation is searched by section, on their computer |
 | [ADR-0048](0048-search-lines-written-by-the-users-ai.md) | Each page of a wiki gets a search line, written by the AI the person already uses |

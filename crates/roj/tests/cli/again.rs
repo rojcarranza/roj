@@ -469,7 +469,8 @@ fn a_shell_reads_each_printed_name_address_and_ref_as_the_manifest_has_it() {
     for i in 0..SOURCES {
         // `roj.toml` with one of these three in a source's name is refused.
         let name = format!("p{i}_{}", rng.text()).replace(['/', '\\', ':'], "");
-        let repo = format!("https://example.com/{}/p{i}", rng.text());
+        // The name `roj add` gives this address; for another one the way out is not two commands.
+        let repo = format!("https://example.com/{}/{name}", rng.text());
         let git_ref = format!("b{}", rng.text());
         // A followed source registered in part is one that doctor prints the commands for.
         manifest.push(format!(

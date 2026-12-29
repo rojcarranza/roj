@@ -2,6 +2,7 @@
 //! The first of them takes the source out, so a second that failed, or forgot the ref, would
 //! leave a person worse off than the missing copy did.
 
+use crate::error::Kind;
 use crate::index;
 use crate::jobs;
 use crate::manifest::Source;
@@ -18,6 +19,9 @@ pub(crate) fn add(repo: &str, git_ref: Option<&str>) -> String {
 
 /// The commands that register `source` again, whole.
 pub(crate) fn whole(ctx: &Ctx, scope: &Scope, source: &Source, follow: bool) -> String {
+    if !add_finds(ctx, scope, source, None) {
+        return by_hand(ctx, scope, source, None, follow);
+    }
     let follow = if follow { " --follow" } else { "" };
     format!(
         "{}, then {}{}{follow}",
@@ -35,11 +39,7 @@ pub(crate) fn for_tool(ctx: &Ctx, kind: ScopeKind, source: &Source) -> String {
         .into_iter()
         .find(|s| s.kind == kind)
         .unwrap_or_else(|| ctx.machine());
-    let steps = if add_finds(ctx, &scope, source, None) {
-        whole(ctx, &scope, source, is_followed(&scope, source))
-    } else {
-        by_hand(ctx, &scope, source, None)
-    };
+    let steps = whole(ctx, &scope, source, is_followed(&scope, source));
     let folder = Path::new(&source.repo);
     if folder.is_absolute() && !folder.is_dir() {
         format!("first bring back its folder {}, then {steps}", source.repo)
@@ -60,7 +60,7 @@ pub(crate) fn for_skill(ctx: &Ctx, scope: &Scope, source: &Source, skill: &str) 
             .any(|i| i.source == source.name && i.skill != skill && i.edited)
     };
     if !add_finds(ctx, scope, source, Some(skill)) {
-        by_hand(ctx, scope, source, Some(skill))
+        by_hand(ctx, scope, source, Some(skill), false)
     } else if source.whole() && (followed || !others_edited()) {
         whole(ctx, scope, source, followed)
     } else {
@@ -90,8 +90,21 @@ fn project_flag(scope: &Scope) -> &'static str {
 /// current one, or when the address's owner is also a source's name, since `roj add` then reads
 /// `owner/repo` as one skill of that source.
 fn add_finds(ctx: &Ctx, scope: &Scope, source: &Source, skill: Option<&str>) -> bool {
-    let Ok(target) = index::parse_target(ctx, &source.repo) else {
-        return true;
+    // Taking out one of several skills leaves the source, and with it the name `roj add` keeps.
+    let source_stays = skill.is_some_and(|k| {
+        skills_in(ctx, scope)
+            .unwrap_or_default()
+            .iter()
+            .any(|i| i.source == source.name && i.skill != k)
+    });
+    let target = if source_stays {
+        index::parse_target(ctx, &source.repo)
+    } else {
+        index::parse_target_without(ctx, &source.repo, scope)
+    };
+    let target = match target {
+        Ok(target) => target,
+        Err(e) => return e.kind != Kind::Conflict,
     };
     // The source's own name is no owner once the whole source is out of every scope.
     let stays = skill.is_some() || elsewhere(ctx, scope, source, None);
@@ -109,11 +122,18 @@ fn elsewhere(ctx: &Ctx, scope: &Scope, source: &Source, skill: Option<&str>) -> 
 
 /// The way out for a source `roj add` cannot name: its table goes back as it is, and an update
 /// fetches what the table asks for.
-fn by_hand(ctx: &Ctx, scope: &Scope, source: &Source, skill: Option<&str>) -> String {
-    let whole = if skill.is_none() && !source.whole() {
-        " but with skills = [\"*\"]"
+fn by_hand(ctx: &Ctx, scope: &Scope, source: &Source, skill: Option<&str>, follow: bool) -> String {
+    let mut changes = Vec::new();
+    if skill.is_none() && !source.whole() {
+        changes.push("skills = [\"*\"]");
+    }
+    if follow && !source.follow {
+        changes.push("follow = true");
+    }
+    let whole = if changes.is_empty() {
+        String::new()
     } else {
-        ""
+        format!(" but with {}", changes.join(" and "))
     };
     format!(
         "{}, then put the [[source]] table of {name} back in {} as it is now{whole}, then roj update {name}",

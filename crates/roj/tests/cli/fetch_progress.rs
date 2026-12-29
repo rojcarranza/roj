@@ -245,24 +245,24 @@ fn progress_never_reaches_stdout_or_a_stderr_that_is_not_a_terminal() {
 }
 
 /// Source: the approved plan's headline case, "roj starter ... shows progress instead of
-/// silence", counted as "Fetching superpowers  2 of 6 …": the pack comes from six sources. The
+/// silence", counted as "Fetching superpowers  2 of 6 …": the pack comes from seven sources. The
 /// pinned commits are not in the scratch repositories, so every fetch fails, which is still a
 /// fetch and still clears its line.
 #[cfg(unix)]
 #[test]
-fn starter_counts_its_six_sources_and_clears_the_row() {
+fn starter_counts_its_sources_and_clears_the_row() {
     let h = Home::new();
     let gh = h.dir.path().join("github");
     collection(&gh, "obra/superpowers.git", &[("brainstorming", "Skill.")]);
     let r = run_on_terminal(plain(h.github_command(&gh)), "text", &["starter", "--yes"]);
     assert!(
-        r.err.contains("Fetching superpowers  1 of 6 \u{2026}"),
+        r.err.contains("Fetching superpowers  1 of 7 \u{2026}"),
         "{:?}",
         r.err
     );
-    assert!(r.err.contains("2 of 6 \u{2026}"), "{:?}", r.err);
-    assert!(r.err.contains("6 of 6 \u{2026}"), "{:?}", r.err);
-    assert!(!r.err.contains("7 of"), "{:?}", r.err);
+    assert!(r.err.contains("2 of 7 \u{2026}"), "{:?}", r.err);
+    assert!(r.err.contains("7 of 7 \u{2026}"), "{:?}", r.err);
+    assert!(!r.err.contains("8 of"), "{:?}", r.err);
     assert_eq!(last_row(&r.err), "");
     assert!(!r.out.contains("Fetching"), "{:?}", r.out);
 }

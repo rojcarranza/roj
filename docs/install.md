@@ -14,11 +14,14 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/release
 It needs `curl` and Git.
 The line does three things in order: it installs Roj, puts `~/.local/bin` on the `PATH` of the shell you pasted it in, and runs `roj init`.
 The installer has no step to run after it, so the line runs `roj init` itself; a program cannot change the `PATH` of the shell that started it, so the line's own `export` does that.
-`roj init` registers the starter pack, writes the `/roj` skill and crew file for the hosts found, runs `roj doctor` and prints one summary that ends with what only you can do.
+`roj init` registers the starter pack and Roj's own collection, writes the `/roj` skill and crew file for the hosts found, runs `roj doctor` and prints one summary that ends with what only you can do.
 
 It shows the trust summaries of `superpowers`, `anthropic` and `kun` and asks once for all three.
 To answer yes ahead of time, end the line with `roj init --yes`.
 Where no terminal can ask, every answer is no unless `--yes` is there.
+[Roj's own collection](https://github.com/rojcarranza/skills) needs no answer: installing Roj is the yes, and `roj init` prints its licence, scripts and size.
+Its later changes, new and changed scripts included, come at the next `/roj` without asking; to get them only through `roj update`, run `roj add roj --no-follow` once, and later runs of `roj init` leave it so.
+Removing the collection lasts only until the next `roj init`, which brings it back and follows it again.
 If a collection cannot be fetched, for example with no network, `roj init` still sets up the rest, exits 1 and names `roj starter --yes`.
 The installer picks the file for the system it runs on:
 
@@ -106,13 +109,13 @@ It never replaces a file Roj did not write.
 Its steps are also commands of their own:
 
 ```sh
-roj starter     # nineteen skills, each at a pinned commit; say y to its three questions
+roj starter     # the starter pack and Roj's own collection; say y to its three questions
 roj setup       # write the /roj skill to the agent folders found here
 roj doctor
 ```
 
 `roj starter` asks for your yes before it registers `superpowers`, `anthropic` and `kun`, because they carry scripts or have no licence.
-Where no terminal can ask, such as an agent's shell, it registers the other eight, exits 1 and names `roj starter --yes`, which registers the rest.
+Where no terminal can ask, such as an agent's shell, it registers the other eight and Roj's own collection, exits 1 and names `roj starter --yes`, which registers the rest.
 `roj init` leaves out what is yours to do: the Claude Duet steps (see [docs/usage.md](usage.md#calling-roj-from-claude-duet)), the start line (`roj init --start-line`), the sign-in to a private memory repository, and each script's `roj tool allow`.
 
 ## Moving from the old tool
