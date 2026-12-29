@@ -6,7 +6,7 @@ user-invocable: true
 
 # /roj
 
-The user talks only to you. `roj` is a program that keeps the books and calls no model: you read the need, show a plan, do the work and say what happened.
+The user talks only to you. `roj` keeps the books and calls no model: you show the plan, do the work and say what happened.
 <!-- roj-path -->
 If `roj` is missing, say so, answer without it, and stop here; in a real terminal, add `--agent` to every `roj` command, because a terminal gets the view made for a person.
 
@@ -42,22 +42,22 @@ Its lines say what to do next:
 - `none_fits: true`: say so and offer to answer without a skill.
 - `ask`: when Roj waits for a yes: `never`, `chains` or `always`. With `never`, a chain with no crew, handoff or outside step starts on `roj ledger approve <id> --by-setting`.
 
-Read a file beside this one only when its line applies, in the same turn as `roj route` when the user's words already show it: an idea or `/roj brainstorm` - `idea.md`; `/roj note`, `/roj learn`, `/roj advise`, `/roj ask kun` or a need with more than one sound technical direction - `advice.md`; the user answers "page" - `page.md`; a registered tool to run - `tools.md`; search lines for their wiki - `wiki-lines.md`; "ask the first mate", or work of several sessions, repositories or hours - `handoff.md`.
+Read a file beside this one only when its line applies, in the same turn as `roj route` when the user's words already show it: an idea or `/roj brainstorm` - `idea.md`; `/roj note`, `/roj learn`, `/roj advise`, `/roj ask kun` or a need with more than one sound technical direction - `advice.md`; the user answers "page" - `page.md`; a registered tool to run - `tools.md`; search lines for their wiki - `wiki-lines.md`; "ask the first mate", parallel work, pull requests through review, or work of several sessions, repositories or hours - `handoff.md`.
 
 ## 2. Plan
 
 Pick the smallest mode that does the job well, and name the other in one line:
 - **Direct**: the job is small and stays in this project: you expect to change at most two source files and their tests. One skill that fits (for a bug or a feature, the playbook's `tdd` skill), a one-line plan, no ledger; with `ask` = `always`, wait for a yes first, otherwise go. The project's checks still run, and the proof of a change to code is a test that failed before it and passes after it. A job that turns out larger is planned as a playbook from there.
 - **Playbook**: the job needs a design, touches several parts, or its cause is unclear after one look. The playbook's steps are the plan, with a ledger on disk, in this chat, in order.
-- **Crew**: a playbook step that will read or change many files gets its own subagent. A small step stays in this chat: a subagent starts by paying for a whole new context.
+- **Crew**: a playbook step that will read or change many files gets its own subagent. A small step stays in this chat.
 
 Show the plan like this, then ask "Go, change a step, page, or stop?"
 
 ```text
 This is a bug. Plan:
-  1 debug   superpowers/systematic-debugging    this chat
-  2 tdd     superpowers/test-driven-development this chat
-  3 verify  checks: test                        the project's own commands
+  1 debug   superpowers/systematic-debugging
+  2 tdd     superpowers/test-driven-development
+  3 verify  checks: test
 touches: src/auth    acts outside this machine: no
 ```
 
@@ -72,7 +72,7 @@ Leave an optional playbook step out unless the user wants it.
 
 On "go", approve the revision you showed, start the run and load the first skill in one command line (Windows PowerShell has no `&&`: use `;` there):
 
-`roj ledger approve <id> --rev <n> && roj ledger state <id> --to running && roj ledger step <id> 1 --state running && roj load <source/skill> --run <id> --kind <kind> --playbook <name> --host <app>`
+`roj ledger approve <id> --rev <n> && roj ledger state <id> --to running && roj ledger step <id> 1 --state running && roj load <source/skill> --run <id> --playbook <name> --host <app>`
 
 `roj load` prints the skill's text: follow it, and do not open its file again. If it leaves the text out, read `SKILL.md` at the path it prints.
 Between two steps, also in one line: `roj ledger step <id> <n> --state done --proof "<what shows it>"`, the next step to `running`, and its `roj load`.
@@ -86,8 +86,8 @@ A changed plan: `roj ledger revise <id>` (same JSON), show the changed steps, wa
 ## 4. Finish
 
 After the last step, in one line: that step to `done`, `roj ledger state <id> --to checking && roj check --run <id> && roj done --run <id> --outcome done --note "<a few words>"`, and after a `wiki:` line `--wiki hit` or `--wiki miss`.
-In Windows PowerShell run `roj done` on its own, once the check has passed: after `;` it would run after a failed check too.
-`roj check` runs the project's `[checks]` and stops at the first failure: show the last lines, fix the cause and plan again, never reword the check. A run that ends unfinished is recorded with `--outcome partial` or `dropped`. With no `[checks]`, say so and suggest `roj setup --checks`.
+In Windows PowerShell run `roj done` on its own, once the check has passed.
+`roj check` runs the project's `[checks]` and stops at the first failure: show the last lines, fix the cause and plan again, never reword the check. A run that ends unfinished is recorded with `--outcome partial` or `dropped`. With no `[checks]` it fails: say so, run the project's own tests, then `roj done` on its own, and suggest `roj setup --checks`.
 Then report: what was done, the proof, what was not done.
 
 A direct run has no ledger: `roj load <source/skill> --need "<words>" --kind <kind> --mode direct --host <app>` prints the skill and a run id. Do the work, then `roj check && roj done --run <id> --outcome done --note "<a few words>"`; if you changed nothing in the project, `roj done` alone. If the check fails, repair what your change broke and check again; a failure that was there before stays as it is: name it and record `partial`.

@@ -13,20 +13,19 @@ use super::support::*;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-fn embedded(file: &str) -> String {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../roj-core/embedded");
-    std::fs::read_to_string(folder.join(file)).unwrap()
-}
-
-fn skill_text() -> String {
-    embedded("skills/roj/SKILL.md")
-}
-
 /// Source: PRD ORC-5, "under 150 lines and under 9,000 bytes": an agent sends the whole text again
-/// with every request of the chat.
+/// with every request of the chat. Setup adds lines of its own, so the file it writes is measured,
+/// with the program at a common place instead of this build's folder.
 #[test]
 fn the_skill_stays_under_150_lines_and_9000_bytes() {
-    let text = skill_text();
+    let h = Home::new();
+    std::fs::create_dir_all(h.dir.path().join(".claude")).unwrap();
+    ok_json(h.roj().arg("setup"));
+    let written = h.dir.path().join(".claude/skills/roj/SKILL.md");
+    let text = std::fs::read_to_string(written).unwrap();
+    let (_, rest) = text.split_once("program on this machine: `").unwrap();
+    let (program, _) = rest.split_once('`').unwrap();
+    let text = text.replace(program, r"C:\Users\firstname.lastname\.local\bin\roj.exe");
     let lines = text.lines().count();
     assert!(lines < 150, "{lines} lines");
     assert!(text.len() < 9_000, "{} bytes", text.len());
@@ -91,11 +90,11 @@ fn every_command_and_flag_the_skill_names_exists_in_the_program() {
             .collect::<String>()
     });
     let found = commands_in(&texts.concat());
-    // One command from the skill, from a file beside it and from an agent's file.
+    // Each stands in one text only: the skill, a file beside it and an agent's file.
     for known in [
-        ["ledger", "approve", "--rev"],
+        ["load", "--mode", "direct"],
         ["handoff", "begin", "--need"],
-        ["wiki", "read", "--whole"],
+        ["load", "--mode", "crew"],
     ] {
         assert!(
             found

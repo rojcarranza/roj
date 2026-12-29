@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 // Windows checkout, and the line-ending test in `crates/roj/tests/cli/hosts.rs` names each one.
 /// The skill, with a line saying where Roj's own program is.
 const SKILL: &str = include_str!("../embedded/skills/roj/SKILL.md");
-/// Read only for a plan that starts with a search, so the skill itself stays short.
+// An agent reads each of these only when a line of the skill sends it there, because it sends the
+// skill's own text again with every request.
 const ADVICE: &str = include_str!("../embedded/skills/roj/advice.md");
 const HANDOFF: &str = include_str!("../embedded/skills/roj/handoff.md");
 const IDEA: &str = include_str!("../embedded/skills/roj/idea.md");

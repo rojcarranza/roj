@@ -67,7 +67,7 @@ Sources: G3.
 ### ORC-5 The skill stays short
 The always-on cost in every chat is one name and one description.
 A chat that uses the skill sends its text again with every request, so the text is under 150 lines and under 9,000 bytes, and parts that few runs need sit in files beside it, read only when their line applies.
-Acceptance: the gate fails if `crates/roj-core/embedded/skills/roj/SKILL.md` has 150 lines or 9,000 bytes or more.
+Acceptance: the gate fails if the `SKILL.md` that `roj setup` writes has 150 lines or 9,000 bytes or more.
 Piece 7.
 Sources: G1, T2.
 
@@ -240,7 +240,7 @@ Sources: N28.
 A question that only asks what the person's wiki says goes to a helper on a small model, which `roj setup` writes for Claude Code and for Copilot in VS Code.
 The chat's own model passes the question on and gives the answer once, with the page's title, link and last change, and the offer to update a copy that is getting old.
 When no page fits, or the copy cannot be used, the search of the live wiki is still offered when a lookup is set and the words say "check the wiki".
-A request for work still goes through the plan and its yes.
+A request for work still goes through `/roj`'s own path, with its plan and the yes that PLN-2 asks for.
 A page opened by name comes whole up to about 6,000 tokens, so the helper needs one call for it.
 In Claude Code `/roj-wiki` asks the helper directly.
 Acceptance: on three questions about public pages the chat's model runs no search and opens no page; a bug fix and "check the wiki, then plan" still get a plan; `/roj-wiki` uses the small model alone; a Copilot plan with neither small model still gets an answer.
