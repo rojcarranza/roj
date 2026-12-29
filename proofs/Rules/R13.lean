@@ -21,7 +21,7 @@ inductive Reading where
 inductive Answer where
   /-- It shows the page, with the pages it names above it, if it names them. -/
   | shown (reading : Reading) (above : Option (List Nat))
-  /-- The person is signed in and may not view it. -/
+  /-- It refuses to show the page to this person. -/
   | mayNotView
   | nothing
 

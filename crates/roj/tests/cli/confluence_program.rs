@@ -47,9 +47,10 @@ fn main() {
 
 /// Answers one request the way the tool printed Data Center's answers. The folder holds `list`
 /// (the numbers of the pages it lists), `<number>.json` a page, `hidden` (the numbers of the pages
-/// this person may not view), and `space.json`; `part` caps a list as a server may, `fault` is a request's number and what goes wrong with it, `meanwhile`
-/// is a command somebody runs before the list is read, a word a line, with `meanwhile-input`,
-/// and `log` keeps every request.
+/// this person may not view), and `space.json`; `part` caps a list as a server may, `fault` is a
+/// request's number and what goes wrong with it, `signed-out-from` the number of the first request
+/// after the sign-in ended, `meanwhile` is a command somebody runs before the list is read, a word
+/// a line, with `meanwhile-input`, and `log` keeps every request.
 fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
     if std::env::var("CONFLUENCE_READ_ONLY").as_deref() != Ok("true") {
@@ -66,6 +67,10 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     let field = |name: &str| fields.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
     let log = read("log").unwrap_or_default();
     std::fs::write(folder.join("log"), format!("{log}{path} {fields:?}\n")).unwrap();
+    let signed_out = read("signed-out-from").and_then(|n| n.parse::<usize>().ok());
+    if signed_out.is_some_and(|from| log.lines().count() >= from) {
+        return answer_signed_out(path);
+    }
     let fault = read("fault").unwrap_or_default();
     let fault = fault
         .split_once(' ')
@@ -136,6 +141,17 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     match answer {
         Some(answer) => print!("{answer}"),
         None => refused(404, "NOT_FOUND", "null"),
+    }
+}
+
+/// Data Center to a caller without a sign-in, as a public one answered on 2026-12-29: 403 for a page
+/// it may not view, an empty search, and 404 for a space it does not show. That a list of pages is
+/// empty too is assumed.
+fn answer_signed_out(path: &str) {
+    match path {
+        "content" | "content/search" => print!(r#"{{"results":[],"size":0}}"#),
+        _ if path.starts_with("content/") => refused(403, "AUTH_FAILED", NOT_ALLOWED),
+        _ => refused(404, "NOT_FOUND", "null"),
     }
 }
 

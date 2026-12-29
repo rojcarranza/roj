@@ -21,8 +21,8 @@ const V2: &str = "../../api/v2/";
 pub(crate) enum Failure {
     /// The wiki has no such thing, or does not show it to this person.
     Missing,
-    /// The wiki takes the sign-in and does not let this person view the thing. The error is for a
-    /// request the update cannot do without.
+    /// The wiki has the thing and does not let the caller view it, who may be signed out by now. The
+    /// error is for a request the update cannot do without.
     NotShown(Error),
     /// It answered with something else than Confluence's own answers, such as a sign-in page.
     NotConfluence,
@@ -408,7 +408,7 @@ impl Space {
     }
 
     /// Asks for each place named above a page and not listed, until no new one is named. One the
-    /// wiki does not show stays unknown.
+    /// wiki refuses to show counts as restricted, and one it does not have stays unknown.
     fn look_up_above(&self, ask: &dyn Ask, listing: &mut Listing) -> Result<()> {
         let mut asked = BTreeSet::new();
         loop {
@@ -477,6 +477,24 @@ impl Space {
         Ok(v.is_some_and(|v| {
             v["status"] == "current" && number(&v["spaceId"]).is_ok_and(|s| s == *space)
         }))
+    }
+
+    /// Asked once every page is read. To a caller whose sign-in has ended, a wiki answers that
+    /// pages may not be viewed, are missing or are not in a list, just as it does for pages that
+    /// were restricted or deleted. Whoever still sees the space sees each page nothing restricts.
+    pub(crate) fn still_shown(&self, ask: &dyn Ask) -> Result<()> {
+        match find_space(ask, &self.key) {
+            Ok(_) => Ok(()),
+            Err(e) if e.kind == Kind::NotFound => Err(Error::new(
+                Kind::Network,
+                format!(
+                    "the wiki stopped showing space {} during the update, as when a sign-in ends",
+                    self.key
+                ),
+            )
+            .next("sign in to the wiki's tool again, then run it again; nothing was changed")),
+            Err(e) => Err(e),
+        }
     }
 
     /// The text of these pages, with who may read them as the wiki says it now. A page that went

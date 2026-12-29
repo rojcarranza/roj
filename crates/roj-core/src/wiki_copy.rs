@@ -215,8 +215,9 @@ impl Ask for Tool<'_> {
                 let refused = Error::new(Kind::Network, "the wiki refused the sign-in").next(
                     format!("sign in to {name} again, then run it again; nothing was changed"),
                 );
-                // Data Center's words for a page this person may not view. Without them a 403 may
-                // come from an ended sign-in, which must not make every page look restricted.
+                // Data Center's words for a page the caller may not view. `valid` only says that the
+                // request had no errors: a caller whose sign-in has ended gets the same words, which
+                // is why `Space::still_shown` asks again.
                 let said = &answer["details"]["data"];
                 Err(
                     if status == 403 && said["valid"] == true && said["authorized"] == false {
@@ -517,6 +518,7 @@ fn write_copy(
         // It went away between the list and now, and what is below it is no longer known.
         listing.pages.remove(id);
     }
+    space.still_shown(ask)?;
     outcome.read = texts.len();
     // Asked again, because the texts came with a newer answer on who may read each page.
     let open = open_places(&listing.places());

@@ -50,8 +50,8 @@ fn a_copied_page_this_person_may_no_longer_view_leaves_both_copies() {
     );
 }
 
-/// The user's words for issue 217: "keep the sign-in error for a 401, for a 403 on the space
-/// itself, and where the answer says the sign-in is not valid". Taking one of these for a page
+/// Issue 217: "Keep "refused the sign-in" for 401, and for a 403 on the first request (the space
+/// itself) or where `valid` is false." Taking one of these for a page
 /// nobody may view would empty the copy.
 #[test]
 fn a_sign_in_the_wiki_refuses_is_never_taken_for_a_restricted_page() {
@@ -82,6 +82,33 @@ fn a_sign_in_the_wiki_refuses_is_never_taken_for_a_restricted_page() {
         assert_eq!(s.published(), before.0, "{fault}");
         assert_unchanged(&before.1, &snapshot(&current(&s.h)));
     }
+}
+
+/// `docs/usage.md`: "when a request fails, the sign-in has ended or the list of pages is not whole,
+/// both copies stay as they were". A signed-out caller gets the 403 of a restricted page (issue
+/// 217), an empty search and lists without the pages, so the sign-in ends before each request of
+/// an update in turn.
+#[test]
+fn a_sign_in_that_ends_during_an_update_changes_neither_copy() {
+    let s = setup();
+    s.update();
+    let before = (s.published(), snapshot(&current(&s.h)));
+    s.wiki.say(MEMORY, "<p>New.</p>");
+    // Two requests find the space, three list it, one reads the text and two find it again.
+    for from in 0..8 {
+        s.wiki.asked();
+        write(&s.wiki.0, "signed-out-from", &from.to_string());
+        let said = s.refused();
+        assert!(said.contains("sign"), "{from}: {said}");
+        let asked = s.wiki.asked();
+        assert!(asked.len() > from, "{from}: {asked:?}");
+        assert_eq!(s.published(), before.0, "{from}");
+        assert_unchanged(&before.1, &snapshot(&current(&s.h)));
+    }
+    std::fs::remove_file(s.wiki.0.join("signed-out-from")).unwrap();
+    s.wiki.asked();
+    assert_eq!(s.update()["changed"], 1);
+    assert_eq!(s.wiki.asked().len(), 8);
 }
 
 /// Issue 215's small ask: "a link to the "Your wiki, searched first" section would save a search,

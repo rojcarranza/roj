@@ -116,7 +116,7 @@ enum Shape {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
     Refused,
-    /// A 403 that takes the sign-in, as for one page this person may not view.
+    /// A 403 as for one page this person may not view.
     NotShown,
     SignInPage,
     NotThere,

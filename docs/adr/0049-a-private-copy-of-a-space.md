@@ -30,10 +30,12 @@ What is left out.
 
 - A page is copied only when the wiki said that nobody is named in its read restriction, and said so of everything above it.
   "The wiki did not say" counts as restricted.
-- A page the wiki refuses to show this person, while it says their sign-in is valid, counts as restricted too.
-  Data Center answers 403 for such a page, with `authorized` false and `valid` true, and its list leaves the page out but still names it above the pages below it.
+- A page the wiki refuses to show this person counts as restricted too.
+  Data Center answers 403 for such a page, with `authorized` false and `valid` true (the request had no errors), and its list leaves the page out but still names it above the pages below it.
   The update goes on without everything below it, and a page of the last copy that is refused this way leaves the copy.
   Any other 401 or 403, and every one for the space itself or a list, is a refused sign-in and ends the update.
+  A caller whose sign-in has ended gets that same 403, or a 404 or an empty list.
+  So the update asks for the space once more after it has read every page, and ends without a change when the wiki no longer shows it.
 - Pictures, attachments, comments, older versions, author names, mentions and personal spaces.
   E-mail addresses are masked, but `git@` is kept, because it starts a repository's address.
 - A page in which `gitleaks` finds something, in its text, title or search line, with its own rules and the two that search lines are checked with (ADR-0048).
