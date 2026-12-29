@@ -322,7 +322,10 @@ An update reads the list of pages and the text of the ones that changed, and say
 - **Secrets:** a page in which `gitleaks` finds something is left out, and you see its title, or only its number when the title may hold the secret.
   It is careful: a page that says "password is incorrect" is left out too.
   It cannot know every secret: look at the copy before you share the repository with anyone.
-- **All or nothing:** when a request fails, the sign-in has ended or the list of pages is not whole, both copies stay as they were.
+- **A page the wiki cannot give:** some wikis hold a page whose text they answer with an error every time.
+  The update goes on without it and names it by its number, which `<your wiki>/pages/viewpage.action?pageId=<number>` opens.
+  A page your copy already has stays as it was, and each update tries it again.
+- **All or nothing:** when any other request fails, the sign-in has ended or the list of pages is not whole, both copies stay as they were.
   A request the wiki leaves without an answer for two minutes is sent once more, so an update can stand still that long and still finish.
 - Roj writes only to a repository that is empty or already holds this copy, and never to one that answers without a sign-in.
   It uses the sign-ins your wiki tool and Git already have, and keeps none.

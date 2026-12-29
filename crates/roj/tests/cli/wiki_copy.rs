@@ -9,6 +9,7 @@
 
 mod restricted;
 mod stalled;
+mod textless;
 
 use super::git_server::GitServer;
 use super::support::*;

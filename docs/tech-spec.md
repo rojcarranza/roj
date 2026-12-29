@@ -1199,6 +1199,8 @@ Folders that start with a dot and `node_modules` are not looked into.
 Every other command first reads what changed in the folder, by each file's size and time; `update` reads every page again and says what was added, changed and removed.
 For a space, `update` lists the pages, reads the text of new and changed ones, and says how many were restricted (also by a page above that this person may not view), how many the wiki did not say who may read, and names each page left out because it may hold a secret: by its title, or by its number when the finding is in the title or the page's other details.
 A request that gets no answer in two minutes is sent once more; when that one gets none either, the update ends.
+A page for whose text the wiki answers 500 is named by its number: `kept` when the last copy has it, which then stays as it was, else `unreadable`, as a page is that cannot be written as Markdown.
+Any other 500, or one for the text of every page asked for, ends the update.
 It writes the repository's branch `main` as one commit: `roj-wiki.toml` (the marker), `pages.jsonl` (a line a page: id, title, link, version, last change, labels), `search-lines.jsonl` and `<SPACE>/<id>-<title>.md`.
 The lines saved on this computer go along, also those saved while the update ran, which the next one publishes.
 `remove` takes the setting, the index, the search lines kept beside it and this computer's copy, and leaves the folder or the repository.
@@ -1216,7 +1218,7 @@ A copy of a space that was never made, or is too old to search, is a `state` err
 It refuses an entry that is not an object with all four keys, a page or version that is not there, more than 4 phrases, 8 other words, 45 words or 600 characters, a control character, a link, and what gitleaks finds.
 Every command that reads the folder drops the lines of pages that left; the line of a page that cannot be read for now stays.
 **Failures.**
-`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, space, repository or tool, several profiles have the wiki and none is set, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in or did not answer); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or a copy is too old to search or read); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
+`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, space, repository or tool, several profiles have the wiki and none is set, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in, did not answer or answered with an error that is not about one page); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or a copy is too old to search or read); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
 `lines save` exits 3 when it refused a line.
 **Agent output.**
 ```text
