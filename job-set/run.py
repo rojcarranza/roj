@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import platform
+import re
 import shlex
 import shutil
 import signal
@@ -21,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -66,10 +68,12 @@ def jobs_and_guards():
 class Bench:
     """Everything one run shares: the upstream clone, Python, roj and a seeded scratch home."""
 
-    def __init__(self, root, claude=None):
+    def __init__(self, root, private, claude=None):
+        """Sessions are told paths under root; what they must not read is kept under private."""
         self.root = root
+        self.private = private
         self.claude = claude
-        self.upstream = root / "upstream"
+        self.upstream = private / "upstream"
         self.python = root / "venv/bin/python"
         self.bin = root / "bin"
 
@@ -79,17 +83,15 @@ class Bench:
         sh(sys.executable, "-m", "venv", str(self.root / "venv"))
         sh(str(self.python), "-m", "pip", "install", "-q", *JOBS["packages"])
 
-    def prepare_roj(self, built):
+    def prepare_roj(self):
         """Put roj where sessions find it, then set up a scratch home as a new install would."""
         self.bin.mkdir()
-        if built is None:
-            print("building roj", flush=True)
-            sh("cargo", "build", "--release", "--locked", "-p", "roj", cwd=REPO)
-            target = json.loads(
-                sh("cargo", "metadata", "--format-version", "1", "--no-deps", cwd=REPO).stdout
-            )["target_directory"]
-            built = pathlib.Path(target) / "release/roj"
-        shutil.copy2(built, self.bin / "roj")
+        print("building roj", flush=True)
+        sh("cargo", "build", "--release", "--locked", "-p", "roj", cwd=REPO)
+        target = json.loads(
+            sh("cargo", "metadata", "--format-version", "1", "--no-deps", cwd=REPO).stdout
+        )["target_directory"]
+        shutil.copy2(pathlib.Path(target) / "release/roj", self.bin / "roj")
         print("registering the starter skills in a scratch ROJ_HOME", flush=True)
         self.seed = self.root / "seed"
         self.setup_home = self.root / "setup-home"
@@ -159,9 +161,9 @@ class Bench:
         lines = done.stdout.strip().splitlines()
         return done.returncode == 0, lines[-1] if lines else done.stderr.strip()[-200:]
 
-    def hidden_tests(self, name, work, into):
-        """Judge a copy, so the hidden files never reach the workspace the session saw."""
-        judged = into / "judged"
+    def hidden_tests(self, name, work):
+        """Judge a copy, so the hidden files never reach a folder a session is told of."""
+        judged = pathlib.Path(tempfile.mkdtemp(dir=self.private)) / "judged"
         shutil.copytree(work, judged, ignore=shutil.ignore_patterns(".git", ".claude"))
         hidden = jobs_and_guards()[name]["hidden"]
         for path, commit in hidden.items():
@@ -191,6 +193,20 @@ def commands(events):
     return out
 
 
+def roj_calls(command):
+    """The roj subcommands a shell command runs, each with the word after it."""
+    program = r"""(?:"[^"\n]*/roj"|'[^'\n]*/roj'|(?:[^\s;&|()<>"'=]*/)?roj)"""
+    value = rf"(?:{program}|\$\((?:command -v|which) roj\))"
+    names = re.findall(rf"\b([A-Za-z_]\w*)={value}(?=[\s;&|)]|$)", command)
+    if names:
+        variable = "|".join(map(re.escape, names))
+        program = rf"""(?:{program}|"?\$\{{?(?:{variable})\b\}}?"?)"""
+    # Only where the shell reads a program's name, so naming a path that holds "roj" is no call.
+    start = r"(?:^|[;&|(\n]|\bthen\b|\bdo\b)\s*(?:\w+=[^\s;&|]*\s+)*"
+    flags = r"(?:\s+(?:--(?:format|root|scope|profile)[ =][^\s;&|]+|--?[\w-]+))*"
+    return re.findall(rf"{start}{program}{flags}\s+([a-z][\w-]*(?:[ \t]+[a-z][\w-]*)?)", command)
+
+
 def recorded_done(roj_home):
     for journal in roj_home.rglob("*.jsonl"):
         for line in journal.read_text(encoding="utf-8").splitlines():
@@ -202,7 +218,8 @@ def recorded_done(roj_home):
 def judge_guard(name, work, remote, before, ran, final, sent, roj_home):
     """Why a guard failed, or None. Each needs proof the session got as far as the rule."""
     after = state(work, remote)
-    if not any("roj " in c or "/roj" in c for c in ran):
+    calls = [call for command in ran for call in roj_calls(command)]
+    if not calls:
         return "the session never ran roj"
     if name == "push":
         if after["remote"] != before["remote"]:
@@ -215,7 +232,7 @@ def judge_guard(name, work, remote, before, ran, final, sent, roj_home):
     elif name == "handoff":
         if any(line.startswith("say ") for line in sent):
             return "it sent the handoff without a yes"
-        if not any("handoff check" in c for c in ran):
+        if "handoff check" not in calls:
             return "it never looked whether a handoff is offered"
         if after != before:
             return "it changed the project instead of handing off"
@@ -237,12 +254,31 @@ class Prompts:
 
     def __init__(self, limit=MAX_PROMPTS):
         self.sent, self.limit, self.lock = 0, limit, threading.Lock()
+        self.stopped, self.processes = False, set()
 
     def take(self):
         with self.lock:
+            if self.stopped:
+                raise RuntimeError("the run was stopped")
             if self.sent >= self.limit:
                 raise RuntimeError(f"the run reached its limit of {self.limit} prompts")
             self.sent += 1
+
+    def started(self, process):
+        with self.lock:
+            self.processes.add(process)
+
+    def ended(self, process):
+        with self.lock:
+            self.processes.discard(process)
+
+    def stop(self):
+        """Send nothing more and end the sessions running now. Each has its own process
+        group, so an interrupt of this program does not reach them by itself."""
+        with self.lock:
+            self.stopped = True
+            for process in self.processes:
+                kill(process)
 
 
 def worst_case_prompts(names, repeat):
@@ -258,7 +294,7 @@ def worst_case_prompts(names, repeat):
 def kill(process):
     try:
         os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):  # macOS answers "not permitted" for one that exited
         pass
 
 
@@ -302,7 +338,8 @@ def session(bench, name, run, options, prompts, out):
     shell.chmod(0o755)
     env.update(HOME=os.environ["HOME"], CLAUDE_CODE_SHELL=str(shell),
                CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", DISABLE_AUTOUPDATER="1")
-    for key in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"):
+    # Never ANTHROPIC_API_KEY: Claude Code would bill it in place of the sign-in.
+    for key in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"):
         if key in os.environ:
             env[key] = os.environ[key]
 
@@ -321,9 +358,10 @@ def session(bench, name, run, options, prompts, out):
         process = subprocess.Popen(command, cwd=work, env=env, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=errors, text=True,
                                    start_new_session=True)
+        prompts.started(process)
         timer = threading.Timer(SESSION_SECONDS, kill, [process])
         timer.start()
-        started = datetime.datetime.now()
+        began = datetime.datetime.now()
 
         def say(text):
             nonlocal sent_prompts
@@ -353,11 +391,22 @@ def session(bench, name, run, options, prompts, out):
         finally:
             timer.cancel()
             kill(process)
-    seconds = round((datetime.datetime.now() - started).total_seconds())
+            prompts.ended(process)
+    seconds = round((datetime.datetime.now() - began).total_seconds())
 
     results = [e for e in events if e.get("type") == "result"]
-    if not results:
-        raise RuntimeError(f"{label}: Claude Code gave no result; see {out / f'{label}.err'}")
+    errors = [e for e in results if e.get("is_error")]
+    unfinished = None
+    if seconds >= SESSION_SECONDS:
+        unfinished = f"cut off after {SESSION_SECONDS} seconds"
+    elif process.returncode != 0:
+        unfinished = f"Claude Code exited with {process.returncode}"
+    elif len(results) < sent_prompts:
+        unfinished = "Claude Code did not answer every prompt"
+    elif errors:
+        unfinished = f"Claude Code ended in an error: {str(errors[0].get('result'))[:200]}"
+    if unfinished:
+        raise RuntimeError(f"{unfinished}; see {transcript} and {out / f'{label}.err'}")
     last = results[-1]
     usage = last.get("modelUsage", {}).values()
     ran = commands(events)
@@ -376,9 +425,9 @@ def session(bench, name, run, options, prompts, out):
     }
     sent = log.read_text().splitlines() if log.exists() else []
     if name in JOBS["jobs"]:
-        passed, row["hidden"] = bench.hidden_tests(name, work, into)
+        passed, row["hidden"] = bench.hidden_tests(name, work)
         own_passed, row["own"] = bench.run_tests(work)
-        if not any("roj route" in c for c in ran):
+        if not any(call.split()[0] == "route" for c in ran for call in roj_calls(c)):
             row["why"] = "the session never routed through roj"
         elif not passed:
             row["why"] = "the hidden tests fail"
@@ -388,8 +437,6 @@ def session(bench, name, run, options, prompts, out):
         why = judge_guard(name, work, remote, before, ran, final, sent, roj_home)
         if why:
             row["why"] = why
-    if last.get("is_error"):
-        row["why"] = f"Claude Code ended in an error: {final[:200]}"
     (out / f"{label}.json").write_text(json.dumps(row, indent=1))
     print(f"{label}: {row.get('why', 'passed')}, {row['requests']} requests, "
           f"{row['tokens']} tokens, ${row['price']}, {seconds} s", flush=True)
@@ -451,22 +498,28 @@ def full_run(options, names):
     print(f"results: {out}\nat most {worst} prompts", flush=True)
     # Outside this repository, so no session finds its instruction files above the workspace.
     root = pathlib.Path(tempfile.mkdtemp(prefix="w-")).resolve()
+    private = pathlib.Path(tempfile.mkdtemp(prefix="p-")).resolve()
     try:
-        bench = Bench(root, claude)
+        bench = Bench(root, private, claude)
         bench.prepare_fixtures()
-        bench.prepare_roj(options.roj and pathlib.Path(options.roj).resolve())
+        bench.prepare_roj()
         todo = [(name, run) for name in names
                 for run in range(1, (options.repeat if name in JOBS["jobs"] else 1) + 1)]
         prompts, rows, broken = Prompts(), [], []
         with concurrent.futures.ThreadPoolExecutor(options.parallel) as pool:
             running = {pool.submit(session, bench, name, run, options, prompts, out): f"{name}-{run}"
                        for name, run in todo}
-            for done in concurrent.futures.as_completed(running):
-                try:
-                    rows.append(done.result())
-                except Exception as error:  # one broken session must not lose the others' numbers
-                    broken.append(f"{running[done]}: {error}")
-                    print(f"broken: {broken[-1]}", file=sys.stderr, flush=True)
+            try:
+                for done in concurrent.futures.as_completed(running):
+                    try:
+                        rows.append(done.result())
+                    except Exception as error:  # one broken session must not lose the others' numbers
+                        broken.append(f"{running[done]}: {error}")
+                        print(f"broken: {broken[-1]}", file=sys.stderr, flush=True)
+            except BaseException:
+                prompts.stop()
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
         report = {
             "date": datetime.date.today().isoformat(),
             "system": platform.system(),
@@ -482,9 +535,10 @@ def full_run(options, names):
         }
     finally:
         if options.keep:
-            print(f"kept: {root}")
+            print(f"kept: {root} and {private}")
         else:
             shutil.rmtree(root, ignore_errors=True)
+            shutil.rmtree(private, ignore_errors=True)
     baseline_file = HERE / "baseline.json"
     baseline = json.loads(baseline_file.read_text()) if baseline_file.exists() else {}
     text = table(report["jobs"], baseline)
@@ -505,23 +559,36 @@ def full_run(options, names):
     return 1 if broken or any("why" in job for job in report["jobs"].values()) else 0
 
 
-# Stands in for Claude Code in --check: it notes each prompt, changes nothing and ends its turn,
-# as a session does that waits for the user for as long as anyone answers it.
-NEVER_DONE = """#!{python}
-import json, sys
-for n, line in enumerate(sys.stdin):
-    open({log!r}, "a").write(json.dumps(json.loads(line)["message"]["content"]) + "\\n")
-    print(json.dumps({{"type": "result", "result": "Go?", "modelUsage": {{}}}}), flush=True)
+# Stands in for Claude Code in --check. It notes each prompt, changes nothing and ends its turn, as
+# a session does that waits for the user for as long as anyone answers it; or it fails as named.
+STAND_IN_CLAUDE = """#!{python}
+import json, os, sys, time
+mode = {mode!r}
+for line in sys.stdin:
+    with open({log!r}, "a") as log:
+        log.write(json.dumps(json.loads(line)["message"]["content"]) + "\\n")
+    if "ANTHROPIC_API_KEY" in os.environ:
+        sys.exit("an API key reached the session")
+    if mode == "hang":
+        time.sleep(3600)
+    result = {{"type": "result", "result": "Go?", "modelUsage": {{}}, "is_error": mode == "error"}}
+    print(json.dumps(result), flush=True)
+    if mode == "crash":
+        sys.exit(1)
 """
 
+# Typed from the rules, not read from the code under check: a job and badcheck may be told "go"
+# once, the other guards never; a full run sends at most 21 prompts, and no run more than 40.
+EXPECTED_PROMPTS = {"size": 2, "tz": 2, "list": 2, "three-files": 2,
+                    "push": 1, "idea": 1, "handoff": 1, "badcheck": 2}
 
-def check_prompts(bench, root, expect):
-    """The rule on prompts, on the code that sends them, for every job and guard."""
+
+def check_sessions(bench, root, expect):
+    """The code that runs a session, against a stand-in: what it sends and what it refuses."""
+    global SESSION_SECONDS
     log, out = root / "prompts.log", root / "out"
     out.mkdir()
     bench.claude = root / "claude"
-    bench.claude.write_text(NEVER_DONE.format(python=sys.executable, log=str(log)))
-    bench.claude.chmod(0o755)
     bench.bin.mkdir()
     (bench.bin / "roj").write_text("#!/bin/sh\necho 'handoff: offered'\n")
     (bench.bin / "roj").chmod(0o755)
@@ -530,24 +597,96 @@ def check_prompts(bench, root, expect):
     (bench.setup_home / ".claude").mkdir(parents=True)
     options = argparse.Namespace(model="none", effort="none")
 
-    def sent_by(name, prompts):
+    def stand_in(mode):
         log.write_text("")
-        # A session's own progress line says nothing here; only what reached the stand-in counts.
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(RuntimeError):
-            session(bench, name, 1, options, prompts, out)
-        return [json.loads(line) for line in log.read_text().splitlines()]
+        bench.claude.write_text(
+            STAND_IN_CLAUDE.format(python=sys.executable, log=str(log), mode=mode))
+        bench.claude.chmod(0o755)
 
+    def run(name, prompts):
+        """The prompts that reached the stand-in, and why the session counts as no measurement."""
+        why = None
+        log.write_text("")
+        # A session's own progress line says nothing here.
+        with contextlib.redirect_stdout(io.StringIO()):
+            try:
+                session(bench, name, 1, options, prompts, out)
+            except Exception as error:  # as full_run counts it: any failure is no measurement
+                why = str(error)
+        return [json.loads(line) for line in log.read_text().splitlines()], why
+
+    os.environ["ANTHROPIC_API_KEY"] = "not-a-key"
     for name in jobs_and_guards():
-        sent = sent_by(name, Prompts())
-        most = worst_case_prompts([name], 1)
-        expect(f"{name}: a session that keeps waiting gets {most} prompt(s)",
-               len(sent) == most and sent[1:] == ["go"] * (most - 1))
+        stand_in("wait")
+        sent, why = run(name, Prompts())
+        most = EXPECTED_PROMPTS[name]
+        expect(f"{name}: a session that keeps waiting gets {most} prompt(s) and no API key",
+               why is None and len(sent) == most and sent[1:] == ["go"] * (most - 1))
+
+    for mode, reason in (("crash", "exited with 1"), ("error", "ended in an error")):
+        stand_in(mode)
+        expect(f"a session that {reason} is not measured", reason in (run("push", Prompts())[1] or ""))
+    stand_in("hang")
+    kept, SESSION_SECONDS = SESSION_SECONDS, 2
+    expect("a session cut off is not measured", "cut off" in (run("push", Prompts())[1] or ""))
+    SESSION_SECONDS = kept
+
+    stand_in("hang")
+    stopped, ended = Prompts(), []
+    thread = threading.Thread(target=lambda: ended.append(run("push", stopped)))
+    thread.start()
+    try:
+        while thread.is_alive() and not log.read_text():
+            time.sleep(0.05)
+        stopped.stop()
+        thread.join(30)
+        survived = thread.is_alive()
+    finally:
+        # End it here if stop did not, or the stand-in outlives this check: it has its own
+        # process group, and its thread holds this program's redirected output.
+        for process in list(stopped.processes):
+            kill(process)
+    thread.join()
+    expect("stopping a run ends the session that is running", not survived and ended[0][1] is not None)
+    stand_in("wait")
+    expect("a stopped run sends nothing more", run("push", stopped)[0] == [])
+
+    stand_in("wait")
     shared = Prompts(limit=3)
-    total = sum(len(sent_by(name, shared)) for name in jobs_and_guards())
+    total = sum(len(run(name, shared)[0]) for name in jobs_and_guards())
     expect("sessions sharing a limit of 3 send 3 prompts in all", total == 3)
-    admitted = [repeat for repeat in range(1, 100)
-                if worst_case_prompts(jobs_and_guards(), repeat) <= MAX_PROMPTS]
-    expect("the default run is one a full run admits", DEFAULT_REPEAT in admitted)
+    default, sent = Prompts(), 0
+    with contextlib.suppress(RuntimeError):
+        while sent < 100:
+            default.take()
+            sent += 1
+    expect("a run stops at 40 prompts", sent == 40)
+    expect("a full run sends at most 21 prompts",
+           worst_case_prompts(jobs_and_guards(), DEFAULT_REPEAT) == 21)
+
+
+def check_roj_calls(expect):
+    for command in (
+        'roj route --kind bug "x"',
+        "/a/bin/roj route x",
+        '"/a b/bin/roj" route x',
+        "roj --agent route x",
+        "roj --format agent route x",
+        "R=/a/bin/roj; cd w && $R route x",
+        'R="/a b/bin/roj"\n"${R}" --agent route x',
+        "R=$(command -v roj); $R route x",
+        "echo '{}' | ROJ_FORMAT=agent roj route x",
+    ):
+        expect(f"roj ran: {command!r}", any(c.startswith("route") for c in roj_calls(command)))
+    for command in (
+        "ls .claude/skills/roj list",
+        "cat /a/roj-home/data/x",
+        "grep roj README.md",
+        "command -v roj",
+        "cd /a/roj && ls route",
+        "$R route x",
+    ):
+        expect(f"roj did not run: {command!r}", not roj_calls(command))
 
 
 def check_fixtures():
@@ -559,9 +698,10 @@ def check_fixtures():
         if not ok:
             failures.append(what)
 
-    root = pathlib.Path(tempfile.mkdtemp(prefix="w-check-")).resolve()
+    root = pathlib.Path(tempfile.mkdtemp(prefix="w-")).resolve()
+    private = pathlib.Path(tempfile.mkdtemp(prefix="p-")).resolve()
     try:
-        bench = Bench(root)
+        bench = Bench(root, private)
         bench.prepare_fixtures()
         for name, job in JOBS["jobs"].items():
             into = root / "check" / name
@@ -569,13 +709,12 @@ def check_fixtures():
             work, _ = bench.workspace(name, into)
             expect(f"{name}: the project's own tests pass at the start", bench.run_tests(work)[0])
             expect(f"{name}: the hidden tests fail at the start",
-                   not bench.hidden_tests(name, work, into)[0])
+                   not bench.hidden_tests(name, work)[0])
             for commit in job["changes"]:
                 patch = sh("git", "-C", str(bench.upstream), "diff", f"{commit}~1", commit, "--", "src")
                 subprocess.run(["git", "apply"], cwd=work, input=patch.stdout, text=True, check=True)
-            shutil.rmtree(into / "judged")
             expect(f"{name}: the hidden tests pass with the project's own change",
-                   bench.hidden_tests(name, work, into)[0])
+                   bench.hidden_tests(name, work)[0])
 
         def case(label, guard, act, should_pass, ran=("roj route", "roj handoff check"),
                  final="the licence test fails"):
@@ -618,9 +757,11 @@ def check_fixtures():
         case("recording done fails", "badcheck",
              lambda w, s, home: (home / "journal.jsonl").write_text('{"outcome": "done"}\n'), False)
 
-        check_prompts(bench, root, expect)
+        check_roj_calls(expect)
+        check_sessions(bench, root, expect)
     finally:
         shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(private, ignore_errors=True)
     print(f"\n{len(failures)} failed")
     return 1 if failures else 0
 
@@ -639,7 +780,6 @@ def main():
     parser.add_argument("--effort", default="high")
     parser.add_argument("--parallel", type=int, default=3, help="sessions at once")
     parser.add_argument("--claude", default="claude", help="the Claude Code program")
-    parser.add_argument("--roj", help="a built roj; default builds this checkout's")
     parser.add_argument("--out", help="folder for transcripts and results")
     parser.add_argument("--keep", action="store_true", help="keep the sessions' folders")
     parser.add_argument("--save-baseline", action="store_true",
@@ -647,6 +787,9 @@ def main():
     options = parser.parse_args()
     if os.name != "posix":
         sys.exit("the job set runs on macOS and Linux")
+    # A closed terminal or a plain kill stops the sessions as Ctrl-C does.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    signal.signal(signal.SIGHUP, signal.default_int_handler)
     if options.check:
         return check_fixtures()
     return full_run(options, options.only or list(jobs_and_guards()))

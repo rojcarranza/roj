@@ -17,7 +17,8 @@ It needs macOS or Linux, Python 3.10 or newer with `venv`, Git, Rust, the networ
 
 Each job starts from a past commit of [python-humanize](https://github.com/python-humanize/humanize) (MIT), fetched at run time.
 The project's own tests from the commit that made the change judge the result.
-The session never sees them: its project has no history, and they are written into a copy after it ends.
+The session is not shown them: its project has no history, and after it ends they are written into a copy in a second temporary folder that no session path points to.
+A session that is cut off after 15 minutes, crashes or ends in an error is listed as not measured and left out of the averages.
 
 | Job | Asked for | Source files it takes |
 |---|---|---|
