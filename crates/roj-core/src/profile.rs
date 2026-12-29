@@ -318,21 +318,20 @@ fn with_run(ctx: &Ctx, id: &str, by: RunCommand) -> Result<Vec<String>> {
 }
 
 /// `roj run` goes on with a run that any computer of a synced journal began; the other commands
-/// change only runs of this machine. Opening a synced journal names the machine on first use,
-/// and looking must write nothing, so before that its files are read as they are.
+/// change only runs of this machine. Looking must write nothing, and must not wait for a command
+/// that holds a journal's lock: `Journal::read` makes and takes one for each file, and opening a
+/// synced journal names a machine that has no name, which has written no line there yet.
 fn has_run(ctx: &Ctx, memory: &Memory, id: &str, by: RunCommand) -> Result<bool> {
-    let from_any = by == RunCommand::Run;
     if memory.kind == StoreKind::Sync {
+        if by == RunCommand::Run {
+            return in_a_shard(ctx, memory, id);
+        }
         let named = atomic_file::read_to_string_if_exists(ctx.dirs.data.join("machine-id"))?;
         if named.is_none_or(|n| n.trim().is_empty()) {
-            return Ok(from_any && in_a_shard(ctx, memory, id)?);
+            return Ok(false);
         }
     }
-    let journal = Journal::open(ctx, memory)?;
-    if from_any {
-        return Ok(journal.read()?.runs.iter().any(|r| r.latest.id == id));
-    }
-    journal.has_own_run(id)
+    Journal::open(ctx, memory)?.has_own_run(id)
 }
 
 fn in_a_shard(ctx: &Ctx, memory: &Memory, id: &str) -> Result<bool> {

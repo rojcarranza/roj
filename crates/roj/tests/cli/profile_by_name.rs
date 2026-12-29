@@ -385,8 +385,10 @@ fn a_run_that_no_profile_has_changes_nothing_and_gets_a_hint_that_fits() {
         &h,
         "[profiles.work]\nmemory = \"sync\"\nremote = \"https://git.example.com/memory.git\"\n",
     );
-    let before = snapshot(&h.data());
-    for (args, next) in [
+    // Beside the synced journal, a local one; its lock is gone, so a search that locks shows.
+    ok_json(roj_in(&h, &dir, "home").args(["load", "pack/refactoring"]));
+    std::fs::remove_dir_all(h.data().join("locks")).unwrap();
+    let asked = [
         (
             &["done", "--run", "k7m2", "--outcome", "done"][..],
             "roj history --all shows the runs of every profile",
@@ -399,15 +401,26 @@ fn a_run_that_no_profile_has_changes_nothing_and_gets_a_hint_that_fits() {
             &["handoff", "record", "--run", "k7m2"],
             "roj handoff begin writes the line before the words are sent",
         ),
-    ] {
-        let (exit, said) = fails(unset(&h, &dir).args(args));
-        assert_eq!((exit, &said["error"]["kind"]), (5, &json!("not-found")));
-        assert_eq!(
-            said["error"]["message"],
-            "no profile has a run k7m2 on this machine"
-        );
-        assert_eq!(next_of(&said), next);
-        assert_unchanged(&before, &snapshot(&h.data()));
+        (
+            &["run", "--run", "k7m2", "probe", "0"],
+            "roj load <skill> starts a run and prints its id",
+        ),
+    ];
+    for computer_has_a_name in [false, true] {
+        if computer_has_a_name {
+            write(&h.data(), "machine-id", "this-computer\n");
+        }
+        let before = snapshot(&h.data());
+        for (args, next) in asked {
+            let (exit, said) = fails(unset(&h, &dir).args(args));
+            assert_eq!((exit, &said["error"]["kind"]), (5, &json!("not-found")));
+            assert_eq!(
+                said["error"]["message"],
+                "no profile has a run k7m2 on this machine"
+            );
+            assert_eq!(next_of(&said), next);
+            assert_unchanged(&before, &snapshot(&h.data()));
+        }
     }
     ok_json(unset(&h, &dir).args(["history", "--all"]));
 }
