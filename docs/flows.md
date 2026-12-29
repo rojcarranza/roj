@@ -451,7 +451,7 @@ wiki: notes  pages: 136  found: 5
 ```
 
 **A question for the wiki.**
-A request that only asks what the wiki says takes a shorter way, on a small model ([ADR-0050](adr/0050-a-small-model-looks-up-the-wiki.md)):
+A request that only asks what the wiki says takes a shorter way, on a small model ([ADR-0051](adr/0051-a-small-model-looks-up-the-wiki.md)):
 
 ```mermaid
 flowchart TD

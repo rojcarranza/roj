@@ -223,7 +223,7 @@ With a wiki of the person's own, a folder of Markdown files, the same requests a
 That search runs inside `roj route`, on this computer, so it needs no yes and no network; the skill then opens at most three pages.
 The AI in the person's chat can write a search line for each page, the words people type for it; Roj checks and keeps them and ranks the pages by them too (ADR-0048).
 
-A question that only asks what the wiki says needs no plan: the skill hands it to an agent on a small model, `roj-wiki`, which searches, opens the page whole and answers (ADR-0050).
+A question that only asks what the wiki says needs no plan: the skill hands it to an agent on a small model, `roj-wiki`, which searches, opens the page whole and answers (ADR-0051).
 When no page answers it, the question goes through route after all, so a lookup's search of the live wiki is still offered when the words say "check the wiki"; `/roj-wiki` ends at the agent's answer.
 
 Such a folder can also be a copy of one Confluence space, which `roj wiki update` makes when the person asks (ADR-0049).

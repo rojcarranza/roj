@@ -60,7 +60,7 @@ fn setup_writes_the_skill_to_both_hosts_and_the_crew_file_where_a_host_has_one()
     assert_eq!(out["start_line"], "off");
 }
 
-/// Source: ADR-0050, "roj setup writes the wiki helper where a host has a file for one": Claude Code
+/// Source: ADR-0051, "roj setup writes the wiki helper where a host has a file for one": Claude Code
 /// and Copilot in VS Code each get it in their own words with the same instructions, also when
 /// another host already writes the shared skill folder.
 #[test]

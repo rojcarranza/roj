@@ -1,7 +1,7 @@
 # ADR-0047: a person's own documentation is searched by section, on their computer
 
 Status: written 26 December 2026; in effect once it merges.
-[ADR-0050](0050-a-small-model-looks-up-the-wiki.md) replaces the size up to which a page opened by name alone comes whole.
+[ADR-0051](0051-a-small-model-looks-up-the-wiki.md) replaces the size up to which a page opened by name alone comes whole.
 It replaces one limit of [ADR-0046](0046-a-known-fix-first.md): Roj now keeps an index of a folder the person owns.
 [ADR-0048](0048-search-lines-written-by-the-users-ai.md) adds a second source to rank the pages by.
 

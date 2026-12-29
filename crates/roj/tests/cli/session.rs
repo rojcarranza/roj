@@ -64,7 +64,7 @@ fn commands_in(skill: &str) -> Vec<Vec<String>> {
 
 /// Source: the brief's "the skill ... runs direct, playbook and crew modes": a skill that names a
 /// command or flag the program lacks would fail every real run, so each is looked up in `--help`.
-/// The wiki helper's file (ADR-0050) names commands in the same way.
+/// The wiki helper's file (ADR-0051) names commands in the same way.
 #[test]
 fn every_command_and_flag_the_skill_names_exists_in_the_program() {
     let h = Home::new();

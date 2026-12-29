@@ -1,4 +1,4 @@
-# ADR-0050: a small model looks up the person's own wiki
+# ADR-0051: a small model looks up the person's own wiki
 
 Status: written 29 December 2026; in effect once it merges.
 It replaces one limit of [ADR-0047](0047-own-documentation-by-section.md): a page opened by name alone comes whole up to about 6,000 tokens, not 1,000.

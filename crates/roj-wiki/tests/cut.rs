@@ -215,7 +215,7 @@ fn a_page_is_given_whole_up_to_its_limit_and_a_section_up_to_two_thousand() {
     assert_eq!(whole.heading, None);
     assert!(whole.text.starts_with("# Login"));
 
-    // Source: ADR-0050, "a page opened without a section number comes whole up to about 6,000
+    // Source: ADR-0051, "a page opened without a section number comes whole up to about 6,000
     // tokens"; four characters a token.
     let filler = |tokens: usize| format!("{}\n", words(95)).repeat(tokens * 4 / 96);
     let middle = format!("# Login\n\nabout\n\n## Reset\n\n{}", filler(5900));
