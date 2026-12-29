@@ -167,6 +167,7 @@ impl Report for LedgerResult {
         );
         let mut pairs = vec![
             ("Ledger", self.id.clone()),
+            ("Profile", self.profile.clone()),
             ("File", friendly_path(&self.path)),
         ];
         if self.outside {
@@ -190,8 +191,8 @@ impl Report for LedgerResult {
 
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
-            "ledger: {}  state: {}  revision: {}  path: {}",
-            self.id, self.state, self.revision, self.path
+            "ledger: {}  profile: {}  state: {}  revision: {}  path: {}",
+            self.id, self.profile, self.state, self.revision, self.path
         )];
         if let Some(w) = &self.words {
             lines.extend(format!("words: {w}").split('\n').map(str::to_string));

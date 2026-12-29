@@ -2,6 +2,7 @@
 
 use crate::error::{Error, Kind, Result};
 use crate::harmless::{harmless, harmless_json, harmless_lines};
+use crate::profile::Chosen;
 use crate::view::{self, Line, View};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -74,6 +75,14 @@ impl Output {
     /// Adds fields to the JSON only; the lines, `next` and the exit code stay as the command's.
     pub fn amend_json(&mut self, change: impl FnOnce(&mut Value)) {
         change(&mut self.json);
+    }
+
+    /// Opens the answer with the profile that a name led to.
+    pub fn say_profile(&mut self, chosen: &Chosen) {
+        self.lines.insert(0, chosen.line());
+        self.view.open_with(chosen.line());
+        self.json["profile"] = json!(chosen.profile);
+        self.json["profile_from"] = json!(chosen.from);
     }
 
     pub fn exit_code(&self) -> u8 {

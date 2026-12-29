@@ -310,6 +310,12 @@ impl View {
         self
     }
 
+    /// Puts one dim line of facts before everything else.
+    pub fn open_with(&mut self, text: impl Into<String>) -> &mut View {
+        self.blocks.insert(0, Block::Context(text.into()));
+        self
+    }
+
     /// The one line that ends the view: the command to run, and optionally why.
     pub fn next(&mut self, command: impl Into<String>, why: Option<&str>) -> &mut View {
         self.blocks

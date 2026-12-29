@@ -32,6 +32,7 @@ pub fn ledger_page(ctx: &Ctx, args: &LedgerIdArgs) -> Result<LedgerPageResult> {
         .filter(tool::ToolInfo::ready);
     Ok(LedgerPageResult {
         id: led.id,
+        profile: led.profile,
         path: display(&file),
         review_outside: review.as_ref().is_some_and(|t| t.outside),
         review_tool: review.map(|t| t.name),
@@ -115,6 +116,7 @@ pre{white-space:pre-wrap;background:#8881;padding:.8rem;border-radius:4px}.ask{f
 #[derive(Debug, Serialize)]
 pub struct LedgerPageResult {
     pub id: String,
+    pub profile: String,
     pub path: String,
     /// The registered review tool that can open the page; none keeps the plan in the chat.
     pub review_tool: Option<String>,
@@ -127,6 +129,7 @@ impl Report for LedgerPageResult {
         v.answer(Mark::Ok, "Review page written").pairs(vec![
             ("Page", friendly_path(&self.path)),
             ("Ledger", self.id.clone()),
+            ("Profile", self.profile.clone()),
         ]);
         if self.review_tool.is_none() {
             v.context("No review tool is registered: keep the plan in the chat.");
@@ -139,7 +142,10 @@ impl Report for LedgerPageResult {
     }
 
     fn lines(&self) -> Vec<String> {
-        let mut lines = vec![format!("page: {}  ledger: {}", self.path, self.id)];
+        let mut lines = vec![format!(
+            "page: {}  ledger: {}  profile: {}",
+            self.path, self.id, self.profile
+        )];
         if self.review_tool.is_none() {
             lines.push("no review tool: keep the plan in the chat".into());
         } else if self.review_outside {

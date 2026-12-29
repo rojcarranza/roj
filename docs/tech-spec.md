@@ -393,7 +393,25 @@ A ledger names the profile that made its plan, and only that profile's journal t
 Given in another profile, `roj load --run`, `roj run --run` and a `roj ledger step` that records a verdict are `refused`, exit `3`, before a file changes or a tool starts.
 The error names both profiles, and `next:` gives the way on: `roj --profile <name> <the same command>`.
 `roj done` there answers `not-found`, unless that profile's journal already holds the run.
+That holds for a profile that is set; where none is, [the run's name picks it](#a-name-picks-the-profile-when-none-is-set).
 A line that a 1.x build wrote to another profile's journal stays there until `roj forget` removes it.
+
+### A name picks the profile when none is set
+
+Nothing sets a profile when `--profile` and `ROJ_PROFILE` are absent and neither the project's nor the machine's `roj.toml` has a `profile` (ADR-0050).
+Then a command that names one wiki or one run works in the one profile that has it: `roj wiki read`, `update <name>`, `remove`, `lines next <name>` and `lines save`; `roj load --run`, `roj run --run`, `roj ledger step`, `roj done` and `roj handoff record --run`.
+A run's profile is the one its ledger names, and without a ledger the one whose journal has the run.
+Looking writes nothing.
+
+- One profile has it: the answer opens with `profile: work (from wiki notes)` or `profile: work (from run 01JF4Z)`, and JSON gains `profile` and `profile_from`.
+  `roj run` writes that line to standard error, so the tool's own output stays unchanged; `--quiet` leaves it out.
+- Several have it: `conflict`, exit `4`, and `next:` gives the whole command for each profile.
+- None has it: `not-found`, with a next step that fits the command.
+
+A profile that is set always wins; when it has no such wiki or run, the error names the profile that does.
+No answer names another profile's wikis or runs.
+`roj wiki lines save` picks a profile for each wiki: JSON then has `profiles` when the lines went to several, with `profile` null, and a wiki that several profiles have refuses only its own lines.
+Every answer about one ledger names its profile, whatever is set.
 
 ### A run stays out of another project's shared journal
 
@@ -903,7 +921,7 @@ A run that has a ledger and no journal line yet, because its steps loaded no ski
 **Output.**
 Appends a new full-snapshot line for the run with the next `seq` and the outcome.
 If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
-**Failures.** `not-found` (the current profile has no journal line with that run id and did not make its plan); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue, or [another project planned it](#a-run-stays-out-of-another-projects-shared-journal) and this one shares its journal); `state` (the ledger is not in a state that can end this way).
+**Failures.** `not-found` (the profile that is set, or with none set every profile, has no journal line with that run id and did not make its plan); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue, or [another project planned it](#a-run-stays-out-of-another-projects-shared-journal) and this one shares its journal); `state` (the ledger is not in a state that can end this way).
 **Agent output.**
 ```text
 done: 01JF4Z  outcome: done  profile: work
@@ -952,7 +970,7 @@ Every state change appends to the state history.
 **Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal; `--by-setting` where the setting may not stand in; a step moved to `running` or `done` without the yes it needs, including one added or changed after the run's yes); `parse` (a malformed plan).
 **Agent output.**
 ```text
-ledger: 01JF4Z  state: running  revision: 1  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
+ledger: 01JF4Z  profile: work  state: running  revision: 1  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
 next-step: 2 tdd  superpowers/test-driven-development  planned
 ```
 
@@ -987,8 +1005,9 @@ result: failed  next: fix the failing test, then roj check test
   1  brainstorm  superpowers/brainstorming
   2  plan        superpowers/writing-plans
 
-  Ledger  01JF4Z
-  File    ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
+  Ledger   01JF4Z
+  Profile  work
+  File     ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
 
 Next: roj ledger approve 01JF4Z --rev 1
 ```
@@ -1157,6 +1176,7 @@ next: show the plan and wait for a yes
 `roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
 
 A wiki is a folder of Markdown files that the current profile names (ADR-0047).
+Where none is set, a command that names a wiki [finds its profile](#a-name-picks-the-profile-when-none-is-set).
 Roj reads the folder and never writes in it.
 Or it is a Confluence space, which `update` copies into the private repository `--repo` and to this computer (ADR-0049); only such a copy holds a file of Roj's, `search-lines.jsonl` (ADR-0048).
 
@@ -1188,7 +1208,7 @@ A copy of a space that was never made, or is too old to search, is a `state` err
 It refuses an entry that is not an object with all four keys, a page or version that is not there, more than 4 phrases, 8 other words, 45 words or 600 characters, a control character, a link, and what gitleaks finds.
 Every command that reads the folder drops the lines of pages that left; the line of a page that cannot be read for now stays.
 **Failures.**
-`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, space, repository or tool, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in or did not answer); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or a copy is too old to search or read); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
+`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, space, repository or tool, several profiles have the wiki and none is set, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in or did not answer); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or a copy is too old to search or read); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
 `lines save` exits 3 when it refused a line.
 **Agent output.**
 ```text

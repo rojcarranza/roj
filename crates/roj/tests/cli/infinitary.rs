@@ -12,7 +12,7 @@ use super::support::*;
 use std::path::{Path, PathBuf};
 
 /// A folder holding a file named `infinitary-axi`, as the user's shell would find it.
-fn path_with_axi(h: &Home) -> PathBuf {
+pub(super) fn path_with_axi(h: &Home) -> PathBuf {
     let bin = h.dir.path().join("bin-with-axi");
     write(&bin, "infinitary-axi", "#!/bin/sh\n");
     #[cfg(unix)]
@@ -232,7 +232,7 @@ fn the_app_folder_counts_as_installed_and_only_the_first_mates_computer_is_offer
     assert!(!h.data().join("journal/work.jsonl").exists());
 }
 
-fn begin(h: &Home, bin: &Path, words: &str) -> String {
+pub(super) fn begin(h: &Home, bin: &Path, words: &str) -> String {
     let out = ok_json(on_path(h, bin).args([
         "handoff",
         "begin",

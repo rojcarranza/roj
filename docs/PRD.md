@@ -208,6 +208,7 @@ Sources: N27.
 ### RTE-6 The person's own documentation, by section
 A profile can name folders of Markdown files as its wikis; a project's file cannot, and no profile sees another's.
 The plan for a problem, or for any request that says "check the wiki", holds the five sections that fit best, found on the computer with nothing sent.
+Where nothing sets a profile, a command that names one wiki works in the one profile that has it, and says so; when several have it, it asks which.
 The agent opens at most three pages, and using a fix still asks.
 No title, link or text of a page reaches the journal, a shared store or the project.
 Acceptance: on 111 questions about public pages the right page is one of the five for at least 60%; the list and three opened pages cost at most 2,000 tokens at the median; 5,000 pages are searched in under a second; with no wiki, `roj route` answers as before.
@@ -356,6 +357,7 @@ A profile is a name such as `work` or `personal`.
 Each has its own journal.
 Routing reads only the current profile's file. `roj history` shows the current profile; `--profile` shows another; `--all` shows each under its own heading. `roj forget` removes history by project, date range or profile.
 A run is recorded only in the profile that made its plan.
+Where nothing sets a profile, a command that names a run works in that profile and says so; a profile that is set always wins.
 Acceptance: work history never ranks a skill in the personal profile; a run planned in the work profile adds nothing to the personal journal, and a command that would do so is refused before it changes anything.
 Piece 6.
 Sources: G5, N8.

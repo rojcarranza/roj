@@ -45,7 +45,7 @@ impl BeginArgs {
 pub(crate) struct RecordArgs {
     /// The handoff `begin` printed; with it the words and kind are already on its line
     #[arg(long)]
-    run: Option<String>,
+    pub(crate) run: Option<String>,
     /// The user's words, as sent; needed without --run
     #[arg(long, value_parser = super::words())]
     need: Option<String>,

@@ -6,7 +6,7 @@ use crate::commands::wiki::{ADD, named};
 use crate::error::{Error, Kind, Result};
 use crate::harmless::harmless;
 use crate::output::Report;
-use crate::profile;
+use crate::profile::{self, Chosen, Named};
 use crate::registry::Ctx;
 use crate::search_lines;
 use crate::secrets::Scanner;
@@ -252,29 +252,11 @@ impl Report for WikiLinesNextResult {
 }
 
 /// Checks the lines an agent wrote, one JSON object a line, and keeps the good ones. A line that
-/// is refused changes nothing, and its page stays one that needs a line.
+/// is refused changes nothing, and its page stays one that needs a line. With no profile set,
+/// each wiki picks its own.
 pub fn wiki_lines_save(ctx: &Ctx, text: &str) -> Result<WikiLinesSaveResult> {
-    let profile = profile::current(ctx)?;
-    let mut refused = Vec::new();
-    let mut given: Vec<(String, Line)> = Vec::new();
-    for (n, entry) in text.lines().enumerate() {
-        if entry.trim().is_empty() {
-            continue;
-        }
-        let at = format!("line {}", n + 1);
-        let Ok(line) = serde_json::from_str::<Line>(entry) else {
-            refused.push(RefusedLine {
-                page: at,
-                why: "it is not one JSON object with page, version, phrases and words".into(),
-            });
-            continue;
-        };
-        let page = line.page.clone();
-        match line.checked() {
-            Ok(line) => given.push((page, line)),
-            Err(why) => refused.push(RefusedLine { page, why }),
-        }
-    }
+    let current = profile::current(ctx)?;
+    let (mut given, mut refused) = given_lines(text);
     if given.is_empty() && refused.is_empty() {
         return Err(Error::new(Kind::Usage, "no search line was given")
             .next("roj wiki lines next, then give its lines on standard input"));
@@ -313,10 +295,17 @@ pub fn wiki_lines_save(ctx: &Ctx, text: &str) -> Result<WikiLinesSaveResult> {
     let mut due = 0;
     let mut wikis_due = Vec::new();
     let mut problems = Vec::new();
+    let mut profiles: Vec<Chosen> = Vec::new();
     for (name, lines) in by_wiki {
         let pages: Vec<String> = lines.iter().map(|l| format!("{name}:{}", l.page)).collect();
-        match save_in(ctx, &profile, &name, lines) {
-            Ok(kept) => {
+        let found = profile::find(ctx, Named::Wiki(&name), "wiki lines save");
+        let kept = found.and_then(|chosen| {
+            let profile = chosen.as_ref().map_or(&current, |c| &c.profile);
+            Ok((save_in(ctx, profile, &name, lines)?, chosen))
+        });
+        match kept {
+            Ok((kept, chosen)) => {
+                profiles.extend(chosen);
                 saved += kept.saved;
                 due += kept.opened.lines_due();
                 if kept.opened.lines_due() > 0 {
@@ -325,14 +314,31 @@ pub fn wiki_lines_save(ctx: &Ctx, text: &str) -> Result<WikiLinesSaveResult> {
                 problems.extend(kept.opened.lines_problem);
                 refused.extend(kept.refused);
             }
-            Err(e) => refused.extend(pages.into_iter().map(|page| RefusedLine {
-                page,
-                why: e.message.clone(),
-            })),
+            Err(e) => {
+                let why = match (e.kind, &e.next) {
+                    (Kind::Conflict, Some(next)) => format!("{}: {next}", e.message),
+                    _ => e.message,
+                };
+                refused.extend(pages.into_iter().map(|page| RefusedLine {
+                    page,
+                    why: why.clone(),
+                }));
+            }
         }
     }
+    let used: BTreeSet<&String> = profiles.iter().map(|c| &c.profile).collect();
+    let profile = match used.len() {
+        0 => Some(current),
+        1 => used.first().map(ToString::to_string),
+        _ => None,
+    };
     Ok(WikiLinesSaveResult {
         profile,
+        profile_from: match &profiles[..] {
+            [only] => Some(only.from.clone()),
+            _ => None,
+        },
+        profiles,
         saved,
         refused,
         due,
@@ -340,6 +346,31 @@ pub fn wiki_lines_save(ctx: &Ctx, text: &str) -> Result<WikiLinesSaveResult> {
         looked_for_secrets: scanner.is_some(),
         problems,
     })
+}
+
+/// The lines that read well, each with the page as it was given, and those that do not.
+fn given_lines(text: &str) -> (Vec<(String, Line)>, Vec<RefusedLine>) {
+    let mut refused = Vec::new();
+    let mut given: Vec<(String, Line)> = Vec::new();
+    for (n, entry) in text.lines().enumerate() {
+        if entry.trim().is_empty() {
+            continue;
+        }
+        let at = format!("line {}", n + 1);
+        let Ok(line) = serde_json::from_str::<Line>(entry) else {
+            refused.push(RefusedLine {
+                page: at,
+                why: "it is not one JSON object with page, version, phrases and words".into(),
+            });
+            continue;
+        };
+        let page = line.page.clone();
+        match line.checked() {
+            Ok(line) => given.push((page, line)),
+            Err(why) => refused.push(RefusedLine { page, why }),
+        }
+    }
+    (given, refused)
 }
 
 struct Kept {
@@ -375,9 +406,20 @@ fn save_in(ctx: &Ctx, profile: &str, name: &str, lines: Vec<Line>) -> Result<Kep
     })
 }
 
+fn one_or_none(profiles: &[Chosen]) -> bool {
+    profiles.len() < 2
+}
+
 #[derive(Debug, Serialize)]
 pub struct WikiLinesSaveResult {
-    pub profile: String,
+    /// None when the lines went to several profiles.
+    pub profile: Option<String>,
+    /// The one name that led to the profile, when none was set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile_from: Option<String>,
+    /// Where the lines of each wiki went, when more than one name led to a profile.
+    #[serde(skip_serializing_if = "one_or_none")]
+    pub profiles: Vec<Chosen>,
     pub saved: usize,
     pub refused: Vec<RefusedLine>,
     /// How many pages of the same wikis still need a line.
@@ -409,6 +451,9 @@ impl WikiLinesSaveResult {
 
 impl Report for WikiLinesSaveResult {
     fn view(&self, v: &mut View) {
+        for c in &self.profiles {
+            v.context(c.line());
+        }
         v.answer(
             if self.refused.is_empty() {
                 Mark::Ok
@@ -443,13 +488,14 @@ impl Report for WikiLinesSaveResult {
     }
 
     fn lines(&self) -> Vec<String> {
-        let mut lines = vec![format!(
+        let mut lines: Vec<String> = self.profiles.iter().map(Chosen::line).collect();
+        lines.push(format!(
             "saved: {}  refused: {}  still needed: {}  secrets: {}",
             self.saved,
             self.refused.len(),
             self.due,
             self.secrets()
-        )];
+        ));
         lines.extend(
             self.refused
                 .iter()

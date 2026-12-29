@@ -17,6 +17,7 @@ The folder.
 - A wiki is a folder of Markdown files that a profile names: `[profiles.<name>.wikis.<wiki>]` with `folder`, in the computer's own `roj.toml`.
   A Git repository is such a folder; Roj reads its working files and never fetches, pulls or writes in it.
 - Only the named profile's table counts, and there is none for every profile, so no profile sees another's wiki.
+  A command that names one wiki where nothing sets a profile works in the one profile that has it, and says so ([ADR-0050](0050-a-named-wiki-or-run-picks-the-profile.md)); a search still reads the current profile's wikis alone.
 - A project's `roj.toml` cannot name one: it comes with a clone, and must not choose which folders an agent reads.
 - Nothing outside the folder is read: links are not followed, and a page is opened by looking its name up in the index, never by joining a path an agent gave.
 

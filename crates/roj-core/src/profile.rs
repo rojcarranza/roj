@@ -1,8 +1,11 @@
 //! Profiles: a name such as `work` or `personal`, and where each keeps its journal
 //! (architecture, chapter 8; ADR-0014 and ADR-0015).
 
+use crate::again;
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
+use crate::journal::Journal;
+use crate::ledger;
 use crate::manifest::Manifest;
 use crate::registry::Ctx;
 use crate::skill::ensure_clean_name;
@@ -62,17 +65,22 @@ pub(crate) fn check_name(name: &str) -> Result<()> {
 /// The profile this command runs as: `--profile` or `ROJ_PROFILE`, else the project's
 /// `roj.toml`, else the machine's, else `default`.
 pub(crate) fn current(ctx: &Ctx) -> Result<String> {
+    Ok(set(ctx)?.unwrap_or_else(|| DEFAULT.into()))
+}
+
+/// The profile the person set, by the option, the environment or a `roj.toml`.
+fn set(ctx: &Ctx) -> Result<Option<String>> {
     if let Some(p) = &ctx.profile_override {
         check_name(p)?;
-        return Ok(p.clone());
+        return Ok(Some(p.clone()));
     }
     for scope in ctx.scopes() {
         if let Some(p) = Manifest::load(&scope.manifest)?.profile() {
             check_name(&p)?;
-            return Ok(p);
+            return Ok(Some(p));
         }
     }
-    Ok(DEFAULT.into())
+    Ok(None)
 }
 
 /// Where `profile` keeps its journal. A project that names the project store keeps every
@@ -160,4 +168,211 @@ pub(crate) fn known(ctx: &Ctx) -> Result<Vec<String>> {
         .into_iter()
         .filter(|n| ensure_clean_name(n).is_ok())
         .collect())
+}
+
+/// What a command names that belongs to a profile (ADR-0050).
+#[derive(Debug, Clone, Copy)]
+pub enum Named<'a> {
+    Wiki(&'a str),
+    Run(&'a str, RunCommand),
+}
+
+/// The command that names a run: each has its own hint and its own refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunCommand {
+    Load,
+    Run,
+    Step,
+    Done,
+    Handoff,
+}
+
+/// The profile that a name led to, when none was set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Chosen {
+    pub profile: String,
+    /// The name, such as `wiki notes` or `run k7m2`.
+    #[serde(rename = "profile_from")]
+    pub from: String,
+}
+
+impl Chosen {
+    /// The line that opens the answer.
+    pub fn line(&self) -> String {
+        format!("profile: {} (from {})", self.profile, self.from)
+    }
+}
+
+impl Ctx {
+    /// Runs the command as the one profile that has what it names, when no profile is set.
+    /// `typed` is the command as given, without `roj` and any `--profile`, for the hints.
+    pub fn find_profile(&mut self, named: Named, typed: &str) -> Result<Option<Chosen>> {
+        let chosen = find(self, named, typed)?;
+        if let Some(c) = &chosen {
+            self.profile_override = Some(c.profile.clone());
+        }
+        Ok(chosen)
+    }
+}
+
+/// The one profile that has what `named` names, or none when a profile is set or the command
+/// itself has the better answer. It only reads.
+pub(crate) fn find(ctx: &Ctx, named: Named, typed: &str) -> Result<Option<Chosen>> {
+    let set = set(ctx)?;
+    let mut holders = match named {
+        Named::Wiki(name) => with_wiki(ctx, |wiki| wiki == name)?,
+        Named::Run(id, by) => {
+            let planned = ledger::find_ledger(ctx, id)?;
+            if let Some(profile) = &set
+                && refuses_itself(ctx, profile, id, by, planned.as_ref())?
+            {
+                return Ok(None);
+            }
+            match planned {
+                Some(led) => vec![led.profile],
+                None if by == RunCommand::Step => return Ok(None),
+                None => with_run(ctx, id)?,
+            }
+        }
+    };
+    let from = match named {
+        Named::Wiki(name) => format!("wiki {name}"),
+        Named::Run(id, _) => format!("run {id}"),
+    };
+    let commands = holders
+        .iter()
+        .map(|p| format!("roj --profile {} {typed}", again::word(p)))
+        .collect::<Vec<_>>()
+        .join(" or ");
+    if let Some(profile) = set {
+        if holders.is_empty() || holders.contains(&profile) {
+            return Ok(None);
+        }
+        let have = if holders.len() == 1 { "has" } else { "have" };
+        let others = all_of(&holders);
+        return Err(Error::new(
+            Kind::NotFound,
+            format!("profile {profile} has no {from}, {others} {have} one"),
+        )
+        .next(commands));
+    }
+    match holders.len() {
+        0 => Err(nowhere(ctx, named)?),
+        1 => Ok(Some(Chosen {
+            profile: holders.remove(0),
+            from,
+        })),
+        _ => Err(Error::new(
+            Kind::Conflict,
+            format!("{from} is in the profiles {}", all_of(&holders)),
+        )
+        .next(commands)),
+    }
+}
+
+/// Whether the command, given in `profile`, takes the run or has a refusal of its own that says
+/// more than that the run is elsewhere.
+fn refuses_itself(
+    ctx: &Ctx,
+    profile: &str,
+    id: &str,
+    by: RunCommand,
+    planned: Option<&ledger::Ledger>,
+) -> Result<bool> {
+    let memory = memory(ctx, profile)?;
+    let by_plan = match (planned, by) {
+        (None, _) | (_, RunCommand::Handoff) => false,
+        (Some(led), RunCommand::Done) => led.ensure_not_shared_elsewhere(ctx, &memory).is_err(),
+        (Some(_), _) => true,
+    };
+    Ok(by_plan || has_run(ctx, &memory, id)?)
+}
+
+/// The profiles with a wiki that `wanted` says yes to. A project's file names none.
+fn with_wiki(ctx: &Ctx, wanted: impl Fn(&str) -> bool) -> Result<Vec<String>> {
+    let machine = Manifest::load(&ctx.machine().manifest)?;
+    Ok(machine
+        .wiki_profiles()
+        .into_iter()
+        .filter(|p| ensure_clean_name(p).is_ok())
+        .filter(|p| machine.wikis(p).iter().any(|w| wanted(&w.name)))
+        .collect())
+}
+
+/// The profiles whose journal on this machine has a line of the run. One that cannot be read
+/// does not keep a run that another journal has from its command.
+fn with_run(ctx: &Ctx, id: &str) -> Result<Vec<String>> {
+    let mut holders = Vec::new();
+    let mut unread = None;
+    for profile in known(ctx)? {
+        match memory(ctx, &profile).and_then(|m| has_run(ctx, &m, id)) {
+            Ok(true) => holders.push(profile),
+            Ok(false) => {}
+            Err(e) => unread = unread.or(Some(e)),
+        }
+    }
+    match unread {
+        Some(e) if holders.is_empty() => Err(e),
+        _ => Ok(holders),
+    }
+}
+
+/// Opening a synced journal names this machine on first use. A machine with no name has written
+/// no line there, and looking for one must write nothing.
+fn has_run(ctx: &Ctx, memory: &Memory, id: &str) -> Result<bool> {
+    if memory.kind == StoreKind::Sync {
+        let named = atomic_file::read_to_string_if_exists(ctx.dirs.data.join("machine-id"))?;
+        if named.is_none_or(|n| n.trim().is_empty()) {
+            return Ok(false);
+        }
+    }
+    Journal::open(ctx, memory)?.has_own_run(id)
+}
+
+/// The error for a name that no profile has. It never gives the names of a profile's wikis.
+fn nowhere(ctx: &Ctx, named: Named) -> Result<Error> {
+    let (message, next) = match named {
+        Named::Wiki(name) => {
+            let lists: Vec<String> = with_wiki(ctx, |_| true)?
+                .iter()
+                .map(|p| format!("roj wiki list --profile {}", again::word(p)))
+                .collect();
+            let next = if lists.is_empty() {
+                add_wiki(name)
+            } else {
+                lists.join(" or ")
+            };
+            (format!("no profile has a wiki {name}"), next)
+        }
+        Named::Run(id, by) => {
+            let next = match by {
+                RunCommand::Load | RunCommand::Run => {
+                    "roj load <skill> starts a run and prints its id"
+                }
+                RunCommand::Done => "roj history --all shows the runs of every profile",
+                RunCommand::Handoff => {
+                    "roj handoff begin writes the line before the words are sent"
+                }
+                RunCommand::Step => "roj ledger list",
+            };
+            let message = format!("no profile has a run {id} on this machine");
+            (message, next.to_string())
+        }
+    };
+    Ok(Error::new(Kind::NotFound, message).next(next))
+}
+
+/// The command that makes a wiki of this name.
+pub(crate) fn add_wiki(name: &str) -> String {
+    format!(
+        "roj wiki add {} --space <KEY> --repo <address>",
+        again::word(name)
+    )
+}
+
+fn all_of(names: &[String]) -> String {
+    match names {
+        [most @ .., last] if !most.is_empty() => format!("{} and {last}", most.join(", ")),
+        _ => names.concat(),
+    }
 }

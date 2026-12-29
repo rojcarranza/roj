@@ -420,7 +420,7 @@ pub(crate) fn named(ctx: &Ctx, profile: &str, name: &str) -> Result<Wiki> {
     let wikis = wiki::of_profile(ctx, profile)?;
     let names: Vec<&str> = wikis.iter().map(|w| w.name.as_str()).collect();
     let next = if names.is_empty() {
-        ADD.to_string()
+        profile::add_wiki(name)
     } else {
         format!("this profile has {}", names.join(", "))
     };
