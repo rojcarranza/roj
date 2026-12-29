@@ -1570,6 +1570,7 @@ The two scripts are the `new-project` skill's, unchanged.
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 
 Before a merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result; GitHub requires that status on `main`.
+It builds and tests on 4 processors, or on the number in `MAC_CHECK_PROCESSORS`.
 
 **Changes that need no Windows or Mac run.** `scripts/linux-only-change.sh` holds the one list of files that no Windows or Mac test reads: the agent instructions, the vision, `docs/` except `docs/install.md`, and the plan and proof check.
 A pull request into `main` that touches only listed files skips the two Windows jobs, and the gate posts the Mac status for it.
