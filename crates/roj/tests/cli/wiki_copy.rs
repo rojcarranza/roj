@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod restricted;
+mod stalled;
 
 use super::git_server::GitServer;
 use super::support::*;

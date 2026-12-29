@@ -47,10 +47,10 @@ fn main() {
 
 /// Answers one request the way the tool printed Data Center's answers. The folder holds `list`
 /// (the numbers of the pages it lists), `<number>.json` a page, `hidden` (the numbers of the pages
-/// this person may not view), and `space.json`; `part` caps a list as a server may, `fault` is a
-/// request's number and what goes wrong with it, `signed-out-from` the number of the first request
-/// after the sign-in ended, `meanwhile` is a command somebody runs before the list is read, a word
-/// a line, with `meanwhile-input`, and `log` keeps every request.
+/// this person may not view), and `space.json`; `part` caps a list as a server may, `fault` has a
+/// line for each request that goes wrong, its number and what, `signed-out-from` the number of the
+/// first request after the sign-in ended, `meanwhile` is a command somebody runs before the list is
+/// read, a word a line, with `meanwhile-input`, and `log` keeps every request.
 fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
     if std::env::var("CONFLUENCE_READ_ONLY").as_deref() != Ok("true") {
@@ -73,10 +73,12 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
     }
     let fault = read("fault").unwrap_or_default();
     let fault = fault
-        .split_once(' ')
-        .filter(|(at, _)| at.parse() == Ok(log.lines().count()))
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .find(|(at, _)| at.parse() == Ok(log.lines().count()))
         .map(|(_, what)| what.trim().to_string());
     match fault.as_deref() {
+        Some("stall") => stall(),
         Some("signed-out") => return refused(401, "AUTH_FAILED", "null"),
         Some("not-allowed") => return refused(403, "AUTH_FAILED", NOT_ALLOWED),
         Some("not-valid") => return refused(403, "AUTH_FAILED", NOT_VALID),
@@ -142,6 +144,14 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
         Some(answer) => print!("{answer}"),
         None => refused(404, "NOT_FOUND", "null"),
     }
+}
+
+/// Never answers, and says through `ROJ_TEST_TIME_IS_UP` that the time Roj gives a request has
+/// passed. Roj then stops this program; should it not, the program ends by itself.
+fn stall() -> ! {
+    std::fs::write(std::env::var_os("ROJ_TEST_TIME_IS_UP").unwrap(), "").unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(300));
+    std::process::exit(2);
 }
 
 /// Data Center to a caller without a sign-in, as a public one answered on 2026-12-29: 403 for a page

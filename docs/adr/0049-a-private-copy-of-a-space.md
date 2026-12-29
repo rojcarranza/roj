@@ -25,6 +25,11 @@ Reading the wiki.
 - The list is followed by the next address the wiki gives, never by counting.
   A page of the last copy that the list leaves out is asked for by itself: when it is still there, the list was not whole and the update ends.
 - Only the text of new and changed pages is read.
+- A request that gets no answer within two minutes is stopped and sent once more, which is safe because it only reads.
+  When the second gets none either, the update ends and changes nothing.
+  `confluence-cli` waits without a limit, so Roj has to set one.
+  Two copies of a public space of 1,714 pages ended on such a request; 1,059 later ones to that wiki were all answered, so what held those two up is not known.
+  It may have been a lost connection, or a wiki that said "too many requests": `confluence-cli` then waits without a word, for as long as the wiki asks but at most a minute, and does so three times.
 
 What is left out.
 
@@ -79,6 +84,7 @@ The third rule accounts for the page of Maven and 3 of Hive's 6; they say things
 
 - Pushing each update as a new commit: keeps every deleted and restricted page in the history.
 - A clone that is pulled and committed to: the same history on each computer, and a second copy of everything.
+- A pause between requests, against a request that gets no answer: those 1,059 requests had none, up to five of them at a time, and the wiki never answered "too many requests". Three seconds each would add five minutes to a space of 1,700 pages.
 - Asking for changed pages by date: misses deletions and restrictions, which change no page's date.
 - Copying what is restricted for this person too: the repository's readers are other people than the page's.
 - `git-filter-repo` or a finished exporter: neither knows which page the wiki restricts.

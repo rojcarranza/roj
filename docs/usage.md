@@ -320,6 +320,7 @@ An update reads the list of pages and the text of the ones that changed, and say
   It is careful: a page that says "password is incorrect" is left out too.
   It cannot know every secret: look at the copy before you share the repository with anyone.
 - **All or nothing:** when a request fails, the sign-in has ended or the list of pages is not whole, both copies stay as they were.
+  A request the wiki leaves without an answer for two minutes is sent once more, so an update can stand still that long and still finish.
 - Roj writes only to a repository that is empty or already holds this copy, and never to one that answers without a sign-in.
   It uses the sign-ins your wiki tool and Git already have, and keeps none.
 - The server may keep replaced commits for a while, until it cleans up.
