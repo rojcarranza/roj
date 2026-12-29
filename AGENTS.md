@@ -25,6 +25,8 @@ It is written in Rust and calls no model itself.
 - Packages for crates.io, on a commit: `scripts/package-check.sh` (needs `jq` and the network).
 - A version tag also publishes the crates to crates.io for good, so say that when asking to merge a release pull request; `scripts/publish-crates.sh` rehearses it.
 - Release files and the install smoke test: `scripts/install-smoke.sh` (needs `dist` 0.34).
+- When the text of `/roj` or its playbooks changes, run the job set by hand, `python3 job-set/run.py`, and compare it with its baseline; see `job-set/README.md`. It spends Claude allowance, so never add it to an automatic check.
+
 ## Working rules
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.
 - Run `scripts/quick-check.sh`, then `git push origin <branch>`.
