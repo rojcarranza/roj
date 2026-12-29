@@ -138,7 +138,8 @@ Sources: T4.
 
 ### REG-9 Short names for known collections
 A built-in index maps `superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot` and `roj` to their repositories.
-A repository that is registered keeps the name it has, whichever form of its address is typed, so no skill is listed twice.
+A repository that is registered keeps the name it has when its short name, its `owner/repo` or its https or ssh GitHub address is typed, so no skill is listed twice.
+An http or git address is read as another repository.
 Nothing third-party is copied into Roj's repository.
 Acceptance: `roj add superpowers` resolves without a URL, and `roj add roj` on a computer that has the repository under another name adds no second entry.
 Piece 5.

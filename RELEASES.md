@@ -7,6 +7,7 @@
 - That collection stays current: each `/roj` takes its later changes, new and changed scripts included, without asking.
   `roj add roj --no-follow` ends that.
 - A computer that already has the repository under another name keeps that name, so no skill is listed twice, and keeps whether it follows it.
+- Where nothing sets a profile, a command that names a wiki or a run that only one profile has works in that profile and says so.
 
 ## Fixed
 
