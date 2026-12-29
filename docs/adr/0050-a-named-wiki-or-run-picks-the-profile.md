@@ -1,7 +1,7 @@
 # ADR-0050: a named wiki or run picks the profile when nothing sets one
 
 Status: written 29 December 2026; in effect once it merges.
-It adds to [ADR-0014](0014-one-journal-per-profile.md) and [ADR-0047](0047-own-documentation-by-section.md), and changes neither's separation.
+It adds to [ADR-0014](0014-profiles-and-journal.md) and [ADR-0047](0047-own-documentation-by-section.md), and changes neither's separation.
 
 ## Context
 
@@ -29,6 +29,7 @@ What happens.
 
 - A wiki belongs to the profiles that name it.
   A run belongs to the profile its ledger names, and without a ledger to the profile whose journal has it.
+  `roj run` also takes a run that another computer began in a synced journal, as it does with a profile set.
 - Looking writes nothing, on this computer or in a shared store.
 - An answer names profiles, and never the wikis or runs another profile has.
 - The choice is made in one place, before the command starts; each command then works as if that profile had been set, and keeps its own refusals.

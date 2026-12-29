@@ -768,8 +768,10 @@ pub struct WikiReadArgs {
 /// headings of the others. Only a page the index holds is opened, so a name that leads out of
 /// the wiki's folder, such as one with `..`, finds none.
 pub fn wiki_read(ctx: &Ctx, args: &WikiReadArgs) -> Result<WikiReadResult> {
-    let missing =
-        |what: String| Error::new(Kind::NotFound, what).next("roj wiki search \"<a problem>\"");
+    let missing = |what: String| {
+        let search = format!("{} wiki search \"<a problem>\"", profile::roj(ctx));
+        Error::new(Kind::NotFound, what).next(search)
+    };
     let Some((name, file, section)) = wiki::split_page(&args.page) else {
         return Err(
             Error::new(Kind::Usage, format!("{} does not name a page", args.page))

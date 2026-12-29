@@ -76,6 +76,14 @@ fn a_wiki_that_one_profile_has_is_used_there_and_the_answer_says_so() {
             assert_eq!(text.lines().next(), Some(from), "{args:?}");
         }
     }
+    // The next step names no wiki, so it carries the profile that the page's name led to.
+    let (_, said) = fails(unset(&h, &dir).args(["wiki", "read", "notes:gone.md"]));
+    assert_eq!(
+        next_of(&said),
+        "roj --profile work wiki search \"<a problem>\""
+    );
+    each_line_works(&h, &dir, &said);
+
     let given = a_line(&h, &dir, "work", "notes");
     let kept = ok_json(
         unset(&h, &dir)
@@ -326,6 +334,43 @@ fn a_run_with_no_plan_is_found_in_the_journal_that_has_it() {
     for profile in ["home", "work"] {
         let lines = journal_lines(&journal.join(format!("{profile}.jsonl")));
         assert_eq!(lines.last().unwrap()["note"], note);
+    }
+}
+
+/// Source: the review of this change: `roj run` goes on with a run that another computer began
+/// in a synced journal, as it did before, and looking for it writes nothing.
+#[test]
+fn a_run_that_another_computer_began_is_found_for_a_tool() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let dir = project(&h, "app");
+    ok_json(roj_probe(&h).args(["tool", "add", "probe", "--use", "search the wiki"]));
+    let run = ok_json(roj_in(&h, &dir, "work").args(["load", "pack/refactoring"]))["run"].clone();
+    let run = run.as_str().unwrap();
+    let clone = h.data().join("sync/work/journal");
+    std::fs::create_dir_all(&clone).unwrap();
+    let local = h.data().join("journal/work.jsonl");
+    std::fs::rename(&local, clone.join("another-computer.jsonl")).unwrap();
+    append_machine_config(
+        &h,
+        "[profiles.work]\nmemory = \"sync\"\nremote = \"https://git.example.com/memory.git\"\n",
+    );
+    let before = snapshot(&h.data());
+    let done = ["done", "--run", run, "--outcome", "done"];
+    assert_eq!(fails(unset(&h, &dir).args(done)).0, 5);
+    assert_unchanged(&before, &snapshot(&h.data()));
+
+    // First with no name for this computer yet, then with the one the first call made.
+    for _ in 0..2 {
+        let mut tool = unset(&h, &dir);
+        let ran = tool
+            .args(["run", "--run", run, "probe", "0"])
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{said}");
+        let line = format!("profile: work (from run {run})");
+        assert_eq!(said.lines().next(), Some(line.as_str()));
     }
 }
 

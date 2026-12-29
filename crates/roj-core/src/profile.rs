@@ -4,7 +4,7 @@
 use crate::again;
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
-use crate::journal::Journal;
+use crate::journal::{self, Journal, Line};
 use crate::ledger;
 use crate::manifest::Manifest;
 use crate::registry::Ctx;
@@ -231,7 +231,7 @@ pub(crate) fn find(ctx: &Ctx, named: Named, typed: &str) -> Result<Option<Chosen
             match planned {
                 Some(led) => vec![led.profile],
                 None if by == RunCommand::Step => return Ok(None),
-                None => with_run(ctx, id)?,
+                None => with_run(ctx, id, by)?,
             }
         }
     };
@@ -285,7 +285,7 @@ fn refuses_itself(
         (Some(led), RunCommand::Done) => led.ensure_not_shared_elsewhere(ctx, &memory).is_err(),
         (Some(_), _) => true,
     };
-    Ok(by_plan || has_run(ctx, &memory, id)?)
+    Ok(by_plan || has_run(ctx, &memory, id, by)?)
 }
 
 /// The profiles with a wiki that `wanted` says yes to. A project's file names none.
@@ -299,13 +299,13 @@ fn with_wiki(ctx: &Ctx, wanted: impl Fn(&str) -> bool) -> Result<Vec<String>> {
         .collect())
 }
 
-/// The profiles whose journal on this machine has a line of the run. One that cannot be read
-/// does not keep a run that another journal has from its command.
-fn with_run(ctx: &Ctx, id: &str) -> Result<Vec<String>> {
+/// The profiles whose journal has a run that the command takes. One that cannot be read does
+/// not keep a run that another journal has from its command.
+fn with_run(ctx: &Ctx, id: &str, by: RunCommand) -> Result<Vec<String>> {
     let mut holders = Vec::new();
     let mut unread = None;
     for profile in known(ctx)? {
-        match memory(ctx, &profile).and_then(|m| has_run(ctx, &m, id)) {
+        match memory(ctx, &profile).and_then(|m| has_run(ctx, &m, id, by)) {
             Ok(true) => holders.push(profile),
             Ok(false) => {}
             Err(e) => unread = unread.or(Some(e)),
@@ -317,16 +317,36 @@ fn with_run(ctx: &Ctx, id: &str) -> Result<Vec<String>> {
     }
 }
 
-/// Opening a synced journal names this machine on first use. A machine with no name has written
-/// no line there, and looking for one must write nothing.
-fn has_run(ctx: &Ctx, memory: &Memory, id: &str) -> Result<bool> {
+/// `roj run` goes on with a run that any computer of a synced journal began; the other commands
+/// change only runs of this machine. Opening a synced journal names the machine on first use,
+/// and looking must write nothing, so before that its files are read as they are.
+fn has_run(ctx: &Ctx, memory: &Memory, id: &str, by: RunCommand) -> Result<bool> {
+    let from_any = by == RunCommand::Run;
     if memory.kind == StoreKind::Sync {
         let named = atomic_file::read_to_string_if_exists(ctx.dirs.data.join("machine-id"))?;
         if named.is_none_or(|n| n.trim().is_empty()) {
-            return Ok(false);
+            return Ok(from_any && in_a_shard(ctx, memory, id)?);
         }
     }
-    Journal::open(ctx, memory)?.has_own_run(id)
+    let journal = Journal::open(ctx, memory)?;
+    if from_any {
+        return Ok(journal.read()?.runs.iter().any(|r| r.latest.id == id));
+    }
+    journal.has_own_run(id)
+}
+
+fn in_a_shard(ctx: &Ctx, memory: &Memory, id: &str) -> Result<bool> {
+    let dir = journal::sync_dir(ctx, &memory.profile).join("journal");
+    for file in journal::shards(&dir)? {
+        let text = atomic_file::read_to_string_if_exists(&file)?.unwrap_or_default();
+        let mut lines = text
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Line>(l).ok());
+        if lines.any(|l| l.id == id && l.profile == memory.profile) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The error for a name that no profile has. It never gives the names of a profile's wikis.
@@ -360,6 +380,14 @@ fn nowhere(ctx: &Ctx, named: Named) -> Result<Error> {
         }
     };
     Ok(Error::new(Kind::NotFound, message).next(next))
+}
+
+/// `roj` for a hint that names no wiki or run, which could not find this command's profile again
+/// when no file sets it.
+pub(crate) fn roj(ctx: &Ctx) -> String {
+    ctx.profile_override.as_ref().map_or("roj".into(), |p| {
+        format!("roj --profile {}", again::word(p))
+    })
 }
 
 /// The command that makes a wiki of this name.
