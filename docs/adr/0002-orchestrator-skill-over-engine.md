@@ -13,7 +13,7 @@ Roj is one short skill, `/roj`, over one program.
 Judgment (classify, choose among candidates, write the plan, do the work) is the host agent’s.
 Everything exact (pins, merges, rankings, consent checks, journal) is the program’s.
 The program never calls a model and never needs the network to route.
-The skill stays under 150 lines.
+The skill stays under 150 lines, and since [ADR-0053](0053-the-path-fits-the-size-of-the-job.md) under 9,000 bytes.
 
 ## Alternatives considered
 

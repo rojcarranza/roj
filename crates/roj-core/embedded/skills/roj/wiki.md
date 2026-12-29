@@ -42,7 +42,7 @@ Say it before any other step:
 
 What they answer:
 
-- **Use**: write the plan as a run ledger, `roj ledger new`: a step that applies the fix, then the checks, as in the skill's step 3. Show it with the exact commands and wait for a yes before you run any.
+- **Use**: write the plan as a run ledger, `roj ledger new`: a step that applies the fix, then the checks, as in the skill's step 2. Show it with the exact commands and wait for a yes before you run any.
 - **Look further**: open another result, inside the same three pages.
 - **Ignore**: go on as if nothing was found.
 

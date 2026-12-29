@@ -9,7 +9,7 @@ Contents: [1 the request](#1-the-request-flow-nine-steps) - [2 run states](#2-ru
 ## 1. The request flow: nine steps
 
 A normal request costs three short engine calls and shows a plan before anything runs.
-The skill's text stays under 150 lines.
+The skill's text stays under 150 lines and 9,000 bytes.
 
 ![Flow of the nine-step request.](diagrams/request-flow.svg)
 
@@ -18,10 +18,10 @@ The skill's text stays under 150 lines.
 | 1 | You | State the need in words, after `/roj` | Host has no `/roj`: run `roj doctor`; ask mode: Roj says to switch to agent mode |
 | 2 | Skill | Restates the need in one line; classifies it as idea, feature, bug, refactor, review, research, docs or other (`act` for a need that drives a tool) | An ambiguous need: the skill asks one question |
 | 3 | Engine | `roj route --refresh` updates followed sources, then returns the skills the need names as the whole plan, or at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:` | Engine missing: the skill says Roj is not installed and answers without it |
-| 4 | Skill | Writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
+| 4 | Skill | Picks the smallest path that does the job well and writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
 | 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a one-skill request that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |
 | 6 | Engine | `roj load` prints the chosen skill's path and text and writes one journal line | Skill not registered: refused with the registered neighbours; nothing written |
-| 7 | Skill and subagents | Run the steps. Each subagent reads its step and the user's words from the ledger and reads its skill first, then reports what it followed | A subagent ignores its skill: the crew file tells it to report what it followed |
+| 7 | Skill and subagents | Run the steps in the chat; a step across many files goes to a subagent. Each subagent reads its step and the user's words from the ledger and reads its skill first, then reports what it followed | A subagent ignores its skill: the crew file tells it to report what it followed |
 | 8 | Engine | `roj check` runs `[checks]`, saves output as proof | A check fails: the run stops with the output; nothing is claimed done |
 | 9 | Engine, skill | `roj done` records the outcome (`done`, `partial` or `dropped`); the skill reports with evidence | n/a |
 
@@ -29,17 +29,19 @@ The skill's text stays under 150 lines.
 
 ```text
 Roj: This is a bug. Plan:
-  1 debug   superpowers/systematic-debugging           in this chat
-  2 tdd     superpowers/test-driven-development        subagent
-  3 verify  checks: format, lint, test                 this project's own commands
+  1 debug   superpowers/systematic-debugging
+  2 tdd     superpowers/test-driven-development
+  3 verify  checks: test
   touches: src/auth, tests/auth      acts outside this machine: no
 Go, change a step, or stop?
 ```
 
+A step that goes to a subagent has the word `subagent` beside it.
+
 **When Roj waits for the yes.**
-One skill that touches only the project: the plan is one line and Roj goes on.
+A small job, one skill and at most two source files of the project: the plan is one line and Roj goes on; the project's checks still run.
 A chain or crew run: Roj waits.
-A step that signs in, sends, pays or deletes: Roj always waits.
+A step that signs in, sends, pays or deletes: Roj always waits. A push, an upload or a message is such a step, also when your own words asked for it.
 A handoff to Infinitary: Roj always waits. `ask = "never"` moves the first two to "start"; `ask = "always"` moves the one-skill case to "wait".
 The third and fourth never move.
 
@@ -56,7 +58,7 @@ also[2]:
   matt/diagnosing-bugs   text match 0.61, never used here
   own/ci-triage          text match 0.58, used here 1x
 none_fits: false
-next: roj load superpowers/systematic-debugging
+next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
 ```
 
 **A request that needs no skill.**
@@ -380,7 +382,7 @@ Works from the first release in any host with dictation; a listener of its own i
 
 ![Sequence of a spoken request.](diagrams/spoken-request.svg)
 
-With the listener (`roj-voice`, [docs/voice.md](voice.md)): wake word, speech to text, the user's own Claude Code given the words, `/roj` runs as in flow 1 for a single skill (a playbook run needs a terminal, because `roj ledger` and `roj check` need a typed yes), a short spoken summary at the end.
+With the listener (`roj-voice`, [docs/voice.md](voice.md)): wake word, speech to text, the user's own Claude Code given the words, `/roj` runs as in flow 1 for a single skill (a run that changes the project, or a playbook run, needs a terminal, because `roj check` and `roj ledger` need a typed yes), a short spoken summary at the end.
 Typing stays better for precise code and commands.
 
 ## 15. A known fix first
@@ -411,9 +413,9 @@ flowchart TD
 ```text
 Roj: This is a bug. Plan:
   1 known-fix  confluence, space MAVEN                asks first
-  2 debug      superpowers/systematic-debugging       in this chat
-  3 tdd        superpowers/test-driven-development    subagent
-  4 verify     checks: test                           this project's own commands
+  2 debug      superpowers/systematic-debugging
+  3 tdd        superpowers/test-driven-development
+  4 verify     checks: test
 Go? Step 1 searches Confluence (space MAVEN) for "Java heap space".
 You can also say go without the search, change a step, page, or stop.
 ```

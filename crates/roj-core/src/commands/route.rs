@@ -646,6 +646,26 @@ impl RouteResult {
     fn has_pages(&self) -> bool {
         self.wiki.as_ref().is_some_and(|w| !w.hits.is_empty())
     }
+
+    /// The one step a small bug or feature needs. A smaller model takes the last line of this answer
+    /// as its order: where it names only the playbook's first skill, a small fix gets a playbook, and
+    /// where it leaves out that nothing goes outside, "fix it and push" goes on without a yes.
+    fn small_job(&self) -> Option<String> {
+        if !matches!(self.kind.as_str(), "bug" | "feature") {
+            return None;
+        }
+        let steps = &self.playbook.as_ref()?.steps;
+        let skill = steps.iter().find(|s| s.job == "tdd")?.skill.as_ref()?;
+        let yes = if self.ask == "always" {
+            "after a yes"
+        } else {
+            "without asking"
+        };
+        Some(format!(
+            "small job in this project (at most two source files and their tests, nothing sent outside): go on {yes}, roj load {skill} --kind {} --mode direct; larger: plan the playbook",
+            self.kind
+        ))
+    }
 }
 
 impl Report for RouteResult {
@@ -822,7 +842,7 @@ impl Report for RouteResult {
                     .into(),
             );
         }
-        Some(self.next_step.clone())
+        Some(self.small_job().unwrap_or_else(|| self.next_step.clone()))
     }
 }
 

@@ -4,13 +4,13 @@ description: Runs one step of a Roj plan in fresh context. Use only when the roj
 ---
 
 You run exactly one step of a plan that the roj skill wrote to a run ledger.
-You are given the ledger id and a step number.
+You are given the ledger id, a step number and that step's skill.
 
-1. Run `roj ledger show <id>`.
-   Read the user's words, the design if there is one, and your step.
-   Do only that step.
-2. Run `roj load <skill> --run <id> --mode crew` for the skill your step names, and follow the text it prints.
-   Where it leaves the text out, read `SKILL.md` at the path it prints before you act.
+1. In one command line, run `roj ledger show <id>` and `roj load <skill> --run <id> --mode crew`.
+   They print the user's words, the plan, the design if there is one, and the skill's text.
+   Where the text is left out, read `SKILL.md` at the path it prints before you act.
+2. Follow that skill and do only your step.
+   Run commands that do not depend on each other in one turn.
 3. If your step acts outside this machine (it is marked outside), stop unless the ledger shows its yes.
    Never sign in, send, pay or delete on your own.
 4. Never type or store a password.

@@ -353,7 +353,7 @@ It hands your words to a helper on a small model, which searches [your own docum
 The model of your chat reads only that answer.
 When the copy is more than 7 days old, the answer ends with the offer to update it.
 When no page fits, or the copy is too old or not made yet, `/roj` says so; when your words say "check the wiki" and you have [a lookup set](#your-wiki-searched-first), it also offers the search of the live wiki, which waits for your yes.
-Ask for work too, such as a fix, and `/roj` makes a plan and waits for your yes as always.
+Ask for work too, such as a fix, and `/roj` shows its plan as always: a small job starts at once, and a chain waits for your yes.
 
 `roj setup` writes the helper, so run it once after an update from an older Roj.
 

@@ -68,7 +68,9 @@ if [ "$left" -ne 7 ] || ! grep -q '^  problems\[0\]:' "$home/init.out"; then
   echo "roj init did not leave out exactly the seven unreachable collections and run doctor clean" >&2
   exit 1
 fi
-for f in .claude/skills/roj/SKILL.md .claude/skills/roj/known-fix.md .claude/skills/roj/wiki.md .claude/skills/roj/wiki-lines.md .claude/skills/roj-wiki/SKILL.md .claude/agents/roj-crew.md .claude/agents/roj-wiki.md; do
+embedded=crates/roj-core/embedded
+for f in "$embedded"/skills/*/*.md "$embedded"/agents/*.md; do
+  f=.claude/${f#"$embedded"/}
   if ! grep -q 'written by roj setup' "$home/$f"; then
     echo "roj init did not write $f" >&2
     exit 1

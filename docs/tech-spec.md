@@ -32,7 +32,12 @@ crates/roj-core/           the library: every rule, every typed result
 crates/roj-wiki/           a library of its own: cuts, indexes and ranks a folder of Markdown pages (ADR-0047)
 voice/roj-voice/           a separate workspace for the voice listener; links no roj crate
 crates/roj-core/embedded/  the files the program carries and `roj setup` writes, inside the crate so its package holds them:
-  skills/roj/SKILL.md      the orchestrator skill, under 150 lines
+  skills/roj/SKILL.md      the orchestrator skill, under 150 lines and 9,000 bytes
+  skills/roj/advice.md     Kun's take and the person's own notes, read only for that
+  skills/roj/handoff.md    how the skill hands work to Infinitary, read only for that
+  skills/roj/idea.md       the brainstorm, read only for that
+  skills/roj/page.md       how a plan is reviewed on a page, read only for that
+  skills/roj/tools.md      how the skill runs a registered tool, read only for that
   skills/roj/known-fix.md  how the skill searches a wiki first, read only for that
   skills/roj/wiki.md       how the skill uses the person's own pages, read only for that
   skills/roj/wiki-lines.md how the skill writes a wiki's search lines, read only for that
@@ -356,7 +361,6 @@ job = "debug"
 
 [[steps]]
 job = "tdd"
-crew = true            # may run in a subagent
 
 [[steps]]
 job = "verify"
@@ -818,6 +822,9 @@ A need that names registered skills returns them in `named`, with them as the on
 A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before it; hyphens may be spaces in the last three, and a name inside a longer hyphenated word does not count.
 Git Bash can hand words that start with a slash to a Windows program as a path under Git's own folder; every command that takes a need (`route`, `load`, `advise`, `ledger new`, `handoff`) gives the slash back first.
 A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
+**A small job** (ADR-0053).
+For a `bug` or `feature` whose playbook has a skill for its `tdd` step, `next:` first gives the direct run with that skill for a small job that stays in the project, "without asking" or, with `ask` = `always`, "after a yes", and then the playbook for a larger one.
+A named skill, a wiki page or a known fix comes before it, with its own `next:`; the text view for a person still names the playbook's first skill.
 **Known fix** (ADR-0046).
 When the profile has a lookup, and the kind is one of its `kinds` or the need says "check the wiki", the result's `known_fix` holds step 1 of the plan: `n`, `job`, `tool`, `spaces`, `asks_first`, `ready` and `not_ready` (why the tool cannot search, with the way out).
 A need that names a skill gets it only with those words, because the skill is the whole plan (ADR-0045).
@@ -866,7 +873,7 @@ also[1]:
   matt/diagnosing-bugs   text match 0.61, never used here
 tools[0]:
 none_fits: false
-next: roj load superpowers/systematic-debugging
+next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
 ```
 **Text view.**
 With nothing new upstream the answer is one line and there is no undo line; the undo shows only when something changed.
@@ -1609,7 +1616,7 @@ Its first install is use, at the move from the old tool.
 2. `cargo nextest run` (unit and end-to-end), and `cargo test --doc -p roj-wiki` for the example in the library's README
 3. `cargo deny check` (licences, advisories, bans; a ban on speech libraries in the `roj` binary)
 4. One job builds with the oldest supported Rust (`rust-version`)
-5. A size check that the skill is under 150 lines
+5. A size check that the skill is under 150 lines and 9,000 bytes
 6. The install command in Git Bash on the Windows runner, and in the Linux runner for the file WSL uses
 7. A check that every test file names its intent
 8. `shellcheck` on the shell scripts and the push hook, on Linux

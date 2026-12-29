@@ -196,7 +196,7 @@ def commands(events):
 def roj_calls(command):
     """The roj subcommands a shell command runs, each with the word after it."""
     program = r"""(?:"[^"\n]*/roj"|'[^'\n]*/roj'|(?:[^\s;&|()<>"'=]*/)?roj)"""
-    value = rf"(?:{program}|\$\((?:command -v|which) roj\))"
+    value = rf"(?:{program}|\$\((?:command -v|which) roj(?:\s*\|\|\s*echo\s+{program})?\))"
     names = re.findall(rf"\b([A-Za-z_]\w*)={value}(?=[\s;&|)]|$)", command)
     if names:
         variable = "|".join(map(re.escape, names))
@@ -675,6 +675,7 @@ def check_roj_calls(expect):
         "R=/a/bin/roj; cd w && $R route x",
         'R="/a b/bin/roj"\n"${R}" --agent route x',
         "R=$(command -v roj); $R route x",
+        'R=$(command -v roj || echo /a/bin/roj); "$R" route x',
         "echo '{}' | ROJ_FORMAT=agent roj route x",
     ):
         expect(f"roj ran: {command!r}", any(c.startswith("route") for c in roj_calls(command)))
