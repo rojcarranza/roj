@@ -341,11 +341,11 @@ fn a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it() {
         }
     });
     // Eight commands in five stores, two profiles and three ways to name one. In its own profile
-    // a run takes each from three starts, but a plain done with no line of its own; in the other
-    // it is refused them all, but for the two done commands left out after a leak.
+    // a run takes each from three starts; in the other it is refused them all, but for the two
+    // done commands left out after a leak.
     let round = STORES.len() * 2 * 3;
-    assert_eq!(accepted.into_inner(), round * (8 * 3 - 2));
-    assert_eq!(refused.into_inner(), round * (2 + 8 * 3 - 2));
+    assert_eq!(accepted.into_inner(), round * 8 * 3);
+    assert_eq!(refused.into_inner(), round * (8 * 3 - 2));
 }
 
 /// Every case of one pair of stores and one profile that plans, each from the same files.
@@ -407,8 +407,7 @@ fn cases(first: &Files, base: &Path, stores: &[&str; 2], planned: &'static str) 
                     }
                     let result = give(&ctx(&home, flag), &id, command);
                     let after = read(&home);
-                    let unknown = command == Command::Done(None) && start != Start::OwnLine;
-                    if own && !unknown {
+                    if own {
                         result.unwrap_or_else(|e| panic!("{at}: {}", e.message));
                         let gained = gained(&before, &after);
                         assert_eq!(gained.len(), 1, "{at}: {gained:?}");

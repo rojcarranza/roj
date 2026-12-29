@@ -37,19 +37,18 @@ pub fn done(ctx: &Ctx, args: &DoneArgs) -> Result<DoneResult> {
     let journal = Journal::open(ctx, &memory)?;
     // The journal line is the run's last word, so a run the journal does not know is refused
     // before the ledger ends: nothing is left half done.
-    // A plan that only used a page of the wiki loaded no skill, so its ledger is all there is
-    // of it so far, and the word about the wiki is worth a line. Another profile's plan gives
-    // none, so its run counts as one this journal does not know.
+    // A plan whose steps loaded no skill and ran no tool has no line yet, so its ledger gives
+    // the first one. Another profile's plan gives none, so its run counts as one this journal
+    // does not know.
     let planned = find_ledger(ctx, &args.run)?;
     // Also where the journal already has a line of the run, which an older Roj let in: the next
     // one would repeat its words and add the note's.
     if let Some(led) = &planned {
         led.ensure_not_shared_elsewhere(ctx, &memory)?;
     }
-    let first = match (wiki, &planned) {
-        (Some(_), Some(led)) => led.first_line(ctx, &memory, None).ok(),
-        _ => None,
-    };
+    let first = planned
+        .as_ref()
+        .and_then(|led| led.first_line(ctx, &memory, None).ok());
     if first.is_none() && !journal.has_own_run(&args.run)? {
         return Err(Error::new(
             Kind::NotFound,

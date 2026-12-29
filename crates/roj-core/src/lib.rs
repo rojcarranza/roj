@@ -132,6 +132,6 @@ pub use registry::Ctx;
 pub use state::State;
 pub use tool::ToolKind;
 pub use typed::as_typed;
-pub use usage::{Lookups, WikiUses};
+pub use usage::{Lookups, Outcomes, WikiUses};
 pub use view::{Cell, Color, Line, Mark, Row, Span, Style, View, error_lines, plain};
 pub use wiki::{CopiedPage, WikiHit, WikiOffer, WikiPages};
