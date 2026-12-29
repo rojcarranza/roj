@@ -168,6 +168,42 @@ fn the_old_skill_and_start_rule_are_named_and_left_alone() {
     assert!(h.dir.path().join(".claude/skills/cali/SKILL.md").is_file());
 }
 
+/// Source: the bug "a document named skill.md registers its folder as a skill", for the import:
+/// it neither registers such a folder the old manifest names nor calls one the old skill. The macOS and
+/// Windows file systems answer yes for `SKILL.md` there, so this can only fail on those two.
+#[test]
+fn an_import_takes_no_folder_with_only_a_skill_md_document_for_a_skill() {
+    let h = Home::new();
+    let gh = h.dir.path().join("github");
+    let repo = collection(
+        &gh,
+        "rojcarranza/dod.git",
+        &[("dod", "Take a change to done.")],
+    );
+    write(&repo, "trials/skill.md", "# Trying the skill\n");
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-qm", "trials"]);
+    let old = h.dir.path().join("old");
+    old_files(
+        &old,
+        "version: 1\nskills:\n  trials:\n    source: github:rojcarranza/dod//trials\n",
+        "{\"version\": 1, \"skills\": {}}\n",
+    );
+    write(
+        h.dir.path(),
+        ".claude/skills/cali/skill.md",
+        "# Notes on cali\n",
+    );
+    let ran = h
+        .roj_github(&gh)
+        .args(["import", "--from-old", &path_arg(&old), "--yes"])
+        .output()
+        .unwrap();
+    let out = json(&ran.stdout);
+    assert_eq!(out["registered"], 0, "{out}");
+    assert_eq!(out["old_skill"], json!([]), "{out}");
+}
+
 /// Source: the captain's answer to question 3 of the plan: nineteen skills, one per job.
 #[test]
 fn the_dry_run_of_the_starter_pack_lists_nineteen_skills_and_fetches_nothing() {

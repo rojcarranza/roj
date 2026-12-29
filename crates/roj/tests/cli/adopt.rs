@@ -197,6 +197,38 @@ fn an_unmanaged_copy_is_adopted_where_it_is_and_keeps_its_edit_through_an_update
     );
 }
 
+/// Source: tech spec `roj add --adopt`: the folder must hold a `SKILL.md`. A document named
+/// skill.md is none, though the macOS and Windows file systems answer yes for that name, so
+/// this can only fail on those two.
+#[test]
+fn a_folder_with_only_a_skill_md_document_is_not_adopted() {
+    let h = Home::new();
+    let pack = collection(h.dir.path(), "pack", &[("tdd", "Tests first.")]);
+    let folder = h.dir.path().join("mine/tdd");
+    write(&folder, "skill.md", "# Trying the skill\n");
+    let before = registry(&h);
+
+    let (code, error) = refused(
+        &h,
+        &[
+            "add",
+            &path_arg(&pack),
+            "--adopt",
+            &path_arg(&folder),
+            "--yes",
+        ],
+    );
+    assert_eq!((code, error["kind"].as_str()), (2, Some("usage")));
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("has no SKILL.md"),
+        "{error}"
+    );
+    assert_unchanged(&before, &registry(&h));
+}
+
 /// Source: tech spec `roj add`, a working copy already in the store may hold edits: a plain add
 /// stops and names the adopt that keeps it, and that command works as named.
 #[test]
