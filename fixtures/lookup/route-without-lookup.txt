@@ -7,7 +7,7 @@ playbook: bug (3 steps)
 also[0]:
 tools[0]:
 none_fits: false
-next: roj load pack/systematic-debugging
+next: small job (at most two source files and their tests): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook
 $ text: route Maven fails with java.lang.OutOfMemoryError: Java heap space
 Bug · the bug playbook, 3 steps
 
@@ -18,7 +18,7 @@ Bug · the bug playbook, 3 steps
 app · unknown · profile work · asks first for a chain
 Next: roj load pack/systematic-debugging
 $ json: route Maven fails with java.lang.OutOfMemoryError: Java heap space
-{"need":"Maven fails with java.lang.OutOfMemoryError: Java heap space","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":3,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"candidates":[],"tools":[],"none_fits":false,"ask":"chains","next":"roj load pack/systematic-debugging"}
+{"need":"Maven fails with java.lang.OutOfMemoryError: Java heap space","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":3,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"candidates":[],"tools":[],"none_fits":false,"ask":"chains","next":"small job (at most two source files and their tests): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook"}
 $ agent: route --kind idea Maven fails with java.lang.OutOfMemoryError: Java heap space
 kind: idea  project: app  host: unknown  profile: work  ask: chains
 playbook: idea (2 steps)
@@ -40,7 +40,7 @@ playbook: feature (6 steps)
 also[0]:
 tools[0]:
 none_fits: false
-next: roj load pack/writing-plans
+next: small job (at most two source files and their tests): go on without asking, roj load pack/test-driven-development --kind feature --mode direct; larger: plan the playbook
 $ agent: route --kind bug Maven fails with java.lang.OutOfMemoryError: Java heap space
 kind: bug  project: app  host: unknown  profile: work  ask: chains
 playbook: bug (3 steps)
@@ -50,7 +50,7 @@ playbook: bug (3 steps)
 also[0]:
 tools[0]:
 none_fits: false
-next: roj load pack/systematic-debugging
+next: small job (at most two source files and their tests): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook
 $ agent: route --kind refactor Maven fails with java.lang.OutOfMemoryError: Java heap space
 kind: refactor  project: app  host: unknown  profile: work  ask: chains
 playbook: refactor (5 steps)
@@ -106,7 +106,7 @@ also[0]:
 tools[1]:
   confluence  Search and read our Confluence wiki  asks first  not found
 none_fits: false
-next: roj load pack/systematic-debugging
+next: small job (at most two source files and their tests): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook
 $ text: route check the wiki before you fix the login test
 Bug · the bug playbook, 3 steps
 
@@ -120,7 +120,7 @@ Tools
 app · unknown · profile work · asks first for a chain
 Next: roj load pack/systematic-debugging
 $ json: route check the wiki before you fix the login test
-{"need":"check the wiki before you fix the login test","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":3,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"candidates":[{"name":"pack/systematic-debugging","state":"current","scope":"machine","score":2.54,"text_match":0.4,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.40, never used here"},{"name":"pack/test-driven-development","state":"current","scope":"machine","score":1.41,"text_match":0.2,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.20, never used here"}],"tools":[{"name":"confluence","use_line":"Search and read our Confluence wiki","asks_first":true,"ready":false,"text_match":0.2}],"none_fits":false,"ask":"chains","next":"roj load pack/systematic-debugging"}
+{"need":"check the wiki before you fix the login test","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":3,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"candidates":[{"name":"pack/systematic-debugging","state":"current","scope":"machine","score":2.54,"text_match":0.4,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.40, never used here"},{"name":"pack/test-driven-development","state":"current","scope":"machine","score":1.41,"text_match":0.2,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.20, never used here"}],"tools":[{"name":"confluence","use_line":"Search and read our Confluence wiki","asks_first":true,"ready":false,"text_match":0.2}],"none_fits":false,"ask":"chains","next":"small job (at most two source files and their tests): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook"}
 $ agent: route --kind idea check the wiki before you fix the login test
 kind: idea  project: app  host: unknown  profile: work  ask: chains
 playbook: idea (2 steps)
@@ -147,7 +147,7 @@ also[1]:
 tools[1]:
   confluence  Search and read our Confluence wiki  asks first  not found
 none_fits: false
-next: roj load pack/writing-plans
+next: small job (at most two source files and their tests): go on without asking, roj load pack/test-driven-development --kind feature --mode direct; larger: plan the playbook
 $ agent: route --kind bug check the wiki before you fix the login test
 kind: bug  project: app  host: unknown  profile: work  ask: chains
 playbook: bug (3 steps)
@@ -158,7 +158,7 @@ also[0]:
 tools[1]:
   confluence  Search and read our Confluence wiki  asks first  not found
 none_fits: false
-next: roj load pack/systematic-debugging
+next: small job (at most two source files and their tests): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook
 $ agent: route --kind refactor check the wiki before you fix the login test
 kind: refactor  project: app  host: unknown  profile: work  ask: chains
 playbook: refactor (5 steps)

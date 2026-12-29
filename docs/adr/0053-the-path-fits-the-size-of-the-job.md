@@ -14,6 +14,7 @@ Two more things showed in the same tests: the skill's text, about 3,500 tokens, 
 - **A small job runs direct**: one skill, a one-line plan, no ledger, the project's checks.
   Small means at most two source files and their tests, inside the project.
   Every other job keeps the plan, the yes and the ledger.
+  `roj route` says so in its `next:` line for a bug or a feature: a smaller model in Copilot took that line as its order, and planned a playbook for a one-file fix while the line named the playbook's first skill.
 - **A subagent is for a step that reads or changes many files.**
   The `bug` playbook's `tdd` step no longer asks for one.
 - **Commands that follow each other go on one command line**: approve, start and load after the yes; check and record at the end.

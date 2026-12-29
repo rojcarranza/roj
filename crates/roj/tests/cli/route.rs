@@ -73,6 +73,30 @@ fn fixed_real_needs_return_the_playbook_and_skill_that_do_the_job() {
     assert!(idea["candidates"].as_array().unwrap().len() <= 5);
 }
 
+/// Source: ADR-0053, "a small job runs direct: one skill, a one-line plan, no ledger", and PRD
+/// PLN-2's `always`. A smaller model in VS Code Copilot took this line as its order and planned a
+/// playbook for a one-file fix while it named the playbook's first skill.
+#[test]
+fn the_next_line_offers_a_small_bug_or_feature_its_one_skill() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let dir = project(&h, "app");
+    let small = |yes: &str, kind: &str| {
+        format!(
+            "small job (at most two source files and their tests): go on {yes}, roj load pack/test-driven-development --kind {kind} --mode direct; larger: plan the playbook"
+        )
+    };
+    let bug = "the login test fails with a bug";
+    assert_eq!(route(&h, &dir, bug)["next"], small("without asking", "bug"));
+    let feature = route(&h, &dir, "add a feature to export reports");
+    assert_eq!(feature["next"], small("without asking", "feature"));
+    let refactor = route(&h, &dir, "clean up and refactor the duplicated parser");
+    assert!(!refactor["next"].as_str().unwrap().contains("small job"));
+
+    std::fs::write(dir.join("roj.toml"), "ask = \"always\"\n").unwrap();
+    assert_eq!(route(&h, &dir, bug)["next"], small("after a yes", "bug"));
+}
+
 /// Fixture: the starter pack's skills for a playbook's steps and those beside them in the same
 /// three collections, with the descriptions they have at the pack's commits.
 fn register_starter_pack(h: &Home) {

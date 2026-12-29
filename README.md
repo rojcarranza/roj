@@ -9,7 +9,7 @@ playbook: bug (3 steps)
   1 debug  superpowers/systematic-debugging
   2 tdd  superpowers/test-driven-development
   3 verify  superpowers/verification-before-completion  gate: evidence
-next: roj load superpowers/systematic-debugging
+next: small job (at most two source files and their tests): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
 ```
 
 Skills pile up across collections, machines and projects, so agents load too many, load near-duplicates, or lose your edits when a collection updates.

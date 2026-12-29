@@ -58,7 +58,7 @@ also[2]:
   matt/diagnosing-bugs   text match 0.61, never used here
   own/ci-triage          text match 0.58, used here 1x
 none_fits: false
-next: roj load superpowers/systematic-debugging
+next: small job (at most two source files and their tests): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
 ```
 
 **A request that needs no skill.**

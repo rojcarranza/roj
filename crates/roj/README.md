@@ -9,7 +9,7 @@ playbook: bug (3 steps)
   1 debug  superpowers/systematic-debugging
   2 tdd  superpowers/test-driven-development  crew
   3 verify  superpowers/verification-before-completion  gate: evidence
-next: roj load superpowers/systematic-debugging
+next: small job (at most two source files and their tests): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
 ```
 
 It offers one short list of skills per request, offline and with no model call.
