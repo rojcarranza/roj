@@ -6,7 +6,7 @@ use roj_core::DoneArgs;
 pub(crate) struct Args {
     /// The run id that `roj load` printed
     #[arg(long)]
-    run: String,
+    pub(crate) run: String,
     /// How it ended: done, partial or dropped
     #[arg(long)]
     outcome: String,

@@ -9,7 +9,7 @@ use std::io::Write;
 pub(crate) struct Args {
     /// The run to record this call in, as `roj load` or `roj ledger new` printed it
     #[arg(long, value_name = "ID")]
-    run: Option<String>,
+    pub(crate) run: Option<String>,
     /// The plan step this call belongs to, when the run has several that use the tool
     #[arg(long, value_name = "N")]
     step: Option<usize>,

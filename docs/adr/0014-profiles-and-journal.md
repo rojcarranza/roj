@@ -20,6 +20,7 @@ One journal with a profile column; separate installs per world.
 
 History does not cross worlds, by design.
 A run belongs to the profile that made its plan: a command that would record it with another profile current is refused, so its words stay in one journal (added 26 December 2026).
+Where nothing sets a profile, such a command works in the profile that made the plan and names it ([ADR-0050](0050-a-named-wiki-or-run-picks-the-profile.md)).
 
 ## Traces to
 

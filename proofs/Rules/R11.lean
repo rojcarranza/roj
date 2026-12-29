@@ -3,14 +3,14 @@ R11: A run is recorded only in the profile that made its plan, and one profile's
 ranks a skill in another.
 
 A design proof: it is about the definitions below, written from docs/tech-spec.md ("The journal",
-"A run stays in its profile", `roj load`, `roj done`) and ADR-0014. proofs/cases/R11.sh gives the
+"A run stays in its profile", `roj load`, `roj done`), ADR-0014 and ADR-0050. proofs/cases/R11.sh gives the
 same commands to the shipped program, so a difference between the two shows.
 
-Covers journal.rs (read_files, append, latest_in_own), ledger.rs (first_line) and, in commands/,
+Covers profile.rs (find), journal.rs (read_files, append, latest_in_own), ledger.rs (first_line) and, in commands/,
 load.rs, run.rs, ledger.rs (word_for), done.rs and the history that route.rs reads.
 
 Left out: a line that a 1.x build wrote to the wrong journal, since every state here starts from
-empty journals; `roj sync` and `roj forget`, which move or remove lines and write none (rule R9);
+empty journals, and so a run that two journals have, which is a conflict; `roj sync` and `roj forget`, which move or remove lines and write none (rule R9);
 and what else orders skills, which is the same whatever the journals hold.
 -/
 
@@ -120,14 +120,40 @@ def give (s : State) (p : Profile) : Command → Option State
           { plan with ended := true }
       | none => append s p { l with outcome }
 
+/-- The run a command names. -/
+def Command.run : Command → Option Nat
+  | .plan | .open _ => none
+  | .load run _ | .tool run | .search run | .done run _ => some run
+
+/-- The profile a run names when none is set: its plan's, else the only one of the `known` whose
+journal has the run. None or several refuse the command. -/
+def found (known : List Profile) (s : State) (run : Nat) : Option Profile :=
+  match s.plans run with
+  | some plan => some plan.profile
+  | none =>
+    match known.filter fun p => (latest s p run).isSome with
+    | [p] => some p
+    | _ => none
+
+/-- The profile a command works in: the one that is set, else the one its run names, else
+`default`. -/
+def worksIn (known : List Profile) (s : State) : Option Profile × Command → Option Profile
+  | (some p, _) => some p
+  | (none, c) =>
+    match c.run with
+    | some run => found known s run
+    | none => some "default"
+
 /-- A refused command leaves everything as it was. -/
-def after (s : State) (typed : Profile × Command) : State := (give s typed.1 typed.2).getD s
+def after (known : List Profile) (s : State) (typed : Option Profile × Command) : State :=
+  ((worksIn known s typed).bind (give s · typed.2)).getD s
 
 def empty (inProject : Bool) : State :=
   { inProject, plans := fun _ => none, journal := fun _ => [], next := 1 }
 
-def afterAll (inProject : Bool) (typed : List (Profile × Command)) : State :=
-  typed.foldl after (empty inProject)
+def afterAll (known : List Profile) (inProject : Bool)
+    (typed : List (Option Profile × Command)) : State :=
+  typed.foldl (after known) (empty inProject)
 
 /-- What `roj route` knows of a skill in a profile: how many runs used it and how they ended. -/
 structure Uses where
@@ -293,14 +319,17 @@ theorem give_sound {s p c s'} (hs : Sound s) (h : give s p c = some s') : Sound 
       exact setPlan_sound (append_sound hs (ending_fits hs hl).1) hp rfl
     · exact append_sound hs (ending_fits hs hl).1
 
-theorem after_sound {s typed} (hs : Sound s) : Sound (after s typed) := by
+theorem after_sound {known s typed} (hs : Sound s) : Sound (after known s typed) := by
   unfold after
-  cases h : give s typed.1 typed.2 with
+  cases h : (worksIn known s typed).bind (give s · typed.2) with
   | none => exact hs
-  | some s' => exact give_sound hs h
+  | some s' =>
+    obtain ⟨p, _, hg⟩ := Option.bind_eq_some_iff.mp h
+    exact give_sound hs hg
 
-theorem afterAll_sound (inProject typed) : Sound (afterAll inProject typed) := by
-  have : ∀ (cs : List (Profile × Command)) s, Sound s → Sound (cs.foldl after s) := by
+theorem afterAll_sound (known inProject typed) : Sound (afterAll known inProject typed) := by
+  have : ∀ (cs : List (Option Profile × Command)) s, Sound s →
+      Sound (cs.foldl (after known) s) := by
     intro cs
     induction cs with
     | nil => intro s hs; exact hs
@@ -374,18 +403,29 @@ theorem give_lines {s p q c s'} (hs : Sound s) (hq : p ≠ q) (h : give s p c = 
 end Profiles
 
 open Profiles in
-/-- After any commands, given in any profiles, every line is where its plan's profile keeps it;
-and one more command given in one profile changes nothing that ranks a skill in another. -/
-theorem R11 (inProject : Bool) (typed : List (Profile × Command)) :
-    RecordedWherePlanned (afterAll inProject typed) ∧
-    ∀ (p q : Profile) (command : Command) (skill : String), p ≠ q →
-      uses (after (afterAll inProject typed) (p, command)) q skill =
-        uses (afterAll inProject typed) q skill := by
-  have hs := afterAll_sound inProject typed
-  refine ⟨hs.recorded, fun p q command skill hq => ?_⟩
+/-- After any commands, each given in any profile or with none set, every line is where its plan's
+profile keeps it; one more command changes what ranks a skill only in the profile it works in; and
+with none set, a command that names a planned run does what it does in the profile that planned it. -/
+theorem R11 (known : List Profile) (inProject : Bool)
+    (typed : List (Option Profile × Command)) :
+    RecordedWherePlanned (afterAll known inProject typed) ∧
+    (∀ (one : Option Profile × Command) (q : Profile) (skill : String),
+      worksIn known (afterAll known inProject typed) one ≠ some q →
+      uses (after known (afterAll known inProject typed) one) q skill =
+        uses (afterAll known inProject typed) q skill) ∧
+    ∀ (c : Command) (run : Nat) (plan : Plan),
+      c.run = some run → (afterAll known inProject typed).plans run = some plan →
+      after known (afterAll known inProject typed) (none, c) =
+        after known (afterAll known inProject typed) (some plan.profile, c) := by
+  have hs := afterAll_sound known inProject typed
+  refine ⟨hs.recorded, fun one q skill hq => ?_, fun c run plan hc hp => ?_⟩
+  rotate_left
+  · simp only [after, worksIn, hc, found, hp]
   unfold after
-  cases h : give (afterAll inProject typed) p command with
+  cases h : (worksIn known (afterAll known inProject typed) one).bind
+      (give (afterAll known inProject typed) · one.2) with
   | none => rfl
   | some s' =>
-    obtain ⟨hl, hn⟩ := give_lines hs hq h
+    obtain ⟨p, hp, hg⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨hl, hn⟩ := give_lines hs (fun e => hq (by rw [hp, e])) hg
     exact lines_eq_uses hl hs hn skill

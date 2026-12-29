@@ -57,6 +57,7 @@ All take effect when they merge.
 | [ADR-0047](0047-own-documentation-by-section.md) | A person's own documentation is searched by section, on their computer |
 | [ADR-0048](0048-search-lines-written-by-the-users-ai.md) | Each page of a wiki gets a search line, written by the AI the person already uses |
 | [ADR-0049](0049-a-private-copy-of-a-space.md) | One Confluence space is copied into a private repository of the person's, when they ask |
+| [ADR-0050](0050-a-named-wiki-or-run-picks-the-profile.md) | A named wiki or run picks the profile when nothing sets one |
 
 The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0042 (voice listener).
 

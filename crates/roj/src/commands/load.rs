@@ -9,7 +9,7 @@ pub(crate) struct Args {
     names: Vec<String>,
     /// Add these skills to the run an earlier `roj load` started
     #[arg(long)]
-    run: Option<String>,
+    pub(crate) run: Option<String>,
     /// What the work needs, in words, for the journal
     #[arg(long, value_parser = super::words())]
     need: Option<String>,

@@ -67,7 +67,7 @@ pub(crate) struct Design {
 
 #[derive(clap::Args)]
 pub(crate) struct Step {
-    id: String,
+    pub(crate) id: String,
     /// The step's number in the plan, from 1
     n: usize,
     /// planned, running, done, failed or skipped

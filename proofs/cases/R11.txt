@@ -418,3 +418,183 @@ shared work:plan personal:plan work:load:1 personal:load:2 personal:partial:1 wo
 shared personal:open work:open personal:partial:1 work:partial:1 personal:partial:2 work:partial:2 work:partial:2 personal:dropped:1
 shared work:plan personal:plan work:load:1 personal:load:2 personal:dropped:1 work:dropped:2 work:dropped:1 personal:dropped:2 personal:load:1 work:partial:1
 shared personal:open work:open personal:dropped:1 work:dropped:1 personal:dropped:2 work:dropped:2 work:partial:2 personal:dropped:1
+own work:plan -:load:1
+own work:plan -:tool:1
+own work:plan -:search:1
+own work:plan -:partial:1
+own work:plan -:dropped:1
+own work:plan work:load:1 -:load:1
+own work:plan work:load:1 -:tool:1
+own work:plan work:load:1 -:search:1
+own work:plan work:load:1 -:partial:1
+own work:plan work:load:1 -:dropped:1
+own work:open -:load:1
+own work:open -:tool:1
+own work:open -:search:1
+own work:open -:partial:1
+own work:open -:dropped:1
+own -:plan -:load:1
+own -:plan -:tool:1
+own -:plan -:search:1
+own -:plan -:partial:1
+own -:plan -:dropped:1
+own -:open -:load:1
+own -:open -:tool:1
+own -:open -:search:1
+own -:open -:partial:1
+own -:open -:dropped:1
+own work:plan -:load:1 personal:partial:1
+own work:plan -:load:1 work:partial:1
+own work:plan -:tool:1 personal:partial:1
+own work:plan -:tool:1 work:partial:1
+own work:plan -:search:1 personal:partial:1
+own work:plan -:search:1 work:partial:1
+own work:plan -:partial:1 personal:partial:1
+own work:plan -:partial:1 work:partial:1
+own work:plan -:dropped:1 personal:partial:1
+own work:plan -:dropped:1 work:partial:1
+own work:open -:load:1 personal:dropped:1
+own work:open -:load:1 -:dropped:1
+own work:open -:tool:1 personal:dropped:1
+own work:open -:tool:1 -:dropped:1
+shared work:plan -:load:1
+shared work:plan -:tool:1
+shared work:plan -:search:1
+shared work:plan -:partial:1
+shared work:plan -:dropped:1
+shared work:plan work:load:1 -:load:1
+shared work:plan work:load:1 -:tool:1
+shared work:plan work:load:1 -:search:1
+shared work:plan work:load:1 -:partial:1
+shared work:plan work:load:1 -:dropped:1
+shared work:open -:load:1
+shared work:open -:tool:1
+shared work:open -:search:1
+shared work:open -:partial:1
+shared work:open -:dropped:1
+shared -:plan -:load:1
+shared -:plan -:tool:1
+shared -:plan -:search:1
+shared -:plan -:partial:1
+shared -:plan -:dropped:1
+shared -:open -:load:1
+shared -:open -:tool:1
+shared -:open -:search:1
+shared -:open -:partial:1
+shared -:open -:dropped:1
+shared work:plan -:load:1 personal:partial:1
+shared work:plan -:load:1 work:partial:1
+shared work:plan -:tool:1 personal:partial:1
+shared work:plan -:tool:1 work:partial:1
+shared work:plan -:search:1 personal:partial:1
+shared work:plan -:search:1 work:partial:1
+shared work:plan -:partial:1 personal:partial:1
+shared work:plan -:partial:1 work:partial:1
+shared work:plan -:dropped:1 personal:partial:1
+shared work:plan -:dropped:1 work:partial:1
+shared work:open -:load:1 personal:dropped:1
+shared work:open -:load:1 -:dropped:1
+shared work:open -:tool:1 personal:dropped:1
+shared work:open -:tool:1 -:dropped:1
+own -:plan personal:plan personal:open -:load:2 work:tool:1 -:dropped:2 personal:dropped:3 -:dropped:1 -:load:1 -:tool:3
+shared personal:plan personal:plan -:open -:load:2 work:partial:3 -:search:2 -:dropped:2 -:load:3 -:partial:1
+own work:plan work:plan -:plan personal:partial:3 personal:partial:1 -:search:2
+own personal:plan work:plan personal:plan -:load:2 personal:tool:3 -:partial:3
+shared personal:open -:plan personal:tool:1 work:dropped:2 -:tool:1 personal:dropped:1 -:tool:1 personal:search:1
+shared personal:plan work:plan work:plan work:search:3 personal:tool:3 personal:dropped:1
+own -:open work:plan -:tool:1 -:partial:2 -:partial:1 -:load:1 work:tool:2 work:partial:2 work:dropped:1
+own work:plan personal:open -:load:1 work:partial:2 -:load:1 -:search:2
+shared personal:open work:open -:dropped:1 -:partial:2 work:load:1 -:partial:1 work:search:1 -:load:2 work:load:1
+shared work:plan -:open personal:plan -:dropped:3 personal:partial:3 -:dropped:1 -:load:3 -:search:2 work:partial:3
+own personal:plan -:open work:plan -:tool:3 -:partial:3 personal:search:1 work:search:1 -:dropped:1 work:partial:2
+own personal:plan -:open personal:plan personal:tool:3 work:tool:1 -:partial:2 -:load:2
+own personal:open personal:plan personal:dropped:2 work:dropped:2 work:load:1 work:dropped:1 work:dropped:2 work:dropped:1
+shared personal:open work:plan work:plan -:partial:1 work:load:3 -:tool:2
+own -:open work:plan -:search:2 -:partial:1 -:partial:2 -:partial:2
+shared personal:open -:open -:load:1 -:tool:2 -:search:2 work:load:2 -:load:2
+own personal:plan personal:plan work:open -:dropped:2 -:partial:1 personal:partial:3
+shared personal:open -:plan work:search:2 -:search:1 work:dropped:2 -:partial:1 -:dropped:2 -:dropped:1 personal:dropped:1
+own -:plan work:open personal:search:1 personal:partial:1 work:partial:2 work:load:1 personal:dropped:1 work:tool:1
+own work:plan work:open work:tool:2 -:partial:1 work:tool:2 -:partial:2 -:dropped:1
+shared -:plan -:plan -:search:2 -:tool:1 -:tool:1 -:load:2 personal:load:2
+own work:plan personal:plan work:search:1 work:dropped:1 -:partial:1 -:load:2
+shared work:plan work:plan work:load:1 -:partial:1 -:search:2 personal:partial:2
+shared -:plan personal:plan -:partial:2 work:search:2 -:dropped:1 -:dropped:1
+own -:open -:plan work:search:2 -:tool:2 -:search:2 personal:tool:2 -:tool:1 work:search:2 -:load:2
+own personal:open -:open personal:dropped:1 -:partial:2 -:load:2 -:load:1
+own personal:plan personal:plan -:open -:search:2 work:search:3 personal:dropped:3
+shared -:plan work:open -:plan personal:tool:2 -:partial:2 personal:search:3 personal:dropped:2 work:dropped:2 personal:search:3
+own work:plan work:plan work:open -:search:3 personal:load:3 work:load:1 personal:partial:2 -:load:3 -:partial:1
+shared work:open -:open -:load:2 -:load:2 personal:tool:2
+own -:open -:open -:plan -:tool:2 -:dropped:2 work:search:2 -:search:1 -:tool:3
+shared -:plan work:open personal:load:1 -:tool:2 -:load:1 -:search:2 personal:search:1
+own personal:plan -:plan work:open -:partial:2 work:partial:1 work:tool:3 work:search:3 -:partial:3 work:dropped:1 personal:search:1
+own -:open -:open personal:plan work:tool:3 -:search:2 work:search:1
+own -:open -:plan personal:open work:partial:3 work:partial:2 -:partial:3 -:load:2 work:load:2 personal:dropped:2
+own personal:plan -:plan work:plan work:load:1 -:dropped:1 work:load:3 personal:load:3 work:dropped:1 work:load:2
+own work:plan work:plan -:open -:partial:3 work:partial:2 work:search:2 -:partial:2
+shared personal:open -:plan -:partial:1 work:load:1 personal:partial:1 -:tool:2 -:search:1 personal:partial:2
+own personal:plan personal:open -:load:2 -:dropped:2 -:search:1 -:tool:2
+shared -:open -:plan -:search:2 -:search:2 work:partial:2 work:dropped:1 personal:tool:2 -:tool:1
+own work:plan -:open work:open -:partial:3 -:partial:1 work:tool:2 -:dropped:2 -:tool:3 -:load:1
+own work:open personal:plan personal:load:2 -:tool:2 -:load:2 -:load:2 personal:tool:2 work:search:2
+own personal:plan -:open -:plan -:partial:3 personal:load:3 personal:load:2 personal:tool:2
+own work:plan -:open work:open work:search:2 -:search:1 -:partial:3 -:search:2 work:dropped:2 work:partial:2 -:load:1
+shared -:plan -:plan personal:load:2 -:load:1 -:tool:1 personal:partial:1
+shared -:plan work:plan -:open work:partial:3 -:partial:3 work:tool:3 -:search:2 -:search:2 personal:load:3
+shared -:open personal:plan -:search:2 -:search:1 -:dropped:1 -:tool:1 -:tool:2 personal:search:2 -:search:2
+shared personal:plan -:plan -:dropped:2 -:search:1 -:load:2 work:tool:2 -:tool:1 personal:load:2 -:tool:2
+shared work:open work:open -:dropped:2 -:dropped:2 -:search:1
+own -:plan personal:plan personal:partial:1 personal:search:2 personal:search:2 personal:partial:2
+own -:open personal:open work:load:2 personal:partial:2 work:dropped:1
+own personal:open work:plan -:dropped:1 work:partial:1 -:search:2 -:tool:2 -:load:1 -:load:2
+own work:plan -:open personal:plan personal:partial:3 personal:tool:2 -:load:2
+own personal:open personal:plan personal:open -:search:3 -:tool:2 work:partial:1 -:dropped:1
+shared work:plan -:open work:partial:1 work:partial:2 -:tool:1 work:load:1 work:tool:1
+shared personal:plan -:plan -:open -:search:1 -:partial:1 personal:dropped:1 -:load:3
+own personal:plan -:open work:plan -:search:3 -:tool:1 -:dropped:2 personal:load:2
+shared work:open -:open -:dropped:2 -:dropped:1 -:dropped:2 -:partial:2 -:search:2 -:dropped:2
+own work:plan -:open work:tool:1 personal:partial:2 work:load:1 -:tool:1
+own personal:plan personal:open work:dropped:2 -:dropped:1 personal:search:1 -:partial:2 -:search:2 personal:search:1 -:tool:2
+shared -:plan personal:plan personal:dropped:1 -:partial:2 personal:partial:1 -:dropped:1
+own work:open -:open work:plan work:search:2 -:load:1 personal:dropped:3 -:search:3
+shared personal:open work:plan personal:plan work:tool:1 -:partial:1 personal:tool:3 personal:search:2 personal:partial:3 -:partial:1
+shared work:open work:open -:open -:dropped:1 work:dropped:2 -:search:1 work:load:1 work:tool:1 -:load:2 personal:partial:1
+shared personal:plan -:open -:open -:partial:1 -:tool:3 -:load:1 work:partial:2 personal:dropped:3 -:dropped:3 work:search:3
+shared work:open work:open personal:plan work:tool:1 work:search:2 -:tool:1 -:partial:3 -:search:3 -:tool:3
+own personal:open work:plan -:partial:2 -:partial:2 work:search:2 work:tool:1 personal:tool:2 -:search:1
+shared personal:open work:open personal:plan -:search:1 personal:search:1 personal:partial:3 work:partial:3 work:search:1 -:load:2
+shared -:plan personal:open personal:open work:search:1 -:load:3 -:dropped:3 personal:dropped:2 -:search:1 personal:partial:2 personal:load:1
+shared personal:plan personal:plan personal:plan -:search:3 -:tool:3 -:dropped:2 -:tool:3 personal:dropped:1
+shared personal:open work:plan work:open -:tool:1 work:dropped:3 personal:dropped:2 work:partial:2
+shared work:open -:open work:plan -:load:1 -:search:1 personal:dropped:3 personal:load:1 personal:partial:1 work:search:2 personal:search:3
+shared -:plan -:open personal:plan -:dropped:2 -:dropped:3 work:tool:1 -:partial:3 work:tool:3 -:load:2 -:search:3
+own personal:open -:open -:plan -:load:1 -:search:2 -:partial:2
+own work:open personal:open work:open personal:dropped:2 -:dropped:2 -:dropped:2 -:partial:1
+own personal:plan personal:open work:plan -:search:3 personal:search:2 -:load:2 -:search:3 work:dropped:1
+own work:plan personal:plan work:partial:1 -:partial:2 -:partial:2 personal:dropped:1
+shared personal:plan work:open personal:plan -:tool:3 -:load:2 work:load:3 work:load:3
+shared work:open work:plan work:tool:2 personal:search:1 personal:partial:2 work:dropped:1 -:dropped:1 -:search:2 work:dropped:2
+shared personal:plan personal:open personal:plan work:tool:3 -:tool:1 -:dropped:2 -:tool:2 -:tool:1
+own work:plan personal:open work:plan -:search:3 -:load:1 work:load:3 -:dropped:2 personal:partial:1 personal:partial:3
+own work:open -:plan personal:open -:tool:3 personal:load:1 work:partial:3 personal:dropped:3 -:load:3 personal:partial:3 personal:partial:2
+own -:plan -:plan -:open work:dropped:1 -:search:1 personal:search:2 work:tool:3 personal:dropped:2 -:tool:2
+shared work:plan -:plan work:search:1 -:load:2 work:dropped:2
+shared -:open work:plan work:tool:1 -:dropped:2 personal:tool:1 personal:load:1 -:search:1 -:search:1
+own personal:open work:plan personal:load:2 personal:load:1 -:dropped:2 -:dropped:2 personal:load:2 work:search:1 -:tool:1
+own work:plan work:open personal:open work:search:1 -:load:3 -:search:2 personal:tool:1 -:search:2 work:dropped:2 work:partial:1
+shared personal:open -:plan -:search:1 work:load:2 -:partial:2 -:partial:1 personal:load:2 personal:search:2
+shared personal:plan -:plan -:plan work:tool:3 work:partial:2 work:search:1 -:dropped:3 -:partial:1 -:search:1
+shared -:open -:plan personal:load:2 -:partial:2 personal:dropped:1 -:load:2
+own -:plan -:plan personal:partial:1 -:partial:2 -:dropped:2
+shared work:open work:open personal:partial:1 -:search:2 -:load:2
+shared work:plan personal:plan -:tool:1 work:search:2 -:tool:2 personal:load:1 personal:tool:1 personal:tool:1 -:tool:1
+shared personal:plan work:plan personal:tool:2 -:partial:1 personal:search:1
+own personal:open work:plan work:open personal:tool:3 -:dropped:3 -:partial:3 work:search:3 work:tool:2
+shared personal:open personal:open personal:open -:search:3 -:tool:3 personal:dropped:2
+shared -:open work:plan work:partial:1 personal:load:2 personal:dropped:1 -:dropped:2 -:search:2
+own -:plan -:open personal:load:2 -:load:1 work:dropped:2 personal:search:2
+shared -:plan -:open work:plan work:load:2 -:tool:2 work:load:2 -:partial:3 -:dropped:1
+own -:plan -:plan personal:search:1 -:load:2 -:partial:2 personal:load:2 work:load:1 work:dropped:1
+own personal:plan -:plan -:plan work:dropped:1 -:tool:2 personal:partial:1 personal:partial:1 personal:partial:2 personal:dropped:2
+shared -:plan personal:plan -:search:2 personal:partial:2 work:dropped:1 personal:partial:2 -:partial:1

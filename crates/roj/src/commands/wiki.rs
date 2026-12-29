@@ -44,7 +44,7 @@ pub(crate) enum LinesCmd {
 #[derive(clap::Args)]
 pub(crate) struct LinesNextArgs {
     /// The wiki; the first one that needs lines when left out
-    wiki: Option<String>,
+    pub(crate) wiki: Option<String>,
     /// You agreed to the tokens a wiki's first lines take
     #[arg(long)]
     yes: bool,
@@ -81,7 +81,7 @@ pub(crate) struct SearchArgs {
 #[derive(clap::Args)]
 pub(crate) struct ReadArgs {
     /// The page as a search names it, such as notes:ops/login.md#3
-    page: String,
+    pub(crate) page: String,
 }
 
 #[derive(clap::Args)]

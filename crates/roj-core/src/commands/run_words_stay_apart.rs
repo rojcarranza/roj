@@ -1,7 +1,8 @@
 //! Intent: ADR-0014, "each has its own journal": a run's words reach only the journal of the
 //! profile that made its plan, whichever command names the run. A bounded check: every pair of
 //! the profile that planned and the one the command runs in, with each way to name a profile,
-//! each kind of journal and each start the run's record can have.
+//! each kind of journal and each start the run's record can have. With no profile named (issue
+//! #220, ADR-0050) the run names its own, and the words still reach no other journal.
 //! Layer: unit, on the commands themselves, because the end-to-end tests start the program once
 //! per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -21,7 +22,7 @@ use crate::error::{Kind, Result};
 use crate::journal::{Journal, Line};
 use crate::ledger;
 use crate::paths::Dirs;
-use crate::profile;
+use crate::profile::{self, Named as Holds, RunCommand};
 use crate::registry::Ctx;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -48,6 +49,8 @@ enum Named {
     Flag,
     Project,
     Machine,
+    /// Nothing does, so the run's own profile is found from its id.
+    Nobody,
 }
 
 /// What the journals hold of the run before the command.
@@ -157,6 +160,7 @@ fn name_it(
         Named::Flag => (Some(profile), Some(away), away),
         Named::Project => (None, Some(profile), away),
         Named::Machine => (None, None, profile),
+        Named::Nobody => return None,
     };
     let line = |p: &str| format!("profile = \"{p}\"\n");
     let in_project = in_project.map(line).unwrap_or_default();
@@ -230,6 +234,18 @@ fn step_one(
         lookup: lookup.map(str::to_string),
     };
     ledger_step(ctx, &args).map(drop)
+}
+
+/// Gives one command as the program does, which first lets a run that is named pick the profile.
+fn give_as_typed(ctx: &mut Ctx, id: &str, command: Command) -> Result<()> {
+    let by = match command {
+        Command::Step(..) | Command::Again(_) => RunCommand::Step,
+        Command::Load => RunCommand::Load,
+        Command::Run => RunCommand::Run,
+        Command::Done(_) => RunCommand::Done,
+    };
+    ctx.find_profile(Holds::Run(id, by), "again")?;
+    give(ctx, id, command)
 }
 
 /// Gives one command; a tool that was refused must not have started.
@@ -342,10 +358,10 @@ fn a_run_s_words_reach_only_the_journal_of_the_profile_that_planned_it() {
     });
     // Eight commands in five stores, two profiles and three ways to name one. In its own profile
     // a run takes each from three starts; in the other it is refused them all, but for the two
-    // done commands left out after a leak.
-    let round = STORES.len() * 2 * 3;
-    assert_eq!(accepted.into_inner(), round * 8 * 3);
-    assert_eq!(refused.into_inner(), round * (8 * 3 - 2));
+    // done commands left out after a leak. With no profile named it takes each once more.
+    let round = STORES.len() * 2;
+    assert_eq!(accepted.into_inner(), round * (3 + 1) * 8 * 3);
+    assert_eq!(refused.into_inner(), round * 3 * (8 * 3 - 2));
 }
 
 /// Every case of one pair of stores and one profile that plans, each from the same files.
@@ -387,7 +403,10 @@ fn cases(first: &Files, base: &Path, stores: &[&str; 2], planned: &'static str) 
                 .filter(|(n, _)| n.starts_with("data/ledgers/")),
         );
         for current in PROFILES {
-            for named in [Named::Flag, Named::Project, Named::Machine] {
+            for named in [Named::Flag, Named::Project, Named::Machine, Named::Nobody] {
+                if matches!(named, Named::Nobody) && current != planned {
+                    continue;
+                }
                 for command in COMMANDS {
                     let own = current == planned;
                     // Ending a run its own journal knows is `roj done`'s older rule.
@@ -405,7 +424,7 @@ fn cases(first: &Files, base: &Path, stores: &[&str; 2], planned: &'static str) 
                         let bytes = std::fs::read(home.join(settings)).unwrap();
                         before.insert(settings.into(), bytes);
                     }
-                    let result = give(&ctx(&home, flag), &id, command);
+                    let result = give_as_typed(&mut ctx(&home, flag), &id, command);
                     let after = read(&home);
                     if own {
                         result.unwrap_or_else(|e| panic!("{at}: {}", e.message));

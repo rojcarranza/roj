@@ -52,6 +52,7 @@ mod view;
 mod wiki;
 mod wiki_copy;
 
+pub use again::word as shell_word;
 pub use allow::Allowed;
 pub use ask::Ask;
 pub use commands::add::{
@@ -127,7 +128,7 @@ pub use lookup::KnownFix;
 pub use merge::Resolve;
 pub use output::{DEFAULT_WIDTH, Format, Output, Report, render_error};
 pub use paths::ScopeKind;
-pub use profile::StoreKind;
+pub use profile::{Chosen, Named, RunCommand, StoreKind};
 pub use progress::Progress;
 pub use registry::Ctx;
 pub use state::State;

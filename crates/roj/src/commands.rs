@@ -15,6 +15,7 @@ mod ledger;
 mod list;
 mod load;
 mod mcp;
+mod named;
 mod note;
 mod outdated;
 mod remove;
@@ -143,86 +144,96 @@ pub(crate) fn run(
     if let Some(hook) = progress {
         ctx = ctx.with_progress(hook);
     }
+    let chosen = named::choose(&mut ctx, cli, command)?;
+    let mut answer = give(&ctx, cli, command, scope).map_err(|e| named::with_command(e, cli))?;
+    if let Some(c) = &chosen {
+        answer.say_profile(c);
+    }
+    Ok(answer)
+}
+
+fn give(
+    ctx: &Ctx,
+    cli: &Cli,
+    command: &Cmd,
+    scope: Option<roj_core::ScopeKind>,
+) -> Result<Output, Error> {
     match command {
         Cmd::Add(a) => match &a.source {
             Some(source) => Output::of(&roj_core::add(
-                &ctx,
+                ctx,
                 &a.to_core(source, scope),
                 &mut Terminal,
             )?),
-            None => Output::of(&roj_core::prefer(&ctx, &a.to_prefer(scope))?),
+            None => Output::of(&roj_core::prefer(ctx, &a.to_prefer(scope))?),
         },
-        Cmd::Try(t) => Output::of(&roj_core::try_skill(&ctx, &t.to_core())?),
-        Cmd::List(l) => Output::of(&roj_core::list(&ctx, &l.to_core(scope))?),
-        Cmd::Search(s) => Output::of(&roj_core::search(&ctx, &s.to_core())?),
-        Cmd::Show(s) => Output::of(&roj_core::show(&ctx, &s.to_core(scope))?),
-        Cmd::Load(l) => Output::of(&roj_core::load(&ctx, &l.to_core(scope))?),
-        Cmd::Remove(r) if r.undo => Output::of(&roj_core::remove_undo(&ctx, scope)?),
+        Cmd::Try(t) => Output::of(&roj_core::try_skill(ctx, &t.to_core())?),
+        Cmd::List(l) => Output::of(&roj_core::list(ctx, &l.to_core(scope))?),
+        Cmd::Search(s) => Output::of(&roj_core::search(ctx, &s.to_core())?),
+        Cmd::Show(s) => Output::of(&roj_core::show(ctx, &s.to_core(scope))?),
+        Cmd::Load(l) => Output::of(&roj_core::load(ctx, &l.to_core(scope))?),
+        Cmd::Remove(r) if r.undo => Output::of(&roj_core::remove_undo(ctx, scope)?),
         Cmd::Remove(r) if r.unused => Output::of(&roj_core::remove_unused(
-            &ctx,
+            ctx,
             &r.to_unused(scope),
             &mut Terminal,
         )?),
-        Cmd::Remove(r) => Output::of(&roj_core::remove(&ctx, &r.to_core(scope))?),
-        Cmd::Outdated(o) => Output::of(&roj_core::outdated(&ctx, &o.to_core(scope))?),
-        Cmd::Update(u) if u.undo => Output::of(&roj_core::update_undo(&ctx, scope)?),
-        Cmd::Update(u) => Output::of(&roj_core::update(
-            &ctx,
-            &u.to_core(scope),
-            &mut |summary| Terminal.confirm(summary, "Update anyway?"),
-        )?),
-        Cmd::Doctor(d) => Output::of(&roj_core::doctor(&ctx, &d.to_core())?),
-        Cmd::Route(r) => Output::of(&roj_core::route(&ctx, &r.to_core())?),
-        Cmd::Done(d) => Output::of(&roj_core::done(&ctx, &d.to_core())?),
-        Cmd::History(h) => Output::of(&roj_core::history(&ctx, &h.to_core())?),
-        Cmd::Stats(s) => Output::of(&roj_core::stats(&ctx, &s.to_core())?),
-        Cmd::Forget(f) => Output::of(&roj_core::forget(&ctx, &f.to_core(), &mut Terminal)?),
-        Cmd::Sync(s) => Output::of(&roj_core::sync(&ctx, &s.to_core())?),
-        Cmd::Setup(s) => Output::of(&roj_core::setup(&ctx, &s.to_core(cli.profile.as_deref()))?),
-        Cmd::Check(c) => Output::of(&roj_core::check(&ctx, &c.to_core())?),
+        Cmd::Remove(r) => Output::of(&roj_core::remove(ctx, &r.to_core(scope))?),
+        Cmd::Outdated(o) => Output::of(&roj_core::outdated(ctx, &o.to_core(scope))?),
+        Cmd::Update(u) if u.undo => Output::of(&roj_core::update_undo(ctx, scope)?),
+        Cmd::Update(u) => Output::of(&roj_core::update(ctx, &u.to_core(scope), &mut |summary| {
+            Terminal.confirm(summary, "Update anyway?")
+        })?),
+        Cmd::Doctor(d) => Output::of(&roj_core::doctor(ctx, &d.to_core())?),
+        Cmd::Route(r) => Output::of(&roj_core::route(ctx, &r.to_core())?),
+        Cmd::Done(d) => Output::of(&roj_core::done(ctx, &d.to_core())?),
+        Cmd::History(h) => Output::of(&roj_core::history(ctx, &h.to_core())?),
+        Cmd::Stats(s) => Output::of(&roj_core::stats(ctx, &s.to_core())?),
+        Cmd::Forget(f) => Output::of(&roj_core::forget(ctx, &f.to_core(), &mut Terminal)?),
+        Cmd::Sync(s) => Output::of(&roj_core::sync(ctx, &s.to_core())?),
+        Cmd::Setup(s) => Output::of(&roj_core::setup(ctx, &s.to_core(cli.profile.as_deref()))?),
+        Cmd::Check(c) => Output::of(&roj_core::check(ctx, &c.to_core())?),
         Cmd::Ledger(l) => match &l.command {
-            LedgerCmd::New(n) => Output::of(&roj_core::ledger_new(&ctx, &n.to_core()?)?),
-            LedgerCmd::Show(i) => Output::of(&roj_core::ledger_show(&ctx, &i.to_core())?),
-            LedgerCmd::Revise(r) => Output::of(&roj_core::ledger_revise(&ctx, &r.to_core()?)?),
-            LedgerCmd::Design(d) => Output::of(&roj_core::ledger_design(&ctx, &d.to_core())?),
-            LedgerCmd::Step(s) => Output::of(&roj_core::ledger_step(&ctx, &s.to_core())?),
-            LedgerCmd::State(s) => Output::of(&roj_core::ledger_state(&ctx, &s.to_core())?),
-            LedgerCmd::Approve(a) => Output::of(&roj_core::ledger_approve(
-                &ctx,
-                &a.to_core(),
-                &mut Terminal,
-            )?),
-            LedgerCmd::Page(i) => Output::of(&roj_core::ledger_page(&ctx, &i.to_core())?),
-            LedgerCmd::List(l) => Output::of(&roj_core::ledger_list(&ctx, &l.to_core())?),
+            LedgerCmd::New(n) => Output::of(&roj_core::ledger_new(ctx, &n.to_core()?)?),
+            LedgerCmd::Show(i) => Output::of(&roj_core::ledger_show(ctx, &i.to_core())?),
+            LedgerCmd::Revise(r) => Output::of(&roj_core::ledger_revise(ctx, &r.to_core()?)?),
+            LedgerCmd::Design(d) => Output::of(&roj_core::ledger_design(ctx, &d.to_core())?),
+            LedgerCmd::Step(s) => Output::of(&roj_core::ledger_step(ctx, &s.to_core())?),
+            LedgerCmd::State(s) => Output::of(&roj_core::ledger_state(ctx, &s.to_core())?),
+            LedgerCmd::Approve(a) => {
+                Output::of(&roj_core::ledger_approve(ctx, &a.to_core(), &mut Terminal)?)
+            }
+            LedgerCmd::Page(i) => Output::of(&roj_core::ledger_page(ctx, &i.to_core())?),
+            LedgerCmd::List(l) => Output::of(&roj_core::ledger_list(ctx, &l.to_core())?),
         },
         Cmd::Tool(t) => match &t.command {
-            ToolCmd::Add(a) => Output::of(&roj_core::tool_add(&ctx, &a.to_core(scope))?),
-            ToolCmd::List => Output::of(&roj_core::tool_list(&ctx, &tool::list(scope))?),
-            ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(&ctx, &n.to_remove(scope))?),
-            ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(&ctx, &n.to_core())?),
+            ToolCmd::Add(a) => Output::of(&roj_core::tool_add(ctx, &a.to_core(scope))?),
+            ToolCmd::List => Output::of(&roj_core::tool_list(ctx, &tool::list(scope))?),
+            ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(ctx, &n.to_remove(scope))?),
+            ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(ctx, &n.to_core())?),
         },
-        Cmd::Wiki(w) => in_wiki(&ctx, &w.command),
+        Cmd::Wiki(w) => in_wiki(ctx, &w.command),
         // The tool's own output is the result, so `main` runs it through `run_tool`.
         Cmd::Run(_) => Err(Error::new(Kind::Internal, "roj run is started by main")),
         Cmd::Mcp(_) => Err(Error::new(Kind::Internal, "roj mcp is started by main")),
         Cmd::Handoff(h) => match &h.command {
             HandoffCmd::Check => Output::of(&roj_core::handoff_check()),
-            HandoffCmd::Begin(b) => Output::of(&roj_core::handoff_begin(&ctx, &b.to_core())?),
-            HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(&ctx, &r.to_core())?),
+            HandoffCmd::Begin(b) => Output::of(&roj_core::handoff_begin(ctx, &b.to_core())?),
+            HandoffCmd::Record(r) => Output::of(&roj_core::handoff_record(ctx, &r.to_core())?),
         },
         Cmd::Starter(s) => {
-            let done = roj_core::starter(&ctx, &s.to_core(), &mut Terminal)?;
-            Output::of(&roj_core::WithOwn::after(&ctx, done)?)
+            let done = roj_core::starter(ctx, &s.to_core(), &mut Terminal)?;
+            Output::of(&roj_core::WithOwn::after(ctx, done)?)
         }
         Cmd::Init(i) => {
             let args = i.to_core(cli.profile.as_deref());
-            let done = roj_core::init(&ctx, &args, &mut Terminal)?;
-            Output::of(&roj_core::WithOwn::before(&ctx, done)?)
+            let done = roj_core::init(ctx, &args, &mut Terminal)?;
+            Output::of(&roj_core::WithOwn::before(ctx, done)?)
         }
-        Cmd::Import(i) => Output::of(&roj_core::import(&ctx, &i.to_core(), &mut Terminal)?),
-        Cmd::Note(n) => Output::of(&roj_core::note(&ctx, &n.to_core(), &mut Terminal)?),
-        Cmd::Learn(l) => Output::of(&roj_core::learn(&ctx, &l.to_core(), &mut Terminal)?),
-        Cmd::Advise(a) => Output::of(&roj_core::advise(&ctx, &a.to_core())?),
+        Cmd::Import(i) => Output::of(&roj_core::import(ctx, &i.to_core(), &mut Terminal)?),
+        Cmd::Note(n) => Output::of(&roj_core::note(ctx, &n.to_core(), &mut Terminal)?),
+        Cmd::Learn(l) => Output::of(&roj_core::learn(ctx, &l.to_core(), &mut Terminal)?),
+        Cmd::Advise(a) => Output::of(&roj_core::advise(ctx, &a.to_core())?),
         Cmd::Version => Output::of(&version::result()),
     }
 }
@@ -251,9 +262,14 @@ pub(crate) fn raw_stdout(cli: &Cli) -> Option<Result<i32, Error>> {
         return None;
     }
     Some(
-        Ctx::new(cli.root.clone(), profile_override(cli)).and_then(|ctx| match command {
+        Ctx::new(cli.root.clone(), profile_override(cli)).and_then(|mut ctx| match command {
             Cmd::Run(args) => {
-                let done = roj_core::run(&ctx, &args.to_core(), &mut run::Passthrough)?;
+                let chosen = named::choose(&mut ctx, cli, command)?;
+                if let Some(c) = chosen.filter(|_| !cli.quiet) {
+                    warn(&c.line());
+                }
+                let done = roj_core::run(&ctx, &args.to_core(), &mut run::Passthrough)
+                    .map_err(|e| named::with_command(e, cli))?;
                 if let Some(why) = &done.record_error {
                     warn(&format!("roj could not record this run: {why}"));
                 }

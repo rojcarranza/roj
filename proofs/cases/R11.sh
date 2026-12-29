@@ -10,8 +10,13 @@ unset ROJ_PROFILE XDG_CONFIG_HOME INFINITARY_AXI_KEY
 export HOME="$work" ROJ_FORMAT=json GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 echo '{"steps":[{"job":"known-fix","tool":"date"},{"job":"debug"}]}' >"$work/plan"
-# as <profile> <arguments>: one command in the case's project. Only `ledger new` reads the plan it is given.
-as() { profile=$1; shift; (cd "$home/app" && ROJ_HOME="$home/roj" "$roj" --profile "$profile" "$@" <"$work/plan" 2>>"$out.log"); }
+# as <profile> <arguments>: one command in the case's project, with no profile set where it is `-`.
+# Only `ledger new` reads the plan it is given.
+as() {
+  profile=$1; shift
+  [ "$profile" = - ] || set -- --profile "$profile" "$@"
+  (cd "$home/app" && ROJ_HOME="$home/roj" "$roj" "$@" <"$work/plan" 2>>"$out.log")
+}
 must() { "$@" >"$out" || { cat "$out" "$out.log" >&2; echo "could not prepare: $*" >&2; exit 1; }; }
 
 home=$work/first out=$work/out
@@ -60,7 +65,7 @@ part() {
       if as "$profile" "$@" >/dev/null; then taken="$taken+"; else taken="$taken-"; fi
     done
     answer=$taken
-    for file in personal work shared; do
+    for file in default personal work shared; do
       path=$home/roj/data/journal/$file.jsonl
       [ "$file" != shared ] || path=$home/app/.roj/journal.jsonl
       [ -f "$path" ] || continue
@@ -70,7 +75,7 @@ part() {
         | " \($file)/\(.profile)/\(.id as $id | $ids | index($id) + 1)=\(if .skills == [] then "-" else .skills | join(",") end),"
           + "\([.tools[].count] | add // 0),\(.outcome),\(.lookup // "-")"' "$path")"
     done
-    for profile in personal work; do
+    for profile in default personal work; do
       must as "$profile" route "review the payroll export"
       answer="$answer $(jq -r --arg profile "$profile" '.candidates[] | select(.name == "pack/review").used_here
         | "\($profile)~\(.runs)/\(.partial)/\(.dropped)"' "$out")"

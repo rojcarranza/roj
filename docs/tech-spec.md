@@ -393,7 +393,25 @@ A ledger names the profile that made its plan, and only that profile's journal t
 Given in another profile, `roj load --run`, `roj run --run` and a `roj ledger step` that records a verdict are `refused`, exit `3`, before a file changes or a tool starts.
 The error names both profiles, and `next:` gives the way on: `roj --profile <name> <the same command>`.
 `roj done` there answers `not-found`, unless that profile's journal already holds the run.
+That holds for a profile that is set; where none is, [the run's name picks it](#a-name-picks-the-profile-when-none-is-set).
 A line that a 1.x build wrote to another profile's journal stays there until `roj forget` removes it.
+
+### A name picks the profile when none is set
+
+Nothing sets a profile when `--profile` and `ROJ_PROFILE` are absent and neither the project's nor the machine's `roj.toml` has a `profile` (ADR-0050).
+Then a command that names one wiki or one run works in the one profile that has it: `roj wiki read`, `update <name>`, `remove`, `lines next <name>` and `lines save`; `roj load --run`, `roj run --run`, `roj ledger step`, `roj done` and `roj handoff record --run`.
+A run's profile is the one its ledger names, and without a ledger the one whose journal has the run; for `roj run` that is the journal of any computer that shares it, for the others this machine's own file.
+Looking writes nothing.
+
+- One profile has it: the answer opens with `profile: work (from wiki notes)` or `profile: work (from run 01JF4Z)`, and JSON gains `profile` and `profile_from`.
+  `roj run` writes that line to standard error, so the tool's own output stays unchanged; `--quiet` leaves it out.
+- Several have it: `conflict`, exit `4`, and `next:` gives the whole command for each profile.
+- None has it: `not-found`, with a next step that fits the command.
+
+A profile that is set always wins; when it has no such wiki or run, the error names the profile that does.
+No answer names another profile's wikis or runs.
+`roj wiki lines save` picks a profile for each wiki: JSON has `profiles`, one entry for each wiki, when more than one wiki picked its profile, and `profile` is null when those profiles differ; a wiki that several profiles have refuses only its own lines.
+Every answer about one ledger names its profile, whatever is set.
 
 ### A run stays out of another project's shared journal
 
@@ -873,9 +891,9 @@ One or more source-qualified skill names. `--run` ties the load to a run that ex
 **Output.**
 For each skill, the path in the store's working copy, the file list and the skill's header.
 The host agent reads the files by path.
-Writes one journal line to the current profile's store with `outcome: "started"`.
+Writes one journal line to the store of the profile it works in, which is the current one or [the run's](#a-name-picks-the-profile-when-none-is-set), with `outcome: "started"`.
 A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
-**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue, or [another profile](#a-run-stays-in-its-profile) planned it, or [another project](#a-run-stays-out-of-another-projects-shared-journal) did and this one shares its journal); `io`.
+**Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue, or [another profile](#a-run-stays-in-its-profile) planned it, or [another project](#a-run-stays-out-of-another-projects-shared-journal) did and this one shares its journal); `not-found` (no journal and no plan has the run `--run` names); `conflict` ([several profiles have the run](#a-name-picks-the-profile-when-none-is-set) and none is set); `io`.
 **Built so far.**
 Built: the path, the file list, the header and the state warning, with the project's copy winning inside a project and `--scope` choosing one; the journal line (a new run id on every load, or `--run` to add skills to a run that exists), `--need`, `--kind`, `--host`, `--playbook` and `--mode`, with `ROJ_HOST` standing for `--host`.
 There is no `--step`: a ledger step's state is set with `roj ledger step`.
@@ -903,7 +921,7 @@ A run that has a ledger and no journal line yet, because its steps loaded no ski
 **Output.**
 Appends a new full-snapshot line for the run with the next `seq` and the outcome.
 If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
-**Failures.** `not-found` (the current profile has no journal line with that run id and did not make its plan); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue, or [another project planned it](#a-run-stays-out-of-another-projects-shared-journal) and this one shares its journal); `state` (the ledger is not in a state that can end this way).
+**Failures.** `not-found` (the profile that is set, or with none set every profile, has no journal line with that run id and did not make its plan); `conflict` ([several profiles have the run](#a-name-picks-the-profile-when-none-is-set) and none is set); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue, or [another project planned it](#a-run-stays-out-of-another-projects-shared-journal) and this one shares its journal); `state` (the ledger is not in a state that can end this way).
 **Agent output.**
 ```text
 done: 01JF4Z  outcome: done  profile: work
@@ -927,7 +945,7 @@ Roj reads that file's presence and never the key beside it; the app removes the 
 It also prints the program it found, and where `infinitary-axi setup` wrote its skill (`~/.claude/skills`, unless the person gave `--dir`), or says it is not written yet. `begin` appends a line with mode `handoff`, no skills and outcome `started`; `record` appends the same run's next snapshot with the outcome. `record` never needs the door, since the app may have quit after the send; it is refused only in a crew task, and without `--run` also where no `infinitary-axi` is found.
 **Hosts.**
 In a crew task, `route`, `load` and a `run` that starts its own journal line write host `infinitary` whatever `--host` says, so the journal shows the run was a crewmate's.
-**Failures.** `refused` (`begin` where `check` offers none; `record` in a crew task; a handoff already ended); `refused` also for a `record` without `--run` where `infinitary-axi` is not found; `not_found` (`--run` names no handoff); `usage` (an outcome or kind that does not exist, or neither `--need` nor `--run`).
+**Failures.** `refused` (`begin` where `check` offers none; `record` in a crew task; a handoff already ended); `refused` also for a `record` without `--run` where `infinitary-axi` is not found; `not-found` (`--run` names no handoff); `conflict` ([several profiles have the run](#a-name-picks-the-profile-when-none-is-set) and none is set); `usage` (an outcome or kind that does not exist, or neither `--need` nor `--run`).
 **Agent output.**
 ```text
 handoff: offered  program: /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi
@@ -952,7 +970,7 @@ Every state change appends to the state history.
 **Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal; `--by-setting` where the setting may not stand in; a step moved to `running` or `done` without the yes it needs, including one added or changed after the run's yes); `parse` (a malformed plan).
 **Agent output.**
 ```text
-ledger: 01JF4Z  state: running  revision: 1  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
+ledger: 01JF4Z  profile: work  state: running  revision: 1  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
 next-step: 2 tdd  superpowers/test-driven-development  planned
 ```
 
@@ -987,8 +1005,9 @@ result: failed  next: fix the failing test, then roj check test
   1  brainstorm  superpowers/brainstorming
   2  plan        superpowers/writing-plans
 
-  Ledger  01JF4Z
-  File    ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
+  Ledger   01JF4Z
+  Profile  work
+  File     ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
 
 Next: roj ledger approve 01JF4Z --rev 1
 ```
@@ -1139,8 +1158,8 @@ Roj's own flags go before the name; everything after the name is the tool's.
 **Inputs.**
 A registered tool or script name; the ledger and step whose yes applies; the tool's arguments, passed unchanged.
 **Output.**
-Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, as every tool a lookup names does, and for any step the plan marks as acting outside, checks that the ledger step has a yes; for a `known-fix` step, checks that it is `running`; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success; copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
-**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow <name> --version <version>`), or an outside tool or step with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names the [commands that store it again](#roj-add)), or whose script changed between the early check and the private copy (`changed while it was starting`; run it again), or a `known-fix` step that is not running. `io`: the tool cannot start (not found on the path, or the interpreter is missing).
+Resolves the name; for a script, copies the entry and script into a private folder in `tmp/` (a lock file in it lets the next `roj run` remove one a kill left behind), checks that copy's hash against the lock and the allow list, and starts the copy, so the script that starts is the script that was checked; for a tool that acts outside the machine, as every tool a lookup names does, and for any step the plan marks as acting outside, checks that the ledger step has a yes; for a `known-fix` step, checks that it is `running`; starts the tool with the arguments as given and no shell; passes the tool's output and exit code through unchanged and adds no line of its own on success, except the `profile:` line on standard error where [the run's name picked the profile](#a-name-picks-the-profile-when-none-is-set); copies capped output to the ledger and appends a new snapshot of the run with the tool's count raised (without `--run`, a snapshot of its own under a new run id).
+**Failures.** `not-registered` and `refused`, exit `3`: not registered, script not allowed at this version (names `roj show` then `roj tool allow <name> --version <version>`), or an outside tool or step with no yes (says to show the plan and wait). `state`, exit `3`: a collection tool whose stored copy is missing or differs from the lock (names the [commands that store it again](#roj-add)), or whose script changed between the early check and the private copy (`changed while it was starting`; run it again), or a `known-fix` step that is not running. `io`: the tool cannot start (not found on the path, or the interpreter is missing). `not-found`, exit `5`: no journal and no plan has the run. `conflict`, exit `4`: [several profiles have the run](#a-name-picks-the-profile-when-none-is-set) and none is set.
 A run that [another profile planned](#a-run-stays-in-its-profile), or [another project](#a-run-stays-out-of-another-projects-shared-journal) where this one shares its journal, is `refused`, exit `3`, before the tool starts; a call is recorded in the profile it started in, whatever the settings name by the time the tool ends.
 A forgotten run given with `--run` is not a failure of the command: the tool runs, no journal line is written, the tool's exit code passes through and `record_error` says the run was forgotten.
 A tool's own failure is its own exit code.
@@ -1157,6 +1176,7 @@ next: show the plan and wait for a yes
 `roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
 
 A wiki is a folder of Markdown files that the current profile names (ADR-0047).
+Where none is set, a command that names a wiki [finds its profile](#a-name-picks-the-profile-when-none-is-set).
 Roj reads the folder and never writes in it.
 Or it is a Confluence space, which `update` copies into the private repository `--repo` and to this computer (ADR-0049); only such a copy holds a file of Roj's, `search-lines.jsonl` (ADR-0048).
 
@@ -1189,7 +1209,7 @@ A copy of a space that was never made, or is too old to search, is a `state` err
 It refuses an entry that is not an object with all four keys, a page or version that is not there, more than 4 phrases, 8 other words, 45 words or 600 characters, a control character, a link, and what gitleaks finds.
 Every command that reads the folder drops the lines of pages that left; the line of a page that cannot be read for now stays.
 **Failures.**
-`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, space, repository or tool, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in or did not answer); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or a copy is too old to search or read); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
+`usage` (a name, folder, page or `--words` that cannot be used); `not-found` (no such wiki, page or section, or a folder that is gone); `conflict` (the name already stands for another folder, space, repository or tool, several profiles have the wiki and none is set, or another computer replaced the copy meanwhile); `refused` (a repository that is not this copy or that anyone can read, a personal space); `network` (the wiki refused the sign-in or did not answer); `state` (another update is running, the list of pages is not whole, `gitleaks` cannot check, or a copy is too old to search or read); `parse`; `io` (also when gitleaks fails while it looks through search lines, and then no line is kept); `git`.
 `lines save` exits 3 when it refused a line.
 **Agent output.**
 ```text

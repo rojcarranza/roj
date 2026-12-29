@@ -165,7 +165,7 @@ fn remove(ctx: &Ctx, scope: &Scope, source: &Source, skill: Option<&str>) -> Str
 
 /// `text` as one word of a shell line. A project's `roj.toml` arrives with cloned code, so a
 /// name or an address in it must not become a command when a person or an agent runs the line.
-pub(crate) fn word(text: &str) -> String {
+pub fn word(text: &str) -> String {
     let plain = |c: char| c.is_alphanumeric() || "/._-:@+=,%".contains(c);
     if !text.is_empty() && text.chars().all(plain) {
         text.to_string()

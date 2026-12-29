@@ -389,7 +389,8 @@ Every call, from a terminal or through `roj mcp`, passes the same three checks:
 3. For a tool that acts outside the machine, or a step the plan marks as acting outside, Roj checks that the run's ledger holds a yes for the step.
    A search for a known fix also starts only while its step is running.
 
-Then Roj starts the tool with the arguments as given, with no shell in between; the tool's output and exit code reach the agent unchanged and Roj adds no line of its own on success.
+Then Roj starts the tool with the arguments as given, with no shell in between; the tool's output and exit code reach the agent unchanged.
+On success Roj adds a line of its own only where the run's name picked the profile, on standard error.
 A capped copy of the output goes to the ledger, and each call writes a new snapshot of the run with that tool's count raised, keeping one tools entry per tool.
 See ADR-0017.
 
@@ -456,7 +457,8 @@ A profile is a name such as `work` or `personal`, and the user can add others. `
 Each profile has its own journal.
 Routing reads only the current profile's journal, so what was done on personal projects never ranks a skill at work. `roj history` shows the current profile, `--profile personal` shows another and `--all` shows each under its own heading. `roj forget --profile work` removes one profile's history and nothing else.
 A run stays in the profile that made its plan: loading a skill, running a tool or ending a search for it from another profile is refused.
-See ADR-0014.
+Where nothing sets a profile, a command that names one wiki or one run works in the one profile that has it, and its answer names that profile.
+See ADR-0014 and ADR-0050.
 
 ### Three stores, one per profile
 

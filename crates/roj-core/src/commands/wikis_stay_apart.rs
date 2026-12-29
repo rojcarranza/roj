@@ -1,14 +1,17 @@
 //! Intent: the approved plan: "no profile sees another's wiki", and "a profile in the
 //! computer's own roj.toml names wikis, and a project's file cannot", for the pages and for
 //! their search lines (ADR-0048), also of a copied space (ADR-0049). A bounded check: every way
-//! of giving two profiles two wikis in the two files. Layer: unit, on the commands
+//! of giving two profiles two wikis in the two files. With no profile set (issue #220, ADR-0050)
+//! a name opens the wiki of the one profile that has it, and no answer names another's. Layer: unit, on the commands
 //! themselves, because the end-to-end tests run the program once per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::cheap_child::{Git, ran_cheaply};
 use crate::commands::route::{RouteArgs, route};
 use crate::commands::wiki::{WikiReadArgs, WikiSearchArgs, wiki_list, wiki_read, wiki_search};
+use crate::error::Kind;
 use crate::paths::Dirs;
+use crate::profile::Named;
 use crate::registry::Ctx;
 use crate::wiki_copy::marker::Marker;
 use serde_json::json;
@@ -41,7 +44,7 @@ fn slots() -> Vec<[&'static str; 3]> {
     all
 }
 
-fn ctx(base: &Path, profile: &str) -> Ctx {
+fn ctx(base: &Path, profile: Option<&str>) -> Ctx {
     Ctx {
         dirs: Dirs {
             config: base.join("machine"),
@@ -49,7 +52,7 @@ fn ctx(base: &Path, profile: &str) -> Ctx {
         },
         cwd: base.join("project"),
         root_override: Some(base.join("project")),
-        profile_override: Some(profile.into()),
+        profile_override: profile.map(str::to_string),
         folder_names_project: true,
         progress: crate::progress::FetchProgress::default(),
     }
@@ -149,7 +152,7 @@ fn every_layout(table: Table, file_name: &str) {
             std::fs::write(base.join(file).join("roj.toml"), text).unwrap();
         }
         for profile in PROFILES {
-            let ctx = ctx(base, profile);
+            let ctx = ctx(base, Some(profile));
             let at = format!("layout {layout:#010b}, profile {profile}");
             let own: BTreeSet<String> = (0..slots.len())
                 .filter(|i| has(*i) && slots[*i][0] == "machine" && slots[*i][1] == profile)
@@ -193,6 +196,37 @@ fn every_layout(table: Table, file_name: &str) {
                 assert_eq!(read.map(|r| r.title), want, "read {name}, {at}");
             }
         }
+        let machine_has = |profile: &str, name: &str| {
+            let slot = ["machine", profile, name];
+            (0..slots.len()).any(|i| has(i) && slots[i] == slot)
+        };
+        for name in NAMES {
+            let at = format!("layout {layout:#010b}, {name} with no profile set");
+            let owners: Vec<&str> = PROFILES
+                .into_iter()
+                .filter(|p| machine_has(p, name))
+                .collect();
+            let mut unset = ctx(base, None);
+            let found = unset.find_profile(Named::Wiki(name), "wiki list");
+            let page = format!("{name}:{file_name}");
+            let read = wiki_read(&unset, &WikiReadArgs { page }).ok();
+            let titled = read.map(|r| r.title);
+            if let [owner] = owners[..] {
+                assert_eq!(found.unwrap().unwrap().profile, owner, "{at}");
+                assert_eq!(titled, Some(title("machine", owner, name)), "{at}");
+                continue;
+            }
+            let refused = found.expect_err(&at);
+            let kind = if owners.is_empty() {
+                Kind::NotFound
+            } else {
+                Kind::Conflict
+            };
+            assert_eq!((refused.kind, titled), (kind, None), "{at}");
+            let said = format!("{} {}", refused.message, refused.next.unwrap());
+            let other = NAMES.into_iter().find(|n| *n != name).unwrap();
+            assert!(!said.contains(other), "{at}: {said}");
+        }
     }
 }
 
@@ -209,7 +243,7 @@ fn a_host_with_no_terminal_is_given_no_pages() {
     let folder = toml_edit::value(base.join("pages").to_string_lossy().into_owned());
     let table = format!("version = 1\n[profiles.work.wikis.notes]\nfolder = {folder}\n");
     std::fs::write(base.join("machine/roj.toml"), table).unwrap();
-    let ctx = ctx(base, "work");
+    let ctx = ctx(base, Some("work"));
     assert!(route(&ctx, &args("bug", false)).unwrap().wiki.is_some());
     assert!(route(&ctx, &args("bug", true)).unwrap().wiki.is_none());
 }

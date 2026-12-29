@@ -238,18 +238,25 @@ fn a_project_store_shared_by_two_profiles_shows_each_only_its_own_runs() {
 /// and then in `work`, whose journal alone gains the words.
 fn only_work_takes(h: &Home, dir: &Path, args: &[&str]) {
     let before = snapshot(&h.data());
-    let given_in = |profile: &str| {
-        let mut cmd = roj_probe(h);
-        cmd.current_dir(dir).env("ROJ_PROFILE", profile).args(args);
-        cmd
-    };
-    let (exit, said) = fails(&mut given_in("personal"));
+    let mut cmd = roj_probe(h);
+    cmd.current_dir(dir).env("ROJ_PROFILE", "personal");
+    let (exit, said) = fails(cmd.args(args));
     assert_eq!((exit, &said["error"]["kind"]), (3, &"refused".into()));
-    let next = said["error"]["next"].as_str().unwrap();
-    assert!(next.contains("--profile work"), "{said}");
     assert_unchanged(&before, &snapshot(&h.data()));
 
-    given_in("work").assert().success();
+    // The hint is the whole command: typed as it stands, it works.
+    let mut line = h.line(said["error"]["next"].as_str().unwrap());
+    let roj = assert_cmd::cargo::cargo_bin("roj");
+    let path = std::env::var_os("PATH").unwrap();
+    let path = [roj.parent().unwrap(), probe_dir()]
+        .map(Path::to_path_buf)
+        .into_iter()
+        .chain(std::env::split_paths(&path));
+    line.current_dir(dir)
+        .env("ROJ_PROFILE", "personal")
+        .env("PATH", std::env::join_paths(path).unwrap())
+        .assert()
+        .success();
     let journal = h.data().join("journal");
     let lines = journal_lines(&journal.join("work.jsonl"));
     assert_eq!(lines.len(), 1);

@@ -251,8 +251,9 @@ fn ledger_new_reads_as_a_numbered_plan_that_waits_for_a_yes() {
   1  verify  checks: hold
   2  debug   a/debug
 
-  Ledger  {id}
-  File    {file}
+  Ledger   {id}
+  Profile  default
+  File     {file}
 
 Next: roj ledger approve {id} --rev 1
 "
