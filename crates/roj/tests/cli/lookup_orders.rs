@@ -1,5 +1,5 @@
 //! Intent: the orders of commands and kills in which the merged wiki search broke one of its rules
-//! (docs/models/RojLookup.tla, found by the model checker and replayed on the program): a search
+//! (proofs/tla/RojLookup.tla, found by the model checker and replayed on the program): a search
 //! that ended stays ended, says how in the run's file and in the journal, and leaves no page text.
 //! Layer: end to end, because each order is one of separate commands, some of them killed or
 //! running at once, and the rules are about the files they leave.

@@ -97,8 +97,8 @@ Max0(S)     == IF S = {} THEN 0 ELSE CHOOSE m \in S : \A k \in S : k <= m
 
 NewStep(job, rev) == [job |-> job, st |-> "planned", rev |-> rev, ok |-> FALSE, proof |-> "none"]
 
-\* roj done needs a journal line for the run, which its first load or tool call writes, or
-\* roj done --wiki itself, in the profile that made the plan.
+\* roj done needs no journal line of the run: where there is none it writes the first one, in the
+\* profile that made the plan.
 InitRun ==
   /\ file = [st |-> "planned", rev |-> 1, yes |-> 0,
              steps |-> [i \in 1..Len(First) |-> NewStep(First[i], 1)]]
@@ -373,6 +373,9 @@ R3_PageTextOnlyWhileSearching ==
   /\ \A i \in Ix(file) : file.steps[i].proof = "page" =>
         ~Closed(file.st) /\ file.steps[i].job = "W" /\ file.steps[i].st = "running"
   /\ left => SearchRuns(file)
+
+\* Rule R3 of docs/ARCHITECTURE.md, chapter 16, which scripts/proofs.sh checks under this name.
+R3 == R3_PageTextOnlyWhileSearching
 
 R4_AnEndedSearchSaysHow ==
   \A i \in Ix(file) : file.steps[i].job = "W" =>

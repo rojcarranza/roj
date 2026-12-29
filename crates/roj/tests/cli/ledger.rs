@@ -509,6 +509,57 @@ fn done_ends_the_ledger_that_shares_its_id_and_refuses_a_stopped_one() {
     assert_eq!(err["error"]["kind"], "state");
 }
 
+/// Source: issue #215, "a playbook ledger whose steps are manual ... `roj done --run` cannot":
+/// the skill's Record step ends such a run, and its outcome reaches `roj history` and `roj stats`.
+#[test]
+fn done_records_a_run_that_loaded_no_skill_and_ends_its_ledger() {
+    let (h, dir) = setup();
+    let plan = r#"{"mode":"playbook","touches":["x"],"steps":[{"job":"a"},{"job":"b"}]}"#;
+    for (outcome, ended) in [
+        ("done", "done"),
+        ("partial", "stopped"),
+        ("dropped", "stopped"),
+    ] {
+        let made = ledger_new(&h, &dir, "bug", "rotate the signing key", plan);
+        let id = made["id"].as_str().unwrap();
+        ledger(&h, &dir, &["approve", id, "--rev", "1"]);
+        ledger(&h, &dir, &["state", id, "--to", "running"]);
+        for step in ["1", "2"] {
+            ledger(&h, &dir, &["step", id, step, "--state", "running"]);
+            ledger(&h, &dir, &["step", id, step, "--state", "done"]);
+        }
+        ledger(&h, &dir, &["state", id, "--to", "checking"]);
+        ok_json(roj_in(&h, &dir, "work").args([
+            "done",
+            "--run",
+            id,
+            "--outcome",
+            outcome,
+            "--note",
+            "as planned",
+        ]));
+        assert_eq!(ledger(&h, &dir, &["show", id])["state"], ended);
+        let lines = journal_lines(&h.data().join("journal/work.jsonl"));
+        let line = lines.iter().find(|l| l["id"] == id).unwrap();
+        for (field, value) in [
+            ("outcome", outcome),
+            ("need", "rotate the signing key"),
+            ("kind", "bug"),
+            ("mode", "playbook"),
+            ("note", "as planned"),
+        ] {
+            assert_eq!(line[field], value, "{line}");
+        }
+    }
+    let history = ok_json(roj_in(&h, &dir, "work").arg("history"));
+    assert_eq!(history["profiles"][0]["runs"], 3, "{history}");
+    let stats = ok_json(roj_in(&h, &dir, "work").arg("stats"));
+    assert_eq!(
+        stats["runs"],
+        serde_json::json!({"done": 1, "partial": 1, "dropped": 1, "started": 0})
+    );
+}
+
 /// Source: the brief, "the captain can ask for a page ... one HTML file, opens it with the tool
 /// named under [plan] review; without that tool the plan stays in the chat".
 #[test]

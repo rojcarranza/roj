@@ -83,7 +83,6 @@ enum Op {
     CheckSearch(&'static str),
     CheckOther(&'static str),
     End(&'static str),
-    /// `roj done --wiki hit`, which also ends a run that has no journal line yet.
     EndWithWiki(&'static str),
 }
 
@@ -319,8 +318,8 @@ impl Walk {
         }
     }
 
-    /// The run's newest line in the journal, which its first load, tool, word or
-    /// `roj done --wiki` starts.
+    /// The run's newest line in the journal, which its first load, tool, word or `roj done`
+    /// starts.
     fn line(&self) -> Option<Line> {
         let memory = profile::memory(&self.ctx, "default").unwrap();
         let journal = Journal::open(&self.ctx, &memory).unwrap();
@@ -439,24 +438,30 @@ impl Walk {
                 ran
             }
             Op::CheckOther(name) => self.check(name, other),
-            Op::End(outcome) => self.end(outcome, None),
-            Op::EndWithWiki(outcome) => {
-                let first = self.line().is_none();
-                let ok = self.end(outcome, Some("hit"));
-                self.ended_with_no_line += usize::from(ok && first);
-                ok
-            }
+            Op::End(outcome) => self.end(at, outcome, None),
+            Op::EndWithWiki(outcome) => self.end(at, outcome, Some("hit")),
         }
     }
 
-    fn end(&self, outcome: &str, wiki: Option<&str>) -> bool {
+    /// A run ends whenever its file can, with or without a line in the journal by then.
+    fn end(&mut self, at: &Point, outcome: &str, wiki: Option<&str>) -> bool {
+        let first = self.line().is_none();
         let args = DoneArgs {
             run: self.id.clone(),
             outcome: outcome.into(),
             note: None,
             wiki: wiki.map(str::to_string),
         };
-        done(&self.ctx, &args).is_ok()
+        match done(&self.ctx, &args) {
+            Ok(_) => {
+                self.ended_with_no_line += usize::from(first);
+                true
+            }
+            Err(e) => {
+                assert_eq!(e.kind, Kind::State, "{outcome} after {:?}", at.path);
+                false
+            }
+        }
     }
 
     fn check(&self, name: &str, step: usize) -> bool {
@@ -612,7 +617,7 @@ impl Walk {
 
 /// Source: the approved plan's rules, "the search step never starts without its own recorded
 /// yes on any path, the MCP mode included" and "no wiki text reaches the journal", and the rules
-/// 4 to 6 of `docs/models/RojLookup.tla`.
+/// 4 to 6 of `proofs/tla/RojLookup.tla`.
 #[test]
 fn in_every_order_of_commands_the_search_waits_and_leaves_no_wiki_text() {
     let test = "commands::known_fix_waits::in_every_order_of_commands_the_search_waits_and_leaves_no_wiki_text";

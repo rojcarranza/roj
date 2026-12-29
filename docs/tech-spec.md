@@ -234,6 +234,7 @@ Reading a run's latest snapshot and appending the next `seq` happen under the sa
 
 `id` is the run's id and `seq` counts the run's lines from 1. Every line is a full snapshot of the run so far: all its skills and tools, not only what changed. `roj load` writes a line with `outcome: "started"`, a later `roj load --run`, each tool's count from `roj run`, the end of a `known-fix` step and `roj done` each write a new snapshot with the next `seq`.
 A run that searched first has a line before its first load, which then fills in the playbook and, when unknown, the host.
+A planned run that loaded no skill, ran no tool and searched for no known fix gets its only line from `roj done`.
 Readers keep the line with the highest `seq` per `id`.
 A run is written by one machine only, so shards never disagree about a run.
 Lines are never rewritten; `roj forget` rewrites a file only by removing whole lines.
@@ -391,7 +392,7 @@ The notes files sit in the clone's root, and `roj sync` commits them with the sh
 A ledger names the profile that made its plan, and only that profile's journal takes the run's words.
 Given in another profile, `roj load --run`, `roj run --run` and a `roj ledger step` that records a verdict are `refused`, exit `3`, before a file changes or a tool starts.
 The error names both profiles, and `next:` gives the way on: `roj --profile <name> <the same command>`.
-`roj done` answers `not-found` for a run its journal does not hold, whichever profile planned it.
+`roj done` there answers `not-found`, unless that profile's journal already holds the run.
 A line that a 1.x build wrote to another profile's journal stays there until `roj forget` removes it.
 
 ### A run stays out of another project's shared journal
@@ -897,11 +898,11 @@ That line takes the search's verdict from the ledger, in case the step command t
 
 **Inputs.**
 The run id from `roj load`; the outcome; an optional note; `--wiki hit` when a page of the person's own wiki fitted the need, `miss` when none did.
-With `--wiki`, a run that has a ledger and loaded no skill gets its first journal line here, in the profile that made the plan; a profile that neither made the plan nor has the run in its journal is refused before the ledger ends.
+A run that has a ledger and no journal line yet, because its steps loaded no skill, gets its first line here, in the profile that made the plan; a profile that neither made the plan nor has the run in its journal is refused before the ledger ends.
 **Output.**
 Appends a new full-snapshot line for the run with the next `seq` and the outcome.
 If the run has a ledger, moves it to its final state: `done` ends it `done`; `partial` or `dropped` end it `stopped`, with the note as the reason.
-**Failures.** `not-found` (no journal line with that run id in the current profile); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue, or [another project planned it](#a-run-stays-out-of-another-projects-shared-journal) and this one shares its journal); `state` (the ledger is not in a state that can end this way).
+**Failures.** `not-found` (the current profile has no journal line with that run id and did not make its plan); `usage` (an invalid outcome, or a word other than `hit` and `miss`); `refused` (the run was forgotten and cannot continue, or [another project planned it](#a-run-stays-out-of-another-projects-shared-journal) and this one shares its journal); `state` (the ledger is not in a state that can end this way).
 **Agent output.**
 ```text
 done: 01JF4Z  outcome: done  profile: work
@@ -1013,7 +1014,7 @@ profile: work  acme/web  runs: 14  hosts: copilot-vscode 12, claude-code 2
 
 **Inputs.** `--unused` with a number of days (default 60).
 **Output.**
-Use counts per registered skill and tool; with a lookup set or counted, `lookup: hit <n> miss <n> skipped <n>`, one count per run; with a wiki set or counted, `wiki: hit <n> miss <n>`; with `--unused`, the registered ones never used in that window, with their approximate context cost in tokens.
+Use counts per registered skill and tool; how the profile's runs ended, `runs: done <n> partial <n> dropped <n> started <n>`, where `started` counts the runs still open; with a lookup set or counted, `lookup: hit <n> miss <n> skipped <n>`, one count per run; with a wiki set or counted, `wiki: hit <n> miss <n>`; with `--unused`, the registered ones never used in that window, with their approximate context cost in tokens.
 **Failures.** `not-found` (profile); `io`.
 **Agent output.**
 ```text
@@ -1565,6 +1566,7 @@ Its first install is use, at the move from the old tool.
 **The plan and proof check** (`.github/workflows/plan-first.yml`) runs on every pull request beside the gate, on Linux.
 `scripts/plan-first.sh guard` refuses a change to code whose rule in [ARCHITECTURE.md, chapter 16](ARCHITECTURE.md#16-rules-to-prove) has no proof yet, and needs only a shell, awk and Git.
 `scripts/proofs.sh` runs every proof in `proofs/`; the TLA+ ones need Java 11 or newer.
+The cases that compare the program with a Lean proof need `jq`.
 The two scripts are the `new-project` skill's, unchanged.
 
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.

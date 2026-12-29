@@ -1,5 +1,5 @@
-//! `roj stats`: how often each registered skill and tool was used, and with `--unused`
-//! which ones were not used lately and what they cost the agent's context.
+//! `roj stats`: how the runs ended, how often each registered skill and tool was used, and with
+//! `--unused` which ones were not used lately and what they cost the agent's context.
 
 use crate::clock;
 use crate::error::{Error, Kind, Result};
@@ -9,7 +9,7 @@ use crate::output::Report;
 use crate::profile;
 use crate::registry::{Ctx, skills_in};
 use crate::tool;
-use crate::usage::{self, Lookups, Use, WikiUses};
+use crate::usage::{self, Lookups, Outcomes, Use, WikiUses};
 use crate::view::{Cell, Mark, Row, View, friendly_date, plural};
 use crate::wiki;
 use serde::Serialize;
@@ -43,6 +43,7 @@ pub struct UnusedRow {
 #[derive(Debug, Serialize)]
 pub struct StatsResult {
     pub profile: String,
+    pub runs: Outcomes,
     pub used: Vec<UseRow>,
     /// Only for `--unused`: what was not used in the window.
     pub unused: Option<Vec<UnusedRow>>,
@@ -107,6 +108,7 @@ pub fn stats(ctx: &Ctx, args: &StatsArgs) -> Result<StatsResult> {
     Ok(StatsResult {
         wiki: has_wiki.then_some(usage.wiki),
         lookup,
+        runs: usage.outcomes,
         profile,
         used,
         unused: args.unused.then_some(unused),
@@ -222,6 +224,15 @@ impl Report for StatsResult {
                 })
                 .collect(),
         );
+        let r = &self.runs;
+        if *r != Outcomes::default() {
+            v.section("Runs").pairs(vec![
+                ("Done", r.done.to_string()),
+                ("Partial", r.partial.to_string()),
+                ("Dropped", r.dropped.to_string()),
+                ("Still open", r.started.to_string()),
+            ]);
+        }
         let never = self.never_used();
         let count: usize = never.values().map(Vec::len).sum();
         if count > 0 {
@@ -270,6 +281,11 @@ impl Report for StatsResult {
                 u.last_used.as_deref().unwrap_or("never")
             )
         }));
+        let r = &self.runs;
+        lines.push(format!(
+            "runs: done {} partial {} dropped {} started {}",
+            r.done, r.partial, r.dropped, r.started
+        ));
         if let Some(l) = &self.lookup {
             lines.push(format!(
                 "lookup: hit {} miss {} skipped {}",

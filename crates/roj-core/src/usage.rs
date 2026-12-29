@@ -19,6 +19,17 @@ pub(crate) struct Usage {
     pub tools: BTreeMap<String, Use>,
     pub lookups: Lookups,
     pub wiki: WikiUses,
+    pub outcomes: Outcomes,
+}
+
+/// How many runs ended each way, whether or not they used a skill or a tool; `started` counts
+/// those still open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Outcomes {
+    pub done: u32,
+    pub partial: u32,
+    pub dropped: u32,
+    pub started: u32,
 }
 
 /// In how many runs a page of the person's own wiki fitted, and in how many none did.
@@ -45,6 +56,12 @@ pub(crate) fn of(read: &Read) -> Usage {
             u.runs += 1;
             u.last = u.last.max(at);
         };
+        match run.latest.outcome.as_str() {
+            "done" => usage.outcomes.done += 1,
+            "partial" => usage.outcomes.partial += 1,
+            "dropped" => usage.outcomes.dropped += 1,
+            _ => usage.outcomes.started += 1,
+        }
         match run.latest.lookup {
             Some(Verdict::Hit) => usage.lookups.hit += 1,
             Some(Verdict::Miss) => usage.lookups.miss += 1,

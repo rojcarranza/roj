@@ -49,9 +49,9 @@ roj wiki search "<need>"           # the five sections that fit best, offline; r
 roj wiki lines next                # the pages that need a search line; /roj has your AI write them
 roj mcp                           # serve route, load, done and run over MCP, for a host that has no terminal
 roj import --from-old             # register the old tool's skills at the commits its lock pins
-roj done                          # close the run a load started, with how it ended
+roj done                          # close a run, with how it ended; one that loaded no skill too
 roj history                       # what this profile used, by project
-roj stats                         # how often each skill and tool was used, and what was not
+roj stats                         # how often each skill and tool was used, what was not, and how runs ended
 roj forget                        # delete journal lines this profile kept
 roj note "<line>"                  # add one line, in your words, to your notes (OPINIONS.md, TOOLS.md, VOICE.md or ENTRY.md)
 roj learn                         # propose note lines from what this profile chose and dropped; --accept <id> --yes writes them
@@ -154,6 +154,24 @@ Where an employer owns the wiki, ask them first: page text reaches the AI model 
    ```sh
    confluence init --read-only
    ```
+
+   On Windows, two things can stop this step:
+
+   - Run it in the Windows shell your agent uses, such as Git Bash or PowerShell, and not in WSL.
+     The tool keeps the sign-in in the home folder of the system it runs in, so after `confluence init` in WSL the same tool in Windows still says `No configuration found!`.
+     An agent that runs inside WSL needs it the other way round: install the tool and sign in there.
+   - On a company network, a later command may stop with `unable to verify the first certificate` or `unable to get local issuer certificate`.
+     Node, which the tool runs on, does not read the certificates your company installed in Windows unless you tell it to.
+     With Node 22.15 or newer, or 24, run this once and open a new shell:
+
+     ```sh
+     setx NODE_OPTIONS --use-system-ca
+     ```
+
+     It replaces a `NODE_OPTIONS` you set before, so put both values in one pair of quotes if you have one.
+     Older versions of Node refuse to start with that value.
+     There, ask your company for its root certificate as a PEM file and set `NODE_EXTRA_CA_CERTS` to the file's path instead.
+     Never turn the check off with `NODE_TLS_REJECT_UNAUTHORIZED=0`: your token would then go to any server that answers.
 
 3. Register the tool:
 

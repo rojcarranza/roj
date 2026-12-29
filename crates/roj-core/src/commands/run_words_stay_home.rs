@@ -176,12 +176,11 @@ fn a_shared_journal_takes_only_the_runs_its_own_project_planned() {
         }
     });
     // Eight commands, each from two starts. Four folders of another project are refused them
-    // all in the three shared stores; every other pair takes them, but a plain done of a run
-    // with no line yet, which no journal takes.
+    // all in the three shared stores; every other pair takes them.
     let (others, shared) = (4, 3);
     let taken = FOLDERS.len() * STORES.len() - others * shared;
-    assert_eq!(accepted.into_inner(), taken * (8 * 2 - 1));
-    assert_eq!(refused.into_inner(), others * shared * 8 * 2 + taken);
+    assert_eq!(accepted.into_inner(), taken * 8 * 2);
+    assert_eq!(refused.into_inner(), others * shared * 8 * 2);
 }
 
 /// Every case of one folder and one store, each from the same files. Returns how many commands
@@ -232,14 +231,9 @@ fn cases(first: &Files, base: &Path, here: Here, its_own: bool, store: Store) ->
             let result = give(&ctx, &id, command);
             let after = read(&home);
             let kept_out = store.shared() && !its_own;
-            if kept_out || (command == Command::Done(None) && !has_line) {
+            if kept_out {
                 let kind = result.expect_err(&at).kind;
-                let expected = if kept_out {
-                    Kind::Refused
-                } else {
-                    Kind::NotFound
-                };
-                assert_eq!(kind, expected, "{at}");
+                assert_eq!(kind, Kind::Refused, "{at}");
                 assert!(*before == after, "{at}: a refusal changed a file");
                 refused += 1;
             } else {
