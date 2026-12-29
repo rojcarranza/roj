@@ -281,10 +281,16 @@ impl Report for LoadResult {
             ]);
         }
         v.context(format!("run {} · journal {}", self.run, self.journal));
+        let mut texts = Vec::new();
         for s in &self.loaded {
+            if !texts.is_empty() {
+                texts.push(String::new());
+            }
             let (head, text) = s.text_lines();
-            v.raw([vec![String::new(), head], text].concat());
+            texts.push(head);
+            texts.extend(text);
         }
+        v.raw(texts);
         if let Some(n) = self.next() {
             v.next(n, None);
         }

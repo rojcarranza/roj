@@ -42,10 +42,12 @@ fn loaded(h: &Home, format: &str, args: &[&str]) -> String {
     let out = String::from_utf8(o.stdout).unwrap();
     let store = path_arg(&h.data().join("store/work/machine"));
     let out = out.replace(&store, "<store>");
-    match out.split_once("run: ") {
-        Some((before, rest)) => format!("{before}run: <run>{}", &rest[26..]),
-        None => out,
+    for label in ["run: ", "run "] {
+        if let Some((before, rest)) = out.split_once(label) {
+            return format!("{before}{label}<run>{}", &rest[26..]);
+        }
     }
+    out
 }
 
 const DEBUG: &str = "# Debug\n\n1. Reproduce it first.\n---\nSee `references/phases.md`.\n";
@@ -75,7 +77,8 @@ next: follow the text; open another file at path only when it names one
     let text = loaded(&h, "text", &["pack/debug"]);
     assert!(
         text.ends_with(
-            "
+            "run <run> · journal default
+
 text of pack/debug [5 lines]:
 # Debug
 
