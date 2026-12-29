@@ -166,7 +166,7 @@ fn running_setup_again_changes_nothing() {
 }
 
 /// Source: tech spec, `roj setup`: "Re-running changes nothing", and docs/usage.md: setup writes no
-/// wiki helper for JetBrains. The first run makes `~/.agents`, which is also a mark of VS Code, so
+/// wiki helper for `JetBrains`. The first run makes `~/.agents`, which is also a mark of VS Code, so
 /// the runs here find their hosts by folder; the test above names them and cannot see this.
 #[test]
 fn the_shared_folder_setup_makes_brings_no_copilot_helper_on_the_next_run() {

@@ -236,7 +236,7 @@ Sources: N28.
 ### RTE-9 A small model looks up the wiki
 A question that only asks what the person's wiki says goes to a helper on a small model, which `roj setup` writes for Claude Code and for Copilot in VS Code.
 The chat's own model passes the question on and gives the answer once, with the page's title, link and last change, and the offer to update a copy that is getting old.
-When no page fits, or the copy cannot be used, the search of the live wiki is still offered when a lookup is set.
+When no page fits, or the copy cannot be used, the search of the live wiki is still offered when a lookup is set and the words say "check the wiki".
 A request for work still goes through the plan and its yes.
 A page opened by name comes whole up to about 6,000 tokens, so the helper needs one call for it.
 In Claude Code `/roj-wiki` asks the helper directly.

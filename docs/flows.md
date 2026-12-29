@@ -460,11 +460,12 @@ flowchart TD
     work -- "no" --> has{"Does the app have the roj-wiki agent?"}
     has -- "yes" --> helper["The helper searches once and opens the page whole, on a small model"]
     has -- "no" --> chat["The chat does the same: one search, one whole page"]
-    direct["/roj-wiki in Claude Code"] --> helper
+    direct["/roj-wiki in Claude Code"] --> same["The same helper"]
+    same --> end1["Its answer, also when no page fits"]
     helper --> fits{"Does a page fit?"}
     chat --> fits
     fits -- "yes" --> answer["Title, link, last change, the facts asked for, and the offer to update an old copy"]
-    fits -- "no, or no copy to use" --> live["/roj goes on with roj route: with a lookup set, it offers the search of the live wiki"]
+    fits -- "no, or no copy to use" --> live["/roj goes on with roj route: when the words say check the wiki and a lookup is set, it offers the search of the live wiki"]
 ```
 
 **A copy of a Confluence space** ([usage](usage.md#a-copy-of-your-confluence-space), [ADR-0049](adr/0049-a-private-copy-of-a-space.md)) is such a folder too.

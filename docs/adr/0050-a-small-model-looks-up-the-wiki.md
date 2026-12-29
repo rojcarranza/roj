@@ -26,7 +26,8 @@ When it is used.
 
 - `/roj` hands over a question that only asks what the wiki says, unchanged, and gives the answer once.
   It makes no plan for it, because nothing in the project changes.
-- When no page fits, or the copy is too old or not made yet, it goes on with `roj route`, so a search of the live wiki is still offered where a lookup is set.
+- When no page fits, or the copy is too old or not made yet, it goes on with `roj route`, so a search of the live wiki is still offered where a lookup is set and the words say "check the wiki".
+  With no wiki at all it goes on as for any other need.
 - The helper ends its answer with the lines the search printed about the copy, such as the offer to update it; the update waits for a yes.
 - A request for work, such as a fix or "check the wiki, then plan it", still goes through `roj route`, a plan and a yes.
 - A host with no such agent does the same lookup in the chat: one search, one whole page, an answer.

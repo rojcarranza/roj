@@ -352,13 +352,13 @@ To know what your wiki says, with no work to do in the project, ask `/roj`:
 It hands your words to a helper on a small model, which searches [your own documentation](#your-own-documentation) or [your copy of a Confluence space](#a-copy-of-your-confluence-space), reads the page that fits and answers with its title, link and last change.
 The model of your chat reads only that answer.
 When the copy is more than 7 days old, the answer ends with the offer to update it.
-When no page fits, or the copy is too old or not made yet, `/roj` says so and, with [a lookup set](#your-wiki-searched-first), offers the search of the live wiki, which waits for your yes.
+When no page fits, or the copy is too old or not made yet, `/roj` says so; when your words say "check the wiki" and you have [a lookup set](#your-wiki-searched-first), it also offers the search of the live wiki, which waits for your yes.
 Ask for work too, such as a fix, and `/roj` makes a plan and waits for your yes as always.
 
 `roj setup` writes the helper, so run it once after an update from an older Roj.
 
 - **Claude Code**: the helper runs on Haiku.
-  `/roj-wiki how do I create a Maven integration test?` asks it directly, so your chat's model is not used at all.
+  `/roj-wiki how do I create a Maven integration test?` asks it directly, so your chat's model is not used at all; it looks only in your own pages and never offers the live search.
 - **Copilot in VS Code**: the helper runs on Claude Haiku 5.5, or on GPT-6 Luna when your plan does not have it.
   With neither, it runs on the model of your chat; check the line VS Code shows for the helper, which names a small model only when it used one.
   To leave out your chat's model, choose the `roj-wiki` agent in the agent list and type the question there.
