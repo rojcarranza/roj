@@ -389,7 +389,7 @@ With a lookup set ([usage](usage.md#your-wiki-searched-first)), a problem starts
 
 ```mermaid
 flowchart TD
-    need["You bring a problem, or say check the wiki"] --> route["roj route puts known-fix first"]
+    need["You bring a problem, or work that says check the wiki"] --> route["roj route puts known-fix first"]
     route --> ask{"The plan's question names the search: go?"}
     ask -- "go without the search" --> skipped["Step skipped, with the reason"]
     ask -- "go" --> yes["Two yeses recorded: the plan's and the step's"]
@@ -427,7 +427,7 @@ With a folder of Markdown pages set ([usage](usage.md#your-own-documentation)), 
 
 ```mermaid
 flowchart TD
-    need["You bring a problem, or say check the wiki"] --> words["The agent adds up to 3 lines of search words"]
+    need["You bring a problem, or work that says check the wiki"] --> words["The agent adds up to 3 lines of search words"]
     words --> route["roj route searches the folder and lists 5 sections"]
     route --> open["The agent opens at most 3 pages with roj wiki read"]
     open -- "a page of a copied space fits" --> live["Step 1, after a yes: open that one page on the wiki"]
@@ -461,8 +461,10 @@ flowchart TD
     has -- "yes" --> helper["The helper searches once and opens the page whole, on a small model"]
     has -- "no" --> chat["The chat does the same: one search, one whole page"]
     direct["/roj-wiki in Claude Code"] --> helper
-    helper --> answer["Title, link, last change and the facts asked for"]
-    chat --> answer
+    helper --> fits{"Does a page fit?"}
+    chat --> fits
+    fits -- "yes" --> answer["Title, link, last change, the facts asked for, and the offer to update an old copy"]
+    fits -- "no, or no copy to use" --> live["/roj goes on with roj route: with a lookup set, it offers the search of the live wiki"]
 ```
 
 **A copy of a Confluence space** ([usage](usage.md#a-copy-of-your-confluence-space), [ADR-0049](adr/0049-a-private-copy-of-a-space.md)) is such a folder too.

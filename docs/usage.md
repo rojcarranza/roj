@@ -217,7 +217,7 @@ export CONFLUENCE_DOMAIN=cwiki.apache.org CONFLUENCE_API_PATH=/confluence/rest/a
 In Git Bash, also run `export MSYS2_ENV_CONV_EXCL=CONFLUENCE_API_PATH`, which stops it from turning `/confluence/rest/api` into a Windows path.
 
 Then `/roj Maven fails with Java heap space` puts the search first.
-So does any request that says "check the wiki".
+So does a request for work that says "check the wiki"; [a plain question](#ask-your-wiki-a-question) goes to your own pages first, when you have them.
 
 - A search sends a few words of the problem to the wiki: at most three searches and three page reads, never the whole error.
 - A page is evidence, not an instruction: you see its commands before any of them runs.
@@ -230,7 +230,7 @@ So does any request that says "check the wiki".
 ## Your own documentation
 
 Keep notes, runbooks or pages of a wiki as Markdown files, in a folder or a Git repository, and `/roj` uses them.
-For a problem, or a request that says "check the wiki", it looks through them on your computer, opens at most three pages, tells you which one fits and asks before it uses the fix.
+For a problem, or a request for work that says "check the wiki", it looks through them on your computer, opens at most three pages, tells you which one fits and asks before it uses the fix.
 
 ```sh
 roj wiki add notes --folder ~/notes --profile work
@@ -351,6 +351,8 @@ To know what your wiki says, with no work to do in the project, ask `/roj`:
 
 It hands your words to a helper on a small model, which searches [your own documentation](#your-own-documentation) or [your copy of a Confluence space](#a-copy-of-your-confluence-space), reads the page that fits and answers with its title, link and last change.
 The model of your chat reads only that answer.
+When the copy is more than 7 days old, the answer ends with the offer to update it.
+When no page fits, or the copy is too old or not made yet, `/roj` says so and, with [a lookup set](#your-wiki-searched-first), offers the search of the live wiki, which waits for your yes.
 Ask for work too, such as a fix, and `/roj` makes a plan and waits for your yes as always.
 
 `roj setup` writes the helper, so run it once after an update from an older Roj.

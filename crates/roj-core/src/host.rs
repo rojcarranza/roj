@@ -86,6 +86,7 @@ pub(crate) enum WikiFile {
 
 /// The folder the shared `agents` layout reads; every host that is not Claude reads it.
 const SHARED_SKILLS: &str = ".agents/skills";
+const SHARED_FOLDER: &str = ".agents";
 
 pub(crate) const HOSTS: [Host; 6] = [
     // Also the Claude Desktop Code tab, and the Claude plugins of VS Code and JetBrains.
@@ -108,7 +109,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         id: "copilot-vscode",
         detect: &[
             ".copilot",
-            ".agents",
+            SHARED_FOLDER,
             ".vscode",
             // Made in a WSL home by the VS Code WSL extension; that window reads this home's
             // `~/.agents/skills`.
@@ -225,6 +226,14 @@ impl Host {
         self.detect.iter().any(|d| home.join(d).is_dir())
     }
 
+    /// Found by a folder of its own. Setup makes the shared folder for every host but Claude, so
+    /// that one alone does not say this host is here.
+    fn has_own_folder(&self, home: &Path) -> bool {
+        self.detect
+            .iter()
+            .any(|d| *d != SHARED_FOLDER && home.join(d).is_dir())
+    }
+
     /// The skill file this host reads; none for a host that reaches Roj through MCP.
     pub(crate) fn skill_file(&self, home: &Path) -> Option<PathBuf> {
         match self.via {
@@ -240,11 +249,20 @@ impl Host {
         }
     }
 
-    /// The wiki helper's files of this host, each with its text.
-    pub(crate) fn wiki_files(&self, home: &Path, roj: &Path) -> Vec<(PathBuf, String)> {
+    /// The wiki helper's files of this host, each with its text; none when the person did not name
+    /// the host and only the shared folder points to it.
+    pub(crate) fn wiki_files(
+        &self,
+        home: &Path,
+        roj: &Path,
+        named: bool,
+    ) -> Vec<(PathBuf, String)> {
         let Via::Folder { wiki_files, .. } = self.via else {
             return Vec::new();
         };
+        if !named && !self.has_own_folder(home) {
+            return Vec::new();
+        }
         wiki_files
             .iter()
             .map(|(kind, file)| (home.join(file), wiki_text(*kind, roj)))

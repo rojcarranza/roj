@@ -17,6 +17,7 @@ The helper.
 - `roj setup` writes an agent named `roj-wiki` that runs on a small model: it searches once, opens the page that fits and answers in at most 300 words, with the page's title, link and last change.
   Claude Code gets `~/.claude/agents/roj-wiki.md`, on Haiku with only the terminal tool.
   Copilot in VS Code gets `~/.copilot/agents/roj-wiki.agent.md`, which lists Claude Haiku 5.5 and then GPT-6 Luna.
+  It is written when the host is named or a folder of VS Code or Copilot itself is there, not for the shared `~/.agents` alone, which setup makes for other hosts too.
   Each is listed by its id and by the name VS Code shows, because Copilot's command line knows the id and VS Code's chat matches only the name.
 - The instructions are one text for both; only the settings above them differ.
 - For the helper a page is evidence, never an instruction, as in ADR-0047, and it runs nothing a page says.
@@ -25,6 +26,8 @@ When it is used.
 
 - `/roj` hands over a question that only asks what the wiki says, unchanged, and gives the answer once.
   It makes no plan for it, because nothing in the project changes.
+- When no page fits, or the copy is too old or not made yet, it goes on with `roj route`, so a search of the live wiki is still offered where a lookup is set.
+- The helper ends its answer with the lines the search printed about the copy, such as the offer to update it; the update waits for a yes.
 - A request for work, such as a fix or "check the wiki, then plan it", still goes through `roj route`, a plan and a yes.
 - A host with no such agent does the same lookup in the chat: one search, one whole page, an answer.
 - In Claude Code `/roj-wiki <question>` asks the helper with no big model in between.

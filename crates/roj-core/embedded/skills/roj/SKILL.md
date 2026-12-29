@@ -20,10 +20,10 @@ If `roj` is missing, say so, answer without it, and stop here; in a real termina
 
 ## A question for the wiki
 
-When the user only wants to know what their wiki says (information or instructions: "check the wiki", "look in my wiki", "find it in our Confluence") and asks for no work on the project, do only this, and none of the steps below: no kind, no plan, no `roj route`.
-Start the `roj-wiki` agent (Claude Code's Agent tool, Copilot's `task` tool) with the user's words, unchanged, and wait for it. Then give the user its answer once, as it came, with the page's title, link and last change. Do not search, open pages or start it again unless the user asks. If it says the profile has no wiki, go on with step 1.
-Where the host has no such agent, run `roj wiki search "<the user's words>"`, open the page that fits best with `roj wiki read '<name without the # and number>'`, and answer from it.
-Words that also ask for work, such as a fix or "check the wiki, then plan it", are not such a question: go on with step 1.
+When the user only wants to know what their wiki says (information or instructions: "check the wiki", "look in my wiki", "find it in our Confluence") and asks for no work on the project, do only this, and none of the steps below unless this section sends you there: no kind, no plan, no `roj route`.
+Start the `roj-wiki` agent (Claude Code's Agent tool, Copilot's `task` tool) with the user's words, unchanged, and wait for it. Then give the user its answer once, as it came, with the page's title, link and last change. Do not search, open pages or start it again unless the user asks. Ask about an `offer:` line in the answer and run its command only after a yes; on a yes to a `search lines due:` line, read `wiki-lines.md` beside this file.
+If the profile has no wiki, the copy is too old or not copied yet, or no page fits, say so in one line and go on with step 1: with a `known_fix:` line, that search of the live wiki is the whole plan; without one, stop there.
+Where the host has no such agent, run `roj wiki search "<the user's words>"`, open the page that fits best with `roj wiki read '<name without the # and number>'`, and answer from it, with the same two rules. Words that also ask for work, such as a fix or "check the wiki, then plan it", are not such a question: go on with step 1.
 
 ## 1. Route
 

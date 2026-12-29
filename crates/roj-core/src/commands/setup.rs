@@ -275,7 +275,7 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
             beside.push((file, text, plan));
         }
         let mut wiki_files = Vec::new();
-        for (file, text) in h.wiki_files(home, &roj) {
+        for (file, text) in h.wiki_files(home, &roj, !args.hosts.is_empty()) {
             let plan = host::plan_write(&file, &text)?;
             wiki_files.push((file, text, plan));
         }

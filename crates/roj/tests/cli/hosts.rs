@@ -165,6 +165,31 @@ fn running_setup_again_changes_nothing() {
     assert_unchanged(&before, &after);
 }
 
+/// Source: tech spec, `roj setup`: "Re-running changes nothing", and docs/usage.md: setup writes no
+/// wiki helper for JetBrains. The first run makes `~/.agents`, which is also a mark of VS Code, so
+/// the runs here find their hosts by folder; the test above names them and cannot see this.
+#[test]
+fn the_shared_folder_setup_makes_brings_no_copilot_helper_on_the_next_run() {
+    for folder in [".config/JetBrains", ".codex"] {
+        let h = Home::new();
+        std::fs::create_dir_all(h.dir.path().join(folder)).unwrap();
+        setup(&h, &[]);
+        let before = snapshot(h.dir.path());
+        setup(&h, &[]);
+        assert_unchanged(&before, &snapshot(h.dir.path()));
+        assert!(!h.dir.path().join(".copilot").exists(), "{folder}");
+    }
+    for folder in [".vscode", ".copilot"] {
+        let h = Home::new();
+        std::fs::create_dir_all(h.dir.path().join(folder)).unwrap();
+        setup(&h, &[]);
+        assert!(
+            read(&h, ".copilot/agents/roj-wiki.agent.md").contains("name: roj-wiki"),
+            "{folder}"
+        );
+    }
+}
+
 /// Source: tech spec, `roj setup` failures: "a file of the same name exists that Roj did not
 /// write: stops and asks"; nothing is written for the other host either.
 #[test]

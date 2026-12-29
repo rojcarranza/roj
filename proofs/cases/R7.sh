@@ -1,5 +1,6 @@
 #!/bin/sh
 # Replays the order R7.broken.cfg prints on the shipped program: a yes from the setting for a handoff plan, then its step.
+# Roj refuses only a handoff planned on a ledger; without one, the yes is the agent's duty (RojHandoff.tla).
 # The others hold the yes of a step marked as acting outside, and that a crew sends no handoff. The voice listener's
 # refusal is tested in its own workspace (.github/workflows/voice.yml).
 cargo test --quiet --locked -p roj --test cli -- --exact \
