@@ -3,6 +3,7 @@
 # Roj refuses only a handoff planned on a ledger; without one, the yes is the agent's duty (RojHandoff.tla).
 # The others hold the yes of a step marked as acting outside, and that a crew sends no handoff. The voice listener's
 # refusal is tested in its own workspace (.github/workflows/voice.yml).
+[ -n "${ROJ_CASES_ALONE:-}" ] || exec perl proofs/cases/alone.pl sh "$0" "$@" # alone.pl says why
 cargo test --quiet --locked -p roj --test cli -- --exact \
   ledger::a_handoff_starts_only_after_the_persons_own_yes_whatever_the_setting \
   ledger::a_step_that_acts_outside_the_machine_waits_for_its_own_yes_even_after_the_plan_is_approved \

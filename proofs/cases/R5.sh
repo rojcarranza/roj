@@ -1,6 +1,7 @@
 #!/bin/sh
 # Replays the order R5.broken.cfg prints on the shipped program: two adds that both read the registry before either
 # saves it. The other tests hold or kill one command at each point the spec lets it stop, beside another.
+[ -n "${ROJ_CASES_ALONE:-}" ] || exec perl proofs/cases/alone.pl sh "$0" "$@" # alone.pl says why
 cargo test --quiet --locked -p roj --test cli -- --exact \
   registry_race::two_adds_at_once_register_both_collections \
   registry_race::an_update_during_an_add_is_kept_and_can_be_undone \

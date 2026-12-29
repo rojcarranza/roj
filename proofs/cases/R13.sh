@@ -1,6 +1,7 @@
 #!/bin/sh
 # Has the shipped program copy a space that holds every case, with stand-ins for the wiki's tool and gitleaks.
 # The test also holds each answer against the one kept in R13.txt, which this check does not read.
+[ -n "${ROJ_CASES_ALONE:-}" ] || exec perl proofs/cases/alone.pl sh "$0" "$@" # alone.pl says why
 work=$(mktemp -d "${TMPDIR:-/tmp}/r13.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT
 cat >"$work/cases"
