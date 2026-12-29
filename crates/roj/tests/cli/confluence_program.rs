@@ -46,8 +46,8 @@ fn main() {
 }
 
 /// Answers one request the way the tool printed Data Center's answers. The folder holds `list`
-/// (the numbers of the pages it lists), `<number>.json` a page, and `space.json`; `part` caps a
-/// list as a server may, `fault` is a request's number and what goes wrong with it, `meanwhile`
+/// (the numbers of the pages it lists), `<number>.json` a page, `hidden` (the numbers of the pages
+/// this person may not view), and `space.json`; `part` caps a list as a server may, `fault` is a request's number and what goes wrong with it, `meanwhile`
 /// is a command somebody runs before the list is read, a word a line, with `meanwhile-input`,
 /// and `log` keeps every request.
 fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
@@ -72,7 +72,10 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
         .filter(|(at, _)| at.parse() == Ok(log.lines().count()))
         .map(|(_, what)| what.trim().to_string());
     match fault.as_deref() {
-        Some("signed-out") => return refused(401, "UNAUTHORIZED"),
+        Some("signed-out") => return refused(401, "AUTH_FAILED", "null"),
+        Some("not-allowed") => return refused(403, "AUTH_FAILED", NOT_ALLOWED),
+        Some("not-valid") => return refused(403, "AUTH_FAILED", NOT_VALID),
+        Some("forbidden") => return refused(403, "AUTH_FAILED", r#""<html>Forbidden</html>""#),
         Some("sign-in-page") => return print!("<!DOCTYPE html><title>Log in</title>"),
         _ => {}
     }
@@ -89,6 +92,9 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
         std::io::Write::write_all(&mut ran.stdin.take().unwrap(), input.as_bytes()).unwrap();
         assert!(ran.wait().unwrap().success(), "{command}");
     }
+    let hidden = read("hidden").unwrap_or_default();
+    let hidden = |id: &str| hidden.lines().any(|h| h == id);
+    let shown = |id: &str| read(&format!("{id}.json")).filter(|_| !hidden(id));
     let answer = match path {
         "content" => {
             let ids = read("list").unwrap();
@@ -115,21 +121,32 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
         "content/search" => {
             let cql = field("cql").unwrap();
             let ids = cql.strip_prefix("id in (").and_then(|c| c.strip_suffix(')')).unwrap();
-            let pages: Vec<String> = ids.split(',').filter_map(|id| read(&format!("{id}.json"))).collect();
+            let pages: Vec<String> = ids.split(',').filter_map(shown).collect();
             Some(format!(r#"{{"results":[{}],"size":{}}}"#, pages.join(","), pages.len()))
         }
         "space/MAVEN" => read("space.json"),
-        _ => path.strip_prefix("content/").and_then(|id| read(&format!("{id}.json"))),
+        _ => {
+            let id = path.strip_prefix("content/");
+            if id.is_some_and(hidden) {
+                return refused(403, "AUTH_FAILED", NOT_ALLOWED);
+            }
+            id.and_then(shown)
+        }
     };
     match answer {
         Some(answer) => print!("{answer}"),
-        None => refused(404, "NOT_FOUND"),
+        None => refused(404, "NOT_FOUND", "null"),
     }
 }
 
-fn refused(status: u16, code: &str) {
+/// What Data Center says with a 403 for a page this person may not view, as issue 217 recorded it.
+const NOT_ALLOWED: &str = r#"{"statusCode":403,"data":{"authorized":false,"valid":true,"allowedInReadOnlyMode":true}}"#;
+const NOT_VALID: &str = r#"{"statusCode":403,"data":{"authorized":false,"valid":false,"allowedInReadOnlyMode":true}}"#;
+
+/// The tool passes on the wiki's own words as `details`.
+fn refused(status: u16, code: &str, details: &str) {
     eprintln!(
-        r#"{{"error":"Request failed with status code {status}","code":"{code}","status":{status}}}"#
+        r#"{{"error":"Request failed with status code {status}","code":"{code}","status":{status},"details":{details}}}"#
     );
     std::process::exit(1);
 }

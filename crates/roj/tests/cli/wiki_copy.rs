@@ -7,6 +7,8 @@
 //! (`fixtures/wiki/README.md`) through `confluence_program.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod restricted;
+
 use super::git_server::GitServer;
 use super::support::*;
 use serde_json::{Value, json};
@@ -52,6 +54,13 @@ impl Wiki {
 
     fn list(&self, ids: &[&str]) {
         write(&self.0, "list", &ids.join("\n"));
+    }
+
+    /// Pages this person may no longer view, which the wiki's list then leaves out.
+    fn hide(&self, ids: &[&str]) {
+        write(&self.0, "hidden", &ids.join("\n"));
+        let listed: Vec<&str> = PAGES.into_iter().filter(|p| !ids.contains(p)).collect();
+        self.list(&listed);
     }
 
     fn page(&self, id: &str) -> Value {

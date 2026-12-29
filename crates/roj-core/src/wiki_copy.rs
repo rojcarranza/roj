@@ -45,6 +45,9 @@ const CURRENT: &str = "current";
 const FAILED: &str = "failed";
 /// The library skips a larger file, so a page that large would be a page nobody finds.
 const LARGEST: usize = 2 * 1024 * 1024;
+/// The section on installing confluence-cli and signing in to it.
+const CONNECT: &str =
+    "https://github.com/rojcarranza/roj/blob/main/docs/usage.md#your-wiki-searched-first";
 const ONE_REQUEST: Duration = Duration::from_secs(120);
 const A_DAY: i64 = 86_400;
 
@@ -208,11 +211,21 @@ impl Ask for Tool<'_> {
         match answer["status"].as_u64() {
             // 410: Cloud says so of requests it took away.
             Some(404 | 410) => Err(Failure::Missing),
-            Some(401 | 403) => Err(Failure::Other(
-                Error::new(Kind::Network, "the wiki refused the sign-in").next(format!(
-                    "sign in to {name} again, then run it again; nothing was changed"
-                )),
-            )),
+            Some(status @ (401 | 403)) => {
+                let refused = Error::new(Kind::Network, "the wiki refused the sign-in").next(
+                    format!("sign in to {name} again, then run it again; nothing was changed"),
+                );
+                // Data Center's words for a page this person may not view. Without them a 403 may
+                // come from an ended sign-in, which must not make every page look restricted.
+                let said = &answer["details"]["data"];
+                Err(
+                    if status == 403 && said["valid"] == true && said["authorized"] == false {
+                        Failure::NotShown(refused)
+                    } else {
+                        Failure::Other(refused)
+                    },
+                )
+            }
             _ => {
                 let why = answer["error"]
                     .as_str()
@@ -238,7 +251,7 @@ pub(crate) fn wiki_tool(ctx: &Ctx, name: &str) -> Result<ToolInfo> {
             format!("tool {name} is not registered on this computer"),
         )
         .next(format!(
-            "roj tool add {name} --use \"<what it does>\" --outside"
+            "roj tool add {name} --use \"<what it does>\" --outside, once it is installed and signed in; for confluence-cli see {CONNECT}"
         ))
     })
 }

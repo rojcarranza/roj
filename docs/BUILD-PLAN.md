@@ -22,7 +22,7 @@ The pieces of the build itself are in [PRD.md, section 7](PRD.md#7-delivery-piec
 | [ ] | 10 | Prove R10 | 1 | R10 | `sh scripts/proofs.sh R10` | independent | the check passes |
 | [x] | 11 | Prove R11 | 1 | R11 | `sh scripts/proofs.sh R11` | independent | the check passes |
 | [x] | 12 | Prove R12 | 1 | R12 | `sh scripts/proofs.sh R12` | independent | the check passes |
-| [ ] | 13 | Prove R13 | 1 | R13 | `sh scripts/proofs.sh R13` | independent | the check passes |
+| [x] | 13 | Prove R13 | 1 | R13 | `sh scripts/proofs.sh R13` | independent | the check passes |
 | [x] | 14 | Prove R14 | 1 | R14 | `sh scripts/proofs.sh R14` | independent | the check passes |
 | [ ] | 15 | Prove R15 | 1 | R15 | `sh scripts/proofs.sh R15` | independent | the check passes |
 

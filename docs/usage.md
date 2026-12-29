@@ -298,7 +298,7 @@ Where an employer owns the wiki, ask them first: its text goes into that reposit
 An update reads the list of pages and the text of the ones that changed, and says what it added, changed, removed and left out.
 
 - **Copied:** each page's text with its code blocks, title, link, version, day of its last change and labels.
-- **Never copied:** a page with a read restriction, its own or from a page above, or one the wiki does not say it about; pictures, attachments, comments, older versions, author names and personal spaces.
+- **Never copied:** a page with a read restriction, its own or from a page above, one you may not view yourself with everything below it, or one the wiki does not say it about; pictures, attachments, comments, older versions, author names and personal spaces.
   E-mail addresses in the text are replaced by `[e-mail address]`, and so is anything that looks like one, such as `user@host.example.com` in a command.
   A name that someone typed into a page stays.
 - **Secrets:** a page in which `gitleaks` finds something is left out, and you see its title, or only its number when the title may hold the secret.

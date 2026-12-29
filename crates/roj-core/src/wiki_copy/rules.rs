@@ -116,6 +116,8 @@ enum Shape {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
     Refused,
+    /// A 403 that takes the sign-in, as for one page this person may not view.
+    NotShown,
     SignInPage,
     NotThere,
     /// Half of a list, which says how long it was on Data Center.
@@ -133,6 +135,8 @@ struct Page {
     /// Whether the list of pages names it. A Cloud folder is not in it, and neither is a page
     /// that Data Center's list left out.
     listed: bool,
+    /// Whether this person may view it when it is asked for by itself.
+    shown: bool,
 }
 
 struct Wiki {
@@ -283,12 +287,18 @@ impl Ask for Wiki {
     fn get(&self, path: &str, fields: &[(&str, &str)]) -> std::result::Result<Value, Failure> {
         let n = self.asked.get();
         self.asked.set(n + 1);
-        let answer = self.answer(path, fields).ok_or(Failure::Missing);
+        let not_shown = || Failure::NotShown(Error::new(Kind::Network, "not for you"));
+        let asked_alone = |p: &&Page| path.rsplit('/').next() == Some(p.id.as_str());
+        let answer = match self.pages.iter().find(asked_alone) {
+            Some(page) if !page.shown => Err(not_shown()),
+            _ => self.answer(path, fields).ok_or(Failure::Missing),
+        };
         let Some((_, fault)) = self.fault.filter(|(at, _)| *at == n) else {
             return answer;
         };
         match fault {
             Fault::Refused => Err(Failure::Other(Error::new(Kind::Network, "no sign-in"))),
+            Fault::NotShown => Err(not_shown()),
             Fault::SignInPage => Err(Failure::NotConfluence),
             Fault::NotThere => Err(Failure::Missing),
             Fault::Half | Fault::HalfAndNoMore => {
@@ -365,7 +375,8 @@ fn held_at(folder: &Path) -> Held {
 }
 
 /// Every tree of three pages, each open, restricted or unknown, on both kinds of Confluence,
-/// with the first one in the list of pages or, as a folder is, only named above another.
+/// with the first one in the list of pages or, as a folder is, only named above another, and then
+/// also one this person may not view (issue 217).
 #[test]
 fn a_copy_holds_exactly_the_pages_nothing_restricts_and_their_lines() {
     let tmp = tempfile::tempdir().unwrap();
@@ -373,8 +384,8 @@ fn a_copy_holds_exactly_the_pages_nothing_restricts_and_their_lines() {
     for shape in [Shape::DataCenter, Shape::Cloud] {
         for second in [None, Some("1")] {
             for third in [None, Some("1"), Some("2")] {
-                for case in 0..54 {
-                    let (case, listed) = (case % 27, case < 27);
+                for case in 0..81 {
+                    let (case, listed, shown) = (case % 27, case < 27, case < 54);
                     let reading = [case % 3, case / 3 % 3, case / 9].map(|r| READINGS[r]);
                     let parents = [None, second, third];
                     let pages: Vec<Page> = (0..3)
@@ -383,13 +394,18 @@ fn a_copy_holds_exactly_the_pages_nothing_restricts_and_their_lines() {
                             parent: parents[i].map(str::to_string),
                             reading: reading[i],
                             listed: listed || i > 0,
+                            shown: shown || i > 0,
                         })
                         .collect();
                     let places = pages
                         .iter()
                         .map(|p| {
                             let place = Place {
-                                reading: p.reading,
+                                reading: if p.shown {
+                                    p.reading
+                                } else {
+                                    Reading::Restricted
+                                },
                                 above: Some(p.parent.iter().cloned().collect()),
                             };
                             (p.id.clone(), place)
@@ -415,10 +431,10 @@ fn a_copy_holds_exactly_the_pages_nothing_restricts_and_their_lines() {
             }
         }
     }
-    assert_eq!(n, 648);
+    assert_eq!(n, 972);
 }
 
-/// Each request of an update goes wrong in turn, in each of five ways: in the first copy, when no
+/// Each request of an update goes wrong in turn, in each of six ways: in the first copy, when no
 /// page changed since and when every page did. The wiki still has all five pages, so an update
 /// that ends well has them too, and any other leaves nothing to publish. What no update can
 /// notice is left out here: the first copy of a list that is cut short and does not say so, which
@@ -434,10 +450,12 @@ fn a_request_that_goes_wrong_never_makes_a_copy_with_fewer_pages() {
             parent: parent.map(str::to_string),
             reading: Reading::Open,
             listed: true,
+            shown: true,
         })
         .collect();
     let faults = [
         Fault::Refused,
+        Fault::NotShown,
         Fault::SignInPage,
         Fault::NotThere,
         Fault::Half,
