@@ -1,5 +1,8 @@
 ---------------------------- MODULE RegistryRace ----------------------------
 (***************************************************************************)
+(* R5: commands that run at the same time, or are killed part-way, never   *)
+(* lose a registered skill or what another command saved.                  *)
+(*                                                                         *)
 (* Roj's registry on one computer: the manifest (roj.toml), the lock       *)
 (* (roj.lock) and the store (working copy + meta) of one scope, written by *)
 (* `roj add`, `roj update`, `roj update --undo`, `roj remove` and          *)
@@ -40,7 +43,7 @@
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Scenario,  \* which commands run at once (see Scenarios below)
+CONSTANTS Scenarios, \* which commands run at once: one of these is picked at the start (see below)
           Crash,     \* may a process be killed between steps?
           Fixed      \* FALSE = code before ADR 0037, TRUE = built design
 
@@ -72,28 +75,29 @@ Person(s) == [cmd |-> "person", s |-> s]
 (*  RefreshUnfollow : a refresh and `roj add a --no-follow`.               *)
 (*  RefreshEdit : a refresh while a person edits a's working copy.         *)
 (*  RefreshNotFollowed : a refresh with a registered but not followed.     *)
+VARIABLE scenario
 Prog ==
-  CASE Scenario = "AddAdd"    -> ("p1" :> Add("a") @@ "p2" :> Add("b"))
-    [] Scenario = "UpdateAdd" -> ("p1" :> Upd("a") @@ "p2" :> Add("b"))
-    [] Scenario = "UndoAdd"   -> ("p1" :> Undo     @@ "p2" :> Add("b"))
-    [] Scenario = "RemoveAdd" -> ("p1" :> Rem("a") @@ "p2" :> Add("b"))
-    [] Scenario = "Add"       -> ("p1" :> Add("a"))
-    [] Scenario = "Update"    -> ("p1" :> Upd("a"))
-    [] Scenario = "Remove"    -> ("p1" :> Rem("a"))
-    [] Scenario = "Refresh"         -> ("p1" :> Ref("a"))
-    [] Scenario = "RefreshAdd"      -> ("p1" :> Ref("a") @@ "p2" :> Add("b"))
-    [] Scenario = "RefreshRemove"   -> ("p1" :> Ref("a") @@ "p2" :> Rem("a"))
-    [] Scenario = "RefreshUpdate"   -> ("p1" :> Ref("a") @@ "p2" :> Upd("a"))
-    [] Scenario = "RefreshUndo"     -> ("p1" :> Ref("a") @@ "p2" :> Undo)
-    [] Scenario = "RefreshRefresh"  -> ("p1" :> Ref("a") @@ "p2" :> Ref("a"))
-    [] Scenario = "RefreshUnfollow" -> ("p1" :> Ref("a") @@ "p2" :> Unfollow("a"))
-    [] Scenario = "RefreshEdit"     -> ("p1" :> Ref("a") @@ "p2" :> Person("a"))
-    [] Scenario = "RefreshNotFollowed" -> ("p1" :> Ref("a"))
+  CASE scenario = "AddAdd"    -> ("p1" :> Add("a") @@ "p2" :> Add("b"))
+    [] scenario = "UpdateAdd" -> ("p1" :> Upd("a") @@ "p2" :> Add("b"))
+    [] scenario = "UndoAdd"   -> ("p1" :> Undo     @@ "p2" :> Add("b"))
+    [] scenario = "RemoveAdd" -> ("p1" :> Rem("a") @@ "p2" :> Add("b"))
+    [] scenario = "Add"       -> ("p1" :> Add("a"))
+    [] scenario = "Update"    -> ("p1" :> Upd("a"))
+    [] scenario = "Remove"    -> ("p1" :> Rem("a"))
+    [] scenario = "Refresh"         -> ("p1" :> Ref("a"))
+    [] scenario = "RefreshAdd"      -> ("p1" :> Ref("a") @@ "p2" :> Add("b"))
+    [] scenario = "RefreshRemove"   -> ("p1" :> Ref("a") @@ "p2" :> Rem("a"))
+    [] scenario = "RefreshUpdate"   -> ("p1" :> Ref("a") @@ "p2" :> Upd("a"))
+    [] scenario = "RefreshUndo"     -> ("p1" :> Ref("a") @@ "p2" :> Undo)
+    [] scenario = "RefreshRefresh"  -> ("p1" :> Ref("a") @@ "p2" :> Ref("a"))
+    [] scenario = "RefreshUnfollow" -> ("p1" :> Ref("a") @@ "p2" :> Unfollow("a"))
+    [] scenario = "RefreshEdit"     -> ("p1" :> Ref("a") @@ "p2" :> Person("a"))
+    [] scenario = "RefreshNotFollowed" -> ("p1" :> Ref("a"))
 Procs == DOMAIN Prog
-InitFollow == IF Scenario = "RefreshNotFollowed" THEN {} ELSE {"a"}
-InitReg == IF Scenario \in {"AddAdd", "Add"} THEN {} ELSE {"a"}
-InitCommit == IF Scenario \in {"UndoAdd", "RefreshUndo"} THEN "c2" ELSE "c1"
-InitUrec == IF Scenario \in {"UndoAdd", "RefreshUndo"} THEN [s |-> "a", before |-> "c1", after |-> "c2"] ELSE NoRec
+InitFollow == IF scenario = "RefreshNotFollowed" THEN {} ELSE {"a"}
+InitReg == IF scenario \in {"AddAdd", "Add"} THEN {} ELSE {"a"}
+InitCommit == IF scenario \in {"UndoAdd", "RefreshUndo"} THEN "c2" ELSE "c1"
+InitUrec == IF scenario \in {"UndoAdd", "RefreshUndo"} THEN [s |-> "a", before |-> "c1", after |-> "c2"] ELSE NoRec
 
 
 VARIABLES manifest,  \* SUBSET Skills: sources with a [[source]] table in roj.toml
@@ -114,12 +118,13 @@ VARIABLES manifest,  \* SUBSET Skills: sources with a [[source]] table in roj.to
           wrote      \* sources a refresh wrote while they were not followed
 
 extra == <<follow, planW, last, late, kept, wrote>>
-vars == <<manifest, lock, work, urec, pc, res, lm, ll, saved, holder, intent, extra>>
+vars == <<scenario, manifest, lock, work, urec, pc, res, lm, ll, saved, holder, intent, extra>>
 
 Snapshot == [on |-> TRUE, m |-> manifest, l |-> lock, w |-> work, u |-> urec]
 NoIntent == [on |-> FALSE, m |-> {}, l |-> [s \in Skills |-> None], w |-> [s \in Skills |-> None], u |-> NoRec]
 
 Init ==
+  /\ scenario \in Scenarios
   /\ manifest = InitReg
   /\ lock = [s \in Skills |-> IF s \in InitReg THEN InitCommit ELSE None]
   /\ work = [s \in Skills |-> IF s \in InitReg THEN InitCommit ELSE None]
@@ -437,19 +442,20 @@ NoEdit(p) ==
   /\ Finish(p, "ok")
   /\ UNCHANGED <<manifest, lock, work, urec, lm, ll, saved, extra>>
 
-(* Fixed only: the next Roj command (any command; also `roj doctor`)      *)
+(* Fixed only: the next Roj command (any command, at any moment)          *)
 (* takes the lock and rolls back an intent a killed process left.          *)
 Recover ==
   /\ Fixed /\ holder = None /\ intent.on
-  /\ \A p \in Procs : pc[p] = "done"
   /\ manifest' = intent.m /\ lock' = intent.l /\ work' = intent.w /\ urec' = intent.u
   /\ intent' = NoIntent
   /\ UNCHANGED <<pc, res, lm, ll, saved, holder, extra>>
 
 Done == \A p \in Procs : pc[p] = "done"
 
-Next == (\E p \in Procs : Step(p) \/ Kill(p) \/ NoEdit(p)) \/ Recover
-        \/ (Done /\ (~Fixed \/ intent = NoIntent) /\ UNCHANGED vars)
+Next == /\ UNCHANGED scenario
+        /\ \/ \E p \in Procs : Step(p) \/ Kill(p) \/ NoEdit(p)
+           \/ Recover
+           \/ (Done /\ (~Fixed \/ intent = NoIntent) /\ UNCHANGED vars)
 
 Spec == Init /\ [][Next]_vars
 
@@ -508,6 +514,32 @@ OnlyFollowed == wrote = {}
 EditKept ==
   (Done /\ intent = NoIntent /\ last # None) =>
     (work["a"] = last \/ (late /\ kept = last))
+
+(* A skill registered at the start is still registered when everything      *)
+(* ends, unless a remove of it succeeded.                                  *)
+KeepsRegistered ==
+  \A s \in InitReg :
+    \/ \E p \in Procs : Prog[p].cmd = "remove" /\ Prog[p].s = s /\ res[p] = "ok"
+    \/ s \in manifest /\ lock[s] # None
+
+(* What a command that reported success saved still stands, unless another *)
+(* command of the same skill succeeded too.                                *)
+SavedStands ==
+  \A p \in Procs :
+    LET s == Prog[p].s IN
+    (res[p] = "ok" /\ ~\E q \in Procs \ {p} : Prog[q].cmd # "person" /\ Prog[q].s = s /\ res[q] = "ok") =>
+      CASE Prog[p].cmd = "add"      -> s \in manifest /\ lock[s] = "c1"
+        [] Prog[p].cmd \in {"update", "refresh"} -> lock[s] = "c2"
+        [] Prog[p].cmd = "undo"     -> lock[s] = "c1"
+        [] Prog[p].cmd = "remove"   -> s \notin manifest /\ lock[s] = None /\ work[s] = None
+        [] Prog[p].cmd = "unfollow" -> s \notin follow
+        [] Prog[p].cmd = "person"   -> TRUE
+
+(* The rule, judged once every command has ended and any command killed    *)
+(* part-way was rolled back.                                               *)
+R5 ==
+  (Done /\ intent = NoIntent) =>
+    NoBrokenSkill /\ KeepsRegistered /\ SavedStands
 
 \* Reachability probes (run as *.probe-*.cfg): each must be VIOLATED in the fixed model,
 \* which shows it still reaches both commands succeeding and a kill mid-command.

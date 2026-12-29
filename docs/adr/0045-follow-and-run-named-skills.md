@@ -59,4 +59,4 @@ A refresh that brings a change replaces the record of an earlier `roj update` in
 The source stays followed, so the next refresh brings the same change again unless following is ended with `roj add <source> --no-follow`.
 An edit saved in the moment between the refresh's last look and its write goes into that record and not into the working copy.
 
-`docs/models/RegistryRace.tla` checks the refresh against another command and a person's edits, and `crates/roj/tests/cli/follow.rs` holds the real program at the same points.
+`proofs/tla/RegistryRace.tla` checks the refresh against another command and a person's edits, and `crates/roj/tests/cli/follow.rs` holds the real program at the same points.

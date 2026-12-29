@@ -50,7 +50,7 @@ pub(super) fn parse(ctx: &Ctx, path: &Path, wanted: &mut Vec<String>) -> Result<
         ));
     }
     let from = atomic_file::canonicalize(&joined)?;
-    if !from.join("SKILL.md").is_file() {
+    if !skill::holds_skill(&from) {
         return Err(Error::new(
             Kind::Usage,
             format!(

@@ -7,7 +7,7 @@ The fixes for `RojSync`, `RegistryRace` ([ADR 0037](../adr/0037-registry-lock-an
 The eighth, `FirstMate`, came later and asks whether `/roj` and the separate `/firstmate` command can both send one request to Infinitary's first mate.
 The ninth, `RojLookup`, follows one run that searches the person's wiki first ([ADR 0046](../adr/0046-a-known-fix-first.md)), from the plan to the end of the run.
 
-`RojLedger.tla` lives in `proofs/tla/`, because it also checks rule R1 on every pull request ([ARCHITECTURE.md, chapter 16](../ARCHITECTURE.md#16-rules-to-prove)); its configs for the script below stay here.
+`RojLedger.tla` and `RegistryRace.tla` live in `proofs/tla/`, because they also check rules R1 and R5 on every pull request ([ARCHITECTURE.md, chapter 16](../ARCHITECTURE.md#16-rules-to-prove)); their configs for the script below stay here.
 Each other model moves there in the piece that checks its rule.
 
 ## Rerun them

@@ -369,6 +369,28 @@ fn a_plugin_repository_registers_only_the_skills_its_manifest_names() {
     assert_eq!(out["skills"], serde_json::json!(["plug/shipped"]));
 }
 
+/// Source: the bug "a document named skill.md registers its folder as a skill": the macOS and
+/// Windows file systems answer yes for `SKILL.md` there, so this can only fail on those two.
+/// The folders are those of rojcarranza/dod, where it was found.
+#[test]
+fn a_folder_of_documents_with_a_skill_md_is_no_skill() {
+    let h = Home::new();
+    let c = collection(h.dir.path(), "dod", &[("dod", "Take a change to done.")]);
+    write(&c, "trials/attack.md", "# Attack\n");
+    write(&c, "trials/skill.md", "# Trying the skill\n");
+    git(&c, &["add", "-A"]);
+    git(&c, &["commit", "-qm", "trials"]);
+    let out = json(
+        &h.roj()
+            .args(["add", &path_arg(&c), "--yes"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    );
+    assert_eq!(out["skills"], serde_json::json!(["dod/dod"]));
+}
+
 /// Source: owner's ask "on Windows, roj prints paths with forward slashes".
 #[test]
 fn printed_paths_never_hold_a_backslash() {

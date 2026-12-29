@@ -334,7 +334,7 @@ Every command reads this table; a test fails if any state lacks a way out.
 | `edited-behind` | shows `edited-behind` | reads edited copy, warns | merges using the recorded version as base | keeps edited copy for undo | `roj update <skill>` |
 | `drifted` | shows `drifted` | reads the locked version, warns | relocks to the manifest's ref | removes; keeps an edited copy for undo | `roj update <skill>` |
 | `conflicted` | shows `conflicted` | reads the copy as it was before the merge | refused until resolved | keeps copy for undo | `roj update <skill> --resolve mine` or `--resolve theirs` |
-| `missing` | shows `missing` | refused, names the fix | installs the upstream version, as the locked version moved forward would be | removes the lines | `roj doctor --fix` refetches |
+| `missing` | shows `missing` | refused, names the fix | installs the upstream version, as the locked version moved forward would be | removes the lines | `roj doctor --fix` refetches, or `roj update <skill>` when `roj.lock` does not name it |
 | `unmanaged` | shows `unmanaged` | refused | skipped and named with its way out | refused, names the fix | `roj add --adopt <path>` or `roj doctor --fix` removes it after a backup |
 
 Because the version a copy was written from is recorded, an old, unedited copy is `behind` and moves forward, and the next upstream change is merged against the right base instead of showing the old upstream text as the user's edit.

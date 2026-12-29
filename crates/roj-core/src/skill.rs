@@ -384,9 +384,17 @@ fn plugin_roots(root: &Path) -> Option<Vec<String>> {
     Some(roots)
 }
 
+/// Whether `dir` is a skill's folder: it holds a file named exactly `SKILL.md`. The name is
+/// compared in the folder's listing, because macOS and Windows find `skill.md` under that name.
+pub(crate) fn holds_skill(dir: &Path) -> bool {
+    dir.join("SKILL.md").is_file()
+        && atomic_file::read_dir(dir)
+            .is_ok_and(|entries| entries.flatten().any(|e| e.file_name() == "SKILL.md"))
+}
+
 fn walk(root: &Path, dir: &Path, found: &mut Vec<Found>) -> Result<()> {
     let depth = dir.strip_prefix(root).map_or(0, |p| p.components().count());
-    if dir.join("SKILL.md").is_file() && dir != root {
+    if dir != root && holds_skill(dir) {
         let rel = dir.strip_prefix(root).unwrap_or(dir);
         found.push(Found {
             name: dir

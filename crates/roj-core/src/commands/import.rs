@@ -444,7 +444,7 @@ fn find_old(out: &mut ImportResult) {
     };
     for dir in [".claude/skills", ".copilot/skills", ".agents/skills"] {
         let folder = home.join(dir).join("cali");
-        if folder.join("SKILL.md").is_file() {
+        if crate::skill::holds_skill(&folder) {
             out.old_skill.push(display(&folder));
         }
     }

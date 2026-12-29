@@ -75,11 +75,16 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
             let handled = args.fix && git.is_some() && fix_one(ctx, &scope, &info, &mut fixed)?;
             if !handled {
                 fixable = true;
+                // Without a line in roj.lock there is no locked version for --fix to refetch.
+                let way_out = if info.state == State::Missing && info.commit.is_none() {
+                    "roj update <skill>"
+                } else {
+                    info.state.way_out()
+                };
                 warnings.push(format!(
-                    "{} is {}; way out: {}",
+                    "{} is {}; way out: {way_out}",
                     info.name,
                     info.state.name(),
-                    info.state.way_out()
                 ));
             }
         }
