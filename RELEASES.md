@@ -13,6 +13,7 @@
 - `roj add`, `roj import` and adopting a folder take only a file named exactly `SKILL.md` for a skill, so on macOS and Windows a folder of documents with a `skill.md` is no longer listed.
 - `roj done` records a run whose plan loaded no skill, and `roj stats` counts how runs ended.
 - `roj wiki add` given again for a copied Confluence space shows the pages of the copy.
+- `roj wiki update` sends a request again when the wiki does not answer it, so one lost answer no longer ends the update.
 - `roj wiki update` copies a Confluence Data Center space that has pages you may not view, and leaves those out.
 
 ## Update
