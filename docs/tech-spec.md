@@ -32,7 +32,12 @@ crates/roj-core/           the library: every rule, every typed result
 crates/roj-wiki/           a library of its own: cuts, indexes and ranks a folder of Markdown pages (ADR-0047)
 voice/roj-voice/           a separate workspace for the voice listener; links no roj crate
 crates/roj-core/embedded/  the files the program carries and `roj setup` writes, inside the crate so its package holds them:
-  skills/roj/SKILL.md      the orchestrator skill, under 150 lines
+  skills/roj/SKILL.md      the orchestrator skill, under 150 lines and 9,000 bytes
+  skills/roj/advice.md     Kun's take and the person's own notes, read only for that
+  skills/roj/handoff.md    how the skill hands work to Infinitary, read only for that
+  skills/roj/idea.md       the brainstorm, read only for that
+  skills/roj/page.md       how a plan is reviewed on a page, read only for that
+  skills/roj/tools.md      how the skill runs a registered tool, read only for that
   skills/roj/known-fix.md  how the skill searches a wiki first, read only for that
   skills/roj/wiki.md       how the skill uses the person's own pages, read only for that
   skills/roj/wiki-lines.md how the skill writes a wiki's search lines, read only for that
@@ -356,7 +361,6 @@ job = "debug"
 
 [[steps]]
 job = "tdd"
-crew = true            # may run in a subagent
 
 [[steps]]
 job = "verify"
@@ -1609,7 +1613,7 @@ Its first install is use, at the move from the old tool.
 2. `cargo nextest run` (unit and end-to-end), and `cargo test --doc -p roj-wiki` for the example in the library's README
 3. `cargo deny check` (licences, advisories, bans; a ban on speech libraries in the `roj` binary)
 4. One job builds with the oldest supported Rust (`rust-version`)
-5. A size check that the skill is under 150 lines
+5. A size check that the skill is under 150 lines and 9,000 bytes
 6. The install command in Git Bash on the Windows runner, and in the Linux runner for the file WSL uses
 7. A check that every test file names its intent
 8. `shellcheck` on the shell scripts and the push hook, on Linux

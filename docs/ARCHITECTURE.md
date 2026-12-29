@@ -34,7 +34,7 @@ Roj is two things that ship together.
 
 - **The skill, `/roj`.**
   One short Markdown skill that every host on the computer lists.
-  It restates a need, classifies it, asks the engine for a shortlist, writes a plan, waits for a yes when one is needed, hands steps to the host's subagents, runs the project's checks and reports with evidence.
+  It restates a need, classifies it, asks the engine for a shortlist, writes a plan, waits for a yes when one is needed, hands large steps to the host's subagents, runs the project's checks and reports with evidence.
   All judgment is the host agent's.
 - **The engine, `roj`.**
   One Rust program with no runtime to install.
@@ -79,7 +79,7 @@ Work that needs separate sessions, worktrees and pull requests stays Infinitary'
 6. Reports, and records the outcome with `roj done`.
 
 It passes the user's words to each subagent unchanged.
-Its text stays under 150 lines.
+Its text stays under 150 lines and 9,000 bytes; what few runs need sits in files beside it, read only when their line applies ([ADR-0053](adr/0053-the-path-fits-the-size-of-the-job.md)).
 
 ### What the engine does
 
@@ -258,9 +258,9 @@ See ADR-0016.
 
 | Mode | When | Shape |
 |---|---|---|
-| **Direct** | One skill, touches only the project | One-line plan, the agent follows the skill in the chat. No ledger. |
-| **Playbook** | A chain of jobs | A plan, a ledger on disk, steps run in the chat in order. |
-| **Crew** | A chain whose steps benefit from fresh context | The playbook, with a subagent per step that reads its step from the ledger first. |
+| **Direct** | A small job in the project: at most two source files and their tests | One-line plan, the agent follows one skill in the chat and runs the project's checks. No ledger. |
+| **Playbook** | A job that needs a design, touches several parts or has an unclear cause | A plan, a ledger on disk, steps run in the chat in order. |
+| **Crew** | A chain with a step that reads or changes many files | The playbook, with a subagent for each such step that reads it from the ledger first. |
 
 Crew mode uses the Agent tool in Claude Code and the task tool in Copilot.
 Where a host has no subagents, the same playbook runs in the chat.
@@ -286,7 +286,7 @@ See ADR-0009.
 |---|---|
 | One skill, touches only the project | A one-line plan, then the work starts |
 | A chain, or a crew run | The plan is shown and Roj waits for a yes |
-| A step that signs in, sends, pays or deletes | Roj always waits, whatever the setting |
+| A step that signs in, sends, pays or deletes | Roj always waits, whatever the setting; a push, an upload or a message is one, also when the user's own words asked for it |
 | A search of the person's wiki for a known fix | Roj always waits, because words of the problem leave the machine |
 | A handoff to Infinitary | Roj always waits |
 
@@ -950,7 +950,7 @@ A change to that code waits for the rule's proof, until a piece in the [build pl
 | R4 | Roj runs a collection's script only at a version you allowed. | TLA+ | `crates/roj-core/src/allow.rs`, `crates/roj-core/src/tool.rs`, `crates/roj-core/src/commands/run.rs`, `crates/roj-core/src/commands/tool.rs`, `crates/roj-core/src/commands/update.rs`, `crates/roj-core/src/commands/update/` |
 | R5 | Commands that run at the same time, or are killed part-way, never lose a registered skill or what another command saved. | TLA+ | `crates/roj-core/src/registry.rs`, `crates/roj-core/src/registry_lock.rs`, `crates/roj-core/src/lock.rs`, `crates/roj-core/src/manifest.rs`, `crates/roj-core/src/store.rs`, `crates/roj-core/src/follow.rs`, `crates/roj-core/src/commands/add.rs`, `crates/roj-core/src/commands/add/`, `crates/roj-core/src/commands/update.rs`, `crates/roj-core/src/commands/update/`, `crates/roj-core/src/commands/remove.rs`, `crates/roj-core/src/commands/tool.rs`, `crates/roj-core/src/commands/setup.rs`, `crates/roj-core/src/commands/doctor.rs`, `crates/roj-core/src/atomic_file.rs`, `crates/roj-core/src/atomic_file/`, `crates/roj-core/src/commands/wiki.rs` |
 | R6 | An update keeps your edits: it merges them with the new version, or on a conflict writes nothing for that skill. | Lean | `crates/roj-core/src/merge.rs`, `crates/roj-core/src/state.rs`, `crates/roj-core/src/store.rs`, `crates/roj-core/src/commands/update.rs`, `crates/roj-core/src/commands/update/` |
-| R7 | Nothing is handed to Infinitary without your yes. | TLA+ | `crates/roj-core/src/infinitary.rs`, `crates/roj-core/src/commands/handoff.rs`, `crates/roj-core/embedded/skills/roj/SKILL.md`, `crates/roj-core/embedded/call-roj.md`, `plugins/`, `voice/roj-voice/src/claude.rs`, `voice/roj-voice/src/run.rs`, `crates/roj-core/src/ledger.rs`, `crates/roj-core/src/commands/ledger.rs` |
+| R7 | Nothing is handed to Infinitary without your yes. | TLA+ | `crates/roj-core/src/infinitary.rs`, `crates/roj-core/src/commands/handoff.rs`, `crates/roj-core/embedded/skills/roj/SKILL.md`, `crates/roj-core/embedded/skills/roj/handoff.md`, `crates/roj-core/embedded/call-roj.md`, `plugins/`, `voice/roj-voice/src/claude.rs`, `voice/roj-voice/src/run.rs`, `crates/roj-core/src/ledger.rs`, `crates/roj-core/src/commands/ledger.rs` |
 | R8 | Roj overwrites no file it did not write, and setting up loses nothing you wrote in your own files. | TLA+ | `crates/roj-core/src/atomic_file.rs`, `crates/roj-core/src/atomic_file/`, `crates/roj-core/src/mcp_config.rs`, `crates/roj-core/src/host.rs`, `crates/roj-core/src/notes.rs`, `crates/roj-core/src/commands/setup.rs`, `crates/roj-core/src/commands/init.rs`, `crates/roj-core/src/sync.rs` |
 | R9 | Syncing keeps every run exactly once, and a forgotten run does not come back. | TLA+ | `crates/roj-core/src/sync.rs`, `crates/roj-core/src/journal.rs`, `crates/roj-core/src/forgotten.rs`, `crates/roj-core/src/notes.rs`, `crates/roj-core/src/commands/forget.rs`, `crates/roj-core/src/commands/sync.rs` |
 | R10 | The voice listener never takes a spoken yes for a step that acts outside the computer. | TLA+ | `voice/roj-voice/src/answer.rs`, `voice/roj-voice/src/claude.rs`, `voice/roj-voice/src/run.rs`, `voice/roj-voice/src/turns.rs` |

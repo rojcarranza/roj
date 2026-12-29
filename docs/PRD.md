@@ -46,8 +46,9 @@ Piece 7.
 Sources: G1, G3, T5, N7.
 
 ### ORC-2 The crew is the host's own subagents
-For a chain, the skill gives each step to a fresh subagent where the host has them (the Agent tool in Claude Code, the task tool in Copilot), passes the user's words unchanged, and runs the same playbook in the chat where the host has none.
-Acceptance: a recorded three-step run shows one subagent per step in a host with subagents and the same steps in one chat in a host without.
+In a chain, the skill gives a step that reads or changes many files to a fresh subagent where the host has them (the Agent tool in Claude Code, the task tool in Copilot) and passes the user's words unchanged.
+A small step runs in the chat, because a subagent starts by paying for a context of its own, and so does every step where the host has no subagents.
+Acceptance: a recorded crew run shows one subagent for each step marked for one in a host with subagents, and the same steps in one chat in a host without.
 Piece 7.
 Sources: G1.
 
@@ -64,8 +65,9 @@ Piece 6.
 Sources: G3.
 
 ### ORC-5 The skill stays short
-The skill's text is under 150 lines, so the always-on cost in every chat is one name and one description.
-Acceptance: the gate fails if `crates/roj-core/embedded/skills/roj/SKILL.md` is longer than 150 lines.
+The always-on cost in every chat is one name and one description.
+A chat that uses the skill sends its text again with every request, so the text is under 150 lines and under 9,000 bytes, and parts that few runs need sit in files beside it, read only when their line applies.
+Acceptance: the gate fails if `crates/roj-core/embedded/skills/roj/SKILL.md` has 150 lines or 9,000 bytes or more.
 Piece 7.
 Sources: G1, T2.
 
@@ -154,7 +156,7 @@ Sources: G4, G5.
 
 ### REG-11 Load by path
 A chosen skill is read from Roj's store, and `roj load` prints its text, so no request goes only to opening the file.
-Nothing is added to a host's skill folders except the `roj` skill, and no editor restart is needed.
+Nothing is added to a host's skill folders except Roj's own files, the `roj` skill and in Claude Code the `/roj-wiki` command (RTE-9), and no editor restart is needed.
 Acceptance: after `roj add`, host skill folders are unchanged; `roj load` prints the files' paths and then what `SKILL.md` says below its header, up to 24,000 characters; for a longer skill it prints the path and says that the text is left out.
 Piece 3.
 Sources: G1, G2.
@@ -343,6 +345,7 @@ Sources: N24, T5.
 
 ### TUL-5 Acting outside the machine always asks
 A tool marked as acting outside the machine, and any step that signs in, sends, pays or deletes, waits for a yes.
+A push, an upload or a message is such a step, also when the user's own words asked for it and in a run of one skill: the words that ask for the work are not the yes.
 Roj stores no password and types none.
 Acceptance: the sign-in example in the flows document stops at the sign-in step.
 Pieces 7 and 9.

@@ -12,7 +12,12 @@ use std::path::{Path, PathBuf};
 /// The skill, with a line saying where Roj's own program is.
 const SKILL: &str = include_str!("../embedded/skills/roj/SKILL.md");
 /// Read only for a plan that starts with a search, so the skill itself stays short.
+const ADVICE: &str = include_str!("../embedded/skills/roj/advice.md");
+const HANDOFF: &str = include_str!("../embedded/skills/roj/handoff.md");
+const IDEA: &str = include_str!("../embedded/skills/roj/idea.md");
 const KNOWN_FIX: &str = include_str!("../embedded/skills/roj/known-fix.md");
+const PAGE: &str = include_str!("../embedded/skills/roj/page.md");
+const TOOLS: &str = include_str!("../embedded/skills/roj/tools.md");
 const WIKI: &str = include_str!("../embedded/skills/roj/wiki.md");
 const WIKI_LINES: &str = include_str!("../embedded/skills/roj/wiki-lines.md");
 const WIKI_COMMAND: &str = include_str!("../embedded/skills/roj-wiki/SKILL.md");
@@ -334,7 +339,12 @@ fn wiki_text(kind: WikiFile, roj: &Path) -> String {
 /// says so.
 pub(crate) fn files_beside(skill_file: &Path) -> Vec<(PathBuf, String)> {
     [
+        ("advice.md", ADVICE),
+        ("handoff.md", HANDOFF),
+        ("idea.md", IDEA),
         ("known-fix.md", KNOWN_FIX),
+        ("page.md", PAGE),
+        ("tools.md", TOOLS),
         ("wiki.md", WIKI),
         ("wiki-lines.md", WIKI_LINES),
     ]

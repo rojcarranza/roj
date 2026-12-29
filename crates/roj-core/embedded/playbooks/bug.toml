@@ -6,7 +6,6 @@ job = "debug"
 
 [[steps]]
 job = "tdd"
-crew = true
 
 [[steps]]
 job = "verify"

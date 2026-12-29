@@ -3,7 +3,8 @@
 //! playbook and crew modes, and an idea through questions, approaches, a saved design and a
 //! plan changed by page notes (brief: "recorded sessions ... show route, plan, load, run,
 //! check and record in all three modes"; "an idea session shows ... a saved design and a plan
-//! changed by page notes"; "stays under 150 lines").
+//! changed by page notes"; "stays under 150 lines"; and the plan to shorten it, "the main text
+//! stays under 9,000 bytes").
 //! Layer: end to end with a scripted stand-in for the host model: it runs exactly the commands
 //! the skill names, so the program's side of every step is real and the model's is not.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -21,11 +22,14 @@ fn skill_text() -> String {
     embedded("skills/roj/SKILL.md")
 }
 
-/// Source: the brief, "stays under 150 lines".
+/// Source: PRD ORC-5, "under 150 lines and under 9,000 bytes": an agent sends the whole text again
+/// with every request of the chat.
 #[test]
-fn the_skill_stays_under_150_lines() {
-    let lines = skill_text().lines().count();
+fn the_skill_stays_under_150_lines_and_9000_bytes() {
+    let text = skill_text();
+    let lines = text.lines().count();
     assert!(lines < 150, "{lines} lines");
+    assert!(text.len() < 9_000, "{} bytes", text.len());
 }
 
 /// Every `roj ...` the skill writes inside backticks or a code block, as words.
@@ -48,11 +52,20 @@ fn commands_in(skill: &str) -> Vec<Vec<String>> {
                 if !before_ok {
                     continue;
                 }
-                let words: Vec<String> = span[at..]
+                let mut words: Vec<String> = span[at..]
                     .split_whitespace()
-                    .take_while(|w| *w != "|" && !w.starts_with('<') || w.starts_with("--"))
-                    .map(|w| w.trim_matches(['"', '.', ',', ';']).to_string())
+                    .take_while(|w| !matches!(*w, "|" | "&&"))
+                    .map(|w| w.trim_matches(['"', '.', ',', ';', '[', ']']).to_string())
                     .collect();
+                if words.get(1).is_some_and(|w| w == "run") {
+                    // Every flag of `roj run` takes a value; what follows the tool's name is the
+                    // tool's own.
+                    let mut tool = 2;
+                    while words.get(tool).is_some_and(|w| w.starts_with("--")) {
+                        tool += 2;
+                    }
+                    words.truncate(tool + 1);
+                }
                 if words.len() > 1 {
                     out.push(words);
                 }
@@ -64,23 +77,33 @@ fn commands_in(skill: &str) -> Vec<Vec<String>> {
 
 /// Source: the brief's "the skill ... runs direct, playbook and crew modes": a skill that names a
 /// command or flag the program lacks would fail every real run, so each is looked up in `--help`.
-/// The wiki helper's file (ADR-0051) names commands in the same way.
+/// The files beside the skill and the two agents' files name commands in the same way.
 #[test]
 fn every_command_and_flag_the_skill_names_exists_in_the_program() {
     let h = Home::new();
-    let mut found = commands_in(&skill_text());
-    let helper = commands_in(&embedded("agents/roj-wiki.md"));
-    assert!(
-        helper
-            .iter()
-            .any(|c| c[1..].starts_with(&["wiki".into(), "read".into()]))
-    );
-    found.extend(helper);
-    assert!(
-        found.len() > 15,
-        "the extraction found {} commands",
-        found.len()
-    );
+    let texts = ["skills/roj", "agents"].map(|folder| {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../roj-core/embedded")
+            .join(folder);
+        std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect::<String>()
+    });
+    let found = commands_in(&texts.concat());
+    // One command from the skill, from a file beside it and from an agent's file.
+    for known in [
+        ["ledger", "approve", "--rev"],
+        ["handoff", "begin", "--need"],
+        ["wiki", "read", "--whole"],
+    ] {
+        assert!(
+            found
+                .iter()
+                .any(|words| known.iter().all(|w| words.iter().any(|x| x == w))),
+            "the extraction missed {known:?}"
+        );
+    }
     for words in found {
         let mut help_args: Vec<&str> = vec![words[1].as_str()];
         if matches!(words[1].as_str(), "ledger" | "tool" | "handoff" | "wiki")

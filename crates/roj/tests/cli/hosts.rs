@@ -533,11 +533,12 @@ fn setup_writes_the_fewest_folders_for_the_hosts_it_finds() {
     );
 }
 
-/// Source: ADR-0046, "the search's instructions sit in a file read only for that step", and the
-/// same for the person's own wiki in ADR-0047 and its search lines in ADR-0048: the skill names each file beside it, so
+/// Source: ADR-0046, "the search's instructions sit in a file read only for that step", the same
+/// for the person's own wiki in ADR-0047 and its search lines in ADR-0048, and ADR-0053, "rarely
+/// used parts sit in files of their own": the skill names each file beside it, so
 /// a folder that has the one has the others, and a second setup brings back one that was lost.
 #[test]
-fn setup_puts_the_search_instructions_beside_each_skill() {
+fn setup_puts_every_file_the_skill_names_beside_each_skill() {
     let h = Home::new();
     for dir in [".claude", ".codex"] {
         std::fs::create_dir_all(h.dir.path().join(dir)).unwrap();
@@ -545,6 +546,26 @@ fn setup_puts_the_search_instructions_beside_each_skill() {
     setup(&h, &[]);
     let folders = [".agents/skills/roj", ".claude/skills/roj"];
     for (name, source) in [
+        (
+            "advice.md",
+            include_str!("../../../roj-core/embedded/skills/roj/advice.md"),
+        ),
+        (
+            "handoff.md",
+            include_str!("../../../roj-core/embedded/skills/roj/handoff.md"),
+        ),
+        (
+            "idea.md",
+            include_str!("../../../roj-core/embedded/skills/roj/idea.md"),
+        ),
+        (
+            "page.md",
+            include_str!("../../../roj-core/embedded/skills/roj/page.md"),
+        ),
+        (
+            "tools.md",
+            include_str!("../../../roj-core/embedded/skills/roj/tools.md"),
+        ),
         (
             "known-fix.md",
             include_str!("../../../roj-core/embedded/skills/roj/known-fix.md"),
@@ -782,7 +803,12 @@ fn every_file_setup_writes_as_it_is_stays_lf_on_every_checkout() {
         .unwrap();
     for rel in [
         "crates/roj-core/embedded/skills/roj/SKILL.md",
+        "crates/roj-core/embedded/skills/roj/advice.md",
+        "crates/roj-core/embedded/skills/roj/handoff.md",
+        "crates/roj-core/embedded/skills/roj/idea.md",
         "crates/roj-core/embedded/skills/roj/known-fix.md",
+        "crates/roj-core/embedded/skills/roj/page.md",
+        "crates/roj-core/embedded/skills/roj/tools.md",
         "crates/roj-core/embedded/skills/roj/wiki.md",
         "crates/roj-core/embedded/skills/roj/wiki-lines.md",
         "crates/roj-core/embedded/skills/roj-wiki/SKILL.md",

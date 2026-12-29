@@ -7,7 +7,7 @@ $ roj route "fix the failing login test"
 kind: bug  ask: chains
 playbook: bug (3 steps)
   1 debug  superpowers/systematic-debugging
-  2 tdd  superpowers/test-driven-development  crew
+  2 tdd  superpowers/test-driven-development
   3 verify  superpowers/verification-before-completion  gate: evidence
 next: roj load superpowers/systematic-debugging
 ```
