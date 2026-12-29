@@ -86,8 +86,9 @@ fn a_copied_page_whose_new_text_the_wiki_cannot_give_stays_as_it_was() {
     assert!(file(&s, PLUGIN).1.contains("Quokka words."));
 }
 
-/// A 500 for each request of an update in turn but the one that asks for the page without a text by
-/// itself, another failure for that one, and then a wiki that gives no page's text.
+/// A 500 for each kind of request but the ones for one page's text by itself, another failure for
+/// the page without a text, and then a wiki that gives no page's text. `rules.rs` has a 500 for
+/// every request.
 #[test]
 fn a_failure_that_is_not_about_one_page_ends_the_update_and_changes_neither_copy() {
     let s = setup();
@@ -101,7 +102,7 @@ fn a_failure_that_is_not_about_one_page_ends_the_update_and_changes_neither_copy
         assert!(s.doctor().contains("its last update failed: "), "{case}");
     };
     // Counted from 0: 1 is the space, 2 to 4 its list and 5 the search for the text. 6 asks for
-    // the page with its text, 7 without it, and 9 for the space again.
+    // the page with its text, 7 without it, 8 for another page's text and 9 for the space again.
     for (fault, why) in [
         ("1 broken", "status code 500"),
         ("2 broken", "status code 500"),
