@@ -1,3 +1,28 @@
+# Version 0.2.0
+
+## New
+
+- Installing Roj brings every skill in [rojcarranza/skills](https://github.com/rojcarranza/skills), so there is nothing to install separately.
+  `roj init` asks nothing for that collection and prints its licence, scripts and size.
+- That collection stays current: each `/roj` takes its later changes, new and changed scripts included, without asking.
+  `roj add roj --no-follow` ends that.
+- A computer that already has the repository under another name keeps that name, so no skill is listed twice, and keeps whether it follows it.
+
+## Fixed
+
+- `roj add`, `roj import` and adopting a folder take only a file named exactly `SKILL.md` for a skill, so on macOS and Windows a folder of documents with a `skill.md` is no longer listed.
+- `roj done` records a run whose plan loaded no skill, and `roj stats` counts how runs ended.
+- `roj wiki add` given again for a copied Confluence space shows the pages of the copy.
+- `roj wiki update` sends a request again when the wiki does not answer it, so one lost answer no longer ends the update.
+- `roj wiki update` copies a Confluence Data Center space that has pages you may not view, and leaves those out.
+
+## Update
+
+Update the way you installed Roj: run the pasted line in [Install](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md) again, or, if cargo installed it, `cargo install roj && roj init`.
+To change from one way to the other, follow [Switching between the two](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md#switching-between-the-two), so that you do not keep two programs.
+Your registry and journal stay, and `roj init` brings back starter skills you removed.
+The pasted line also replaces a 1.x release it installed, which was numbered before the numbering restarted at 0.1.0.
+
 # Version 0.1.0
 
 The first numbered release of this line.
