@@ -697,7 +697,7 @@ fn a_refresh_keeps_an_edit_that_clashes_with_upstream() {
 
 /// Source: the rule "refresh never loses an edit or another command's registration", for what
 /// happens after the refresh has planned and before it takes the lock. The order each case
-/// holds is one the spec check in `docs/models/RegistryRace.tla` covers.
+/// holds is one the spec check in `proofs/tla/RegistryRace.tla` covers.
 #[cfg(unix)]
 mod while_a_refresh_runs {
     use super::*;

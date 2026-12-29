@@ -14,7 +14,7 @@ The pieces of the build itself are in [PRD.md, section 7](PRD.md#7-delivery-piec
 | [ ] | 2 | Prove R2 | 1 | R2 | `sh scripts/proofs.sh R2` | independent | the check passes |
 | [ ] | 3 | Prove R3 | 1 | R3 | `sh scripts/proofs.sh R3` | independent | the check passes |
 | [ ] | 4 | Prove R4 | 1 | R4 | `sh scripts/proofs.sh R4` | independent | the check passes |
-| [ ] | 5 | Prove R5 | 1 | R5 | `sh scripts/proofs.sh R5` | independent | the check passes |
+| [x] | 5 | Prove R5 | 1 | R5 | `sh scripts/proofs.sh R5` | independent | the check passes |
 | [ ] | 6 | Prove R6 | 1 | R6 | `sh scripts/proofs.sh R6` | independent | the check passes |
 | [ ] | 7 | Prove R7 | 1 | R7 | `sh scripts/proofs.sh R7` | independent | the check passes |
 | [ ] | 8 | Prove R8 | 1 | R8 | `sh scripts/proofs.sh R8` | independent | the check passes |
@@ -23,7 +23,7 @@ The pieces of the build itself are in [PRD.md, section 7](PRD.md#7-delivery-piec
 | [ ] | 11 | Prove R11 | 1 | R11 | `sh scripts/proofs.sh R11` | independent | the check passes |
 | [ ] | 12 | Prove R12 | 1 | R12 | `sh scripts/proofs.sh R12` | independent | the check passes |
 | [ ] | 13 | Prove R13 | 1 | R13 | `sh scripts/proofs.sh R13` | independent | the check passes |
-| [ ] | 14 | Prove R14 | 1 | R14 | `sh scripts/proofs.sh R14` | independent | the check passes |
+| [x] | 14 | Prove R14 | 1 | R14 | `sh scripts/proofs.sh R14` | independent | the check passes |
 | [ ] | 15 | Prove R15 | 1 | R15 | `sh scripts/proofs.sh R15` | independent | the check passes |
 
 ## Order
