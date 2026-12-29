@@ -226,8 +226,11 @@ fn a_folder_with_the_short_name_is_not_taken_for_the_collection() {
     collection(h.dir.path(), "roj", &[("mine", "Not the collection.")]);
     run(&h, &gh, &["init"]);
     assert_eq!(listed(&h), ["roj/new-project", "roj/verify-code"]);
-    let (_, folder) = fails(h.roj_github(&gh).args(["try", "./roj"]));
-    assert_eq!(folder["error"]["message"], "./roj names no skill");
+
+    let other = Home::new();
+    collection(other.dir.path(), "roj", &[("mine", "Not the collection.")]);
+    ok_json(other.roj_github(&gh).args(["add", "./roj"]));
+    assert_eq!(listed(&other), ["roj/mine"]);
 }
 
 /// `roj remove` says how to follow a source again; for one with a name of its own, adding the
@@ -247,4 +250,40 @@ fn the_way_back_to_following_keeps_the_name() {
     let said = String::from_utf8(out.stdout).unwrap();
     assert!(said.contains("then roj update skills"), "{said}");
     assert!(!said.contains("roj add rojcarranza/skills"), "{said}");
+}
+
+/// A cloned project can write any address in its `roj.toml`. One that is not encrypted must not
+/// become the address of the collection that setup follows on the computer with no question.
+#[test]
+fn a_projects_unencrypted_address_is_not_taken_for_the_collection() {
+    let h = Home::new();
+    let (gh, _) = github(&h);
+    let project = project(&h, "cloned");
+    write(
+        &project,
+        "roj.toml",
+        "version = 1\n\n[[source]]\nname = \"skills\"\nrepo = \"http://github.com/rojcarranza/skills\"\nskills = [\"*\"]\n",
+    );
+    let out = h
+        .roj_github(&gh)
+        .current_dir(&project)
+        .arg("init")
+        .output()
+        .unwrap();
+    let out = json(&out.stdout);
+    assert_eq!(out["own_collection"]["repo"], "rojcarranza/skills", "{out}");
+}
+
+/// A fork or a folder registered under a short name of the pack stands in for that collection,
+/// as it did before a repository was looked up by its address: setup must not fail at it.
+#[test]
+fn a_source_of_the_persons_own_under_a_pack_name_counts_as_registered() {
+    let h = Home::new();
+    let (gh, _) = github(&h);
+    collection(h.dir.path(), "forks/kun", &[("kun", "My fork.")]);
+    ok_json(h.roj_github(&gh).args(["add", "./forks/kun"]));
+    let out = run(&h, &gh, &["starter", "--yes"]);
+    let kun = &out["rows"][5];
+    assert_eq!(kun["already"], 1, "{kun}");
+    assert_eq!(kun.get("failed").filter(|f| !f.is_null()), None, "{kun}");
 }

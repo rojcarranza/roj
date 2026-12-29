@@ -67,7 +67,9 @@ pub fn starter(ctx: &Ctx, args: &StarterArgs, ask: &mut dyn Ask) -> Result<Start
     let needs: Vec<(&Group, Option<Source>, Vec<String>)> = PACK
         .iter()
         .map(|group| {
-            let existing = index::registered(&manifest, group.source);
+            // A fork or a folder the person registered under the short name stands in for it.
+            let existing = index::registered(&manifest, group.source)
+                .or_else(|| manifest.source(group.source));
             let wanted = group
                 .skills
                 .iter()

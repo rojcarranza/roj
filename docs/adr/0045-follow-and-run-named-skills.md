@@ -20,6 +20,7 @@ Following.
 - `roj init` and `roj starter` follow one source by themselves: Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), when they first register it.
   They print that its later changes, new and changed scripts included, come without asking, and that `roj add roj --no-follow` ends that.
   A registration that is already there keeps its choice, because setup runs again at every update of Roj.
+  A removal leaves no registration, so the next setup registers the collection and follows it again; `--no-follow` is the choice that lasts.
 
 Refreshing.
 
@@ -59,7 +60,7 @@ Naming.
 
 Whoever can push to a followed repository can change the scripts an agent may run on this computer, with no yes.
 Follow only a repository you trust that far.
-For Roj's own collection this holds on every computer where setup registered it, until its person ends following.
+For Roj's own collection this holds on every computer where setup registered it, until its person ends following with `--no-follow`.
 `roj update --undo` restores the last refresh until a later update or refresh replaces the record.
 A refresh that brings a change replaces the record of an earlier `roj update` in the same way, so that update can no longer be undone.
 The source stays followed, so the next refresh brings the same change again unless following is ended with `roj add <source> --no-follow`.

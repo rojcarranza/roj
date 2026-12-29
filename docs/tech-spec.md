@@ -551,7 +551,7 @@ A command whose subcommand is required, run with nothing after it, gets the same
 
 **Inputs.** `<source>`: a short name from the built-in index (`superpowers`, `addy`, `matt`, `kun`, `ponytail`, `anthropic`, `awesome-copilot`, `roj`), `owner/repo`, a full Git address, a local folder, or `<source>/<skill>` for one skill. `--project` writes the project's `roj.toml` instead of the machine's. `--prefer <job>=<skill>` records the preferred skill for a job in `[prefer]` (the answer to the overlap question). `--ref` branch, tag or commit to follow (default the repository's default branch). `--adopt <path>` registers one skill from an existing folder of its files, as edited against the nearest stored copy (below). `--yes` skips the confirmation of a trust summary with scripts.
 **Which folder an address names.** `roj add` and `roj try` take a folder below the current one when the typed `<source>` names it, also when it looks like `owner/repo`, and `roj add` saves its path from the root. A built-in short name is the one exception: it always means its collection, because `roj starter` and `roj init` use these names in whatever folder they run and ask nothing for `roj`; `./<name>` is the folder. A saved `owner/repo` always means GitHub: no command that fetches it, `roj sync` for a memory repository included, looks for a folder of that name.
-**One name for one repository.** A repository a scope already holds keeps its name there, whether the short name, `owner/repo` or another form of its GitHub address is typed (letter case, `.git` and the protocol make no difference; an address on another server is only itself). `roj add`, `roj try`, `roj starter` and `roj import` all use that name. When this project and the computer hold it under names with none in common, `roj add` and `roj try` answer `conflict` and name both.
+**One name for one repository.** A repository a scope already holds keeps its name there, whether the short name, `owner/repo` or another form of its GitHub address is typed (letter case, `.git` and https or ssh make no difference; an unencrypted `http://` or `git://` address, or one on another server, is only itself). `roj add`, `roj try`, `roj starter` and `roj import` all use that name. When this project and the computer hold it under names with none in common, `roj add` and `roj try` answer `conflict` and name both.
 **A source registered in part.** A plain `roj add <source>`, naming no skill, registers the rest of a collection of which some skills are registered, such as one the starter pack took a skill from, and `roj.toml` then lists it as `["*"]`. The new skills come at the commit the source is held at, scripts among them need the same yes as a first add, and registered skills keep their edits. A skill removed earlier comes back with the others. An add that names a skill adds only that one, and one with `--no-follow` adds none.
 **Following** (ADR-0045). `--follow` writes `follow = true` on the source's line, for a new or a registered source; `--no-follow` removes it, and neither leaves it as it is, except that a plain add which makes a source whole again after a removal does not follow it again. Only the computer's `roj.toml` can follow (`usage` with `--project`), and only a source registered whole (`usage` when the add would leave it partial: a named or adopted skill in a new source, or an add with `--follow` to a partly registered one). The result carries `follow` when the source is followed.
 **Output.**
@@ -1305,15 +1305,19 @@ A collection that cannot register (no network, a refused trust summary) is left 
 With no terminal every answer is no: a plain run registers the other eight and exits `1`, and `--yes` registers the rest.
 Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), is registered whole and asks nothing, whatever the answers were: at the newest commit of its default branch, as `roj add roj --follow` would (ADR-0033, ADR-0045).
 Its row shows `newest` for the commit in a dry run, which fetches nothing and so names no skill.
+A source the person registered under one of the pack's short names from another repository, such as a fork, counts for that collection.
 Where the repository is registered already it keeps its name, commit and choice about following; one registered in part becomes whole and is not followed.
 After the result come two lines, also in the JSON as `own_collection`: its name here with its licence, scripts, tools and size, and whether it is followed, with the command that changes that.
 **Failures.**
 None as a whole; each collection's `git`, `refused` or `conflict` is reported on its own row.
 **Agent output.**
 ```text
-starter pack: registered 19 skills
+starter pack: registered <n> skills
   superpowers  522986d  9 new, 0 already  brainstorming executing-plans ...
   (a source registered before keeps its own commit and is marked not the pack's)
+  roj  <commit>  <m> new, 0 already  <every skill of the collection>
+roj's own collection: rojcarranza/skills  registered as: roj  licence: MIT  scripts: <s>  tools: <t>  size: <k> KiB
+followed: the next /roj takes its changes, new and changed scripts included, without asking; roj add roj --no-follow ends that
 next: roj setup
 ```
 
@@ -1342,12 +1346,15 @@ Exit `1` when a collection is left out, setup stopped on a refused file, or doct
 **Failures.** `usage` (a bad flag, before anything is written); every other failure is a row of the result, not an error, except `io` or `parse` from doctor.
 **Agent output.**
 ```text
+roj's own collection: rojcarranza/skills  registered as: roj  licence: MIT  scripts: <s>  tools: <t>  size: <k> KiB
+followed: the next /roj takes its changes, new and changed scripts included, without asking; roj add roj --no-follow ends that
 setup:
   profile: default  memory: local
   hosts[1]:
     claude-code  skill: ~/.claude/skills/roj/SKILL.md  new  crew file: ~/.claude/agents/roj-crew.md
 starter:
-  starter pack: registered 19 skills
+  starter pack: registered <n> skills
+  (a row per source, as `roj starter` prints them)
 doctor:
   problems[0]:
 left for you[1]:
@@ -1381,10 +1388,17 @@ next: roj setup
 ```
 **Text view.**
 ```text
-✓ Registered 19 starter skills from 6 sources
+✓ Registered <n> starter skills from 7 sources
 
-  superpowers  522986d  9 new
-  matt         61703f8  4 new
+  superpowers  522986d   9 new
+  matt         61703f8   4 new
+  (a row per source)
+  roj          <commit>  <m> new
+
+roj is Roj's own collection, rojcarranza/skills: MIT · <s> scripts · <k> KiB
+
+It is followed: the next /roj takes its changes, new and changed scripts included, without asking; roj
+add roj --no-follow ends that
 
 Next: roj setup   writes /roj into the agents on this computer
 ```

@@ -111,6 +111,8 @@ Name any of its skills after `/roj`, as in `/roj verify-code`.
 It is followed: the next `/roj` takes its later changes, new and changed scripts included, without asking.
 `roj add roj --no-follow` ends that, and its changes then come through `roj update`, which asks before changed scripts.
 Setup keeps that choice when you run it again.
+A removal lasts only until the next setup, which the install line runs at every update of Roj: a skill you removed comes back, and after `roj remove roj` the whole collection comes back and is followed again.
+So to stop later changes from coming unasked, use `--no-follow` and keep the collection.
 A computer that had the repository before keeps the name it gave it, and whether it follows it.
 
 ## Names, edits and conflicts

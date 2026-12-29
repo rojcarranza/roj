@@ -21,6 +21,7 @@ To answer yes ahead of time, end the line with `roj init --yes`.
 Where no terminal can ask, every answer is no unless `--yes` is there.
 [Roj's own collection](https://github.com/rojcarranza/skills) needs no answer: installing Roj is the yes, and `roj init` prints its licence, scripts and size.
 Its later changes, new and changed scripts included, come at the next `/roj` without asking; to get them only through `roj update`, run `roj add roj --no-follow` once, and later runs of `roj init` leave it so.
+Removing the collection lasts only until the next `roj init`, which brings it back and follows it again.
 If a collection cannot be fetched, for example with no network, `roj init` still sets up the rest, exits 1 and names `roj starter --yes`.
 The installer picks the file for the system it runs on:
 

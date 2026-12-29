@@ -174,13 +174,19 @@ fn same_repo(a: &str, b: &str) -> bool {
     a == b || on_github(a).is_some_and(|a| on_github(b) == Some(a))
 }
 
-/// `owner/repo` in lower case for an address on GitHub.
+/// `owner/repo` in lower case for an address on GitHub. Only over https or ssh: a cloned project's
+/// `roj.toml` can write any address, and one that is not encrypted, taken for the same repository,
+/// would become the computer's own address for it.
 fn on_github(repo: &str) -> Option<String> {
     let (url, local) = fetch::address(repo);
     if local {
         return None;
     }
-    let rest = url.split_once("://").map_or(url.as_str(), |(_, r)| r);
+    let rest = match url.split_once("://") {
+        Some((scheme, rest)) if matches!(scheme.to_lowercase().as_str(), "https" | "ssh") => rest,
+        Some(_) => return None,
+        None => url.as_str(),
+    };
     let (host, path) = rest.split_once(['/', ':'])?;
     let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
     if !host.eq_ignore_ascii_case("github.com") {
@@ -403,6 +409,8 @@ mod tests {
             "https://github.com.example.org/rojcarranza/skills",
             "https://example.org/github.com/rojcarranza/skills",
             "/github.com/rojcarranza/skills",
+            "http://github.com/rojcarranza/skills",
+            "git://github.com/rojcarranza/skills",
         ] {
             assert!(!same_repo(other, "rojcarranza/skills"), "{other}");
         }

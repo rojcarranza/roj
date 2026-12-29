@@ -64,8 +64,8 @@ if [ "$status" -ne 1 ]; then
   exit 1
 fi
 left=$(grep -c 'left out: ' "$home/init.out" || true)
-if [ "$left" -ne 6 ] || ! grep -q '^  problems\[0\]:' "$home/init.out"; then
-  echo "roj init did not leave out exactly the six unreachable collections and run doctor clean" >&2
+if [ "$left" -ne 7 ] || ! grep -q '^  problems\[0\]:' "$home/init.out"; then
+  echo "roj init did not leave out exactly the seven unreachable collections and run doctor clean" >&2
   exit 1
 fi
 for f in .claude/skills/roj/SKILL.md .claude/skills/roj/known-fix.md .claude/skills/roj/wiki.md .claude/skills/roj/wiki-lines.md .claude/agents/roj-crew.md; do
