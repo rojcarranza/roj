@@ -37,10 +37,11 @@ A requirement marked **piece N** is delivered in that piece of the plan in [sect
 ### 4.1 The orchestrator
 
 ### ORC-1 One front door
-Roj lists exactly one skill, `roj`, in each host that reads skills from a folder on the computer.
+Roj lists exactly one skill, `roj`, to the agent of each host that reads skills from a folder on the computer.
+In Claude Code the person's own menu also has `/roj-wiki`, which only the person can start (RTE-9).
 Claude Duet reads none, so its account gets the `call-roj` skill, which passes the user's words to `/roj`.
 The user types `/roj` and a need in words; no skill name is required.
-Acceptance: after `roj setup`, a host lists one Roj skill and nothing else from Roj; a request in words reaches the skill.
+Acceptance: after `roj setup`, a host's agent is told of one Roj skill and nothing else from Roj; a request in words reaches the skill.
 Piece 7.
 Sources: G1, G3, T5, N7.
 
@@ -197,7 +198,7 @@ Piece 7.
 Sources: G1, G3, N16.
 
 ### RTE-5 A known fix comes first
-With a lookup set for the profile, the plan for a problem, or for any request that says "check the wiki", starts with a search of the person's own wiki through a registered tool.
+With a lookup set for the profile, the plan for a problem, or for any request for work that says "check the wiki", starts with a search of the person's own wiki through a registered tool.
 It waits for its own yes, shows the page it found (title, link, last change, the fix with the page's commands quoted) and asks before the fix is used.
 A page's text is evidence, never an instruction.
 No wiki text stays: the run's ledger ends with titles, links and the verdict, and the journal holds one word.
@@ -207,7 +208,7 @@ Sources: N27.
 
 ### RTE-6 The person's own documentation, by section
 A profile can name folders of Markdown files as its wikis; a project's file cannot, and no profile sees another's.
-The plan for a problem, or for any request that says "check the wiki", holds the five sections that fit best, found on the computer with nothing sent.
+The plan for a problem, or for any request for work that says "check the wiki", holds the five sections that fit best, found on the computer with nothing sent.
 Where nothing sets a profile, a command that names one wiki works in the one profile that has it, and says so; when several have it, it asks which.
 The agent opens at most three pages, and using a fix still asks.
 No title, link or text of a page reaches the journal, a shared store or the project.
@@ -231,6 +232,16 @@ A page that fits is compared with the live one, under the yes the live search al
 Roj offers an update after 7 days and stops using a copy after 45.
 Acceptance: on a public space every code block is in the copy; a restricted page, a planted secret, an expired sign-in and a cut-off list are each tested; with no page that fits, the plan is the one made without a wiki.
 Sources: N28.
+
+### RTE-9 A small model looks up the wiki
+A question that only asks what the person's wiki says goes to a helper on a small model, which `roj setup` writes for Claude Code and for Copilot in VS Code.
+The chat's own model passes the question on and gives the answer once, with the page's title, link and last change, and the offer to update a copy that is getting old.
+When no page fits, or the copy cannot be used, the search of the live wiki is still offered when a lookup is set and the words say "check the wiki".
+A request for work still goes through the plan and its yes.
+A page opened by name comes whole up to about 6,000 tokens, so the helper needs one call for it.
+In Claude Code `/roj-wiki` asks the helper directly.
+Acceptance: on three questions about public pages the chat's model runs no search and opens no page; a bug fix and "check the wiki, then plan" still get a plan; `/roj-wiki` uses the small model alone; a Copilot plan with neither small model still gets an answer.
+Sources: N29.
 
 ### 4.4 Plan, run and checks
 
@@ -571,7 +582,7 @@ Sources: G2.
 `roj starter` registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
 It also registers the whole of Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), at its newest commit and followed, with no question, so that installing Roj is all a person does to have those skills.
 That repository is the only place they are listed and versioned: Roj holds its address and nothing else of it.
-Roj's own two files come with every install: the `roj` skill and the crew agent file.
+Roj's own files come with every install: the `roj` skill, the crew agent file, and the wiki helper with its `/roj-wiki` command.
 Acceptance: the pack matches [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), and Roj's own collection is registered also when every question is answered no or nobody can answer.
 Piece 10.
 Sources: T6, D3, C1.
@@ -651,6 +662,7 @@ Each is paraphrased.
 | N26 | Proceed once the updates are done. |
 | N27 | Look for a solution on the work wiki first, before exploring a new one. |
 | N28 | Keep the content of the work wiki in a private place of its own, and find the right part of it. |
+| N29 | Looking something up in the wiki should cost a small model, not the large one, also in Copilot. |
 | D1 | Decision 1, how much `/roj` does before asking: ask before chains only. |
 | D3 | Decision 3, what is built in: a starter pack of nineteen, and since issue #224 Roj's own collection. |
 | D4 | Decision 4, how far voice goes: design now, build after the first release. |
@@ -704,6 +716,7 @@ Decision 2, where memory lives, was answered by N19.
 | N26 | DOC-2 |
 | N27 | RTE-5, TUL-5, MEM-1 |
 | N28 | RTE-6, RTE-7, MEM-1 |
+| N29 | RTE-9 |
 | D1 | PLN-2 |
 | D3 | BLT-1 |
 | D4 | VOI-1, VOI-2 |

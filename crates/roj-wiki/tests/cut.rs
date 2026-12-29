@@ -209,11 +209,23 @@ fn a_section_of_a_real_page_names_the_headings_above_it() {
 /// Source: the approved plan, "prints a page of up to about 1,000 tokens whole, else its
 /// matching section (at most 2,000)", at about four characters a token.
 #[test]
-fn a_page_is_given_whole_up_to_a_thousand_tokens_and_a_section_up_to_two_thousand() {
+fn a_page_is_given_whole_up_to_its_limit_and_a_section_up_to_two_thousand() {
     let words = |n: usize| "word ".repeat(n / 5);
     let whole = read(&format!("# Login\n\n{}", words(3990)), Some(7)).unwrap();
     assert_eq!(whole.heading, None);
     assert!(whole.text.starts_with("# Login"));
+
+    // Source: ADR-0051, "a page opened without a section number comes whole up to about 6,000
+    // tokens"; four characters a token.
+    let filler = |tokens: usize| format!("{}\n", words(95)).repeat(tokens * 4 / 96);
+    let middle = format!("# Login\n\nabout\n\n## Reset\n\n{}", filler(5900));
+    assert_eq!(read(&middle, None).unwrap().text, middle.trim());
+    let named = read(&middle, Some(1)).unwrap();
+    assert_eq!(named.heading.as_deref(), Some("Reset"));
+    let over = format!("# Login\n\nabout\n\n## Reset\n\n{}", filler(6100));
+    let first = read(&over, None).unwrap();
+    assert_eq!(first.text, "# Login\n\nabout");
+    assert_eq!(first.others[0].heading, "Reset");
 
     let long = format!(
         "# Login\n\nabout\n\n## Reset\n\n{}last line\n",

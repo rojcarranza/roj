@@ -82,6 +82,9 @@ pub(crate) struct SearchArgs {
 pub(crate) struct ReadArgs {
     /// The page as a search names it, such as notes:ops/login.md#3
     pub(crate) page: String,
+    /// Open the page, not the section its name ends in
+    #[arg(long)]
+    whole: bool,
 }
 
 #[derive(clap::Args)]
@@ -142,6 +145,7 @@ impl ReadArgs {
     pub(crate) fn to_core(&self) -> WikiReadArgs {
         WikiReadArgs {
             page: self.page.clone(),
+            whole: self.whole,
         }
     }
 }

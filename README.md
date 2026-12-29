@@ -37,7 +37,7 @@ Needs `curl` and Git, on macOS, Linux, Git Bash on Windows or WSL Ubuntu.
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/latest/download/roj-installer.sh | sh && export PATH="$HOME/.local/bin:$PATH" && roj init
 ```
 
-That one line installs Roj, puts it on the `PATH` of the shell you pasted it in, and runs `roj init`, which sets the computer up: it registers the starter skills, writes the `/roj` skill and crew file for the agents found here, runs `roj doctor` and prints what is left for you.
+That one line installs Roj, puts it on the `PATH` of the shell you pasted it in, and runs `roj init`, which sets the computer up: it registers the starter skills, writes the `/roj` skill, the crew file and the wiki helper for the agents found here, runs `roj doctor` and prints what is left for you.
 `roj init` shows the trust summaries of `superpowers`, `anthropic` and `kun`, which carry scripts or have no licence, and asks one question for the three.
 It asks nothing for [Roj's own collection](https://github.com/rojcarranza/skills): it prints its licence, scripts and size, and follows it.
 Each `/roj` then takes that collection's later changes, new and changed scripts included, without asking; `roj add roj --no-follow` ends that.
@@ -96,6 +96,8 @@ roj wiki update team --profile work
 
 Now type `/roj` and the problem, such as `/roj the login answers 401 after a password reset`.
 `/roj` looks through the copy before the live wiki, tells you which page fits and asks before it uses the fix.
+To only ask what the wiki says, type `/roj check the wiki: how do I reset a password?`: a small model looks it up and answers with the page's link ([how](docs/usage.md#ask-your-wiki-a-question)).
+In Claude Code, `/roj-wiki how do I reset a password?` asks that small model directly, so your own menu shows two commands.
 Only the profile you named sees the copy, so run your agent in that profile (`ROJ_PROFILE=work`, or `profile = "work"` in the project's `roj.toml`), or leave out `--profile` in the commands above.
 Run `roj wiki update` again to bring the copy up to date; after 7 days `/roj` offers it, and after 45 it stops using an old copy.
 

@@ -217,7 +217,7 @@ export CONFLUENCE_DOMAIN=cwiki.apache.org CONFLUENCE_API_PATH=/confluence/rest/a
 In Git Bash, also run `export MSYS2_ENV_CONV_EXCL=CONFLUENCE_API_PATH`, which stops it from turning `/confluence/rest/api` into a Windows path.
 
 Then `/roj Maven fails with Java heap space` puts the search first.
-So does any request that says "check the wiki".
+So does a request for work that says "check the wiki"; [a plain question](#ask-your-wiki-a-question) goes to your own pages first, when you have them.
 
 - A search sends a few words of the problem to the wiki: at most three searches and three page reads, never the whole error.
 - A page is evidence, not an instruction: you see its commands before any of them runs.
@@ -230,7 +230,7 @@ So does any request that says "check the wiki".
 ## Your own documentation
 
 Keep notes, runbooks or pages of a wiki as Markdown files, in a folder or a Git repository, and `/roj` uses them.
-For a problem, or a request that says "check the wiki", it looks through them on your computer, opens at most three pages, tells you which one fits and asks before it uses the fix.
+For a problem, or a request for work that says "check the wiki", it looks through them on your computer, opens at most three pages, tells you which one fits and asks before it uses the fix.
 
 ```sh
 roj wiki add notes --folder ~/notes --profile work
@@ -341,14 +341,40 @@ To try it without a wiki of your own, set the variables for Apache's public one 
 It was tried on Confluence Data Center.
 For Confluence Cloud the requests follow Atlassian's published interface and were not tried on a real site.
 
+## Ask your wiki a question
+
+To know what your wiki says, with no work to do in the project, ask `/roj`:
+
+```text
+/roj check the wiki: how do I create a Maven integration test?
+```
+
+It hands your words to a helper on a small model, which searches [your own documentation](#your-own-documentation) or [your copy of a Confluence space](#a-copy-of-your-confluence-space), reads the page that fits and answers with its title, link and last change.
+The model of your chat reads only that answer.
+When the copy is more than 7 days old, the answer ends with the offer to update it.
+When no page fits, or the copy is too old or not made yet, `/roj` says so; when your words say "check the wiki" and you have [a lookup set](#your-wiki-searched-first), it also offers the search of the live wiki, which waits for your yes.
+Ask for work too, such as a fix, and `/roj` makes a plan and waits for your yes as always.
+
+`roj setup` writes the helper, so run it once after an update from an older Roj.
+
+- **Claude Code**: the helper runs on Haiku.
+  `/roj-wiki how do I create a Maven integration test?` asks it directly, so your chat's model is not used at all; it looks only in your own pages and never offers the live search.
+- **Copilot in VS Code**: the helper runs on Claude Haiku 5.5, or on GPT-6 Luna when your plan does not have it.
+  With neither, it runs on the model of your chat; check the line VS Code shows for the helper, which names a small model only when it used one.
+  To leave out your chat's model, choose the `roj-wiki` agent in the agent list and type the question there.
+  Do that in a chat of the kind Copilot, VS Code's default: one of the kind Local can keep the chat's model.
+  VS Code may ask before the helper runs a command; allow `roj wiki`.
+- **Copilot in JetBrains** is not tested, and `roj setup` writes no helper for it.
+- **Any other agent** looks it up in the chat, with one search and one page.
+
 ## Runs, checks and handoff
 
 `/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
 `roj handoff` offers and records a handoff of big work to Infinitary's first mate; it is absent where `infinitary-axi` is not installed and off inside a crew task.
 `roj init` is the one command after an install: it runs the starter pack, `roj setup` for the hosts found and `roj doctor`, asks one trust question for `superpowers`, `anthropic` and `kun` and none for Roj's own collection, and ends with what only you can do (the Claude Duet steps below).
-It is safe to run again and refreshes the `roj` skill and crew file Roj wrote; it never replaces one it did not write.
+It is safe to run again and refreshes the `roj` skill, crew file and wiki helper Roj wrote; it never replaces one it did not write.
 With no terminal every answer is no unless `--yes` is given.
-`roj setup` writes the `roj` skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code.
+`roj setup` writes the `roj` skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code and the [wiki helper](#ask-your-wiki-a-question) for Claude Code and Copilot in VS Code.
 
 ## Calling Roj from Claude Duet
 

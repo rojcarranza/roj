@@ -291,7 +291,7 @@ $ roj stats --unused
 3. A collection that cannot be fetched is left out with its reason, the rest of the run goes on, and the exit code is 1.
 4. A host file Roj did not write is kept, named as the problem, and the rest of the run goes on.
 5. It prints one summary that ends with what only the person can do: the Claude Duet steps, named once and pointing at docs/usage.md, a sync sign-in, and the way out of anything left.
-6. Running it again changes nothing that is right; after an update it refreshes the skill and crew files Roj wrote.
+6. Running it again changes nothing that is right; after an update it refreshes the skill, crew and wiki helper files Roj wrote.
 
 **Setup, step by step: `roj setup`.**
 
@@ -389,7 +389,7 @@ With a lookup set ([usage](usage.md#your-wiki-searched-first)), a problem starts
 
 ```mermaid
 flowchart TD
-    need["You bring a problem, or say check the wiki"] --> route["roj route puts known-fix first"]
+    need["You bring a problem, or work that says check the wiki"] --> route["roj route puts known-fix first"]
     route --> ask{"The plan's question names the search: go?"}
     ask -- "go without the search" --> skipped["Step skipped, with the reason"]
     ask -- "go" --> yes["Two yeses recorded: the plan's and the step's"]
@@ -427,7 +427,7 @@ With a folder of Markdown pages set ([usage](usage.md#your-own-documentation)), 
 
 ```mermaid
 flowchart TD
-    need["You bring a problem, or say check the wiki"] --> words["The agent adds up to 3 lines of search words"]
+    need["You bring a problem, or work that says check the wiki"] --> words["The agent adds up to 3 lines of search words"]
     words --> route["roj route searches the folder and lists 5 sections"]
     route --> open["The agent opens at most 3 pages with roj wiki read"]
     open -- "a page of a copied space fits" --> live["Step 1, after a yes: open that one page on the wiki"]
@@ -448,6 +448,24 @@ wiki: notes  pages: 136  found: 5
   notes:ops/login.md#3  changed 2026-12-14
     Login > Password reset
     The login answers 401 until the session cache is cleared.
+```
+
+**A question for the wiki.**
+A request that only asks what the wiki says takes a shorter way, on a small model ([ADR-0051](adr/0051-a-small-model-looks-up-the-wiki.md)):
+
+```mermaid
+flowchart TD
+    ask["You ask what your wiki says"] --> work{"Do you also ask for work?"}
+    work -- "yes" --> plan["roj route and a plan, as above"]
+    work -- "no" --> has{"Does the app have the roj-wiki agent?"}
+    has -- "yes" --> helper["The helper searches once and opens the page whole, on a small model"]
+    has -- "no" --> chat["The chat does the same: one search, one whole page"]
+    direct["/roj-wiki in Claude Code"] --> same["The same helper"]
+    same --> end1["Its answer, also when no page fits"]
+    helper --> fits{"Does a page fit?"}
+    chat --> fits
+    fits -- "yes" --> answer["Title, link, last change, the facts asked for, and the offer to update an old copy"]
+    fits -- "no, or no copy to use" --> live["/roj goes on with roj route: when the words say check the wiki and a lookup is set, it offers the search of the live wiki"]
 ```
 
 **A copy of a Confluence space** ([usage](usage.md#a-copy-of-your-confluence-space), [ADR-0049](adr/0049-a-private-copy-of-a-space.md)) is such a folder too.

@@ -191,7 +191,7 @@ fn every_layout(table: Table, file_name: &str) {
             );
             for name in NAMES {
                 let page = format!("{name}:{file_name}");
-                let read = wiki_read(&ctx, &WikiReadArgs { page }).ok();
+                let read = wiki_read(&ctx, &WikiReadArgs { page, whole: false }).ok();
                 let want = Some(title("machine", profile, name)).filter(|t| own.contains(t));
                 assert_eq!(read.map(|r| r.title), want, "read {name}, {at}");
             }
@@ -209,7 +209,7 @@ fn every_layout(table: Table, file_name: &str) {
             let mut unset = ctx(base, None);
             let found = unset.find_profile(Named::Wiki(name), "wiki list");
             let page = format!("{name}:{file_name}");
-            let read = wiki_read(&unset, &WikiReadArgs { page }).ok();
+            let read = wiki_read(&unset, &WikiReadArgs { page, whole: false }).ok();
             let titled = read.map(|r| r.title);
             if let [owner] = owners[..] {
                 assert_eq!(found.unwrap().unwrap().profile, owner, "{at}");

@@ -51,6 +51,9 @@ pub struct HostRow {
     /// The config file an MCP host reads, which now holds Roj's entry.
     pub mcp_config: Option<String>,
     pub crew_file: Option<String>,
+    /// The small-model wiki helper of this host, and the command that asks it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wiki_files: Vec<String>,
     /// The host whose write already reached this one's folder in the same run.
     pub shared_with: Option<&'static str>,
     /// `new`, `replaced`, `unchanged`, or `shared` when an earlier host wrote the same folder.
@@ -177,6 +180,8 @@ enum Target {
         /// where the host has one, the crew agent.
         beside: Vec<(PathBuf, String, Write)>,
         crew_file: Option<PathBuf>,
+        /// This host's own files, written also when an earlier host writes the folder.
+        wiki_files: Vec<(PathBuf, String, Write)>,
         /// An earlier host in this run already writes this folder, so this one writes nothing.
         shared_with: Option<&'static str>,
     },
@@ -269,6 +274,11 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
             let plan = host::plan_write(&file, &text)?;
             beside.push((file, text, plan));
         }
+        let mut wiki_files = Vec::new();
+        for (file, text) in h.wiki_files(home, &roj, !args.hosts.is_empty()) {
+            let plan = host::plan_write(&file, &text)?;
+            wiki_files.push((file, text, plan));
+        }
         plans.push(HostPlan {
             host: h,
             target: Target::Folder {
@@ -277,6 +287,7 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
                 skill_plan,
                 beside,
                 crew_file,
+                wiki_files,
                 shared_with,
             },
         });
@@ -294,20 +305,21 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                 skill_plan,
                 beside,
                 crew_file,
+                wiki_files,
                 shared_with,
             } => {
                 let mut written = label(*skill_plan);
                 if shared_with.is_none() {
-                    if *skill_plan != Write::Same {
-                        atomic_file::write_atomic(skill_file, skill)?;
+                    write_own(skill_file, skill, *skill_plan)?;
+                }
+                let folder = beside.iter().filter(|_| shared_with.is_none());
+                for (f, text, plan) in folder.chain(wiki_files) {
+                    write_own(f, text, *plan)?;
+                    if written == "unchanged" {
+                        written = label(*plan);
                     }
-                    for (f, text, plan) in beside.iter().filter(|b| b.2 != Write::Same) {
-                        atomic_file::write_atomic(f, text)?;
-                        if written == "unchanged" {
-                            written = label(*plan);
-                        }
-                    }
-                } else {
+                }
+                if shared_with.is_some() {
                     written = "shared";
                 }
                 rows.push(HostRow {
@@ -316,6 +328,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     skill: Some(display(skill_file)),
                     mcp_config: None,
                     crew_file: crew_file.as_deref().map(display),
+                    wiki_files: wiki_files.iter().map(|(f, ..)| display(f)).collect(),
                     shared_with: *shared_with,
                     written,
                     steps: Vec::new(),
@@ -345,6 +358,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     skill: None,
                     mcp_config: Some(display(config)),
                     crew_file: None,
+                    wiki_files: Vec::new(),
                     shared_with: None,
                     written: label(plan),
                     steps: Vec::new(),
@@ -355,9 +369,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                 skill,
                 plan,
             } => {
-                if *plan != Write::Same {
-                    atomic_file::write_atomic(skill_file, skill)?;
-                }
+                write_own(skill_file, skill, *plan)?;
                 let folder = skill_file.parent().map(display).unwrap_or_default();
                 rows.push(HostRow {
                     host: p.host.id,
@@ -365,6 +377,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     skill: Some(display(skill_file)),
                     mcp_config: None,
                     crew_file: None,
+                    wiki_files: Vec::new(),
                     shared_with: None,
                     written: label(*plan),
                     steps: vec![
@@ -376,6 +389,15 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
         }
     }
     Ok(rows)
+}
+
+/// Writes one of Roj's own files as planned. It looks at the file again first: a person may have
+/// put their own there since the plan, and Roj replaces no file it did not write.
+fn write_own(file: &std::path::Path, text: &str, plan: Write) -> Result<()> {
+    if plan != Write::Same && host::plan_write(file, text)? != Write::Same {
+        atomic_file::write_atomic(file, text)?;
+    }
+    Ok(())
 }
 
 fn label(w: Write) -> &'static str {
@@ -543,6 +565,11 @@ impl HostRow {
             detail.push(format!("crew file: {}", friendly_path(c)));
         }
         detail.extend(
+            self.wiki_files
+                .iter()
+                .map(|f| format!("wiki helper: {}", friendly_path(f))),
+        );
+        detail.extend(
             self.steps
                 .iter()
                 .enumerate()
@@ -660,6 +687,9 @@ impl Report for SetupResult {
                 if let Some(c) = &h.crew_file {
                     let _ = write!(line, "  crew file: {c}");
                 }
+                for f in &h.wiki_files {
+                    let _ = write!(line, "  wiki helper: {f}");
+                }
                 lines.push(line);
                 for (n, step) in h.steps.iter().enumerate() {
                     lines.push(format!("    {}. {step}", n + 1));
@@ -751,5 +781,58 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
         assert_eq!(v["mcpServers"]["other"]["command"], "x");
         assert!(v["mcpServers"]["roj"].is_object());
+    }
+
+    /// Source: PRD ADV-2 and rule R8, "Roj overwrites no file it did not write": a file a person
+    /// makes at one of Roj's places after the plan is kept, and setup stops there.
+    #[test]
+    fn a_file_a_person_makes_after_the_plan_is_kept() {
+        let args = SetupArgs {
+            profile: None,
+            memory: None,
+            remote: None,
+            hosts: vec!["claude-code".into(), "copilot-vscode".into()],
+            dir: None,
+            start_line: false,
+            remove_start_line: false,
+            checks: false,
+            yes: false,
+        };
+        let home = tempfile::tempdir().unwrap();
+        let plans = plan_hosts(&args, home.path()).unwrap();
+        write_hosts(&plans).unwrap();
+        let written = files_below(home.path());
+        assert!(written.len() > 4, "{written:?}");
+        for file in &written {
+            let home = tempfile::tempdir().unwrap();
+            let plans = plan_hosts(&args, home.path()).unwrap();
+            let theirs = home.path().join(file);
+            std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+            std::fs::write(&theirs, "# Mine\n").unwrap();
+            let refused = write_hosts(&plans);
+            assert_eq!(
+                std::fs::read_to_string(&theirs).unwrap(),
+                "# Mine\n",
+                "{} was overwritten",
+                file.display()
+            );
+            assert_eq!(refused.unwrap_err().kind, Kind::Refused);
+        }
+    }
+
+    fn files_below(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let mut found = Vec::new();
+        let mut folders = vec![root.to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    found.push(path.strip_prefix(root).unwrap().to_path_buf());
+                }
+            }
+        }
+        found
     }
 }

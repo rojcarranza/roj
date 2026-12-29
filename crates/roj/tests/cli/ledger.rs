@@ -231,6 +231,36 @@ fn the_setting_stands_in_for_a_yes_only_for_a_plan_that_stays_on_the_machine() {
     assert_eq!(code, 3);
 }
 
+/// Source: rule R7, "Nothing is handed to Infinitary without your yes": the order the spec check
+/// prints for a yes from the setting, on a handoff whose step nobody marked as acting outside.
+#[test]
+fn a_handoff_starts_only_after_the_persons_own_yes_whatever_the_setting() {
+    let (h, dir) = setup();
+    append_machine_config(&h, "ask = \"never\"\n");
+    let plan = r#"{"mode":"handoff","steps":[{"job":"send","skill":"a/b"}]}"#;
+    let id = ledger_new(&h, &dir, "act", "ask the first mate", plan)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let start = ["ledger", "step", &id, "1", "--state", "running"];
+    for tried in [
+        vec!["ledger", "approve", &id, "--by-setting"],
+        vec!["ledger", "state", &id, "--to", "running"],
+        start.to_vec(),
+    ] {
+        let (code, err) = fails(roj_in(&h, &dir, "work").args(&tried));
+        assert_eq!(code, 3, "{tried:?} {err}");
+    }
+    let shown = ledger(&h, &dir, &["show", &id]);
+    assert_eq!(shown["state"], "planned");
+    assert_eq!(shown["steps"][0]["state"], "planned");
+
+    ledger(&h, &dir, &["approve", &id]);
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    let started = ok_json(roj_in(&h, &dir, "work").args(start));
+    assert_eq!(started["steps"][0]["state"], "running");
+}
+
 /// Source: the brief, "always before a handoff or a step whose tool acts outside the machine":
 /// an outside step cannot be marked done, by a step move or by `roj check`, without its yes.
 #[test]

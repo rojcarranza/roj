@@ -34,7 +34,8 @@ They are also a mess to live with.
 One orchestrator skill, `/roj`, over one Rust program, `roj`.
 
 - **The skill is the first mate.**
-  It is the only skill a host on your computer lists.
+  It is the only skill a host on your computer lists to its agent.
+  In Claude Code your own menu also shows `/roj-wiki`, which asks your wiki through a small model.
   It restates the need, asks the program for a short list, writes a plan, waits for your yes when a yes is needed, runs the steps, runs the project's checks and reports with evidence.
   The thinking is the host agent's.
 - **The program is the quartermaster.**
@@ -42,7 +43,7 @@ One orchestrator skill, `/roj`, over one Rust program, `roj`.
   It never calls a model.
 - **Skills are loaded by path.**
   A chosen skill is read from Roj's store.
-  Nothing is copied into a host's skill folders except Roj's own skill.
+  Nothing is copied into a host's skill folders except Roj's own skill and that command.
 
 ## Principles
 

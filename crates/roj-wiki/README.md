@@ -57,7 +57,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Cutting.** A page is cut at its `#` headings. A section over 1,600 characters is cut again where a paragraph ends, never inside a code block. The sections put back together are the page's text, byte for byte.
 - **Ranking.** Words are split at punctuation and at capitals inside a name, and the whole name counts too. A word in the title counts three times, in a heading twice. The problem and each extra line rank the pages on their own (BM25), and a page's places are added up as 1 / (10 + place).
 - **Search lines.** A page can have a line of the words people type when they need it. Your own AI writes it: `opening` gives the start of a page to show it, `Index::put_line` checks and keeps what it wrote (limits, no link, the page's current version), and `Index::lines_text` and `put_lines` save and load the lines. They rank the pages as one more source. A page without one is still found by its text.
-- **Opening.** A page of up to about 1,000 tokens comes whole. A longer one gives one section, at most about 2,000 tokens, and the headings of the others.
+- **Opening.** A page opened by name comes whole up to about 6,000 tokens; opened at a section, up to about 1,000. A longer one gives one section, at most about 2,000 tokens, and the headings of the others.
 - **Keeping.** The index is text that you keep where you like. It holds each page's words, not its text, and is filled again from the files when it is damaged or from another version.
 
 A page may say more about itself in front matter: `title`, `link` and `changed`.

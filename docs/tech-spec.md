@@ -36,7 +36,9 @@ crates/roj-core/embedded/  the files the program carries and `roj setup` writes,
   skills/roj/known-fix.md  how the skill searches a wiki first, read only for that
   skills/roj/wiki.md       how the skill uses the person's own pages, read only for that
   skills/roj/wiki-lines.md how the skill writes a wiki's search lines, read only for that
+  skills/roj-wiki/SKILL.md the `/roj-wiki` command, which asks the wiki helper directly
   agents/roj-crew.md       the crew agent file
+  agents/roj-wiki.md       the wiki helper; setup puts other settings above the same text for Copilot
   playbooks/*.toml         the five built-in playbooks
   call-roj.md              a copy of the plugin's `call-roj` skill; a test fails when the two differ
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
@@ -1106,9 +1108,10 @@ Hosts that read the same skill file share one write.
 A host with no terminal (`claude-desktop-chat`) gets no skill: Roj merges a `roj` entry that runs `roj mcp` into its `claude_desktop_config.json`, keeping every other key and entry in the person's order, writing through a symlink and keeping the file's permissions, and refuses a file that is not a JSON object or a `roj` entry that runs something else.
 `claude-duet` reads no folder on the computer, so it is never found and only a named run writes it: `--dir` names a folder, Roj writes `call-roj/SKILL.md` into it, and the output says what is left (zip the `call-roj` folder, add the zip in Claude under Customize, Skills).
 This is the offline way; the usual way is the `roj` plugin marketplace in the repository, which serves the same file. `claude-duet` without `--dir`, or `--dir` without it, is a `usage` error.
-Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write.
+Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of the same name without that line is never replaced: every target is checked before the first write, and each of these files once more right before it is written.
 `known-fix.md`, the instructions of a wiki search, is written beside each `SKILL.md`; the skill reads it only when route printed a `known_fix:` line.
 `wiki.md`, how the agent uses the person's own pages, is written and read in the same way, for a `wiki:` line, and so is `wiki-lines.md`, how the agent writes search lines, when the person asks for them.
+The wiki helper (ADR-0051) is written for Claude Code, as `~/.claude/agents/roj-wiki.md` with the command `~/.claude/skills/roj-wiki/SKILL.md`, and for Copilot in VS Code, as `~/.copilot/agents/roj-wiki.agent.md`; a run without `--hosts` writes that one only when it finds a folder of VS Code or Copilot itself, not `~/.agents` alone, which setup makes for other hosts too; the result lists them as `wiki_files`.
 The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`; the shared-agents hosts: the project's `AGENTS.md`; none for the chat tab) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
 The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
@@ -1118,7 +1121,7 @@ Re-running changes nothing.
 ```text
 profile: work
 hosts[2]: claude-code ~/.claude/skills  copilot-vscode ~/.agents/skills
-wrote: roj skill 2 folders  crew file 1
+wrote: roj skill 2 folders  crew file 1  wiki helper 3
 start-line: off
 checks-proposed[3]: format, lint, test  confirm with --yes
 ```
@@ -1180,7 +1183,7 @@ next: show the plan and wait for a yes
 
 ### `roj wiki`
 
-`roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
+`roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read [--whole] <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
 
 A wiki is a folder of Markdown files that the current profile names (ADR-0047).
 Where none is set, a command that names a wiki [finds its profile](#a-name-picks-the-profile-when-none-is-set).
@@ -1191,7 +1194,7 @@ Or it is a Confluence space, which `update` copies into the private repository `
 `--folder` names an existing folder; it is saved as a whole path.
 `--space` takes the key of a team's space, `--repo` an `https://` or `git@` address with no password in it or the whole path of a repository, and `--tool` a registered tool, the lookup's when left out. `add` saves them and copies nothing; given again, it shows the copy that is there.
 `--words` gives a short line of other words a page might use, at most three times.
-`read` takes a page as `search` prints it, with sections counted from 1.
+`read` takes a page as `search` prints it, with sections counted from 1. Without a section it gives a page of up to about 6,000 tokens whole; with one, a page of up to about 1,000, else that section; `--whole` leaves the section out of a name copied from `search` (ADR-0051).
 `lines save` takes JSON lines on standard input, at most 1 MiB, one object for each page: `page` and `version` as `lines next` gives them, `phrases` and `words`.
 **Output.**
 `add` reads the pages and saves the setting: how many pages, sections and search lines, and each Markdown file left out with the reason (a link, over 2 MB, not UTF-8).
@@ -1382,7 +1385,7 @@ followed: the next /roj takes its changes, new and changed scripts included, wit
 setup:
   profile: default  memory: local
   hosts[1]:
-    claude-code  skill: ~/.claude/skills/roj/SKILL.md  new  crew file: ~/.claude/agents/roj-crew.md
+    claude-code  skill: ~/.claude/skills/roj/SKILL.md  new  crew file: ~/.claude/agents/roj-crew.md  wiki helper: ~/.claude/agents/roj-wiki.md  wiki helper: ~/.claude/skills/roj-wiki/SKILL.md
 starter:
   starter pack: registered <n> skills
   (a row per source, as `roj starter` prints them)
