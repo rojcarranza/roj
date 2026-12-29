@@ -12,11 +12,13 @@ use super::support::*;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
+fn embedded(file: &str) -> String {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../roj-core/embedded");
+    std::fs::read_to_string(folder.join(file)).unwrap()
+}
+
 fn skill_text() -> String {
-    std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../roj-core/embedded/skills/roj/SKILL.md"),
-    )
-    .unwrap()
+    embedded("skills/roj/SKILL.md")
 }
 
 /// Source: the brief, "stays under 150 lines".
@@ -62,10 +64,18 @@ fn commands_in(skill: &str) -> Vec<Vec<String>> {
 
 /// Source: the brief's "the skill ... runs direct, playbook and crew modes": a skill that names a
 /// command or flag the program lacks would fail every real run, so each is looked up in `--help`.
+/// The wiki helper's file (ADR-0050) names commands in the same way.
 #[test]
 fn every_command_and_flag_the_skill_names_exists_in_the_program() {
     let h = Home::new();
-    let found = commands_in(&skill_text());
+    let mut found = commands_in(&skill_text());
+    let helper = commands_in(&embedded("agents/roj-wiki.md"));
+    assert!(
+        helper
+            .iter()
+            .any(|c| c[1..].starts_with(&["wiki".into(), "read".into()]))
+    );
+    found.extend(helper);
     assert!(
         found.len() > 15,
         "the extraction found {} commands",
@@ -73,7 +83,7 @@ fn every_command_and_flag_the_skill_names_exists_in_the_program() {
     );
     for words in found {
         let mut help_args: Vec<&str> = vec![words[1].as_str()];
-        if matches!(words[1].as_str(), "ledger" | "tool" | "handoff")
+        if matches!(words[1].as_str(), "ledger" | "tool" | "handoff" | "wiki")
             && words.len() > 2
             && !words[2].starts_with('-')
             && !words[2].starts_with('<')
