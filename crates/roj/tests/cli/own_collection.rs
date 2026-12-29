@@ -122,7 +122,7 @@ fn later_changes_arrive_at_the_next_roj_until_the_person_ends_that_for_good() {
         &gh,
         &["route", "--refresh", "--kind", "other", "onboard"],
     );
-    assert_eq!(out["named"], json!(["roj/onboard"]));
+    assert_eq!(out["named"], json!(["roj/onboard"]), "{out}");
     assert!(
         out["refresh"]
             .as_str()

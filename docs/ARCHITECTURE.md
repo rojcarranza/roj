@@ -159,7 +159,8 @@ See ADR-0006.
 Two scopes: **machine** (every project, in the machine's config) and **project** (the project's committed `roj.toml`). `roj list` shows both.
 Inside a project, the project's pin wins.
 
-A repository that is registered keeps the name it has when it is added again, by short name or by any form of its GitHub address.
+A repository that is registered keeps the name it has when it is added again, by short name, as `owner/repo` or by its https or ssh GitHub address.
+An http or git address is read as another repository, because one that is not encrypted must not become the address of a registered source.
 
 A **trust summary** is printed on add and on update: licence, scripts, tools asked for, size.
 A skill's licence is the one in the licence file nearest its folder, so a skill that ships its own licence file is shown under it rather than under the repository root's.
