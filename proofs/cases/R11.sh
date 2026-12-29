@@ -2,10 +2,13 @@
 # Gives each case of R11.txt to the shipped program, in a home of its own, and prints what cases/R11.lean prints.
 # Needs jq, uname as the tool that a run counts and date as the one that its search names.
 set -eu
-cargo build --quiet --locked -p roj --bin roj
-roj=${CARGO_TARGET_DIR:-$PWD/target}/debug/roj
 work=$(mktemp -d "${TMPDIR:-/tmp}/r11.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+# The program is this case's own copy, built from the shared cache: cases beside this one write other bytes to
+# target/debug/roj, and on a Mac each cargo call replaces that file while it may be running.
+shared=${CARGO_BUILD_BUILD_DIR:-${CARGO_TARGET_DIR:-$PWD/target}}
+CARGO_BUILD_BUILD_DIR=$shared CARGO_TARGET_DIR=$work/build cargo build --quiet --locked -p roj --bin roj
+roj=$work/build/debug/roj
 unset ROJ_PROFILE XDG_CONFIG_HOME INFINITARY_AXI_KEY
 export HOME="$work" ROJ_FORMAT=json GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
