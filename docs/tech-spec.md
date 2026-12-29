@@ -1171,6 +1171,7 @@ Or it is a Confluence space, which `update` copies into the private repository `
 Folders that start with a dot and `node_modules` are not looked into.
 Every other command first reads what changed in the folder, by each file's size and time; `update` reads every page again and says what was added, changed and removed.
 For a space, `update` lists the pages, reads the text of new and changed ones, and says how many were restricted (also by a page above that this person may not view), how many the wiki did not say who may read, and names each page left out because it may hold a secret: by its title, or by its number when the finding is in the title or the page's other details.
+A request that gets no answer in two minutes is sent once more; when that one gets none either, the update ends.
 It writes the repository's branch `main` as one commit: `roj-wiki.toml` (the marker), `pages.jsonl` (a line a page: id, title, link, version, last change, labels), `search-lines.jsonl` and `<SPACE>/<id>-<title>.md`.
 The lines saved on this computer go along, also those saved while the update ran, which the next one publishes.
 `remove` takes the setting, the index, the search lines kept beside it and this computer's copy, and leaves the folder or the repository.

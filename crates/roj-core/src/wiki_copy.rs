@@ -31,7 +31,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::TryLockError;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
 pub(crate) use leaks::{INSTALL as INSTALL_SCANNER, PROGRAM as SCANNER};
@@ -179,8 +179,9 @@ struct Tool<'a> {
     work: PathBuf,
 }
 
-impl Ask for Tool<'_> {
-    fn get(&self, path: &str, fields: &[(&str, &str)]) -> std::result::Result<Value, Failure> {
+impl Tool<'_> {
+    /// Sends one request; none when the tool was stopped because no answer came in time.
+    fn send(&self, path: &str, fields: &[(&str, &str)]) -> Result<Option<Output>> {
         let mut command = Command::new(&self.program);
         command
             .current_dir(&self.work)
@@ -190,16 +191,32 @@ impl Ask for Tool<'_> {
         for (name, value) in fields {
             command.args(["-f", &format!("{name}={value}")]);
         }
-        let name = &self.name;
-        let failed = |kind, why: String| Failure::Other(Error::new(kind, format!("{name}: {why}")));
-        let out = self
-            .ctx
+        self.ctx
             .progress
-            .fetching(name, || {
+            .fetching(&self.name, || {
                 fetch::output_by(command, &self.work, Instant::now() + ONE_REQUEST)
             })
-            .map_err(|e| failed(Kind::Io, e.to_string()))?
-            .ok_or_else(|| failed(Kind::Network, "the wiki did not answer in time".into()))?;
+            .map_err(|e| self.failed(Kind::Io, &e.to_string()))
+    }
+
+    fn failed(&self, kind: Kind, why: &str) -> Error {
+        Error::new(kind, format!("{}: {why}", self.name))
+    }
+}
+
+impl Ask for Tool<'_> {
+    fn get(&self, path: &str, fields: &[(&str, &str)]) -> std::result::Result<Value, Failure> {
+        let name = &self.name;
+        let mut out = self.send(path, fields).map_err(Failure::Other)?;
+        if out.is_none() {
+            // One of a large space's hundred requests may stall and be answered at once when it is
+            // sent again (ADR-0049). It only reads, so sending it twice changes nothing.
+            out = self.send(path, fields).map_err(Failure::Other)?;
+        }
+        let out = out.ok_or_else(|| {
+            let why = "the wiki did not answer in time, asked twice";
+            Failure::Other(self.failed(Kind::Network, why))
+        })?;
         if out.status.success() {
             return match serde_json::from_slice::<Value>(&out.stdout) {
                 Ok(v) if v.is_object() => Ok(v),
@@ -233,7 +250,7 @@ impl Ask for Tool<'_> {
                     .or_else(|| said.lines().map(str::trim).find(|l| !l.is_empty()))
                     .unwrap_or("it failed without a word");
                 let why: String = why.chars().take(200).collect();
-                Err(failed(Kind::Network, why))
+                Err(Failure::Other(self.failed(Kind::Network, &why)))
             }
         }
     }

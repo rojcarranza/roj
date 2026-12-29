@@ -258,13 +258,26 @@ fn wait_by(
         if let Some(status) = child.try_wait()? {
             return Ok(Some(status));
         }
-        if signals.came() || Instant::now() >= deadline {
+        if signals.came() || Instant::now() >= deadline || time_is_up() {
             process::kill_tree(&mut child);
             child.wait()?;
             return Ok(None);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Lets a test say that a command's time is up, without waiting for it: once the file
+/// `ROJ_TEST_TIME_IS_UP` names is there. It is taken away, so that it ends one command. Not in
+/// release builds.
+#[cfg(debug_assertions)]
+fn time_is_up() -> bool {
+    std::env::var_os("ROJ_TEST_TIME_IS_UP").is_some_and(|file| std::fs::remove_file(file).is_ok())
+}
+
+#[cfg(not(debug_assertions))]
+fn time_is_up() -> bool {
+    false
 }
 
 fn run(dir: &Path, args: &[&str]) -> Result<String> {
