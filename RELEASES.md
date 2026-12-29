@@ -6,7 +6,7 @@
   `roj init` asks nothing for that collection and prints its licence, scripts and size.
 - That collection stays current: each `/roj` takes its later changes, new and changed scripts included, without asking.
   `roj add roj --no-follow` ends that.
-- A computer that already has the repository under another name keeps that name, so no skill is listed twice.
+- A computer that already has the repository under another name keeps that name, so no skill is listed twice, and keeps whether it follows it.
 
 ## Fixed
 
@@ -17,9 +17,10 @@
 
 ## Update
 
-Run the pasted line in [Install](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md) again, or with Rust `cargo install roj && roj init`.
+Update the way you installed Roj: run the pasted line in [Install](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md) again, or, if cargo installed it, `cargo install roj && roj init`.
+To change from one way to the other, follow [Switching between the two](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md#switching-between-the-two), so that you do not keep two programs.
 Your registry and journal stay, and `roj init` brings back starter skills you removed.
-This also replaces a 1.x release, which was numbered before the numbering restarted at 0.1.0.
+The pasted line also replaces a 1.x release it installed, which was numbered before the numbering restarted at 0.1.0.
 
 # Version 0.1.0
 
