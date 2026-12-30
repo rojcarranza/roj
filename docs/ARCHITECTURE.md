@@ -408,6 +408,15 @@ See ADR-0017.
 | A program such as `chrome-devtools-axi` | On the machine, put there by its own installer | Registers and runs it. Never installs or updates it. |
 | A script in a collection | In the skill store, pinned at a commit | Holds it, shows what changed on an update, runs it after the user's allow. |
 
+### Jira tickets: two reads
+
+Not built yet: piece 16 of the [build plan](BUILD-PLAN.md).
+`roj run` passes any arguments on, so a yes to read a ticket would also let the same tool change one.
+`roj ticket read <KEY>` and `roj ticket sprint` start a registered jira-cli with arguments Roj builds: one ticket by its key, or the person's tickets in the open sprints.
+Their plan step waits for the yes like any outside step, and `roj run` and `roj check` refuse it.
+The ledger keeps only the keys.
+See [ADR-0056](adr/0056-jira-tickets-by-two-reads.md).
+
 ### Three limits
 
 - **Roj runs commands.
@@ -963,5 +972,8 @@ A change to that code waits for the rule's proof, until a piece in the [build pl
 | R13 | A page with a read restriction, its own or from a page above, is never copied from a Confluence space, and neither is a page in which a secret is found. | Lean | `crates/roj-core/src/wiki_copy.rs`, `crates/roj-core/src/wiki_copy/`, `crates/roj-core/src/secrets.rs` |
 | R14 | Every skill is in exactly one state, and every state has a way out. | Lean | `crates/roj-core/src/state.rs`, `crates/roj-core/src/skill.rs`, `crates/roj-core/src/store.rs` |
 | R15 | Removing a skill keeps your edited copy for undo and never removes a line of the journal. | Lean | `crates/roj-core/src/store.rs`, `crates/roj-core/src/journal.rs`, `crates/roj-core/src/commands/remove.rs` |
+| R16 | A `roj ticket` command sends Jira nothing but one of its two reads: one ticket by its key, or your tickets in the open sprints. | Lean | none |
+| R17 | No title, link or text of a ticket reaches the journal, a shared store or the project. | Lean | none |
 
-Where each rule comes from: R1 PLN-3, flows 2; R2 TUL-2, TUL-4, TUL-5; R3 RTE-5; R4 TUL-3, TUL-6; R5 ADR-0037; R6 REG-4; R7 INF-1; R8 VISION 7, ADV-2, ADV-4, the RojSetup model; R9 MEM-4, chapter 8; R10 chapter 12; R11 MEM-2, chapter 8; R12 RTE-6; R13 RTE-8; R14 REG-12; R15 REG-5.
+Where each rule comes from: R1 PLN-3, flows 2; R2 TUL-2, TUL-4, TUL-5; R3 RTE-5; R4 TUL-3, TUL-6; R5 ADR-0037; R6 REG-4; R7 INF-1; R8 VISION 7, ADV-2, ADV-4, the RojSetup model; R9 MEM-4, chapter 8; R10 chapter 12; R11 MEM-2, chapter 8; R12 RTE-6; R13 RTE-8; R14 REG-12; R15 REG-5; R16 TUL-7; R17 TUL-7.
+R16 and R17 cover no code until piece 16 of the build plan writes it.

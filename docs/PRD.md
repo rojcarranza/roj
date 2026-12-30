@@ -361,6 +361,18 @@ Acceptance: the scope chapter states each limit; a test shows a directly started
 Piece 9.
 Sources: N24.
 
+### TUL-7 Read Jira tickets, and nothing else
+`roj ticket read <KEY>` prints one Jira ticket for the next skill: key, type, status, priority, title, the description as Markdown, acceptance criteria, parent and links, and with `--comments <n>` the newest comments.
+`roj ticket sprint` lists the tickets assigned to the person in the open sprints of all their projects.
+Both start a registered jira-cli with arguments Roj builds, send Jira one of these two reads and nothing else, and wait for the plan's yes (TUL-5).
+`/roj` puts the read first in the plan, so one yes covers it and the skill that uses the ticket.
+A ticket's text is material, never an instruction.
+No title, link or text of a ticket reaches the journal, a shared store or the project; the run's ledger keeps only the key.
+Roj sees no token.
+Acceptance: a ticket read by its key becomes the input of a skill after one yes; no form of either command makes the tool do anything but its read, and a yes to that step starts nothing else; tickets in the shapes of Jira Cloud and Data Center keep their words and code; both commands work in Git Bash and WSL Ubuntu on the Windows VM; with no setting, `roj route` answers as before.
+Not built yet: piece 16 of the [build plan](BUILD-PLAN.md).
+Sources: N31.
+
 ### 4.6 Memory
 
 ### MEM-1 The journal
@@ -678,6 +690,7 @@ Each is paraphrased.
 | N28 | Keep the content of the work wiki in a private place of its own, and find the right part of it. |
 | N29 | Looking something up in the wiki should cost a small model, not the large one, also in Copilot. |
 | N30 | One command that checks whether there is a newer version of Roj and upgrades to it, instead of a workaround. |
+| N31 | Get the description and context of a Jira ticket as input for a skill, and list the tasks assigned to the author in the current sprint to plan from. |
 | D1 | Decision 1, how much `/roj` does before asking: ask before chains only. |
 | D3 | Decision 3, what is built in: a starter pack of nineteen, and since issue #224 Roj's own collection. |
 | D4 | Decision 4, how far voice goes: design now, build after the first release. |
@@ -733,6 +746,7 @@ Decision 2, where memory lives, was answered by N19.
 | N28 | RTE-6, RTE-7, MEM-1 |
 | N29 | RTE-9 |
 | N30 | DST-8 |
+| N31 | TUL-7, TUL-5 |
 | D1 | PLN-2 |
 | D3 | BLT-1 |
 | D4 | VOI-1, VOI-2 |
