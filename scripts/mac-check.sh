@@ -7,12 +7,15 @@
 # Exit: 0 the job passed, 1 it failed, 2 it could not run and there is nothing to record.
 #
 # It runs the commit's code under your account, in a scratch home and with a clean
-# environment but no sandbox, so it takes only commits on a branch of origin.
+# environment but no sandbox, so it takes only commits on a branch of the
+# project itself, never a fork's.
 # It installs nothing.
 #
 # It builds and tests on 4 processors unless MAC_CHECK_PROCESSORS says another number, so the
 # Mac keeps room for other work.
 set -euo pipefail
+
+project=https://github.com/rojcarranza/roj
 
 cannot() {
   echo "mac-check: $1" >&2
@@ -36,11 +39,19 @@ for tool in cargo cargo-nextest cargo-clippy cargo-fmt rustc; do
   tools+=("$path")
 done
 
-git fetch --quiet --prune origin || cannot "could not fetch origin"
+# The branches come from the project's address and not from refs/remotes/origin, which can hold a
+# fork's commits: origin may be a fork, and a clone may fetch every pull request into that folder.
+branches=$(git ls-remote --heads "$project") || cannot "could not list the branches of $project"
+cut -f 2 <<<"$branches" | git fetch --quiet --no-tags --no-write-fetch-head --stdin "$project" ||
+  cannot "could not fetch $project"
 sha=$(git rev-parse --verify --quiet "${1:-HEAD}^{commit}") || cannot "no commit named ${1:-HEAD}"
-[ -n "$(git for-each-ref --contains "$sha" refs/remotes/origin)" ] ||
-  cannot "$sha is on no branch of origin; push it first (a fork's commits are not run)"
-base=$(git rev-parse --verify origin/main)
+base="" ours=""
+while read -r tip branch; do
+  [ "$branch" != refs/heads/main ] || base=$tip
+  if git merge-base --is-ancestor "$sha" "$tip" 2>/dev/null; then ours=yes; fi
+done <<<"$branches"
+[ -n "$ours" ] ||
+  cannot "$sha is on no branch of $project; push it first (a fork's commits are not run)"
 
 start=$PWD
 scratch=$(mktemp -d)
@@ -63,7 +74,7 @@ done
 git worktree add --quiet --detach "$tree" "$base"
 git -C "$tree" -c user.name=mac-check -c user.email=mac-check@localhost \
   merge --quiet --no-commit --no-ff "$sha" >/dev/null ||
-  cannot "$sha does not merge cleanly into origin/main"
+  cannot "$sha does not merge cleanly into main"
 
 # The dist version and checksums go with the release workflow's version.
 dist_version=0.34.0
