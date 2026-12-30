@@ -289,6 +289,44 @@ fn a_program_the_machine_marks_outside_waits_whatever_another_entry_says() {
     }
 }
 
+/// Source: R2, "a tool marked as acting outside the computer", and the review of this rule: when only
+/// a collection marks the program, a stored entry that is missing, as between an update's two
+/// moves, or is not the version the lock names, says nothing about the mark, so the program waits.
+#[test]
+fn a_program_only_a_collection_marks_waits_while_its_stored_entry_is_not_the_locked_one() {
+    let h = Home::new();
+    let dir = project_with_checks(&h, "app", &[("publish", "probe 0")]);
+    let mark = h.dir.path().join("mark");
+    let own = ["tool", "add", "probe", "--use", "publishes"];
+    roj_probe(&h).args(own).assert().success();
+    let c = collection(h.dir.path(), "pack", &[("debug", "Bisect.")]);
+    let marked = "use = \"publishes\"\noutside = true\n";
+    write(&c, "tools/probe.toml", marked);
+    git(&c, &["add", "-A"]);
+    git(&c, &["commit", "-qm", "tools"]);
+    let add = ["add", &path_arg(&c), "--yes"];
+    roj_probe(&h).args(add).assert().success();
+
+    let stored = h.data().join("store/tools/machine/pack/tools/probe.toml");
+    assert_eq!(std::fs::read_to_string(&stored).unwrap(), marked);
+    for now in [Some(marked), Some("use = \"prints\"\n"), None] {
+        match now {
+            Some(text) => std::fs::write(&stored, text).unwrap(),
+            None => std::fs::remove_file(&stored).unwrap(),
+        }
+        for command in [&["run", "probe", "0"][..], &["check"]] {
+            let out = roj_probe(&h)
+                .current_dir(&dir)
+                .env("PROBE_MARK", &mark)
+                .args(command)
+                .output()
+                .unwrap();
+            assert!(!mark.exists(), "{command:?} started it, stored: {now:?}");
+            assert_eq!(out.status.code(), Some(3), "{command:?}: {out:?}");
+        }
+    }
+}
+
 /// Source: R2, "a yes to the plan as it stands": the plan names one tool, and the yes to it is no
 /// yes to another tool that shares its short name.
 #[test]

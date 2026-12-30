@@ -534,7 +534,9 @@ fn collection_tool(
         registered: Some(registered),
         commit: Some(entry.commit.clone()),
         use_line: def.as_ref().map(|d| d.use_line.clone()).unwrap_or_default(),
-        outside: def.as_ref().is_some_and(|d| d.outside),
+        // A copy that is not the locked version, as between an update's two moves, does not say
+        // whether that version has the mark, and another entry for the program can still start it.
+        outside: !stored || def.as_ref().is_some_and(|d| d.outside),
         install: def.as_ref().and_then(|d| d.install.clone()),
         run,
         found: find_program(&program),

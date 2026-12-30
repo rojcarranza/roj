@@ -170,6 +170,7 @@ A script is stored at the collection's commit; `roj tool allow <name> --version 
 `roj run [--run <id>] <tool> [arguments]` (Roj's flags go before the tool; everything after it is the tool's) refuses a name that is not registered, a script not allowed at this version, and a tool that acts outside the machine, or any step the plan marks so, when the run's plan has no yes, and names the next step each time.
 A yes counts for the tool the plan names and for the plan as it is when the tool starts.
 A tool marked `--outside` in your computer's `roj.toml` stays marked in every project, whatever that project's file says.
+A program that a collection also brings an entry for counts as marked while Roj's stored copy of that entry is missing or changed, because Roj then cannot tell; `roj doctor` says how to store it again.
 Otherwise it starts the tool with your arguments as given and no shell, passes its output and exit code through unchanged, saves a capped copy of the output in the run ledger and counts the tool once in the journal.
 A program an agent starts itself still works but is not recorded; the host's own permission prompt stays the real stop.
 `roj mcp` is a server for hosts without a terminal, such as Claude Desktop's chat tab; it refuses a tool or a plan step that acts outside the machine, because no yes can be recorded there.
