@@ -2,7 +2,7 @@
 
 Status: written 30 December 2026; in effect once it merges.
 Nothing of it is built yet: piece 16 of the [build plan](../BUILD-PLAN.md) builds it.
-It adds one limit to [ADR-0017](0017-tools-and-run.md): `roj run` does not start the tool of a ticket step.
+It adds one limit to [ADR-0017](0017-tools-and-run.md), that `roj run` does not start the tool of a ticket step, and one exception to [ADR-0045](0045-follow-and-run-named-skills.md), that a ticket step can come before the skills a request names.
 
 ## Context
 
@@ -35,6 +35,7 @@ The two commands.
   Neither command takes an argument for the tool.
 - `read` prints key, type, status, priority, title, the description as Markdown, acceptance criteria, parent and links.
   `--comments <n>` adds the newest `n`, from the same answer.
+  Jira Cloud puts at most 100 comments there, so Roj says when there may be more.
 - `sprint` prints key, type, status, priority and title of each ticket, from all the person's projects.
   jira-cli hands over at most 100, so at 100 Roj says that there may be more.
   An empty sprint makes jira-cli fail with "No result found", and Roj reports it as no tickets.
@@ -46,9 +47,12 @@ The two commands.
 
 The yes.
 
-- A plan step with the job `ticket` always acts outside the computer, however the tool is registered.
+- The tool the setting names acts outside the computer in every call, however it is registered, as the tool of a lookup does (ADR-0046).
+  So does a plan step with the job `ticket`.
   Both commands need the run and that step, under the yes every outside step has (TUL-5), and run only while the step is running.
   `/roj` puts the step first, so one yes covers it and the skills after it.
+- A request that names a skill gets the step too, so `/roj sb PROJ-1234` reads the ticket and then runs `sb`.
+  The named skills stay the only skills, with no playbook, but the plan now has two steps, so it has a ledger and waits for the yes.
 - `roj run` and `roj check` refuse such a step, so a yes to read a ticket starts nothing else.
 - `roj mcp` serves neither command, because no yes can be recorded there.
 - `roj route` stays offline.

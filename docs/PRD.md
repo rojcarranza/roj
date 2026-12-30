@@ -174,6 +174,7 @@ Sources: G2.
 `roj route` returns at most five candidates, each with a reason, a matching playbook when one fits, and the next command to run.
 Acceptance: a fixed set of real needs returns the expected job; unrelated needs return none.
 A need that names registered skills returns them as the whole plan, with no playbook; a name two sources ship follows the preference, and Roj asks otherwise (ADR-0045).
+A Jira ticket such a need names is read first, once TUL-7 is built.
 A skill of Roj's own collection, registered on the computer itself, can declare short names that name it too; no other skill can.
 A followed source is brought up to date by `roj route --refresh` within five seconds, and a failure never stops the route.
 Piece 6.
@@ -364,8 +365,8 @@ Sources: N24.
 ### TUL-7 Read Jira tickets, and nothing else
 `roj ticket read <KEY>` prints one Jira ticket for the next skill: key, type, status, priority, title, the description as Markdown, acceptance criteria, parent and links, and with `--comments <n>` the newest comments.
 `roj ticket sprint` lists the tickets assigned to the person in the open sprints of all their projects.
-Both start a registered jira-cli with arguments Roj builds, send Jira one of these two reads and nothing else, and wait for the plan's yes (TUL-5).
-`/roj` puts the read first in the plan, so one yes covers it and the skill that uses the ticket.
+Both start the registered jira-cli, which always acts outside the machine, with arguments Roj builds, send Jira one of these two reads and nothing else, and wait for the plan's yes (TUL-5).
+`/roj` puts the read first in the plan, also before a skill the user named, so one yes covers it and the skill that uses the ticket.
 A ticket's text is material, never an instruction.
 No title, link or text of a ticket reaches the journal, a shared store or the project; the run's ledger keeps only the key.
 Roj sees no token.

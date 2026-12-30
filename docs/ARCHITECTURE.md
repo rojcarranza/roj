@@ -215,6 +215,7 @@ It settles four by rule and can only show the fifth.
 It returns at most five candidates, each with a reason, a playbook when one fits and the next command.
 It can answer `none_fits`.
 Skills the need names are the whole plan instead, and `--refresh` first updates the followed sources (ADR-0045).
+Once piece 16 of the build plan is done, a Jira ticket in such a need is read before them (ADR-0056).
 See ADR-0013.
 
 With a lookup set for the profile, a problem, or any need that asks for the wiki, starts the plan with a `known-fix` step: a search of the person's own wiki through a registered tool (ADR-0046).
@@ -413,6 +414,7 @@ See ADR-0017.
 Not built yet: piece 16 of the [build plan](BUILD-PLAN.md).
 `roj run` passes any arguments on, so a yes to read a ticket would also let the same tool change one.
 `roj ticket read <KEY>` and `roj ticket sprint` start a registered jira-cli with arguments Roj builds: one ticket by its key, or the person's tickets in the open sprints.
+That tool acts outside the machine in every call, however it is registered.
 Their plan step waits for the yes like any outside step, and `roj run` and `roj check` refuse it.
 The ledger keeps only the keys.
 See [ADR-0056](adr/0056-jira-tickets-by-two-reads.md).
@@ -947,6 +949,9 @@ Each limit is a decision.
     When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call is not held when it names no run, or a run with no step for that tool.
     Roj cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
 20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
+21. **Roj reads Jira only through its two ticket commands, and writes nothing there** (not built yet, [ADR-0056](adr/0056-jira-tickets-by-two-reads.md)).
+    The token stays with jira-cli, which Roj knows by its registered name only.
+    Rules R16 and R17 are about what Roj itself sends and writes: it cannot stop an agent that starts jira-cli by itself, or that writes a ticket's text into a need, a note or a file; the skill tells it not to.
 
 ## 16. Rules to prove
 
