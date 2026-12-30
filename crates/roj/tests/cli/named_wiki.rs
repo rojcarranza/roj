@@ -131,6 +131,12 @@ fn a_search_limited_to_one_wiki_shows_no_other() {
     let (h, dir) = three_wikis();
     let search = |wiki: &str, need: &str| run(&h, &dir, &["wiki", "search", "--wiki", wiki, need]);
     assert_eq!(of(&search("notes", ASK)), ["notes"]);
+    let (code, said) =
+        fails(roj_in(&h, &dir, "work").args(["wiki", "search", ASK, "--wiki", "PST"]));
+    assert_eq!(
+        (code, &said["error"]["next"]),
+        (3, &json!("roj wiki update pst"))
+    );
     let none = search("hive", "PermGen");
     assert_eq!((&none["hits"], none.get("elsewhere")), (&json!([]), None));
 
@@ -148,4 +154,11 @@ fn a_search_limited_to_one_wiki_shows_no_other() {
     unset.current_dir(&dir).env_remove("ROJ_PROFILE");
     let found = ok_json(unset.args(search).arg("notes"));
     assert_eq!(found["profile_from"], "wiki notes");
+    let mut unset = roj_probe(&h);
+    unset.current_dir(&dir).env_remove("ROJ_PROFILE");
+    let (code, said) = fails(unset.args(search).arg("PST"));
+    assert_eq!(
+        (code, &said["error"]["next"]),
+        (3, &json!("roj wiki update pst"))
+    );
 }

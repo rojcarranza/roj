@@ -220,6 +220,18 @@ fn is(list: &[&str], word: &str) -> bool {
     list.contains(&word)
 }
 
+/// The wiki that a person means by `name`: the one called that, else the one called that with
+/// "-wiki" at its end, else the copy of the space with that key. Small and capital letters are
+/// the same.
+pub(crate) fn meant(name: &str, wikis: &[Wiki]) -> Option<usize> {
+    let name = name.to_lowercase();
+    let same = |other: &str| other.to_lowercase() == name;
+    let first = |fits: &dyn Fn(&Wiki) -> bool| wikis.iter().position(fits);
+    first(&|w| same(&w.name))
+        .or_else(|| first(&|w| same(w.name.trim_end_matches("-wiki"))))
+        .or_else(|| first(&|w| w.copy.as_ref().is_some_and(|c| same(&c.space))))
+}
+
 struct Request<'a> {
     words: Vec<Word>,
     wikis: &'a [Wiki],
@@ -245,18 +257,8 @@ impl Request<'_> {
             .map(|j| (j, self.text(j)))
     }
 
-    /// The wiki that word `i` names: by its name, with or without "-wiki" at its end, or by the
-    /// key of the space it is a copy of.
     fn wiki(&self, i: usize) -> Option<usize> {
-        let word = self.text(i);
-        let same = |name: &str| name.to_lowercase() == word;
-        self.wikis
-            .iter()
-            .position(|w| same(&w.name) || same(w.name.trim_end_matches("-wiki")))
-            .or_else(|| {
-                let space = |w: &Wiki| w.copy.as_ref().is_some_and(|c| same(&c.space));
-                self.wikis.iter().position(space)
-            })
+        meant(self.text(i), self.wikis)
     }
 
     /// The names beside the word "wiki" first, so that "in the pst wiki" is taken whole.
@@ -457,6 +459,18 @@ mod tests {
             let asked = asked(need, &wikis()).unwrap_or_default();
             assert_eq!(asked.named.join(" "), want, "{need}");
         }
+    }
+
+    #[test]
+    fn a_wiki_called_just_that_comes_before_one_that_only_can_be() {
+        let mut wikis = wikis();
+        wikis[1].name = "ops-wiki".into();
+        wikis.swap(1, 0);
+        assert_eq!(meant("Ops", &wikis), Some(2));
+        assert_eq!(meant("infra", &wikis), Some(2));
+        wikis.remove(2);
+        assert_eq!(meant("ops", &wikis), Some(0));
+        assert_eq!(meant("infra", &wikis), None);
     }
 
     #[test]

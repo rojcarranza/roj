@@ -101,16 +101,16 @@ fn copied_space(base: &Path, [file, profile, name]: [&str; 3]) -> String {
     let home = base.join("data/wiki-copies").join(profile).join(name);
     let folder = home.join("copies/c1");
     if file == "machine" {
-        std::fs::create_dir_all(folder.join("OPS")).unwrap();
-        let marker = Marker::new("OPS", "https://wiki.example.com", 1);
+        std::fs::create_dir_all(folder.join("KB")).unwrap();
+        let marker = Marker::new("KB", "https://wiki.example.com", 1);
         std::fs::write(folder.join("roj-wiki.toml"), marker.text().unwrap()).unwrap();
         let text = format!("# {}\n\n{NEED}\n", title(file, profile, name));
-        std::fs::write(folder.join("OPS/login.md"), text).unwrap();
-        let lines = lines(profile, "OPS/login.md");
+        std::fs::write(folder.join("KB/login.md"), text).unwrap();
+        let lines = lines(profile, "KB/login.md");
         std::fs::write(folder.join("search-lines.jsonl"), lines).unwrap();
         std::fs::write(home.join("current"), "c1").unwrap();
     }
-    "tool = \"confluence\"\nspace = \"OPS\"\nrepo = \"https://git.example.com/copy.git\"\n".into()
+    "tool = \"confluence\"\nspace = \"KB\"\nrepo = \"https://git.example.com/copy.git\"\n".into()
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn a_profile_finds_lists_and_opens_only_the_copies_the_computer_gives_it() {
     if ran_cheaply(test, Git::Missing) {
         return;
     }
-    every_layout(copied_space, "OPS/login.md");
+    every_layout(copied_space, "KB/login.md");
 }
 
 /// Every one of the 256 ways to have or leave out a table for two profiles and two names in the

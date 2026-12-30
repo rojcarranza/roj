@@ -3,7 +3,7 @@
 use super::Cmd;
 use super::handoff::HandoffCmd;
 use super::ledger::LedgerCmd;
-use super::wiki::{LinesCmd, WikiCmd};
+use super::wiki::{Args, LinesCmd, WikiCmd};
 use crate::cli::Cli;
 use roj_core::{Chosen, Ctx, Error, Named, RunCommand};
 use std::ffi::OsString;
@@ -26,9 +26,11 @@ fn named(command: &Cmd) -> Option<Named<'_>> {
             HandoffCmd::Record(r) => Some(Named::Run(r.run.as_deref()?, RunCommand::Handoff)),
             _ => None,
         },
+        Cmd::Wiki(Args {
+            command: WikiCmd::Search(s),
+        }) => Some(Named::WikiToSearch(s.wiki.as_deref()?)),
         Cmd::Wiki(w) => Some(Named::Wiki(match &w.command {
             WikiCmd::Read(r) => r.page.split_once(':')?.0,
-            WikiCmd::Search(s) => s.wiki.as_deref()?,
             WikiCmd::Update(u) => u.name.as_deref()?,
             WikiCmd::Remove(r) => &r.name,
             WikiCmd::Lines(l) => match &l.command {

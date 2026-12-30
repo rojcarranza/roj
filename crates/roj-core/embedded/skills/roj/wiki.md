@@ -25,6 +25,7 @@ roj wiki search "<the user's words>" --words "stale login cache" --words "401 af
 
 When the user names one of their wikis, the results are of that one.
 An `other wikis:` line means that it has no page for this: say so in one line, and say which wiki a page below it is from before you use it.
+When it has pages and none of them fits, say so too, then search the others once: `roj wiki search` with the user's words, without the wiki's name.
 With a `known_fix:` line, the search of the wiki they named comes before those pages.
 
 A `problem:` line names a wiki that could not be searched: tell the user in one line.

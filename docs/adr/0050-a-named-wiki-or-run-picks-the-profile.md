@@ -28,6 +28,7 @@ What happens.
 | None | fails as before, with a next step that fits the command |
 
 - A wiki belongs to the profiles that name it.
+  Only `roj wiki search --wiki` also takes the other names a request can use, when no profile has a wiki called just that ([ADR-0054](0054-a-request-names-the-wiki-to-search.md)).
   A run belongs to the profile its ledger names, and without a ledger to the profile whose journal has it.
   `roj run` also takes a run that another computer began in a synced journal, as it does with a profile set.
 - Looking writes nothing, on this computer or in a shared store.

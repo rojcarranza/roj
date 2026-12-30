@@ -714,10 +714,13 @@ pub fn wiki_search(ctx: &Ctx, args: &WikiSearchArgs) -> Result<WikiSearchResult>
             .next("roj wiki search \"the login page answers 401\""));
     }
     let profile = profile::current(ctx)?;
-    let wikis = match &args.wiki {
-        Some(name) => vec![named(ctx, &profile, name)?],
-        None => wiki::of_profile(ctx, &profile)?,
-    };
+    let mut wikis = wiki::of_profile(ctx, &profile)?;
+    if let Some(name) = &args.wiki {
+        wikis = match wiki_ask::meant(name, &wikis) {
+            Some(i) => vec![wikis.swap_remove(i)],
+            None => vec![named(ctx, &profile, name)?],
+        };
+    }
     if wikis.is_empty() {
         return Err(Error::new(Kind::NotFound, format!("profile {profile} has no wiki")).next(ADD));
     }
