@@ -33,7 +33,7 @@ Say the need back in one line and name its kind: idea, feature, bug, refactor, r
 `roj route --refresh --kind <kind> "<the user's words>" --host <app>`
 
 `<app>` is `claude-code`, `copilot-vscode`, `copilot-jetbrains`, `codex`, `opencode`, `gemini-cli` or `junie`; in any other app, its own name in that form.
-For a bug, or when the words say "check the wiki", add up to three `--words "<other words a page on this might use>"`; they stay on this computer.
+For a bug, or when the words ask for a wiki or name one, add up to three `--words "<other words a page on this might use>"`; they stay on this computer.
 
 Its lines say what to do next:
 - `refresh:` tell the user what it says.

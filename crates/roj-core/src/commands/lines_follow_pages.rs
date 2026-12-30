@@ -241,6 +241,7 @@ fn a_line_stays_with_its_page_and_leaves_with_it_in_every_order_of_events() {
                 let search = WikiSearchArgs {
                     need: "login".into(),
                     words: Vec::new(),
+                    wiki: None,
                 };
                 let found = wiki_search(&wiki.ctx, &search).unwrap().found;
                 assert_eq!(found.problems, Vec::<String>::new(), "{order:?}");

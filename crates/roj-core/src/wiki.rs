@@ -10,12 +10,12 @@ use crate::commands::route::RouteArgs;
 use crate::error::{Error, Kind, Result};
 use crate::fetch;
 use crate::harmless::harmless;
-use crate::lookup;
 use crate::manifest::Manifest;
 use crate::paths::display;
 use crate::registry::Ctx;
 use crate::search_lines;
 use crate::view::{Cell, Row, View, friendly_date, plural};
+use crate::wiki_ask::Asked;
 use crate::wiki_copy::{self, Held, Source};
 use roj_wiki::{Changes, Index, Line, Page};
 use serde::Serialize;
@@ -308,6 +308,10 @@ pub struct WikiPages {
     /// A wiki that could not be searched or kept, with the reason.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
+    /// What the profile's other wikis have, when the request names wikis and none of their pages
+    /// was found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<Box<WikiPages>>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde gives a reference
@@ -329,15 +333,41 @@ pub(crate) fn check_words(words: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Searches every wiki of the profile. A wiki that cannot be read is a problem beside the
+/// Searches the wikis a request names, and the others only when those have no page for it; all
+/// of them when it names none (ADR-0054).
+pub(crate) fn find_asked(
+    ctx: &Ctx,
+    profile: &str,
+    wikis: Vec<Wiki>,
+    asked: &Asked,
+    words: &[String],
+) -> Result<WikiPages> {
+    let (named, others): (Vec<Wiki>, Vec<Wiki>) = wikis
+        .into_iter()
+        .partition(|w| asked.named.is_empty() || asked.named.contains(&w.name));
+    let mut found = find(ctx, profile, named, &asked.need, words)?;
+    if found.hits.is_empty() && !others.is_empty() {
+        let apart = find(ctx, profile, others, &asked.need, words)?;
+        found.elsewhere = Some(Box::new(apart)).filter(|w| !w.hits.is_empty());
+    }
+    Ok(found)
+}
+
+/// Searches these wikis of the profile. A wiki that cannot be read is a problem beside the
 /// others' pages, not the end of the search.
-pub(crate) fn find(ctx: &Ctx, profile: &str, need: &str, words: &[String]) -> Result<WikiPages> {
+pub(crate) fn find(
+    ctx: &Ctx,
+    profile: &str,
+    among: Vec<Wiki>,
+    need: &str,
+    words: &[String],
+) -> Result<WikiPages> {
     check_words(words)?;
     let mut found = WikiPages::default();
     let mut wikis = Vec::new();
     let mut indexes = Vec::new();
     let mut copies = Vec::new();
-    for wiki in of_profile(ctx, profile)? {
+    for wiki in among {
         let held = held(ctx, profile, &wiki);
         let offer = WikiOffer::of(&wiki, held.as_ref());
         let too_old = offer.as_ref().is_some_and(|o| !o.searched);
@@ -479,28 +509,45 @@ pub(crate) fn typed(page: &str) -> String {
 }
 
 /// The search `roj route` puts into a plan: a problem, or words that ask for the wiki, once the
-/// profile has one. A named skill is the whole plan (ADR-0045), so then only the words count.
+/// profile has one. A named skill is the whole plan (ADR-0045), so then only the words count and
+/// `is_a_problem` is false.
 pub(crate) fn for_plan(
     ctx: &Ctx,
     profile: &str,
     args: &RouteArgs,
-    kind: &str,
-    names_a_skill: bool,
+    wikis: Vec<Wiki>,
+    asked: Option<Asked>,
+    is_a_problem: bool,
 ) -> Result<Option<WikiPages>> {
     check_words(&args.words)?;
-    let covered = (kind == "bug" && !names_a_skill) || lookup::asked_for(&args.need);
-    if !covered || args.no_terminal || of_profile(ctx, profile)?.is_empty() {
-        return Ok(None);
+    let asked = asked.or_else(|| {
+        is_a_problem.then(|| Asked {
+            named: Vec::new(),
+            need: args.need.clone(),
+        })
+    });
+    match asked {
+        Some(asked) if !args.no_terminal && !wikis.is_empty() => {
+            find_asked(ctx, profile, wikis, &asked, &args.words).map(Some)
+        }
+        _ => Ok(None),
     }
-    find(ctx, profile, &args.need, &args.words).map(Some)
 }
 
 impl WikiPages {
     /// The next command once there is something to open.
     pub(crate) fn next(&self) -> Option<String> {
+        let elsewhere = self.elsewhere.iter().flat_map(|w| &w.hits);
         self.hits
-            .first()
+            .iter()
+            .chain(elsewhere)
+            .next()
             .map(|h| format!("roj wiki read {}", typed(&h.page)))
+    }
+
+    /// A search found something to open, in a wiki the request names or in another.
+    pub(crate) fn any(&self) -> bool {
+        !self.hits.is_empty() || self.elsewhere.is_some()
     }
 
     pub(crate) fn lines(&self) -> Vec<String> {
@@ -535,6 +582,11 @@ impl WikiPages {
             ));
         }
         lines.extend(self.problems.iter().map(|p| format!("  problem: {p}")));
+        if let Some(others) = &self.elsewhere {
+            let mut apart = others.lines();
+            apart[0] = apart[0].replacen("wiki:", "other wikis:", 1);
+            lines.extend(apart);
+        }
         lines
     }
 
@@ -560,6 +612,10 @@ impl WikiPages {
         }
         for p in &self.problems {
             v.paragraph(p.clone());
+        }
+        if let Some(others) = &self.elsewhere {
+            v.section(format!("In other wikis: {}", others.wikis.join(", ")));
+            others.show(v);
         }
     }
 }

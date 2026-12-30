@@ -50,6 +50,7 @@ mod typed;
 mod usage;
 mod view;
 mod wiki;
+mod wiki_ask;
 mod wiki_copy;
 
 pub use again::word as shell_word;

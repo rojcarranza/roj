@@ -20,7 +20,7 @@ Settings.
 The step.
 
 - `roj route` puts a `known-fix` step first and searches nothing itself, so it stays offline (ADR-0013).
-  A request that names a skill keeps that skill as its whole plan (ADR-0045) unless its words ask to check the wiki.
+  A request that names a skill keeps that skill as its whole plan (ADR-0045) unless its words ask to check the wiki ([ADR-0054](0054-a-request-names-the-wiki-to-search.md) says which words do).
   With no lookup its answer is the same, byte for byte, and the playbook files do not change.
 - The step always acts outside the machine, however the tool is registered, because the words searched for leave it.
   So it waits for a yes of its own under the rule every outside step has, and `roj mcp`, where no yes can be recorded, refuses the tool; `route` says so there and goes on to the skill.

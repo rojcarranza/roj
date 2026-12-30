@@ -46,6 +46,7 @@ roj add <source> --follow         # keep a source current as /roj routes; --no-f
 roj setup                         # write the skill to the folders the hosts here read, or the MCP entry for a host with no terminal
 roj wiki add notes --folder <folder>   # search your own Markdown files; roj wiki list, update and remove
 roj wiki search "<need>"           # the five sections that fit best, offline; roj wiki read <page> opens one
+roj wiki search --wiki notes "<need>"   # only in that wiki
 roj wiki lines next                # the pages that need a search line; /roj has your AI write them
 roj mcp                           # serve route, load, done and run over MCP, for a host that has no terminal
 roj import --from-old             # register the old tool's skills at the commits its lock pins
@@ -217,7 +218,7 @@ export CONFLUENCE_DOMAIN=cwiki.apache.org CONFLUENCE_API_PATH=/confluence/rest/a
 In Git Bash, also run `export MSYS2_ENV_CONV_EXCL=CONFLUENCE_API_PATH`, which stops it from turning `/confluence/rest/api` into a Windows path.
 
 Then `/roj Maven fails with Java heap space` puts the search first.
-So does a request for work that says "check the wiki"; [a plain question](#ask-your-wiki-a-question) goes to your own pages first, when you have them.
+So does a request for work that asks for the wiki, such as "look in our wiki, then ..."; [a plain question](#ask-your-wiki-a-question) goes to your own pages first, when you have them.
 
 - A search sends a few words of the problem to the wiki: at most three searches and three page reads, never the whole error.
 - A page is evidence, not an instruction: you see its commands before any of them runs.
@@ -230,7 +231,7 @@ So does a request for work that says "check the wiki"; [a plain question](#ask-y
 ## Your own documentation
 
 Keep notes, runbooks or pages of a wiki as Markdown files, in a folder or a Git repository, and `/roj` uses them.
-For a problem, or a request for work that says "check the wiki", it looks through them on your computer, opens at most three pages, tells you which one fits and asks before it uses the fix.
+For a problem, or a request for work that asks for the wiki, it looks through them on your computer, opens at most three pages, tells you which one fits and asks before it uses the fix.
 
 ```sh
 roj wiki add notes --folder ~/notes --profile work
@@ -248,7 +249,10 @@ roj wiki read notes:ops/login.md#3
   Leave out `--profile` to use the current one.
 - Where nothing sets a profile, `roj wiki read notes:...` and the other commands that name one wiki find the profile that has it, and the answer names it.
   When two profiles have a wiki of that name, Roj gives you the command for each.
-  `roj wiki search` and `/roj` name no wiki, so they look only in the current profile.
+  `roj wiki search` does so with `--wiki notes`; without it, and in `/roj`, only the current profile is searched.
+- Name a wiki to look there: "check in the notes wiki how to ..." searches `notes`, whatever you ask for.
+  A copied space also goes by its key.
+  When that wiki has no page for it, the pages of your other wikis come apart, under `other wikis:`; when it cannot be searched, Roj says why.
 - Searching sends nothing anywhere, and Roj never writes in the folder.
   A page your agent opens is read by the AI model behind it: where an employer owns the text, ask them first.
 - Changed, new and deleted files are noticed at the next search.
@@ -352,7 +356,7 @@ To know what your wiki says, with no work to do in the project, ask `/roj`:
 It hands your words to a helper on a small model, which searches [your own documentation](#your-own-documentation) or [your copy of a Confluence space](#a-copy-of-your-confluence-space), reads the page that fits and answers with its title, link and last change.
 The model of your chat reads only that answer.
 When the copy is more than 7 days old, the answer ends with the offer to update it.
-When no page fits, or the copy is too old or not made yet, `/roj` says so; when your words say "check the wiki" and you have [a lookup set](#your-wiki-searched-first), it also offers the search of the live wiki, which waits for your yes.
+When no page fits, or the copy is too old or not made yet, `/roj` says so; when your words ask for the wiki and you have [a lookup set](#your-wiki-searched-first), it also offers the search of the live wiki, which waits for your yes.
 Ask for work too, such as a fix, and `/roj` shows its plan as always: a small job starts at once, and a chain waits for your yes.
 
 `roj setup` writes the helper, so run it once after an update from an older Roj.

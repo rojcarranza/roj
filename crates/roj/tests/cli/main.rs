@@ -34,6 +34,7 @@ mod mac_check;
 mod mcp;
 mod merge_oracle;
 mod migrate;
+mod named_wiki;
 mod names;
 mod notes;
 mod own_collection;

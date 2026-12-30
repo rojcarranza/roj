@@ -28,6 +28,7 @@ fn named(command: &Cmd) -> Option<Named<'_>> {
         },
         Cmd::Wiki(w) => Some(Named::Wiki(match &w.command {
             WikiCmd::Read(r) => r.page.split_once(':')?.0,
+            WikiCmd::Search(s) => s.wiki.as_deref()?,
             WikiCmd::Update(u) => u.name.as_deref()?,
             WikiCmd::Remove(r) => &r.name,
             WikiCmd::Lines(l) => match &l.command {

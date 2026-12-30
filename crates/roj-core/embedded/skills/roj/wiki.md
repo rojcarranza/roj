@@ -23,6 +23,10 @@ If no result could fit and you gave no `--words`, search once more with up to th
 roj wiki search "<the user's words>" --words "stale login cache" --words "401 after password reset"
 ```
 
+When the user names one of their wikis, the results are of that one.
+An `other wikis:` line means that it has no page for this: say so in one line, and say which wiki a page below it is from before you use it.
+With a `known_fix:` line, the search of the wiki they named comes before those pages.
+
 A `problem:` line names a wiki that could not be searched: tell the user in one line.
 A `search lines due:` line counts pages that are new or changed since you last wrote their search lines. Finish the user's problem first; then offer in one line to write them, and on a yes read `wiki-lines.md`.
 

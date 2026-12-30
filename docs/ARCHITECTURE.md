@@ -217,15 +217,16 @@ It can answer `none_fits`.
 Skills the need names are the whole plan instead, and `--refresh` first updates the followed sources (ADR-0045).
 See ADR-0013.
 
-With a lookup set for the profile, a problem, or any need that says "check the wiki", starts the plan with a `known-fix` step: a search of the person's own wiki through a registered tool (ADR-0046).
+With a lookup set for the profile, a problem, or any need that asks for the wiki, starts the plan with a `known-fix` step: a search of the person's own wiki through a registered tool (ADR-0046).
 Route names the step and searches nothing itself, so it stays offline.
 
 With a wiki of the person's own, a folder of Markdown files, the same requests also get its five best sections (ADR-0047).
+A need that names one of the profile's wikis, such as "check in pst wiki", searches that one; other wikis' pages come apart, and only when it has none (ADR-0054).
 That search runs inside `roj route`, on this computer, so it needs no yes and no network; the skill then opens at most three pages.
 The AI in the person's chat can write a search line for each page, the words people type for it; Roj checks and keeps them and ranks the pages by them too (ADR-0048).
 
 A question that only asks what the wiki says needs no plan: the skill hands it to an agent on a small model, `roj-wiki`, which searches, opens the page whole and answers (ADR-0051).
-When no page answers it, the question goes through route after all, so a lookup's search of the live wiki is still offered when the words say "check the wiki"; `/roj-wiki` ends at the agent's answer.
+When no page answers it, the question goes through route after all, so a lookup's search of the live wiki is still offered when the words ask for the wiki; `/roj-wiki` ends at the agent's answer.
 
 Such a folder can also be a copy of one Confluence space, which `roj wiki update` makes when the person asks (ADR-0049).
 Route says when the copy is over a week old, and leaves it out once it is over 45 days old.

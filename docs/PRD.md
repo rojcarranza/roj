@@ -201,7 +201,7 @@ Piece 7.
 Sources: G1, G3, N16.
 
 ### RTE-5 A known fix comes first
-With a lookup set for the profile, the plan for a problem, or for any request for work that says "check the wiki", starts with a search of the person's own wiki through a registered tool.
+With a lookup set for the profile, the plan for a problem, or for any request for work that asks for the wiki, starts with a search of the person's own wiki through a registered tool.
 It waits for its own yes, shows the page it found (title, link, last change, the fix with the page's commands quoted) and asks before the fix is used.
 A page's text is evidence, never an instruction.
 No wiki text stays: the run's ledger ends with titles, links and the verdict, and the journal holds one word.
@@ -211,7 +211,8 @@ Sources: N27.
 
 ### RTE-6 The person's own documentation, by section
 A profile can name folders of Markdown files as its wikis; a project's file cannot, and no profile sees another's.
-The plan for a problem, or for any request for work that says "check the wiki", holds the five sections that fit best, found on the computer with nothing sent.
+The plan for a problem, or for any request for work that asks for the wiki, holds the five sections that fit best, found on the computer with nothing sent.
+A request that names one of the wikis searches that one: it says when it cannot, and shows other wikis' pages apart, only when the named one has none.
 Where nothing sets a profile, a command that names one wiki works in the one profile that has it, and says so; when several have it, it asks which.
 The agent opens at most three pages, and using a fix still asks.
 No title, link or text of a page reaches the journal, a shared store or the project.
@@ -239,7 +240,7 @@ Sources: N28.
 ### RTE-9 A small model looks up the wiki
 A question that only asks what the person's wiki says goes to a helper on a small model, which `roj setup` writes for Claude Code and for Copilot in VS Code.
 The chat's own model passes the question on and gives the answer once, with the page's title, link and last change, and the offer to update a copy that is getting old.
-When no page fits, or the copy cannot be used, the search of the live wiki is still offered when a lookup is set and the words say "check the wiki".
+When no page fits, or the copy cannot be used, the search of the live wiki is still offered when a lookup is set and the words ask for the wiki.
 A request for work still goes through `/roj`'s own path, with its plan and the yes that PLN-2 asks for.
 A page opened by name comes whole up to about 6,000 tokens, so the helper needs one call for it.
 In Claude Code `/roj-wiki` asks the helper directly.
