@@ -56,9 +56,21 @@ If you already installed with the line above, [switch](docs/install.md#switching
 
 WSL versus Git Bash, switching and the unsigned Windows file: [docs/install.md](docs/install.md).
 
+## Updating
+
+```sh
+roj upgrade
+```
+
+It puts the newest release in place and refreshes Roj's own skill files.
+Roj 0.2.0 and older have no `roj upgrade`: run [the install line](#install) once more.
+On Windows, first close programs that keep Roj running, such as Claude Desktop or an editor.
+If cargo built your copy, of any version, run `cargo install roj && roj setup` instead.
+
+More: [Updating](docs/install.md#updating).
+
 ## Quick start
 
-`roj upgrade` puts the newest release in place and refreshes Roj's own skill files; for a copy that cargo built it prints the line that updates it.
 `roj init` is safe to run again.
 It never replaces a file Roj did not write.
 The three steps it runs are also commands of their own: `roj starter`, `roj setup` and `roj doctor`.
