@@ -13,10 +13,14 @@ install-updater = false
 windows-archive = ".tar.gz"
 # Runs after the GitHub release, never for a prerelease.
 publish-jobs = ["./publish-crates"]
+# Targets that share a runner build one after the other in one job.
+merge-tasks = true
 
 [dist.github-custom-job-permissions]
 "publish-crates" = { id-token = "write" }
 
 [dist.github-custom-runners]
-# GitHub often has no Apple silicon runner free, and an Intel one builds the same file.
+# GitHub is often short of Mac runners, and an Intel one builds both files. Both lines must
+# name the same runner, or merge-tasks asks GitHub for two.
 aarch64-apple-darwin = "macos-26-intel"
+x86_64-apple-darwin = "macos-26-intel"
