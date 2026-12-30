@@ -210,7 +210,7 @@ fn private_copy(ctx: &Ctx, t: &ToolInfo) -> Result<PrivateCopy> {
         use std::os::unix::fs::PermissionsExt;
         atomic_file::set_permissions(scratch.path(), std::fs::Permissions::from_mode(0o700))?;
     }
-    pause_before_copy();
+    tool::pause_for_test("ROJ_TEST_PAUSE_BEFORE_COPY", "before the copy");
     for part in [path.as_str(), script] {
         let target = scratch.path().join(part);
         if let Some(parent) = target.parent() {
@@ -240,21 +240,6 @@ fn private_copy(ctx: &Ctx, t: &ToolInfo) -> Result<PrivateCopy> {
         _scratch: scratch,
     })
 }
-
-/// Holds a run just before it copies the script, after its early checks, so a test can
-/// update the collection in that gap: it says so on standard error and waits for a line on
-/// standard input. Not in release builds.
-#[cfg(debug_assertions)]
-fn pause_before_copy() {
-    use std::io::Write as _;
-    if std::env::var_os("ROJ_TEST_PAUSE_BEFORE_COPY").is_some() {
-        let _ = writeln!(std::io::stderr(), "roj-test: paused before the copy");
-        let _ = std::io::stdin().read_line(&mut String::new());
-    }
-}
-
-#[cfg(not(debug_assertions))]
-fn pause_before_copy() {}
 
 /// The refusal of a script that is new or changed since its allow.
 fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {

@@ -131,6 +131,8 @@ pub struct ToolDetail {
     pub script: Option<String>,
     /// The stored copy matches the version the lock names.
     pub stored: bool,
+    /// The version of the entry and text printed here, which an allow names; the lock's when
+    /// no text is printed.
     pub version: Option<String>,
     pub allowed: Option<Allowed>,
     /// The commit at which this exact version was allowed.
@@ -212,17 +214,16 @@ fn show_skill(
 }
 
 fn show_tool(t: &ToolInfo) -> ToolDetail {
-    let script_lines = t
-        .script
-        .as_ref()
-        .map(|p| match crate::atomic_file::read(p) {
-            Ok(b) if b.len() <= MAX_SCRIPT_BYTES => String::from_utf8_lossy(&b)
-                .lines()
-                .map(str::to_string)
-                .collect(),
-            Ok(b) => vec![format!("({} bytes; read it at the script path)", b.len())],
-            Err(_) => vec!["(the stored copy is missing)".to_string()],
-        });
+    let script_lines = t.script.as_ref().map(|_| match &t.text {
+        Some(b) if b.len() <= MAX_SCRIPT_BYTES => String::from_utf8_lossy(b)
+            .lines()
+            .map(str::to_string)
+            .collect(),
+        Some(b) => vec![format!("({} bytes; read it at the script path)", b.len())],
+        None => vec!["(the stored copy is missing)".to_string()],
+    });
+    // With text but no version of its own, the lock's would name text that is not this one.
+    let lock_version = t.hash.as_ref().filter(|_| t.text.is_none());
     ToolDetail {
         name: t.name.clone(),
         kind: t.kind,
@@ -237,7 +238,7 @@ fn show_tool(t: &ToolInfo) -> ToolDetail {
         run: t.run.clone(),
         script: t.script.as_ref().map(|p| display(p)),
         stored: t.stored,
-        version: t.hash.clone(),
+        version: t.current.as_ref().or(lock_version).cloned(),
         allowed: t.allowed,
         allowed_at: t.allowed_at.clone(),
         script_lines,

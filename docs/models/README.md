@@ -3,18 +3,18 @@
 Ten small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models check every order of steps in parts of Roj's design, looking for orders that reach a bad state.
 Seven came from a review of the design at commit `808f378`; 20 kinds of bad order were found, 11 of them reproduced with the real program in scratch homes.
 The models here are in their **fixed form**: each one models the design change that removes the bad orders, and TLC finds no violation.
-The fixes for `RojSync`, `RegistryRace` ([ADR 0037](../adr/0037-registry-lock-and-intent.md)), `RojLedger`, `RojHandoff`, `RojSetup`, `RojLookup` and `RojOutside` are built, so their fixed form describes the current code; for `ToolAllowRun` and `RojVoice` it is still the intended design.
+The fixes for `RojSync`, `RegistryRace` ([ADR 0037](../adr/0037-registry-lock-and-intent.md)), `RojLedger`, `RojHandoff`, `RojSetup`, `RojLookup`, `RojOutside` and `ToolAllowRun` are built, so their fixed form describes the current code; for `RojVoice` it is still the intended design.
 The eighth, `FirstMate`, came later and asks whether `/roj` and the separate `/firstmate` command can both send one request to Infinitary's first mate.
 The ninth, `RojLookup`, follows one run that searches the person's wiki first ([ADR 0046](../adr/0046-a-known-fix-first.md)), from the plan to the end of the run.
 The tenth, `RojOutside`, follows whatever acts outside the computer, from the plan to the moment it starts.
 
-`RojLedger.tla`, `RojOutside.tla`, `RojLookup.tla`, `RegistryRace.tla`, `RojHandoff.tla` and `RojSetup.tla` live in `proofs/tla/`, because they also check rules R1, R2, R3, R5, R7 and R8 on every pull request ([ARCHITECTURE.md, chapter 16](../ARCHITECTURE.md#16-rules-to-prove)); their configs for the script below stay here.
+`RojLedger.tla`, `RojOutside.tla`, `RojLookup.tla`, `RegistryRace.tla`, `RojHandoff.tla`, `RojSetup.tla` and `ToolAllowRun.tla` live in `proofs/tla/`, because they also check rules R1, R2, R3, R4, R5, R7 and R8 on every pull request ([ARCHITECTURE.md, chapter 16](../ARCHITECTURE.md#16-rules-to-prove)); their configs for the script below stay here.
 Each other model moves there in the piece that checks its rule.
 
 ## Rerun them
 
 ```sh
-scripts/check-models.sh                 # all 53 configs, about ten minutes on four cores
+scripts/check-models.sh                 # all 55 configs, about ten minutes on four cores
 scripts/check-models.sh RojLedger       # any config whose name contains the text
 scripts/check-models.sh --large         # the config too large for every night; see RojLookup below
 ```
@@ -25,19 +25,19 @@ It exits non-zero and prints TLC's trace when an invariant fails.
 It is not part of the gate: the sync model alone has 11.9 million states.
 The `models` workflow (`.github/workflows/models.yml`) runs it nightly and on request.
 
-Twenty-two configs named `*.probe-*.cfg` are reachability probes.
+Twenty-four configs named `*.probe-*.cfg` are reachability probes.
 Each states an order the fixed model must still be able to reach, such as both registry commands finishing, so TLC must report a violation; the script fails a probe that passes, because a model that stops making progress would otherwise pass every invariant.
 
 ## What each model checks
 
-Each model has a switch: `FIX = FALSE` (`Fixed = FALSE` in `RegistryRace` and `ToolAllowRun`, `LEVEL = 0` in `RojVoice`, `TWICE = "none"` in `FirstMate`, `FIX = {}` in `RojOutside`) models the code before its fix (or, for `RojVoice`, the plain design).
+Each model has a switch: `FIX = FALSE` (`Fixed = FALSE` in `RegistryRace`, `LEVEL = 0` in `RojVoice`, `TWICE = "none"` in `FirstMate`, `FIX = {}` in `RojOutside` and `ToolAllowRun`) models the code before its fix (or, for `RojVoice`, the plain design).
 Copy a `.cfg`, flip the switch and TLC prints the shortest bad order.
 
 | Model | Configs | Part of Roj | Bad orders found in the as-built form | Fix it models |
 | --- | --- | --- | --- | --- |
 | `RojSync` | `RojSync.fixed` | `roj sync`, `roj forget --project`, notes | A forgotten run comes back from another computer; forget misses a run not yet pushed; a hand-deleted note line comes back | Synced forget rules each computer applies to its own shard, per-line notes merge keeping this computer's deletions, no `reset --hard` (found from code and Git, outside the model: the project store's `merge=union` brings a forgotten line back, and `git reset --hard` drops hand edits) |
 | `RegistryRace` | `RegistryRace.fixed-*` (sixteen scenarios) | `roj add`, `update`, `update --undo`, `remove`, `route --refresh` | Two commands at once both say ok but the slower saves a stale `roj.toml` and `roj.lock`; a kill between install and lock save leaves a skill unmanaged, behind or missing | A registry lock with a re-read under it, plus an intent record the next command rolls back |
-| `ToolAllowRun` | `ToolAllowRun.fixed` | `roj run`, `tool allow`, `update --yes`, `update --undo` | `roj run` checks the hash then runs by path, so an update in between runs an unallowed version; an allow covers whatever is stored now; undo does not restore an allow | Run a checked private copy, `allow --version`, keep allows in the undo record |
+| `ToolAllowRun` | `ToolAllowRun.fixed`, and `R4` in `proofs/tla/` | `roj show`, `roj run`, `tool allow`, `update --yes`, `update --undo` | `roj run` checks the hash then runs by path, so an update in between runs an unallowed version; an allow covers whatever is stored now; undo does not restore an allow. Version 0.2.1: an update undone between two reads of a tool's entry starts the allowed script with the other version's arguments, or without its mark; `roj show` prints one version with the text of another | Run a checked private copy, `allow --version`, keep allows in the undo record, read the entry once for its line and its hash, print the version of the text shown |
 | `RojLedger` | `RojLedger.fixed-one-writer`, `RojLedger.fixed-two-writers` | The run ledger and its journal | A background `roj check` saves a stale copy and reopens a stopped or dropped run; `approve` records the current revision, not the one read; an approved run cannot be stopped; `done` writes the journal before the ledger | A lock or version on every save, `approve --rev N`, ledger first, `approved` to `stopped` |
 | `RojHandoff` | `RojHandoff.fixed-crash-FALSE`, `RojHandoff.fixed-crash-TRUE` | `roj handoff` to the app | `record` is refused once the app quits, so a sent handoff has no journal line; a record can be dropped; a handoff can be sent twice; for a handoff planned on a ledger, the only kind Roj can refuse, a yes from the setting starts it without the ledger's refusals (`OWN_YES`); without a ledger the yes is the agent's duty; without the listener's refusal a spoken request starts it (`TYPED`) | A begin line, a record that does not need the app, reading the card list before a resend |
 | `RojSetup` | `RojSetup.fixed` | `roj setup` | The write replaces a linked `~/.claude/CLAUDE.md` with a plain copy; edits between read and write are lost; a file the person makes at one of Roj's places after the first look is replaced (`LOOK_AGAIN`) | Write through the person-file path, and look again right before each write |
@@ -71,6 +71,11 @@ All four were reproduced with the real program first; the tests in `crates/roj/t
 The model does not cover `roj wiki update`, which starts the wiki's tool with no plan ([ADR-0049](../adr/0049-a-private-copy-of-a-space.md)), or how a mark is read and written (`lookup.rs`, `manifest.rs`, `commands/tool.rs`, `commands/add.rs`).
 Outside Windows, a link to a marked program under another file name counts as another tool, so it starts with no yes until it is marked itself.
 The model also leaves out a `[checks]` command edited after the yes, since the plan keeps only the check's name, a `roj.toml` edited while a command is starting, a program an agent starts by itself, or that a project's check reaches through a script or a shell, a yes recorded with no `--rev`, or a change to the plan's `touches` alone, which asks for no new yes.
+
+`ToolAllowRun` takes a version's entry and script as two files, each read in a step of its own, so it shows a command that meets two versions.
+Each of its five repairs can be taken out alone (`FIX`), and TLC then finds a bad order; `R4.broken.cfg` has the three of version 0.2.1.
+The last two were reproduced with the real program first; `crates/roj/tests/cli/script_versions.rs` holds them closed, and `proofs/cases/R4.sh` runs those tests and the older ones.
+The model does not cover a stored file edited by hand while a command reads it, an allow given with no `--version`, or a script that reads other files.
 
 ## Limits
 

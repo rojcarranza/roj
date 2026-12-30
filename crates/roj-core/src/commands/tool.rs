@@ -442,10 +442,9 @@ pub fn tool_allow(ctx: &Ctx, args: &ToolAllowArgs) -> Result<ToolAllowResult> {
     }
     let script = t.script.as_ref().map(|p| display(p)).unwrap_or_default();
     let text = t
-        .script
+        .text
         .as_ref()
-        .and_then(|p| crate::atomic_file::read(p).ok())
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .map(|b| String::from_utf8_lossy(b).into_owned())
         .unwrap_or_default();
     let mut allow = AllowList::load(&ctx.dirs)?;
     let already = allow.check(&t.name, hash) == Allowed::Allowed;
