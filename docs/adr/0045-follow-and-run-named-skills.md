@@ -32,6 +32,7 @@ Refreshing.
 - It plans, locks and applies as `roj update` does, and leaves the same undo record.
 - Fetching and waiting for the registry lock end after five seconds.
   Several followed sources share them, one after another, so a slow one can leave the later ones for the next route.
+  Debug builds read a test hook, `ROJ_TEST_REFRESH_SECONDS`, which gives a refresh another limit, so that a test does not depend on how fast the computer is.
   An interrupt, terminate or hang-up while it fetches stops Git and all it started, and then ends Roj.
 - It never stops a route: a failure is one line, and the copy already here is used.
   An edit that clashes with upstream's change keeps the edit.

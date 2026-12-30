@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command as Std;
 use tempfile::TempDir;
 
+/// Gives a refresh longer than its five seconds, which a fetch that works can need on a busy
+/// computer. A test about the limit removes it.
+pub const REFRESH_LIMIT: &str = "ROJ_TEST_REFRESH_SECONDS";
+
 pub struct Home {
     pub dir: TempDir,
 }
@@ -49,6 +53,7 @@ impl Home {
             .env("USERPROFILE", self.dir.path())
             .env("ROJ_FORMAT", "json")
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env(REFRESH_LIMIT, "600")
             .current_dir(self.dir.path());
         // A crew task's shell carries the first key and an agent's shell one of the others; a test
         // must not turn into either.
