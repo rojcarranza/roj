@@ -46,7 +46,7 @@
 (*            manifest.rs, commands/tool.rs and commands/add.rs. Here a     *)
 (*            tool simply has a mark, or gets one;                          *)
 (*   whether two entries are one program: "hidden" takes that as told, and  *)
-(*            tool.rs (file_of) decides it.                                 *)
+(*            tool.rs (same_program) decides it.                            *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 

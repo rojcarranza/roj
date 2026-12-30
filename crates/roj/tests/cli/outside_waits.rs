@@ -368,11 +368,19 @@ fn a_check_that_starts_a_marked_tool_waits_for_the_yes_of_its_step() {
     let h = Home::new();
     let mark = h.dir.path().join("mark");
     let full = probe_dir().join(format!("probe{}", std::env::consts::EXE_SUFFIX));
-    let full = format!("'{}' 0", path_arg(&full));
+    // The same program in another folder, as a package manager links it.
+    let linked = h.dir.path().join("elsewhere/probe");
+    std::fs::create_dir(linked.parent().unwrap()).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&full, &linked).unwrap();
+    #[cfg(windows)]
+    let linked = full.clone();
+    let [full, linked] = [full, linked].map(|p| format!("'{}' 0", path_arg(&p)));
     let checks = [
         ("lint", "git --version"),
         ("publish", "probe 0"),
         ("full", &full),
+        ("linked", &linked),
     ];
     let dir = project_with_checks(&h, "app", &checks);
     let steps =
@@ -396,6 +404,7 @@ fn a_check_that_starts_a_marked_tool_waits_for_the_yes_of_its_step() {
     refused(&[], starts);
     refused(&["publish"], starts);
     refused(&["full"], starts);
+    refused(&["linked"], starts);
     let (code, said) = run_check(&h, &dir, &mark, &["lint"]);
     assert_eq!(code, Some(0), "{said}");
     refused(

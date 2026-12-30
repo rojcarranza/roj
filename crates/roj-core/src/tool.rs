@@ -399,29 +399,25 @@ fn starts(t: &ToolInfo, program: &str, found: Option<&Path>) -> bool {
             || t.found
                 .as_deref()
                 .zip(found)
-                .is_some_and(|(a, b)| same_name(&file_of(a), &file_of(b))))
+                .is_some_and(|(a, b)| same_program(a, b)))
 }
 
-/// The file a program is. On Windows one file has several names, such as `gh`, `gh.exe`,
-/// `gh.exe.` and a short name with `~1`, and the resolved path is the same for all of them.
-/// Elsewhere only its folder is resolved: there a link can be one program under several names
-/// that do different things, as a version manager's are.
-fn file_of(found: &Path) -> String {
-    let file = if cfg!(windows) {
-        std::fs::canonicalize(found).ok()
-    } else {
-        found
-            .parent()
-            .zip(found.file_name())
-            .and_then(|(dir, name)| {
-                let dir = std::fs::canonicalize(dir).ok()?;
-                Some(dir.join(name))
-            })
+/// Whether two paths lead to one program. On Windows one file has several names, such as `gh`,
+/// `gh.exe`, `gh.exe.` and a short name with `~1`. Elsewhere the names must be the same too:
+/// there links under several names can lead to one file that does different things for each, as
+/// a version manager's do.
+fn same_program(a: &Path, b: &Path) -> bool {
+    let name = |p: &Path| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
     };
-    file.as_deref()
-        .unwrap_or(found)
-        .to_string_lossy()
-        .into_owned()
+    let file = |p: &Path| {
+        let file = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        file.to_string_lossy().into_owned()
+    };
+    (cfg!(windows) || same_name(&name(a), &name(b))) && same_name(&file(a), &file(b))
 }
 
 /// One tool by its name, or by its own part when only one collection brings a tool of
