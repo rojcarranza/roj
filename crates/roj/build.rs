@@ -15,12 +15,19 @@ fn main() {
         "cargo:rustc-env=ROJ_TARGET={}",
         std::env::var("TARGET").unwrap_or_default()
     );
-    // cargo runs this again at every build when a file named here is missing.
-    if Path::new(&dir).join(PACKAGED).exists() {
-        println!("cargo:rerun-if-changed={PACKAGED}");
-    } else {
-        println!("cargo:rerun-if-changed=../../.git/HEAD");
+    println!("cargo:rerun-if-changed={}", watched(Path::new(&dir)));
+}
+
+/// The file cargo looks at to decide whether to run this again.
+/// A missing one runs this at every build, so a checkout whose Git keeps no log of `HEAD` still
+/// gets the right commit.
+fn watched(dir: &Path) -> String {
+    if dir.join(PACKAGED).exists() {
+        return PACKAGED.into();
     }
+    // `HEAD` itself only names the branch, so a commit or a reset leaves it as it was; Git adds a
+    // line to its log each time. In a worktree `.git` is a file, so only Git knows where the log is.
+    git(dir, &["rev-parse", "--git-path", "logs/HEAD"]).unwrap_or_else(|| "../../.git/HEAD".into())
 }
 
 /// The first seven characters of the commit the crate in `dir` comes from: the one cargo wrote
