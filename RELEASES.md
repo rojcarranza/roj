@@ -1,4 +1,4 @@
-# Version 0.3.0
+# Version 0.2.1
 
 ## New
 
@@ -19,7 +19,7 @@
 
 ## Update
 
-A Roj older than 0.3.0 has no `roj upgrade`, so run the pasted line in [Install](https://github.com/rojcarranza/roj/blob/v0.3.0/docs/install.md) once.
+A Roj older than 0.2.1 has no `roj upgrade`, so run the pasted line in [Install](https://github.com/rojcarranza/roj/blob/v0.2.1/docs/install.md) once.
 On Windows, first close programs that keep Roj running, such as Claude Desktop or an editor, because Windows cannot replace a running program.
 From then on, `roj upgrade` brings each later release.
 The pasted line also runs `roj init`, which brings back starter skills you removed.
