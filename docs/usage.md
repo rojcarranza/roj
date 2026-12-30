@@ -220,7 +220,7 @@ The project's own tests miss this: `sh test.sh` prints `4 passed`, because they 
 To see the bug in the Java code itself, run `sh proofs/cases/R1.sh`.
 
 `git status --short` prints nothing afterwards: the check changed none of the project's files.
-What it saw is in `proofs/evidence/`, which Git ignores.
+It writes its own notes to `proofs/evidence/`, which Git ignores.
 
 ## Tools
 
