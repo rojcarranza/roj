@@ -370,38 +370,58 @@ pub(crate) fn all_tools(ctx: &Ctx) -> Result<Vec<ToolInfo>> {
 /// with a clone and its entry is found first, and a collection can bring an entry for a program
 /// the person registered, so an entry without the mark must not hide the one that has it.
 fn keep_outside_marks(tools: &mut [ToolInfo]) {
-    // Without regard to case: on Windows and macOS `GH` starts the program `gh`.
-    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
-    let marked: Vec<(ToolKind, String, String, Option<String>)> = tools
-        .iter()
-        .filter(|t| t.outside)
-        .map(|t| (t.kind, t.name.clone(), t.program.clone(), file_of(t)))
-        .collect();
+    let marked: Vec<ToolInfo> = tools.iter().filter(|t| t.outside).cloned().collect();
     for t in tools {
-        let file = file_of(t);
-        t.outside |= marked.iter().any(|(kind, name, program, marked_file)| {
-            // A script's mark says nothing about its interpreter, but a script that starts a
-            // marked program does what that program does.
-            same(name, &t.name)
-                || (*kind == ToolKind::Program
-                    && (same(program, &t.program)
-                        || matches!((marked_file, &file), (Some(a), Some(b)) if same(a, b))))
-        });
+        t.outside |= marked
+            .iter()
+            .any(|m| same_name(&m.name, &t.name) || starts(m, &t.program, t.found.as_deref()));
     }
 }
 
-/// The file a tool's program is. On Windows one file has several names, such as `gh`, `gh.exe`,
+/// The marked tool that a command line starts whose first word is `program`.
+pub(crate) fn marked_program<'a>(tools: &'a [ToolInfo], program: &str) -> Option<&'a ToolInfo> {
+    let found = find_program(program);
+    tools
+        .iter()
+        .find(|t| t.outside && starts(t, program, found.as_deref()))
+}
+
+/// Without regard to case: on Windows and macOS `GH` starts the program `gh`.
+fn same_name(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
+/// Whether `program`, found at `found`, is the program that is the tool `t`. A script is not its
+/// interpreter: what a script does says nothing about another use of the same interpreter.
+fn starts(t: &ToolInfo, program: &str, found: Option<&Path>) -> bool {
+    t.kind == ToolKind::Program
+        && (same_name(&t.program, program)
+            || t.found
+                .as_deref()
+                .zip(found)
+                .is_some_and(|(a, b)| same_name(&file_of(a), &file_of(b))))
+}
+
+/// The file a program is. On Windows one file has several names, such as `gh`, `gh.exe`,
 /// `gh.exe.` and a short name with `~1`, and the resolved path is the same for all of them.
-/// Elsewhere the path is taken as found: there a link can be one program under several names that
-/// do different things, as a version manager's are.
-fn file_of(t: &ToolInfo) -> Option<String> {
-    let found = t.found.as_ref()?;
+/// Elsewhere only its folder is resolved: there a link can be one program under several names
+/// that do different things, as a version manager's are.
+fn file_of(found: &Path) -> String {
     let file = if cfg!(windows) {
-        std::fs::canonicalize(found).unwrap_or_else(|_| found.clone())
+        std::fs::canonicalize(found).ok()
     } else {
-        found.clone()
+        found
+            .parent()
+            .zip(found.file_name())
+            .and_then(|(dir, name)| {
+                let dir = std::fs::canonicalize(dir).ok()?;
+                Some(dir.join(name))
+            })
     };
-    Some(file.to_string_lossy().into_owned())
+    file.as_deref()
+        .unwrap_or(found)
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// One tool by its name, or by its own part when only one collection brings a tool of

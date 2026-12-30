@@ -341,6 +341,7 @@ test   = "cargo nextest run"
 
 `roj setup` proposes them from the project's files (a Makefile, a manifest) and the user confirms.
 A verify step runs them with `roj check`, saves the output in the ledger as proof and stops the run if one fails.
+A check that itself starts a tool marked as acting outside the machine makes its step such a step, so it waits for that step's yes (chapter 7).
 They are commands, not skills, because a formatter gives the same answer every time and costs no tokens; a skill is advice a model may follow or skip.
 Writing tests first and review stay skills.
 A project's own gate with no AI step is run by Roj, not replaced.

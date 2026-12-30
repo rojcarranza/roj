@@ -8,7 +8,7 @@
 (*   ledger.rs          (step_without_yes, step_approved, step_is, update)  *)
 (*   commands/ledger.rs (parse_plan, revise, approve, step, state)          *)
 (*   commands/run.rs    (may_start, pick_step, require_yes)                 *)
-(*   commands/check.rs  (open_ledger, still_planned)                        *)
+(*   commands/check.rs  (open_ledger, marked_tools_wait, still_planned)     *)
 (*   commands/mcp.rs    (a call from an app with no terminal)               *)
 (*                                                                          *)
 (* The rule, R2 of docs/ARCHITECTURE.md, chapter 16: a tool marked as       *)
@@ -25,20 +25,23 @@
 (* starts one command after another.                                        *)
 (*                                                                          *)
 (* FIX is the set of repairs in force, so each can be taken out alone. {}   *)
-(* is the code of version 0.2.1, which broke the rule in three ways, and    *)
-(* {"again", "marks", "names"} is the code now:                             *)
+(* is the code of version 0.2.1, which broke the rule in four ways, and     *)
+(* {"again", "marks", "names", "checks"} is the code now:                   *)
 (*   "again": the plan is looked at again under the file's lock, held until *)
 (*            the tool or the check has started;                            *)
 (*   "marks": the mark of one entry counts for every entry of that tool, so *)
 (*            a project's file cannot hide the machine's mark;              *)
 (*   "names": the plan keeps a tool's full name, and a yes counts for that  *)
-(*            tool only.                                                    *)
+(*            tool only;                                                    *)
+(*   "checks": a check that starts a marked tool makes its step an outside  *)
+(*            step, and starts only under a step that lists it.             *)
 (*                                                                          *)
 (* Not here, so not checked:                                                *)
 (*   roj wiki update (wiki_copy.rs), which starts the wiki's tool, marked   *)
 (*            or not, with no plan and so no yes, as ADR-0049 decided;      *)
 (*   a [checks] command in roj.toml changed after the yes: the plan keeps   *)
 (*            the check's name, not its command;                            *)
+(*   a marked tool a check reaches through a script or a shell;             *)
 (*   how a mark is read and written: lookup.rs (a lookup's tool is marked), *)
 (*            manifest.rs, commands/tool.rs and commands/add.rs. Here a     *)
 (*            tool simply has a mark, or gets one;                          *)
@@ -47,7 +50,7 @@
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS FIX,      \* which of "again", "marks" and "names" the code has
+CONSTANTS FIX,      \* which of "again", "marks", "names" and "checks" the code has
           MaxRev,   \* plan revisions (3 = changed, and changed back)
           MaxCmds,  \* roj run and roj check commands under way at once
           Marks     \* how a tool can be marked: "no", "seen" (on the entry a command finds
@@ -58,12 +61,14 @@ CONSTANTS FIX,      \* which of "again", "marks" and "names" the code has
 Tools == {"x", "pack/x"}
 
 \* A step as the agent writes it: its job, the tool as typed and the plan's own mark.
-\* The step without a tool is done by the project's checks.
-Typed(job, name, out) == [job |-> job, name |-> name, out |-> out]
+\* The step without a tool is done by the project's checks; `prog` is the tool a check starts.
+Typed(job, name, out) == [job |-> job, name |-> name, out |-> out, prog |-> "none"]
+Checked(job, prog) == [job |-> job, name |-> "none", out |-> FALSE, prog |-> prog]
 Layouts == { <<Typed("send", "x", FALSE)>>,
              <<Typed("send", "x", TRUE)>>,
              <<Typed("send", "pack/x", FALSE)>>,
              <<Typed("verify", "none", TRUE)>>,
+             <<Checked("verify", "x")>>,
              <<Typed("verify", "none", FALSE), Typed("send", "x", FALSE)>>,
              <<Typed("draft", "none", FALSE), Typed("send", "x", FALSE)>> }
 
@@ -80,7 +85,7 @@ VARIABLES
 vars == <<file, mark, program, cmds, started, hist, yesPlan, yesStep>>
 ghosts == <<hist, yesPlan, yesStep>>
 
-Nothing == [tool |-> "none", n |-> 0]
+Nothing == [tool |-> "none", n |-> 0, prog |-> "none"]
 Ix(L)   == 1..Len(L.steps)
 
 -----------------------------------------------------------------------------
@@ -90,15 +95,20 @@ Outside(t) == mark[t] = "seen" \/ ("marks" \in FIX /\ mark[t] = "hidden")
 \* find_tool: a full name first, else the one tool with that short name.
 Means(name) == IF name = "x" /\ ~program THEN "pack/x" ELSE name
 
+\* starts_marked: a program has a mark only where an entry for it is registered.
+Marked(prog) == prog = "x" /\ program /\ Outside("x")
+
 \* parse_plan. `name` is what the file keeps, `tool` what the name stood for when it was planned.
 Planned(s, rev) ==
   [job  |-> s.job,
    name |-> IF "names" \in FIX THEN Means(s.name) ELSE s.name,
    tool |-> Means(s.name),
-   out  |-> s.out \/ (s.name # "none" /\ Outside(Means(s.name))),
+   prog |-> s.prog,
+   out  |-> \/ s.out \/ (s.name # "none" /\ Outside(Means(s.name)))
+            \/ ("checks" \in FIX /\ Marked(s.prog)),
    rev  |-> rev, ok |-> FALSE, begun |-> FALSE]
 \* What the person is shown of a step and says yes to.
-Shown(s) == [job |-> s.job, tool |-> s.tool, out |-> s.out]
+Shown(s) == [job |-> s.job, tool |-> s.tool, out |-> s.out, prog |-> s.prog]
 ShownPlan(steps) == [i \in 1..Len(steps) |-> Shown(steps[i])]
 
 Init ==
@@ -138,6 +148,9 @@ RunMay(L, t, n, route) ==
 
 \* open_ledger, then require_outside_yes.
 CheckMay(L, n) == L.st = "running" /\ n \in Ix(L) /\ StepMay(L, n)
+\* marked_tools_wait, for a check that starts prog, under step n or (0) without a run.
+MarkedWaits(L, n, prog) ==
+  "checks" \in FIX /\ Marked(prog) => n # 0 /\ L.steps[n].prog = prog /\ L.steps[n].out
 
 -----------------------------------------------------------------------------
 (* The person: a yes to the plan or to a step, as shown to them now. It is  *)
@@ -170,7 +183,7 @@ ApproveStep(r, n) ==
 
 (* roj ledger revise: a step that did not change keeps its revision and its *)
 (* yes, and steps that have begun must stay as they are.                    *)
-SamePlan(a, b) == a.job = b.job /\ a.name = b.name /\ a.out = b.out
+SamePlan(a, b) == a.job = b.job /\ a.name = b.name /\ a.prog = b.prog /\ a.out = b.out
 Revise(L) ==
   LET new == [i \in 1..Len(L) |-> Planned(L[i], file.rev + 1)]
       kept(i) == i \in Ix(file) /\ SamePlan(new[i], file.steps[i])
@@ -190,9 +203,11 @@ Move(to) ==
   /\ file' = [file EXCEPT !.st = to]
   /\ started' = Nothing /\ UNCHANGED <<mark, program, cmds, ghosts>>
 
-(* roj tool add: the program x appears, and pack/x keeps its own name.      *)
+(* roj tool add: the program x appears, and pack/x keeps its own name. A    *)
+(* check under way that starts x has read the tools already; not covered.   *)
 Register ==
   /\ ~program /\ program' = TRUE
+  /\ \A c \in cmds : c.prog = "none"
   /\ started' = Nothing /\ UNCHANGED <<file, mark, cmds, ghosts>>
 (* The person marks a tool after the plan was made. A command under way has *)
 (* read the marks already; that gap is not covered.                         *)
@@ -208,20 +223,22 @@ LookRun(t, n, route) ==
   /\ Cardinality(cmds) < MaxCmds
   /\ t = "x" => program
   /\ RunMay(file, t, n, route)
-  /\ cmds' = cmds \cup {[does |-> "run", tool |-> t, n |-> n, route |-> route, was |-> Nothing]}
+  /\ cmds' = cmds \cup {[does |-> "run", tool |-> t, n |-> n, route |-> route, was |-> Nothing,
+                         prog |-> "none"]}
   /\ started' = Nothing /\ UNCHANGED <<file, mark, program, ghosts>>
 StartRun(c, n) ==
   /\ c \in cmds /\ c.does = "run"
   /\ IF "again" \in FIX THEN RunMay(file, c.tool, n, c.route) ELSE n = c.n
   /\ cmds' = cmds \ {c}
-  /\ started' = [tool |-> c.tool, n |-> n]
+  /\ started' = [tool |-> c.tool, n |-> n, prog |-> "none"]
   /\ UNCHANGED <<file, mark, program, ghosts>>
 
-LookCheck(n) ==
+\* The person or the agent can name a check that step n does not list, so prog is any.
+LookCheck(n, prog) ==
   /\ Cardinality(cmds) < MaxCmds
-  /\ CheckMay(file, n)
+  /\ CheckMay(file, n) /\ MarkedWaits(file, n, prog)
   /\ cmds' = cmds \cup {[does |-> "check", tool |-> "none", n |-> n, route |-> "terminal",
-                         was |-> file.steps[n]]}
+                         was |-> file.steps[n], prog |-> prog]}
   /\ started' = Nothing /\ UNCHANGED <<file, mark, program, ghosts>>
 \* still_planned: only a step that acts outside, as the command read it or as it is now, is held.
 StepIs(L, c) == c.n \in Ix(L) /\ [L.steps[c.n] EXCEPT !.begun = c.was.begun, !.ok = c.was.ok] = c.was
@@ -231,8 +248,13 @@ CheckGoesOn(L, c) ==
 StartCheck(c) ==
   /\ c \in cmds /\ c.does = "check"
   /\ "again" \in FIX => CheckGoesOn(file, c)
-  /\ c.was.out \/ (c.n \in Ix(file) /\ file.steps[c.n].out)
-  /\ started' = [tool |-> "none", n |-> c.n]
+  /\ c.was.out \/ (c.n \in Ix(file) /\ file.steps[c.n].out) \/ c.prog # "none"
+  /\ started' = [tool |-> "none", n |-> c.n, prog |-> c.prog]
+  /\ UNCHANGED <<file, mark, program, cmds, ghosts>>
+\* roj check without a run: no plan, so only a check that starts nothing marked.
+CheckAlone(prog) ==
+  /\ MarkedWaits(file, 0, prog)
+  /\ started' = [tool |-> "none", n |-> 0, prog |-> prog]
   /\ UNCHANGED <<file, mark, program, cmds, ghosts>>
 End(c) ==
   /\ c \in cmds /\ cmds' = cmds \ {c}
@@ -243,12 +265,13 @@ StartStep(n) ==
   /\ file.st = "running" /\ n \in Ix(file) /\ ~file.steps[n].begun
   /\ StepMay(file, n)
   /\ file' = [file EXCEPT !.steps[n].begun = TRUE]
-  /\ started' = [tool |-> "none", n |-> n]
+  /\ started' = [tool |-> "none", n |-> n, prog |-> "none"]
   /\ UNCHANGED <<mark, program, cmds, ghosts>>
 
 Next ==
-  \/ SayPlanYes \/ Register
-  \/ \E n \in 1..2 : SayStepYes(n) \/ LookCheck(n) \/ StartStep(n)
+  \/ SayPlanYes \/ Register \/ CheckAlone("x")
+  \/ \E n \in 1..2 : \/ SayStepYes(n) \/ StartStep(n)
+                    \/ \E prog \in {"none", "x"} : LookCheck(n, prog)
   \/ \E r \in 1..MaxRev : (\E s \in BOOLEAN : ApprovePlan(r, s)) \/ \E n \in 1..2 : ApproveStep(r, n)
   \/ \E L \in Layouts : Revise(L)
   \/ \E to \in {"running", "stopped"} : Move(to)
@@ -268,10 +291,12 @@ Same(r, n, from) == \A k \in r..file.rev : /\ Len(hist[k]) >= n
                                             /\ \A i \in from..n : hist[k][i] = hist[file.rev][i]
 ActsOutside(s) ==
   \/ s.tool # "none" /\ mark[s.tool] # "no"
+  \/ s.prog # "none" /\ program /\ mark[s.prog] # "no"
   \/ s.n \in Ix(file) /\ hist[file.rev][s.n].out
 YesAsItStands(s) ==
   /\ file.st # "stopped" /\ s.n \in Ix(file)
   /\ s.tool # "none" => hist[file.rev][s.n].tool = s.tool
+  /\ s.prog # "none" /\ program /\ mark[s.prog] # "no" => hist[file.rev][s.n].prog = s.prog
   /\ \E r \in yesPlan : Same(r, s.n, 1)
   /\ \E r \in 1..file.rev : <<r, s.n>> \in yesStep /\ Same(r, s.n, s.n)
 
@@ -283,11 +308,14 @@ TypeOK ==
   /\ \A t \in Tools : mark[t] \in Marks
   /\ file.rev \in 1..MaxRev /\ file.yes \in 0..file.rev /\ Len(hist) = file.rev
   /\ Cardinality(cmds) <= MaxCmds
-  /\ started = Nothing \/ (started.tool \in Tools \cup {"none"} /\ started.n \in 0..2)
+  /\ started = Nothing \/ (started.tool \in Tools \cup {"none"} /\ started.n \in 0..2
+                          /\ started.prog \in {"none", "x"})
 
 (* Probes: orders the fixed form must still reach, so each must be violated. *)
 NeverStartsOutside  == ~(started.tool = "x" /\ mark["x"] = "hidden" /\ file.rev = 2)
 NeverStartsPlanMark ==
   ~(started.tool = "pack/x" /\ mark["pack/x"] = "no" /\ started.n # 0 /\ Now[started.n].out)
-NeverChecksOutside  == ~(started.tool = "none" /\ started.n # 0 /\ Now[started.n].out /\ cmds # {})
+NeverChecksMarked   == ~(started.prog = "x" /\ program /\ mark["x"] = "hidden")
+NeverChecksOutside  ==
+  ~(started.tool = "none" /\ started.n \in Ix(file) /\ Now[started.n].out /\ cmds # {})
 =============================================================================

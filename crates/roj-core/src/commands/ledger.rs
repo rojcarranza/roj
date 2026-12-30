@@ -8,6 +8,7 @@ pub(crate) mod result;
 use crate::ask::Ask;
 use crate::atomic_file;
 use crate::clock;
+use crate::commands::check;
 use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
 use crate::journal::{self, Journal, Line};
@@ -144,8 +145,8 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
     }
     let tools = tool::all_tools(ctx)?;
     let project = ctx.project(false).map(|s| Manifest::load(&s.manifest));
-    let known: Vec<String> = match project {
-        Some(m) => m?.checks().into_iter().map(|(n, _)| n).collect(),
+    let known = match project {
+        Some(m) => m?.checks(),
         None => Vec::new(),
     };
     let mut steps = Vec::new();
@@ -185,13 +186,15 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
             named = Some(info.name.clone());
         }
         for c in &s.checks {
-            if !known.contains(c) {
+            let Some((_, command)) = known.iter().find(|(name, _)| name == c) else {
                 return Err(Error::new(
                     Kind::NotFound,
                     format!("this project has no check named {c}"),
                 )
                 .next("roj setup --checks"));
-            }
+            };
+            // Such a check is how the step acts, so the step waits as one that names the tool.
+            outside |= check::starts_marked(&tools, command).is_some();
         }
         steps.push(Step {
             job: s.job,

@@ -1,8 +1,8 @@
 //! Intent: rule R2 of docs/ARCHITECTURE.md, chapter 16: a tool marked as acting outside the
 //! computer, or a step the plan marks so, starts only after a yes to the plan as it stands. These
 //! are the orders in which the program broke it: the plan moved on between the look at the yes
-//! and the start, a project's own entry hid the machine's mark, and a yes given for one tool
-//! let another one of the same short name start.
+//! and the start, a project's own entry hid the machine's mark, a yes given for one tool let
+//! another one of the same short name start, and a project's check started a marked tool.
 //! Layer: end to end, because the claim is that a real program is never started; the program
 //! leaves a mark file when it runs. `proofs/cases/R2.sh` runs these for the proof check.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -344,4 +344,79 @@ fn a_short_name_in_the_plan_keeps_naming_the_tool_the_yes_was_for() {
     let (code, said) = run_tool(&h, &dir, &mark, &id, "pack/probe");
     assert_eq!(code, Some(0), "{said}");
     assert!(mark.exists());
+}
+
+/// Runs `roj check` with `args` and returns the exit code and what the program answered.
+fn run_check(h: &Home, dir: &Path, mark: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let out = roj_probe(h)
+        .current_dir(dir)
+        .env("ROJ_PROFILE", "work")
+        .env("PROBE_MARK", mark)
+        .arg("check")
+        .args(args)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    (out.status.code(), said)
+}
+
+/// Source: R2, "a tool marked as acting outside the computer", which the project owner said holds
+/// for a project's own check that starts such a tool too: it waits for the yes of the step that
+/// lists it, and a check that starts nothing marked runs as before.
+#[test]
+fn a_check_that_starts_a_marked_tool_waits_for_the_yes_of_its_step() {
+    let h = Home::new();
+    let mark = h.dir.path().join("mark");
+    let full = probe_dir().join(format!("probe{}", std::env::consts::EXE_SUFFIX));
+    let full = format!("'{}' 0", path_arg(&full));
+    let checks = [
+        ("lint", "git --version"),
+        ("publish", "probe 0"),
+        ("full", &full),
+    ];
+    let dir = project_with_checks(&h, "app", &checks);
+    let steps =
+        r#"{"steps":[{"job":"lint","checks":["lint"]},{"job":"publish","checks":["publish"]}]}"#;
+    let running = |id: &str| {
+        ok_json(roj_in(&h, &dir, "work").args(["ledger", "approve", id, "--rev", "1"]));
+        ok_json(roj_in(&h, &dir, "work").args(["ledger", "state", id, "--to", "running"]));
+    };
+    let refused = |args: &[&str], why: &str| {
+        let (code, said) = run_check(&h, &dir, &mark, args);
+        assert!(!mark.exists(), "{args:?} started the tool with no yes");
+        assert_eq!(code, Some(3), "{said}");
+        assert!(said.contains(why), "{said}");
+    };
+    let before_the_mark = planned(&h, &dir, steps);
+    running(&before_the_mark);
+    let add = ["tool", "add", "probe", "--use", "publishes", "--outside"];
+    roj_probe(&h).args(add).assert().success();
+
+    let starts = "starts probe, which acts outside this machine";
+    refused(&[], starts);
+    refused(&["publish"], starts);
+    refused(&["full"], starts);
+    let (code, said) = run_check(&h, &dir, &mark, &["lint"]);
+    assert_eq!(code, Some(0), "{said}");
+    refused(
+        &["--run", &before_the_mark, "--step", "2"],
+        "step 2 of the plan is not marked as acting outside it",
+    );
+
+    let id = planned(&h, &dir, steps);
+    running(&id);
+    let at = ["--run", &id, "--step"];
+    refused(
+        &[at[0], at[1], at[2], "2"],
+        "step 2 (publish) acts outside this machine and has no yes",
+    );
+    refused(
+        &["publish", at[0], at[1], at[2], "1"],
+        "step 1 of the plan does not list it",
+    );
+    let approve = ["ledger", "approve", &id, "--rev", "1", "--step", "2"];
+    ok_json(roj_in(&h, &dir, "work").args(approve));
+    let (code, said) = run_check(&h, &dir, &mark, &[at[0], at[1], at[2], "2"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(mark.exists(), "with the step's yes the check runs");
 }

@@ -304,7 +304,7 @@ A program tool has no `run`; it is started by name.
 Roj reads no tool entry or script through a symbolic link, since a link can point at any file on the machine: a collection with one is a `parse` error naming the file, on `add` and on `update`, where `roj update <source>/<skill>` still updates the source's skills and leaves its tools as they are.
 A tool that one entry marks `outside` is outside in every entry for it: the same name, or the same program started (on Windows also under another name of its file, such as `gh.exe` for `gh`), in the machine's or the project's `roj.toml` or in a collection.
 So a project's file, which is found first, can add the mark and never take it away.
-Outside Windows, a link to the program under another name, such as `mailx` for `mail`, counts as another tool until it is marked itself: a version manager's links lead to one file that does different things under each name.
+Outside Windows, a link to the program under another file name, such as `mailx` for `mail`, counts as another tool until it is marked itself: a version manager's links lead to one file that does different things under each name.
 A collection's tools come with it only when it is registered whole; one skill brings none.
 Adding or updating a collection runs none of its scripts: the entry and its script are stored at the locked commit under `store/tools/`, and the add or update names them in its trust summary.
 A script's identity for the allow list is the hash of the entry and the script, line endings made equal, beside the commit it was read at.
@@ -1012,6 +1012,7 @@ Optional names from `[checks]` (default all in order; with `--run`, the step's o
 **Output.**
 Runs each check as a command in the project root, with no shell beyond what the command string itself names (a check is a command line split by the platform's rules; use a script for anything more).
 Prints each check's name, pass or fail, exit code and the last 40 lines of output; saves capped output to the ledger step as proof, and marks the step done only when every check it lists passed.
+A check whose command itself starts a tool marked `outside` makes the step that lists it one that acts outside the machine, and it starts under that step only: without a run, or for a step that does not list it or was planned before the mark, the command is `refused` and no check starts. A marked tool that a check reaches through a script or a shell is not seen.
 The checks of a step that acts outside the machine need its yes, looked at again under the ledger's lock before each check starts: once the run is stopped or the step replaced, no further check starts, and the command ends with exit `3`.
 A step that lists no checks is never marked done by `roj check`: checks named for it keep their proof there, and `roj ledger step` finishes it.
 With the id of a direct run, which has no ledger, it does what it does without `--run`.
@@ -1020,7 +1021,7 @@ The ledger is read again under its lock when the checks end: a run that ended me
 Stops at the first failure unless `--keep-going`.
 Each check runs in its own process group; a timeout stops the whole group and the check counts as failed.
 An interrupt, terminate or hang-up sent to Roj stops the group too, keeps the output as proof and records an `interrupted` event; the result is `interrupted` with a non-zero exit, and the step and run keep their states.
-**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them; or no ledger for a run that is not a direct one); `usage` (`--step` without `--run`, or with a direct run, which has no steps; with `--run`: no `--step` on a plan where no step lists checks, or no names for a step that lists none; nothing runs); `refused` (a check fails; exit `3`: the step is marked failed and the run is `stopped` with the check named as the reason); a check that cannot start, or that runs past the timeout, counts as a failed check.
+**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them; or no ledger for a run that is not a direct one); `refused` (a check starts a tool that acts outside the machine, or its step does, and there is no yes for it; nothing runs); `usage` (`--step` without `--run`, or with a direct run, which has no steps; with `--run`: no `--step` on a plan where no step lists checks, or no names for a step that lists none; nothing runs); `refused` (a check fails; exit `3`: the step is marked failed and the run is `stopped` with the check named as the reason); a check that cannot start, or that runs past the timeout, counts as a failed check.
 **Agent output.**
 ```text
 checks[3]:

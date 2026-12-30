@@ -10,7 +10,7 @@ use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::process::{self, StopSignals};
 use crate::registry::Ctx;
-use crate::tool;
+use crate::tool::{self, ToolInfo};
 use crate::view::{Cell, Mark, Row, View};
 use serde::Serialize;
 use std::fmt::Write as _;
@@ -59,6 +59,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         &args.names
     };
     let chosen = choose(all, wanted)?;
+    marked_tools_wait(ctx, &chosen, led.as_ref().zip(step))?;
 
     let root = ctx.project_root();
     let scratch = Scratch::new(&ctx.dirs.data, "check")?;
@@ -137,6 +138,60 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         stopped_run: recorded.stopped_run,
         not_recorded: recorded.not_recorded,
     })
+}
+
+/// The marked tool a check starts by itself. One it reaches through a script, a shell or another
+/// program is not seen.
+pub(crate) fn starts_marked<'a>(tools: &'a [ToolInfo], command: &str) -> Option<&'a ToolInfo> {
+    tool::marked_program(tools, split_command(command).ok()?.first()?)
+}
+
+/// Refuses a check that starts a tool marked as acting outside, unless its step lists it and is
+/// marked so: the yes to such a step, which is looked at beside this, is then a yes to the check.
+fn marked_tools_wait(
+    ctx: &Ctx,
+    chosen: &[(String, String)],
+    at: Option<(&Ledger, usize)>,
+) -> Result<()> {
+    let tools = tool::all_tools(ctx)?;
+    for (name, command) in chosen {
+        let Some(t) = starts_marked(&tools, command) else {
+            continue;
+        };
+        let what = format!(
+            "check {name} starts {}, which acts outside this machine",
+            t.name
+        );
+        let refuse = |why: String, next: String| Err(Error::new(Kind::Refused, why).next(next));
+        let Some((led, n)) = at else {
+            return refuse(
+                format!("{what}, and no plan has a yes for it"),
+                format!(
+                    "show a plan with a step that lists {name}, wait for a yes, then roj ledger approve and roj check --run <id>; or name only the other checks"
+                ),
+            );
+        };
+        let step = &led.steps[n - 1];
+        if !step.checks.contains(name) {
+            return refuse(
+                format!("{what}, and step {n} of the plan does not list it"),
+                format!(
+                    "revise the plan so a step lists {name}, then roj ledger show {}",
+                    led.id
+                ),
+            );
+        }
+        if !step.outside {
+            return refuse(
+                format!("{what}, and step {n} of the plan is not marked as acting outside it"),
+                format!(
+                    "revise the plan so step {n} is outside, then roj ledger show {}",
+                    led.id
+                ),
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Whether the next check of step `n` may start, looked at under the ledger's lock, which the

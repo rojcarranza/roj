@@ -14,7 +14,7 @@ Each other model moves there in the piece that checks its rule.
 ## Rerun them
 
 ```sh
-scripts/check-models.sh                 # all 52 configs, about ten minutes on four cores
+scripts/check-models.sh                 # all 53 configs, about ten minutes on four cores
 scripts/check-models.sh RojLedger       # any config whose name contains the text
 scripts/check-models.sh --large         # the config too large for every night; see RojLookup below
 ```
@@ -25,7 +25,7 @@ It exits non-zero and prints TLC's trace when an invariant fails.
 It is not part of the gate: the sync model alone has 11.9 million states.
 The `models` workflow (`.github/workflows/models.yml`) runs it nightly and on request.
 
-Twenty-one configs named `*.probe-*.cfg` are reachability probes.
+Twenty-two configs named `*.probe-*.cfg` are reachability probes.
 Each states an order the fixed model must still be able to reach, such as both registry commands finishing, so TLC must report a violation; the script fails a probe that passes, because a model that stops making progress would otherwise pass every invariant.
 
 ## What each model checks
@@ -66,11 +66,11 @@ The model does not cover two runs at once, longer plans, an agent that calls the
 
 `RojOutside` takes the wait for a yes by itself, for any tool and any step; `RojLookup` goes further for the one step that searches.
 `proofs/tla/R2.cfg` changes the plan twice, so it shows a step changed and changed back; the config here has two commands under way at once and changes the plan once.
-Each of the three repairs can be taken out alone (`FIX`), and TLC then finds a start with no yes.
-All three were reproduced with the real program first; the tests in `crates/roj/tests/cli/outside_waits.rs` hold them closed, and `proofs/cases/R2.sh` runs those.
+Each of the four repairs can be taken out alone (`FIX`), and TLC then finds a start with no yes.
+All four were reproduced with the real program first; the tests in `crates/roj/tests/cli/outside_waits.rs` hold them closed, and `proofs/cases/R2.sh` runs those.
 The model does not cover `roj wiki update`, which starts the wiki's tool with no plan ([ADR-0049](../adr/0049-a-private-copy-of-a-space.md)), or how a mark is read and written (`lookup.rs`, `manifest.rs`, `commands/tool.rs`, `commands/add.rs`).
-Outside Windows, a link to a marked program under another name counts as another tool, so it starts with no yes until it is marked itself.
-The model also leaves out a `[checks]` command edited after the yes, since the plan keeps only the check's name, a `roj.toml` edited while a command is starting, a program an agent or a project's check starts by itself, a yes recorded with no `--rev`, or a change to the plan's `touches` alone, which asks for no new yes.
+Outside Windows, a link to a marked program under another file name counts as another tool, so it starts with no yes until it is marked itself.
+The model also leaves out a `[checks]` command edited after the yes, since the plan keeps only the check's name, a `roj.toml` edited while a command is starting, a program an agent starts by itself, or that a project's check reaches through a script or a shell, a yes recorded with no `--rev`, or a change to the plan's `touches` alone, which asks for no new yes.
 
 ## Limits
 

@@ -157,6 +157,7 @@ You:  go
    The setting cannot move this: Roj waits.
 3. After "go", the skill approves the ledger (`roj ledger approve --step 2`), then runs each command through `roj run`.
    `roj run` checks the plan's mark too, so step 2 waits even when its tool was registered without `--outside`.
+   A project's check that starts a marked tool makes its step wait the same way, and `roj check` refuses it until then.
    It looks again right before the start, so a plan you change or stop at the last moment starts nothing.
 4. Roj stores no password and types none: the sign-in uses the browser's saved sign-in, or the step stops for the user to type.
 

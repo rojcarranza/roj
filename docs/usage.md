@@ -402,6 +402,7 @@ Ask for work too, such as a fix, and `/roj` shows its plan as always: a small jo
 ## Runs, checks and handoff
 
 `/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
+A check whose command starts a tool marked `--outside` runs only as part of a plan, after your yes to the step that lists it; `roj check` alone refuses it and starts nothing, so name the other checks to run those.
 `roj handoff` offers and records a handoff of big work to Infinitary's first mate; it is absent where `infinitary-axi` is not installed and off inside a crew task.
 `roj init` is the one command after an install: it runs the starter pack, `roj setup` for the hosts found and `roj doctor`, asks one trust question for `superpowers`, `anthropic` and `kun` and none for Roj's own collection, and ends with what only you can do (the Claude Duet steps below).
 It is safe to run again and refreshes the `roj` skill, crew file and wiki helper Roj wrote; it never replaces one it did not write.
