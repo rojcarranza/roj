@@ -1,3 +1,30 @@
+# Version 0.2.1
+
+## New
+
+- `roj upgrade` upgrades Roj itself: it looks up the newest release, checks the download and starts the new program once before it puts it in place of the old one.
+  When you already have the newest release, it changes nothing.
+- A request that only asks what your wiki says is answered by a helper on a small model, and `/roj-wiki` asks it directly in Claude Code.
+  `roj wiki read` opens one page.
+- A request that names a wiki searches that wiki, and `roj wiki search --wiki <name>` searches one wiki only.
+- A small bug or feature, at most two source files and their tests, starts at once with a one-line plan; a larger job still waits for your yes.
+  A push, an upload or a message always waits for a yes.
+- `roj load` prints the skill's text after its path.
+- A skill of [rojcarranza/skills](https://github.com/rojcarranza/skills) can declare short names that run it, such as `sb` and `soundboard`.
+
+## Fixed
+
+- `roj wiki update` copies a space when the wiki cannot give the text of one page.
+- `roj check` takes the run id of a small job that has no plan.
+
+## Update
+
+A Roj older than 0.2.1 has no `roj upgrade`, so run the pasted line in [Install](https://github.com/rojcarranza/roj/blob/v0.2.1/docs/install.md) once.
+On Windows, first close programs that keep Roj running, such as Claude Desktop or an editor, because Windows cannot replace a running program.
+From then on, `roj upgrade` brings each later release.
+The pasted line also runs `roj init`, which brings back starter skills you removed.
+If cargo installed Roj, run `cargo install roj && roj setup` instead, now and for later releases.
+
 # Version 0.2.0
 
 ## New
