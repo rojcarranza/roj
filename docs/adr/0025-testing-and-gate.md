@@ -28,7 +28,7 @@ For small changes: one short job that picks the systems before the tests start, 
 ## Consequences
 
 A longer gate on three systems, and a run on an own Mac before each merge that touches an unlisted file.
-A small change still takes two Windows runners for about a minute each, so it can wait for them when GitHub is short of runners.
+A small change still takes two Windows runners for about 12 seconds each, so it can wait for them when GitHub is short of runners.
 A test that starts to read a listed file must take that file off the list; until then a Windows or Mac fault in it shows only on `main`.
 GitHub's gate tests macOS on Intel only; Apple silicon is tested by `scripts/mac-check.sh` when the own Mac has it.
 The runner label must change when GitHub retires its Intel Macs.
