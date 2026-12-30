@@ -2,6 +2,7 @@
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
+use crate::index;
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::paths::{Dirs, Scope, ScopeKind, find_project_root};
@@ -129,6 +130,9 @@ pub(crate) struct SkillInfo {
     /// whatever the state shows first: a drifted copy can be edited too.
     pub edited: bool,
     pub description: String,
+    /// The short names the skill declares, when it is one of Roj's own collection registered on
+    /// the computer itself (ADR-0045).
+    pub short_names: Vec<String>,
     pub work_dir: PathBuf,
 }
 
@@ -182,6 +186,9 @@ pub(crate) fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
             None
         };
         let edited = work.as_ref().is_some_and(|w| w.edited);
+        // A project's roj.toml and roj.lock arrive with cloned code, which can write any address
+        // in them (ADR-0045).
+        let own = scope.kind == ScopeKind::Machine && entry.is_some_and(|e| index::is_own(&e.repo));
         let facts = Facts {
             manifest: covering.map(|s| ManifestFact {
                 repo: s.repo.clone(),
@@ -214,6 +221,11 @@ pub(crate) fn skills_in(ctx: &Ctx, scope: &Scope) -> Result<Vec<SkillInfo>> {
                 skill::description(&work_dir)
             } else {
                 String::new()
+            },
+            short_names: if own {
+                skill::declared_names(&work_dir)
+            } else {
+                Vec::new()
             },
             work_dir,
         });

@@ -2,6 +2,7 @@
 
 Status: written 25 December 2026; in effect once it merges.
 Changed 29 December 2026: setup follows Roj's own collection (issue #224).
+Changed 30 December 2026: a skill of that collection can declare short names.
 
 ## Context
 
@@ -46,6 +47,20 @@ Naming.
 - Git Bash on Windows takes words that start with a slash for a path, and can hand Roj `C:/Program Files/Git/new-project` for `/new-project`.
   Roj gives the slash back in every need it is passed, so `/<skill>` names the skill there too.
 - A name two sources ship goes to the one a preference line names; with none, or with two, `roj route` answers `ask_which:`.
+- A skill of Roj's own collection can declare short names, words that always mean it, in the header of its `SKILL.md`:
+
+  ```yaml
+  metadata:
+    roj-names: sb soundboard
+  ```
+
+  Each counts in every form above, as the skill's own name does.
+  It also counts as the first word of a need (`sb PROJ-1234`), and before a hyphen and a Jira ticket's key (`build sb-PROJ-1234`, also with `.md`), because a skill can keep a page of that name for each ticket.
+  Anywhere else it is an ordinary word: "fix the soundboard button in the mixer" names no skill.
+- Only a skill of [rojcarranza/skills](https://github.com/rojcarranza/skills) registered on the computer itself, under whatever name, declares anything.
+  What another source declares changes nothing, or any collection could take the needs that start with an ordinary word such as `fix`.
+  A project's `roj.toml` and `roj.lock` do not count either: they arrive with cloned code, which can write that address beside any skill.
+- A short name that is also another source's skill is a name two sources ship; `<source>/<skill>` always means the skill of exactly that name.
 - A followed skill fills a playbook step only when a preference names it or it has the step's name.
   It is still a candidate.
 
@@ -55,9 +70,16 @@ Naming.
 - A background job: a program to install and watch, and nothing says which version a run used.
 - Follow from a project's `roj.toml`: cloning a repository would be enough to run its scripts.
 - Leave Roj's own collection to `roj update` like every other: changed scripts would wait for a yes, but most computers would keep an old version; the owner chose the newest for everyone.
+- Short names from any skill: a collection someone tries once could answer for `fix` or `review`, and the person would not see why.
+- A table of short names in the program or in `roj.toml`: the name belongs to the skill and must arrive with it, without a new version of Roj or a line per computer.
+- A short name anywhere in a need: "the soundboard button" would run a skill nobody asked for.
 - Ask before changed scripts: the person who asked for this chose to take every change.
 
 ## Consequences
+
+A need that starts with a short name runs that skill, also where the word was meant plainly ("soundboard is too loud"); starting with another word ("the soundboard is too loud") avoids it.
+A new short name in Roj's own collection should therefore be a word that rarely starts a need.
+In a project whose own `roj.toml` registers Roj's own collection, its skills are the project's, and their short names do not count there; the names of the skills themselves do.
 
 Whoever can push to a followed repository can change the scripts an agent may run on this computer, with no yes.
 Follow only a repository you trust that far.
