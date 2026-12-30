@@ -949,7 +949,8 @@ Each limit is a decision.
     When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call is not held when it names no run, or a run with no step for that tool.
     Roj cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
 20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
-21. **Roj reads Jira only through its two ticket commands, and writes nothing there** (not built yet, [ADR-0056](adr/0056-jira-tickets-by-two-reads.md)).
+21. **The two `roj ticket` commands only read Jira, and the limit is theirs alone** (not built yet, [ADR-0056](adr/0056-jira-tickets-by-two-reads.md)).
+    Under a yes to a step that is not a ticket step, `roj run` can still start jira-cli with any arguments, a comment included.
     The token stays with jira-cli, which Roj knows by its registered name only.
     Rules R16 and R17 are about what Roj itself sends and writes: it cannot stop an agent that starts jira-cli by itself, or that writes a ticket's text into a need, a note or a file; the skill tells it not to.
 

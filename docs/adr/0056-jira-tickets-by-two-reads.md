@@ -81,6 +81,7 @@ Two rules follow, R16 and R17 of [ARCHITECTURE.md, chapter 16](../ARCHITECTURE.m
 
 - The ticket's text reaches the model behind the person's agent, as pasted text does; an employer may need to agree to that.
 - One yes covers every `roj ticket` command of its step, so an agent can read a linked ticket without asking again.
+- Only the two commands are limited to reading: under a yes to a step that is not a ticket step, `roj run` can still start jira-cli with any arguments, a comment included.
 - Roj cannot stop an agent that starts jira-cli by itself, or that writes a ticket's text into a note or a file; the skill tells it not to.
 - Roj knows the registered program by its name only.
   Another program called `jira` gets the same arguments.
