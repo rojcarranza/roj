@@ -1638,7 +1638,6 @@ A Lean rule also has cases in `proofs/cases/`, which the proof's own definitions
 The cases that compare the program with a Lean proof need `jq`.
 The two scripts and `proofs/.gitattributes` are the `new-project` skill's, unchanged.
 That file has Git write each proof file as committed on Windows too, where `proofs.sh` would refuse one with other line ends.
-On Windows it still refuses R1, R3 and R5: their replays need tests that hold a command with a named pipe, which exist only on macOS and Linux.
 
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check, the file size check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 
@@ -1668,6 +1667,7 @@ Tests run the real program in a scratch `ROJ_HOME` and `HOME`, and Git in them r
 GitHub addresses are sent to local repositories with Git's `url.<base>.insteadOf`, so the short names are checked without the network; the real fetch is a live probe.
 One test owns each fact.
 A test of what a person sees while a command fetches gives standard error a real pseudo-terminal (the `rustix` dev-dependency, on Unix), so the program's own terminal check decides.
+A test that needs a command held at a known point uses named pipes (`crates/roj/tests/cli/held.rs`); on Windows the `tokio` dev-dependency makes them.
 
 **Old-tool fixtures** (from the old tool's tests): an edited skill survives an update; a conflict leaves every file as it was; Windows line endings pass; two homes with the lock moved without the folder; an unmanaged folder is adopted.
 **Merge oracle:** a test runs `git merge-file` itself on real skill edits in `fixtures/merge/real` and compares the file `roj update` writes; a Git conflict must leave the file as it was.

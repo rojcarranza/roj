@@ -4,15 +4,14 @@
 //! ledger before the journal; and a run with a yes can still be stopped (ROJ-95 findings L1 to
 //! L5: reproduced there with the real program, each by the steps below).
 //! Layer: end to end, because the order of two real processes and the ledger file they share are
-//! the facts. A check that holds itself open on two named pipes lets the test change the ledger
+//! the facts. A check that waits to be let go (`held.rs`) lets the test change the ledger
 //! at a known moment without a sleep.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::held::{Gate, stand_in};
 use super::support::*;
 use serde_json::Value;
-use std::path::Path;
-#[cfg(unix)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const PLAN: &str = r#"{"steps":[
   {"job":"verify","checks":["hold"]},
@@ -28,40 +27,15 @@ fn show(h: &Home, dir: &Path, id: &str) -> Value {
 }
 
 /// A project whose only check, `hold`, runs until the test lets it go.
-#[cfg(unix)]
 struct Held {
     h: Home,
     dir: PathBuf,
     id: String,
-    ready: PathBuf,
-    release: PathBuf,
 }
 
-#[cfg(unix)]
 fn held(plan: &str) -> Held {
-    held_by(plan, "cat")
-}
-
-/// As [`held`], with `reader` as the program the check starts to wait on the release pipe.
-#[cfg(unix)]
-fn held_by(plan: &str, reader: &str) -> Held {
     let h = Home::new();
-    let ready = h.dir.path().join("ready.fifo");
-    let release = h.dir.path().join("release.fifo");
-    for f in [&ready, &release] {
-        assert!(
-            std::process::Command::new("mkfifo")
-                .arg(f)
-                .status()
-                .unwrap()
-                .success()
-        );
-    }
-    let command = format!(
-        "sh -c 'echo up > {}; {reader} {}'",
-        ready.display(),
-        release.display()
-    );
+    let command = format!("'{}'", path_arg(&stand_in()));
     let dir = project_with_checks(&h, "app", &[("hold", &command)]);
     let id = ledger_new(&h, &dir, "bug", "n", plan)["id"]
         .as_str()
@@ -74,52 +48,21 @@ fn held_by(plan: &str, reader: &str) -> Held {
     ] {
         ledger(&h, &dir, &args);
     }
-    Held {
-        h,
-        dir,
-        id,
-        ready,
-        release,
-    }
+    Held { h, dir, id }
 }
 
-#[cfg(unix)]
 impl Held {
     /// Runs `roj check` on step 1, calls `meanwhile` once the check command is running, then
     /// lets the check end and returns what `roj check` printed.
     fn check_while(&self, meanwhile: impl FnOnce()) -> Value {
-        let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("roj"))
-            .env("ROJ_HOME", self.h.dir.path().join("roj-home"))
-            .env("HOME", self.h.dir.path())
-            .env("ROJ_FORMAT", "json")
-            .env("ROJ_PROFILE", "work")
-            .current_dir(&self.dir)
-            .args(["check", "--run", &self.id, "--step", "1"])
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        // The read returns once the check runs; a thread keeps a roj that refused to start
-        // from leaving the test waiting for a writer that never comes.
-        let (sent, received) = std::sync::mpsc::channel();
-        let ready = self.ready.clone();
-        std::thread::spawn(move || {
-            let _ = sent.send(std::fs::read_to_string(ready));
-        });
-        if received
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .is_err()
-        {
-            let _ = child.kill();
-            let out = child.wait_with_output().unwrap();
-            panic!("the check never started: {:?}", out.status);
-        }
-        meanwhile();
-        let release = let_go(self.release.clone());
-        let out = child.wait_with_output().unwrap();
-        assert!(
-            release.was_read(),
-            "the held check did not wait to be let go: {out:?}"
-        );
+        self.check_through(Gate::new(&self.h), meanwhile)
+    }
+
+    fn check_through(&self, gate: Gate, meanwhile: impl FnOnce()) -> Value {
+        let mut check = roj_in(&self.h, &self.dir, "work");
+        check.args(["check", "--run", &self.id, "--step", "1"]);
+        gate.holds_what_it_starts(&mut check);
+        let out = gate.hold(check, meanwhile);
         assert!(out.status.success(), "roj check exit {:?}", out.status);
         json(&out.stdout)
     }
@@ -127,16 +70,15 @@ impl Held {
 
 /// Source: a bug in these tests: with `cat` unable to start, the check ended on its own and the
 /// test waited forever to write the release pipe that nothing would read.
-#[cfg(unix)]
 #[test]
-#[should_panic(expected = "the held check did not wait to be let go")]
+#[should_panic(expected = "the held command did not wait to be let go")]
 fn a_check_that_ends_before_it_is_let_go_fails_the_test_instead_of_hanging_it() {
-    held_by(PLAN, "/nonexistent/cat").check_while(|| {});
+    let t = held(PLAN);
+    t.check_through(Gate::that_does_not_hold(&t.h), || {});
 }
 
 /// Source: ROJ-95 L1, reproduced: a stopped run came back to `running` when a check that began
 /// before the stop ended and saved its older copy, and then moved on to `done`.
-#[cfg(unix)]
 #[test]
 fn a_check_that_ends_after_the_user_stopped_the_run_leaves_it_stopped() {
     let t = held(PLAN);
@@ -171,7 +113,6 @@ fn a_check_that_ends_after_the_user_stopped_the_run_leaves_it_stopped() {
 
 /// Source: ROJ-95 L1, reproduced with `roj done --outcome dropped`: the journal said dropped
 /// while the ledger said running.
-#[cfg(unix)]
 #[test]
 fn a_run_dropped_while_its_check_runs_stays_stopped_in_the_ledger() {
     let t = held(PLAN);
@@ -196,7 +137,6 @@ fn a_run_dropped_while_its_check_runs_stays_stopped_in_the_ledger() {
 
 /// Source: ROJ-95 L1, reproduced: a plan revision made while a check ran, with the yes given
 /// for it, was rolled back when the check saved.
-#[cfg(unix)]
 #[test]
 fn a_plan_revised_while_a_check_runs_keeps_its_revision_and_gets_the_checks_proof() {
     let t = held(PLAN);
@@ -410,7 +350,6 @@ fn journal_outcomes(h: &Home, id: &str) -> Vec<String> {
 
 /// Source: the ROJ-95 design, "every save re-reads under the lock and re-checks its move": a
 /// step the plan replaced while its checks ran must not be marked done on the old step's checks.
-#[cfg(unix)]
 #[test]
 fn a_step_replaced_while_its_check_runs_gets_no_result() {
     let t = held(PLAN);
