@@ -1,6 +1,8 @@
 //! Intent: before every merge the macOS job's check runs on an own Mac and its result is
-//! recorded, so the record must say what happened.
-#![cfg(target_os = "macos")]
+//! recorded, so the record must say what happened. It runs a commit's code without a sandbox, so
+//! only a commit on a branch of the project itself may run.
+//! Off a Mac, stand-ins say that this is one, so a pull request's Linux tests cover it too.
+#![cfg(unix)]
 // A broken fixture should stop the test with a panic.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,10 +12,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
-use crate::support::NO_GIT_SETTINGS;
+use crate::support::{NO_GIT_SETTINGS, git};
 
 /// The job's steps, in the order it runs them.
 const STEPS: [&str; 5] = ["fmt", "clippy", "nextest", "intent", "install"];
+/// Where the check asks for the project's branches.
+const PROJECT: &str = "https://github.com/rojcarranza/roj";
 /// The programs the job takes from the Mac.
 const TOOLS: [&str; 5] = [
     "cargo",
@@ -29,7 +33,8 @@ const PATH_BIN: &str = "profile/bin";
 
 /// A repository holding the two real scripts, with stand-ins for every tool and step they
 /// start: each notes that it ran and the limits it was given, and fails when its name is in
-/// the `fail` file.
+/// the `fail` file. Git's settings there send the project's address to the folder `project.git`,
+/// which is also `origin`.
 struct Mac {
     dir: TempDir,
 }
@@ -59,6 +64,11 @@ impl Mac {
         };
         mac.rustup(CARGO_BIN);
         mac.program("cargo-home/bin/dist", "echo 'cargo-dist 0.34.0'\n");
+        if !cfg!(target_os = "macos") {
+            let uname = "case $1 in -m) echo arm64 ;; *) echo Darwin ;; esac\n";
+            mac.program(&format!("{PATH_BIN}/uname"), uname);
+            mac.program(&format!("{PATH_BIN}/sw_vers"), "echo 27.3\n");
+        }
 
         let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
         fs::create_dir_all(mac.repo().join("scripts")).unwrap();
@@ -70,12 +80,18 @@ impl Mac {
 
         mac.git(&["init", "--quiet", "--initial-branch=main"]);
         mac.commit("the job");
-        let origin = mac.dir.path().join("origin.git");
-        let origin = origin.to_str().unwrap();
-        mac.git(&["init", "--quiet", "--bare", origin]);
-        mac.git(&["remote", "add", "origin", origin]);
+        let project = mac.bare("project.git");
+        mac.git(&["config", &format!("url.{project}.insteadOf"), PROJECT]);
+        mac.git(&["remote", "add", "origin", &project]);
         mac.git(&["push", "--quiet", "origin", "main"]);
         mac
+    }
+
+    /// Makes an empty bare repository called `name`, and returns its path.
+    fn bare(&self, name: &str) -> String {
+        let path = self.dir.path().join(name).to_str().unwrap().to_owned();
+        self.git(&["init", "--quiet", "--bare", "--initial-branch=main", &path]);
+        path
     }
 
     fn repo(&self) -> PathBuf {
@@ -111,21 +127,15 @@ impl Mac {
         fs::remove_file(self.dir.path().join(folder).join(tool)).unwrap();
     }
 
-    fn git(&self, args: &[&str]) {
+    fn git(&self, args: &[&str]) -> String {
         fs::create_dir_all(self.repo()).unwrap();
-        let status = Command::new("git")
-            .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
-            .args(args)
-            .envs(NO_GIT_SETTINGS)
-            .current_dir(self.repo())
-            .status()
-            .unwrap();
-        assert!(status.success(), "git {args:?}");
+        git(&self.repo(), args)
     }
 
-    fn commit(&self, message: &str) {
+    fn commit(&self, message: &str) -> String {
         self.git(&["add", "-A"]);
         self.git(&["commit", "--quiet", "--allow-empty", "-m", message]);
+        self.git(&["rev-parse", "HEAD"])
     }
 
     /// Runs the check on `HEAD` with `failing` steps, and returns its output and the steps run.
@@ -206,13 +216,122 @@ fn the_record_says_success_only_when_every_step_passed() {
     }
 }
 
+// The rule, over every place a commit of the clone can be in: a branch's tip, below it, or no
+// branch, whichever repository the clone calls origin and whatever it fetches under that name.
 #[test]
-fn a_commit_on_no_branch_of_origin_is_not_run() {
+fn only_a_commit_on_a_branch_of_the_project_is_run() {
     let mac = Mac::new();
-    mac.commit("not pushed");
+    let below = mac.commit("below the tip");
+    let tip = mac.commit("the tip");
+    mac.git(&[
+        "push",
+        "--quiet",
+        "origin",
+        "main:main",
+        "HEAD:refs/heads/change",
+    ]);
+    let unpushed = mac.commit("not pushed");
+    mac.git(&["checkout", "--quiet", "-b", "elsewhere"]);
+    let stranger = mac.commit("a stranger's");
+    // As GitHub keeps a pull request from a fork; a tag is no branch either.
+    mac.git(&[
+        "push",
+        "--quiet",
+        "origin",
+        "HEAD:refs/pull/5/head",
+        "HEAD:refs/tags/v1",
+    ]);
+    let project = mac.dir.path().join("project.git");
+    let fork = mac.bare("fork.git");
+    mac.git(&["push", "--quiet", &fork, "main", "elsewhere"]);
+
+    for origin in [project.to_str().unwrap(), &fork] {
+        for fetched in [
+            "+refs/pull/*/head:refs/remotes/origin/pr/*",
+            "+refs/heads/*:refs/remotes/origin/*",
+        ] {
+            mac.git(&["config", "remote.origin.url", origin]);
+            mac.git(&[
+                "config",
+                "--replace-all",
+                "remote.origin.fetch",
+                "+refs/heads/main:refs/remotes/origin/main",
+            ]);
+            mac.git(&["config", "--add", "remote.origin.fetch", fetched]);
+            mac.git(&["fetch", "--quiet", "--prune", "origin"]);
+            for commit in [&tip, &below] {
+                mac.git(&["checkout", "--quiet", "--detach", commit]);
+                let (output, ran) = mac.check(&[]);
+                let errors = String::from_utf8_lossy(&output.stderr);
+                let text = String::from_utf8_lossy(&output.stdout);
+                assert_eq!(
+                    output.status.code(),
+                    Some(0),
+                    "{origin} {fetched}: {errors}"
+                );
+                assert!(text.contains(&format!("/statuses/{commit} ")), "{text}");
+                assert_eq!(ran, STEPS, "{origin} {fetched}");
+            }
+            for commit in [&stranger, &unpushed] {
+                mac.git(&["checkout", "--quiet", "--detach", commit]);
+                let (output, ran) = mac.check(&[]);
+                let errors = String::from_utf8_lossy(&output.stderr);
+                assert_eq!(
+                    ran,
+                    Vec::<String>::new(),
+                    "{origin} {fetched}: its code ran"
+                );
+                assert_eq!(
+                    output.status.code(),
+                    Some(2),
+                    "{origin} {fetched}: {errors}"
+                );
+                assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+                assert!(
+                    errors.contains(&format!("{commit} is on no branch of {PROJECT}")),
+                    "{errors}"
+                );
+            }
+        }
+    }
+}
+
+// Intent: the check tests what the merge makes, so it takes `main` from the project too, also
+// when the clone's own copy of `main` is a fork's or old.
+#[test]
+fn the_change_is_merged_into_the_projects_main() {
+    let mac = Mac::new();
+    let fork = mac.bare("fork.git");
+    mac.git(&["push", "--quiet", &fork, "main"]);
+    mac.git(&["push", "--quiet", "origin", "main:change"]);
+    let later = mac.commit("later on main");
+    mac.git(&["push", "--quiet", "origin", "main"]);
+    mac.git(&["remote", "set-url", "origin", &fork]);
+    mac.git(&["fetch", "--quiet", "origin"]);
+    mac.git(&["checkout", "--quiet", "--detach", "HEAD~1"]);
+    let (output, _) = mac.check(&[]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+    assert!(
+        text.contains(&format!("merged into main {}\"", &later[..7])),
+        "{text}"
+    );
+}
+
+// Intent: a project that does not answer gives nothing to record, whatever the clone holds.
+#[test]
+fn a_project_that_cannot_be_asked_stops_the_check_before_the_job() {
+    let mac = Mac::new();
+    fs::remove_dir_all(mac.dir.path().join("project.git")).unwrap();
     let (output, ran) = mac.check(&[]);
-    assert_eq!(output.status.code(), Some(2));
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{errors}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    assert!(
+        errors.contains(&format!("could not list the branches of {PROJECT}")),
+        "{errors}"
+    );
     assert_eq!(ran, Vec::<String>::new());
 }
 
@@ -246,6 +365,8 @@ fn a_tool_in_cargo_home_wins_over_one_on_the_path() {
 }
 
 // Intent: a Mac without a tool gives nothing to record, rather than a failed job.
+// Only on a Mac: another system may keep its own cargo in /usr/bin.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_tool_found_nowhere_stops_the_check_before_the_job() {
     for tool in TOOLS {
