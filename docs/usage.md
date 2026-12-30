@@ -162,6 +162,66 @@ The source stays followed, so the next `/roj` brings the change again unless you
 Only your computer's `roj.toml` can follow a source; a project's cannot.
 A followed skill takes a step of a playbook only when a preference names it or it has the step's name.
 
+## Example: check a small project with verify-code
+
+[verify-code](https://github.com/rojcarranza/skills/tree/main/skills/verify-code) checks code against rules that must always hold.
+Try it on [orders](examples/orders), a small made-up Java project with a planted bug, and compare your answer with the verdicts below.
+Its four rules and their checks are already written; in a project of your own, verify-code writes them with you.
+
+You need Roj with its own collection, which [the install line](../README.md#install) sets up, Git, and a JDK, version 11 or newer (`javac -version` prints its version).
+
+1. Copy the project out of this repository into one of its own.
+   On Windows, run this in Git Bash:
+
+   ```sh
+   git clone --depth 1 https://github.com/rojcarranza/roj.git roj-source
+   cp -R roj-source/docs/examples/orders orders
+   cd orders
+   git init
+   git add .
+   git commit -m "Add the orders example"
+   ```
+
+   The copy matters: verify-code checks the whole Git repository it runs in, and inside `roj-source` that is Roj itself.
+
+2. Open the `orders` folder in your agent and send this message:
+
+   ```text
+   /roj check this project's rules with verify-code. Run its check once with the skill's own script and tell me each rule's verdict. Change no files.
+   ```
+
+   Type `/roj`, not `/verify-code`: Roj finds the skill and loads it.
+   If it shows a plan and waits, answer `go`, and allow the commands it asks for.
+   The first run downloads the TLA+ tools, one file, into `~/.cache/verify-code`.
+
+3. Compare the verdicts:
+
+   | Rule | In plain words | Verdict |
+   |---|---|---|
+   | R1 | An order goes to the warehouse at most once. | refused |
+   | R2 | A paid order that was not cancelled does reach the warehouse. | passed |
+   | R3 | An order goes to the warehouse only after it is paid. | passed |
+   | R4 | A cancelled order never goes to the warehouse. | passed |
+
+   Your agent words its answer in its own way. The script itself prints this:
+
+   ```text
+   REFUSED  R1   TLA+  TLC refused it: Error: Invariant R1 is violated.
+   ok       R2   TLA+  no order of events breaks it, in all 167 states of the spec, and the broken setup fails; the shipped code passes the replay
+   ok       R3   TLA+  no order of events breaks it, in all 167 states of the spec, and the broken setup fails; the shipped code passes the replay
+   ok       R4   TLA+  no order of events breaks it, in all 167 states of the spec, and the broken setup fails; the shipped code passes the replay
+   Refused: a rule did not pass its check.
+   ```
+
+R1 is the planted bug, so a refusal is the right answer here.
+In `src/shop/PaymentHandler.java`, `paid` hands the order to the warehouse first and marks it `SHIPPED` after that.
+When the same payment message reaches a second worker in between, that worker still finds the order `PAID` and ships it again.
+The project's own tests miss this: `sh test.sh` prints `4 passed`, because they send one message after the other.
+To see the bug in the Java code itself, run `sh proofs/cases/R1.sh`.
+
+`git status --short` prints nothing afterwards: the check changed none of the project's files.
+What it saw is in `proofs/evidence/`, which Git ignores.
+
 ## Tools
 
 A tool is a program on your path or a script a collection brings in `tools/<name>.toml`.
