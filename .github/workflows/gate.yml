@@ -8,19 +8,27 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops the checks of the version it replaces. Every push to main
+# is a group of its own: in a shared one GitHub would drop a waiting run when the next arrives.
+concurrency:
+  group: gate-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
+  # A status stays on its commit whatever branch that is later merged into, so only a pull
+  # request into the default branch may skip. A fork's token cannot post the Mac status.
+  MAY_SKIP: ${{ github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  # Picks the systems for the two jobs below: Linux alone for a pull request that touches only
-  # files on the list in scripts/linux-only-change.sh, else Linux and Windows.
-  systems:
+  # Posts the Mac check's status for a small change: a pull request that touches only files on
+  # the list in scripts/linux-only-change.sh. No job waits for this one, because each wait for
+  # a job is another turn in GitHub's line; the Windows jobs run the same step themselves.
+  small-change:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       statuses: write
-    outputs:
-      systems: ${{ steps.pick.outputs.systems }}
     steps:
       # On a pull request this is its merge into the base branch, so HEAD^1 is the base.
       - uses: actions/checkout@v4
@@ -28,49 +36,59 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # The base's copy of the list judges the change, so a pull request cannot add its own files.
-      # A status stays on its commit whatever branch that is later merged into, so only a pull
-      # request into the default branch gets one. A fork's token cannot post it.
-      # The Mac check is a status posted here and not a job of that name: GitHub counts a skipped
-      # job as passed, which would let every other change through.
-      - id: pick
-        env:
-          MAY_SKIP: ${{ github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          systems='["ubuntu-latest","windows-latest"]'
+      - id: change
+        shell: bash
+        run: &is-small |
           list=$RUNNER_TEMP/linux-only-change.sh
           if [ "$MAY_SKIP" = true ] &&
             git show HEAD^1:scripts/linux-only-change.sh > "$list" &&
             bash "$list" HEAD^1 HEAD; then
-            gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent -f state=success \
-              -f context='test and install command (own Mac)' \
-              -f description='Not needed: no changed file is read by a Mac test'
-            systems='["ubuntu-latest"]'
+            echo "small=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "systems=$systems" >> "$GITHUB_OUTPUT"
+      # The Mac check is a status posted here and not a job of that name: GitHub counts a skipped
+      # job as passed, which would let every other change through.
+      - if: steps.change.outputs.small == 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent -f state=success \
+            -f context='test and install command (own Mac)' \
+            -f description='Not needed: no changed file is read by a Mac test'
 
   test:
     name: test (${{ matrix.os }})
-    needs: systems
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.systems.outputs.systems) }}
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      # On Windows a small change skips every step below, so its job passes without running a test.
+      - id: change
+        if: runner.os == 'Windows'
+        shell: bash
+        run: *is-small
       - name: Rust toolchain from rust-toolchain.toml
+        if: steps.change.outputs.small != 'true'
         run: rustup show active-toolchain || rustup toolchain install
         shell: bash
       - uses: Swatinem/rust-cache@v2
+        if: steps.change.outputs.small != 'true'
       - uses: taiki-e/install-action@v2
+        if: steps.change.outputs.small != 'true'
         with:
           tool: cargo-nextest
       - run: cargo fmt --all --check
+        if: steps.change.outputs.small != 'true'
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        if: steps.change.outputs.small != 'true'
       # The profile in .config/nextest.toml stops a test that runs too long.
       - run: cargo nextest run --workspace --locked --profile ci
+        if: steps.change.outputs.small != 'true'
         env:
           # On Windows the tests' scratch homes go on the runner's work drive, which is much
           # faster than the system drive that holds the usual temporary folder.
@@ -81,10 +99,13 @@ jobs:
           NEXTEST_TEST_THREADS: ${{ runner.os == 'Windows' && '8' || 'num-cpus' }}
       # The README's example of the library; nextest runs no examples.
       - run: cargo test --doc -p roj-wiki --locked
+        if: steps.change.outputs.small != 'true'
       - name: Every test file names its intent
+        if: steps.change.outputs.small != 'true'
         run: scripts/check-intent.sh
         shell: bash
       - name: No code file is over 1,000 lines
+        if: steps.change.outputs.small != 'true'
         run: scripts/check-size.sh
         shell: bash
 
@@ -130,33 +151,42 @@ jobs:
 
   install:
     name: install command (${{ matrix.os }}, ${{ matrix.os == 'windows-latest' && 'Git Bash' || 'bash' }})
-    needs: systems
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.systems.outputs.systems) }}
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      # As in the test job: a small change skips the rest on Windows.
+      - id: change
+        if: runner.os == 'Windows'
+        shell: bash
+        run: *is-small
       - run: rustup show active-toolchain || rustup toolchain install
+        if: steps.change.outputs.small != 'true'
       - uses: Swatinem/rust-cache@v2
+        if: steps.change.outputs.small != 'true'
       - name: Install dist
-        if: runner.os != 'Windows'
+        if: steps.change.outputs.small != 'true' && runner.os != 'Windows'
         run: |
           curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       # Git Bash on the runner has no unzip, which dist's shell installer needs
       # for the Windows zip. This installs the build tool only, not Roj.
       - name: Install dist (Windows)
-        if: runner.os == 'Windows'
+        if: steps.change.outputs.small != 'true' && runner.os == 'Windows'
         shell: pwsh
         run: |
           irm https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.ps1 | iex
           "$HOME\.cargo\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Build the release files and run the one shell installer
+        if: steps.change.outputs.small != 'true'
         run: scripts/install-smoke.sh
 
   # The tests and the install command run as one job so a run asks GitHub for one macOS

@@ -1636,8 +1636,12 @@ Before a merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps 
 It builds and tests on 4 processors, or on the number in `MAC_CHECK_PROCESSORS`.
 
 **Changes that need no Windows or Mac run.** `scripts/linux-only-change.sh` holds the one list of files that no Windows or Mac test reads: the agent instructions, the vision, `docs/` except `docs/install.md`, and the plan and proof check.
-A pull request into `main` that touches only listed files skips the two Windows jobs, and the gate posts the Mac status for it.
+A pull request into `main` that touches only listed files runs no Windows test, and the gate posts the Mac status for it.
+Its two Windows jobs still start, read the base branch's copy of the list, and skip their other steps, so no test job waits for another job first.
 Any other change runs everything, as does a change to the list, a pull request from a fork, and every push to `main`.
+
+**Replaced versions.** A newer push to a pull request cancels the gate and voice runs of the version it replaces.
+A run on `main` is never cancelled.
 
 Probes that can fail without a code change (the network fetch from real GitHub, the Windows VM runs) run when their coverage changes and before a release.
 The whole suite runs before release.
