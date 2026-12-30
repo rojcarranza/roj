@@ -87,6 +87,7 @@ If only `roj setup` is left, because it failed or the upgrade was stopped there,
   If the computer stops between that rename and the next, there is no `roj.exe`: rename that file back to `roj.exe`, or run [the one command](#the-one-command) again.
 - **Roj 0.2.0 and older have no `roj upgrade`**: run [the one command](#the-one-command) again, which always updates too.
   It also runs `roj init`, which brings back starter skills you removed.
+  On Windows, first close programs that keep Roj running, such as Claude Desktop or an editor, because Windows cannot replace a running program.
 
 ## Using roj in the same shell
 
