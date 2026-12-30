@@ -1629,7 +1629,8 @@ Its first install is use, at the move from the old tool.
 `scripts/proofs.sh` runs every proof in `proofs/`; the TLA+ ones need Java 11 or newer.
 A Lean rule also has cases in `proofs/cases/`, which the proof's own definitions and the program must answer alike; the tests run those of R13 without Lean too.
 The cases that compare the program with a Lean proof need `jq`.
-The two scripts are the `new-project` skill's, unchanged.
+The two scripts and `proofs/.gitattributes` are the `new-project` skill's, unchanged.
+That file has Git write each proof file as committed on Windows too, where `proofs.sh` would refuse one with other line ends.
 
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check, the file size check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 
