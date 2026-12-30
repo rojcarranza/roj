@@ -341,6 +341,7 @@ test   = "cargo nextest run"
 
 `roj setup` proposes them from the project's files (a Makefile, a manifest) and the user confirms.
 A verify step runs them with `roj check`, saves the output in the ledger as proof and stops the run if one fails.
+A check that itself starts a tool marked as acting outside the machine makes its step such a step, so it waits for that step's yes (chapter 7).
 They are commands, not skills, because a formatter gives the same answer every time and costs no tokens; a skill is advice a model may follow or skip.
 Writing tests first and review stay skills.
 A project's own gate with no AI step is run by Roj, not replaced.
@@ -393,6 +394,8 @@ Every call, from a terminal or through `roj mcp`, passes the same three checks:
 2. For a script, Roj checks that the user allowed this exact version (`roj tool allow`).
    A changed script asks again.
 3. For a tool that acts outside the machine, or a step the plan marks as acting outside, Roj checks that the run's ledger holds a yes for the step.
+   The yes counts for the one tool the step names, and a mark in the machine's or the project's `roj.toml`, or in a collection's entry, counts for every entry of that tool.
+   Roj looks at the plan once more right before the start, and no command can change it until the tool has started.
    A search for a known fix also starts only while its step is running.
 
 Then Roj starts the tool with the arguments as given, with no shell in between; the tool's output and exit code reach the agent unchanged.

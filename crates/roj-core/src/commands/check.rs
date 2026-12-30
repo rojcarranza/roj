@@ -10,10 +10,11 @@ use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::process::{self, StopSignals};
 use crate::registry::Ctx;
-use crate::tool;
+use crate::tool::{self, ToolInfo};
 use crate::view::{Cell, Mark, Row, View};
 use serde::Serialize;
 use std::fmt::Write as _;
+use std::fs::File;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -58,11 +59,13 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         &args.names
     };
     let chosen = choose(all, wanted)?;
+    marked_tools_wait(ctx, &chosen, led.as_ref().zip(step))?;
 
     let root = ctx.project_root();
     let scratch = Scratch::new(&ctx.dirs.data, "check")?;
     let mut rows: Vec<CheckRow> = Vec::new();
     let mut proof = String::new();
+    let mut ended: Vec<String> = Vec::new();
     let mut failed: Option<String> = None;
     let mut passed_names: Vec<&str> = Vec::new();
     let mut interrupted = false;
@@ -74,7 +77,9 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             rows.push(CheckRow::skipped(name, command));
             continue;
         }
+        let held = before_next(led.as_ref().zip(step), &ended)?;
         let ran = run_one(
+            held,
             &signals,
             &root,
             command,
@@ -89,6 +94,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             ran.output.trim_end()
         );
         proof.push('\n');
+        ended.push(format!("{name} {} ({})", ran.verdict(), ran.exit_text()));
         if ran.passed() {
             passed_names.push(name);
         } else if failed.is_none() {
@@ -132,6 +138,98 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         stopped_run: recorded.stopped_run,
         not_recorded: recorded.not_recorded,
     })
+}
+
+/// The marked tool a check starts by itself. One it reaches through a script, a shell or another
+/// program is not seen.
+pub(crate) fn starts_marked<'a>(tools: &'a [ToolInfo], command: &str) -> Option<&'a ToolInfo> {
+    tool::marked_program(tools, split_command(command).ok()?.first()?)
+}
+
+/// Refuses a check that starts a tool marked as acting outside, unless its step lists it and is
+/// marked so: the yes to such a step, which is looked at beside this, is then a yes to the check.
+fn marked_tools_wait(
+    ctx: &Ctx,
+    chosen: &[(String, String)],
+    at: Option<(&Ledger, usize)>,
+) -> Result<()> {
+    let tools = tool::all_tools(ctx)?;
+    for (name, command) in chosen {
+        let Some(t) = starts_marked(&tools, command) else {
+            continue;
+        };
+        let what = format!(
+            "check {name} starts {}, which acts outside this machine",
+            t.name
+        );
+        let refuse = |why: String, next: String| Err(Error::new(Kind::Refused, why).next(next));
+        let Some((led, n)) = at else {
+            return refuse(
+                format!("{what}, and no plan has a yes for it"),
+                format!(
+                    "show a plan with a step that lists {name}, wait for a yes, then roj ledger approve and roj check --run <id>; or name only the other checks"
+                ),
+            );
+        };
+        let step = &led.steps[n - 1];
+        if !step.checks.contains(name) {
+            return refuse(
+                format!("{what}, and step {n} of the plan does not list it"),
+                format!(
+                    "revise the plan so a step lists {name}, then roj ledger show {}",
+                    led.id
+                ),
+            );
+        }
+        if !step.outside {
+            return refuse(
+                format!("{what}, and step {n} of the plan is not marked as acting outside it"),
+                format!(
+                    "revise the plan so step {n} is outside, then roj ledger show {}",
+                    led.id
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Whether the next check of step `n` may start, looked at under the ledger's lock, which the
+/// caller holds until the check has started. The checks before it can take minutes, in which the
+/// person can stop the run or change its plan. A step that stays on this machine is not
+/// held; `record` drops a result the run no longer wants.
+fn still_planned(path: &Path, n: usize, opened: &Step) -> Result<File> {
+    let held = Ledger::lock(path)?;
+    let led = Ledger::load(path)?;
+    if !opened.outside && !led.steps.get(n - 1).is_some_and(|s| s.outside) {
+        return Ok(held);
+    }
+    under_way(&led)?;
+    if !led.step_is(n, opened) {
+        return Err(Error::new(
+            Kind::Refused,
+            format!("step {n} was replaced in the plan, and its next check did not start"),
+        )
+        .next(format!("roj ledger show {}", led.id)));
+    }
+    crate::commands::ledger::require_outside_yes(&led, n)?;
+    Ok(held)
+}
+
+/// The lock to start the next check under. Its refusal is all the person gets, and the checks
+/// before it may have acted outside, so it says how each of them ended.
+fn before_next(at: Option<(&Ledger, usize)>, ended: &[String]) -> Result<Option<File>> {
+    let Some((led, n)) = at else {
+        return Ok(None);
+    };
+    still_planned(&led.path, n, &led.steps[n - 1])
+        .map(Some)
+        .map_err(|mut e| {
+            if !ended.is_empty() {
+                e.message = format!("{}; already run: {}", e.message, ended.join(", "));
+            }
+            e
+        })
 }
 
 #[derive(Default)]
@@ -283,15 +381,7 @@ fn no_checks() -> Error {
 
 fn open_ledger(ctx: &Ctx, id: &str, step: Option<usize>) -> Result<Ledger> {
     let led = Ledger::load(&ledger::find(ctx, id)?)?;
-    if !matches!(led.state, RunState::Running | RunState::Checking) {
-        return Err(Error::new(
-            Kind::State,
-            format!(
-                "ledger {id} is {}: checks run while it is running or checking",
-                led.state.name()
-            ),
-        ));
-    }
+    under_way(&led)?;
     if let Some(n) = step
         && (n == 0 || n > led.steps.len())
     {
@@ -301,6 +391,20 @@ fn open_ledger(ctx: &Ctx, id: &str, step: Option<usize>) -> Result<Ledger> {
         ));
     }
     Ok(led)
+}
+
+fn under_way(led: &Ledger) -> Result<()> {
+    if matches!(led.state, RunState::Running | RunState::Checking) {
+        return Ok(());
+    }
+    Err(Error::new(
+        Kind::State,
+        format!(
+            "ledger {} is {}: checks run while it is running or checking",
+            led.id,
+            led.state.name()
+        ),
+    ))
 }
 
 /// The step the proof belongs to: the one named, else the first step that lists checks.
@@ -400,7 +504,16 @@ impl Ran {
     }
 }
 
-fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
+/// `held` is the ledger's lock, let go once the command has started: the command may itself be
+/// what changes the run.
+fn run_one(
+    held: Option<File>,
+    stop: &StopSignals,
+    root: &Path,
+    command: &str,
+    timeout: Duration,
+    file: &Path,
+) -> Ran {
     let failed = |why: String| Ran {
         code: None,
         output: String::new(),
@@ -431,6 +544,7 @@ fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, fi
     // So a timeout can stop what the command started as well.
     process::own_group(&mut command);
     let spawned = command.spawn();
+    drop(held);
     let mut child = match spawned {
         Ok(c) => c,
         Err(e) => return failed(e.to_string()),

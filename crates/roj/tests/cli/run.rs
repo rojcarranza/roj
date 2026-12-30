@@ -213,8 +213,8 @@ fn a_name_that_is_not_registered_is_refused_and_nothing_starts() {
     assert!(!h.data().join("journal").exists());
 }
 
-/// Source: the brief, "a tool that acts outside the machine when the run's plan has no yes": a
-/// collection tool whose stored entry is gone would read as not outside, so it must not start.
+/// Source: the brief, "a tool that acts outside the machine when the run's plan has no yes": no
+/// yes may start a collection's tool whose stored copy is gone, and the refusal names that copy.
 #[test]
 fn a_collection_tool_whose_stored_copy_is_gone_is_refused_and_nothing_starts() {
     let h = Home::new();

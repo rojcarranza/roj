@@ -97,20 +97,29 @@ pub(crate) fn scan(repo_root: &Path) -> Result<Vec<Brought>> {
     Ok(out)
 }
 
+fn bad_entry(rel: &str, why: impl std::fmt::Display) -> Error {
+    Error::new(Kind::Parse, format!("{rel}: {why}")).next(
+        "register only the collection's skills with --skill, or ask its author to fix the entry",
+    )
+}
+
 /// Reads and checks one tool entry below `root`.
-pub(crate) fn read_def(root: &Path, rel: &str) -> Result<ToolDef> {
-    let path = root.join(rel);
-    let bad = |m: String| {
-        Error::new(Kind::Parse, format!("{rel}: {m}")).next(
-            "register only the collection's skills with --skill, or ask its author to fix the entry",
-        )
-    };
+fn read_def(root: &Path, rel: &str) -> Result<ToolDef> {
+    parse_def(root, rel, &read_entry(root, rel)?)
+}
+
+fn read_entry(root: &Path, rel: &str) -> Result<Vec<u8>> {
     if reach(root, rel) == Reach::Linked {
-        return Err(bad(LINKED.into()));
+        return Err(bad_entry(rel, LINKED));
     }
-    let text = atomic_file::read_to_string(&path)?;
-    let file: DefFile = toml::from_str(&text).map_err(|e| bad(e.to_string()))?;
-    let stem = path
+    atomic_file::read(root.join(rel))
+}
+
+fn parse_def(root: &Path, rel: &str, entry: &[u8]) -> Result<ToolDef> {
+    let bad = |m: String| bad_entry(rel, m);
+    let text = std::str::from_utf8(entry).map_err(|e| bad(e.to_string()))?;
+    let file: DefFile = toml::from_str(text).map_err(|e| bad(e.to_string()))?;
+    let stem = Path::new(rel)
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
@@ -178,15 +187,23 @@ fn reach(root: &Path, rel: &str) -> Reach {
 /// The version an allow is given to: the entry's file and the script it runs, with line
 /// endings made equal. Any change to either is a new version.
 pub(crate) fn hash(root: &Path, rel: &str, script: Option<&str>) -> Result<String> {
+    let entry = atomic_file::read(root.join(rel))?;
+    let text = script
+        .map(|s| atomic_file::read(root.join(s)))
+        .transpose()?;
+    Ok(hash_of(rel, &entry, script.zip(text.as_deref())))
+}
+
+/// `hash` of what was already read: the entry, then the script's path and text.
+fn hash_of(rel: &str, entry: &[u8], script: Option<(&str, &[u8])>) -> String {
     let mut hasher = Sha256::new();
-    for part in std::iter::once(rel).chain(script) {
-        let bytes = atomic_file::read(root.join(part))?;
+    for (part, bytes) in std::iter::once((rel, entry)).chain(script) {
         hasher.update(part.as_bytes());
         hasher.update([0]);
-        hasher.update(skill::normalize_newlines(&bytes));
+        hasher.update(skill::normalize_newlines(bytes));
         hasher.update([0]);
     }
-    Ok(format!("sha256:{}", skill::hex(&hasher.finalize())))
+    format!("sha256:{}", skill::hex(&hasher.finalize()))
 }
 
 /// Copies each entry and its script into the empty folder `into`, in the repository's layout.
@@ -270,6 +287,9 @@ pub(crate) struct ToolInfo {
     pub found: Option<PathBuf>,
     /// The stored script, for a script.
     pub script: Option<PathBuf>,
+    /// The stored script's text, read once with the entry: `run`, `outside`, this text and
+    /// `current` are of one reading.
+    pub text: Option<Vec<u8>>,
     /// The folder the collection's tools are stored in, for a collection's tool.
     pub dir: Option<PathBuf>,
     /// The collection's `tools/<file>.toml` inside `dir`, for a collection's tool.
@@ -279,6 +299,8 @@ pub(crate) struct ToolInfo {
     pub stored: bool,
     /// The lock's version, for a collection's tool.
     pub hash: Option<String>,
+    /// The version of the stored copy as it was read; none when it cannot be read.
+    pub current: Option<String>,
     pub allowed: Option<Allowed>,
     /// The commit at which the current version was allowed.
     pub allowed_at: Option<String>,
@@ -323,10 +345,12 @@ pub(crate) fn tools_in(ctx: &Ctx, scope: &Scope, allow: &AllowList) -> Result<Ve
             install: t.install,
             run: Vec::new(),
             script: None,
+            text: None,
             dir: None,
             path: None,
             stored: true,
             hash: None,
+            current: None,
             allowed: None,
             allowed_at: None,
         })
@@ -362,7 +386,62 @@ pub(crate) fn all_tools(ctx: &Ctx) -> Result<Vec<ToolInfo>> {
     for scope in ctx.scopes() {
         out.extend(tools_in(ctx, &scope, &allow)?);
     }
+    keep_outside_marks(&mut out);
     Ok(out)
+}
+
+/// Gives every entry the mark another entry has for the same tool. A project's `roj.toml` comes
+/// with a clone and its entry is found first, and a collection can bring an entry for a program
+/// the person registered, so an entry without the mark must not hide the one that has it.
+fn keep_outside_marks(tools: &mut [ToolInfo]) {
+    let marked: Vec<ToolInfo> = tools.iter().filter(|t| t.outside).cloned().collect();
+    for t in tools {
+        t.outside |= marked
+            .iter()
+            .any(|m| same_name(&m.name, &t.name) || starts(m, &t.program, t.found.as_deref()));
+    }
+}
+
+/// The marked tool that a command line starts whose first word is `program`.
+pub(crate) fn marked_program<'a>(tools: &'a [ToolInfo], program: &str) -> Option<&'a ToolInfo> {
+    let found = find_program(program);
+    tools
+        .iter()
+        .find(|t| t.outside && starts(t, program, found.as_deref()))
+}
+
+/// Without regard to case: on Windows and macOS `GH` starts the program `gh`.
+fn same_name(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
+/// Whether `program`, found at `found`, is the program that is the tool `t`. A script is not its
+/// interpreter: what a script does says nothing about another use of the same interpreter.
+fn starts(t: &ToolInfo, program: &str, found: Option<&Path>) -> bool {
+    t.kind == ToolKind::Program
+        && (same_name(&t.program, program)
+            || t.found
+                .as_deref()
+                .zip(found)
+                .is_some_and(|(a, b)| same_program(a, b)))
+}
+
+/// Whether two paths lead to one program. On Windows one file has several names, such as `gh`,
+/// `gh.exe`, `gh.exe.` and a short name with `~1`. Elsewhere the names must be the same too:
+/// there links under several names can lead to one file that does different things for each, as
+/// a version manager's do.
+fn same_program(a: &Path, b: &Path) -> bool {
+    let name = |p: &Path| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let file = |p: &Path| {
+        let file = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        file.to_string_lossy().into_owned()
+    };
+    (cfg!(windows) || same_name(&name(a), &name(b))) && same_name(&file(a), &file(b))
 }
 
 /// One tool by its name, or by its own part when only one collection brings a tool of
@@ -410,13 +489,23 @@ fn collection_tool(
     allow: &AllowList,
 ) -> ToolInfo {
     let dir = ctx.store().tools(&scope.id, entry.source());
+    pause_for_test("ROJ_TEST_PAUSE_AT_ENTRY", "before the entry");
+    // Read once, and hashed and parsed from these bytes: an update between two reads could pair
+    // one version's arguments and mark with another one's hash.
+    let bytes = read_entry(&dir, &entry.path).ok();
+    pause_for_test("ROJ_TEST_PAUSE_AT_ENTRY", "after the entry");
+    let script = entry.script.as_deref();
+    let text = script.and_then(|s| atomic_file::read(dir.join(s)).ok());
+    let current = bytes
+        .as_deref()
+        .filter(|_| text.is_some() == script.is_some())
+        .map(|b| hash_of(&entry.path, b, script.zip(text.as_deref())));
     // An entry edited so it no longer runs the script its lock line names counts as changed.
-    let def = read_def(&dir, &entry.path)
-        .ok()
-        .filter(|d| d.script() == entry.script.as_deref());
-    let current = hash(&dir, &entry.path, entry.script.as_deref()).ok();
+    let def = bytes
+        .and_then(|b| parse_def(&dir, &entry.path, &b).ok())
+        .filter(|d| d.script() == script);
     let stored = def.is_some() && current.as_deref() == Some(entry.hash.as_str());
-    let kind = if entry.script.is_some() {
+    let kind = if script.is_some() {
         ToolKind::Script
     } else {
         ToolKind::Program
@@ -445,20 +534,39 @@ fn collection_tool(
         registered: Some(registered),
         commit: Some(entry.commit.clone()),
         use_line: def.as_ref().map(|d| d.use_line.clone()).unwrap_or_default(),
-        outside: def.as_ref().is_some_and(|d| d.outside),
+        // A copy that is not the locked version, as between an update's two moves, does not say
+        // whether that version has the mark, and another entry for the program can still start it.
+        outside: !stored || def.as_ref().is_some_and(|d| d.outside),
         install: def.as_ref().and_then(|d| d.install.clone()),
         run,
         found: find_program(&program),
         program,
-        script: entry.script.as_ref().map(|s| dir.join(s)),
+        script: script.map(|s| dir.join(s)),
+        text,
         path: Some(entry.path.clone()),
         dir: Some(dir),
         stored,
         hash: Some(entry.hash.clone()),
+        current,
         allowed,
         allowed_at,
     }
 }
+
+/// Holds a command at `point` when the variable `env` is set, so a test can change the stored
+/// files in that gap: it says so on standard error and waits for a line on standard input. Not
+/// in release builds.
+#[cfg(debug_assertions)]
+pub(crate) fn pause_for_test(env: &str, point: &str) {
+    use std::io::Write as _;
+    if std::env::var_os(env).is_some() {
+        let _ = writeln!(std::io::stderr(), "roj-test: paused {point}");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+}
+
+#[cfg(not(debug_assertions))]
+pub(crate) fn pause_for_test(_env: &str, _point: &str) {}
 
 /// A runnable file: on Windows any file (its extension came from `PATHEXT`), elsewhere a
 /// file with an executable bit.

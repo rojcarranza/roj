@@ -229,8 +229,11 @@ It writes its own notes to `proofs/evidence/`, which Git ignores.
 
 A tool is a program on your path or a script a collection brings in `tools/<name>.toml`.
 Roj never installs a program, and adding or updating a collection runs none of its scripts.
-A script is stored at the collection's commit; `roj tool allow <name> --version <version>` allows that one version, the one `roj show` printed, and refuses if the stored script is another version by now; a changed script loses its allow until you read it and allow it again. `roj run` copies the script to a private folder, checks the copy against the lock and the allow list, and starts the copy, so an update during the start cannot change what runs.
+A script is stored at the collection's commit; `roj tool allow <name> --version <version>` allows that one version, the one `roj show` printed, and refuses if the stored script is another version by now; a changed script loses its allow until you read it and allow it again. `roj run` copies the script and its entry to a private folder, checks the copy against the lock and the allow list, and starts the copy with the arguments of that same version, so an update during the start cannot change what runs.
 `roj run [--run <id>] <tool> [arguments]` (Roj's flags go before the tool; everything after it is the tool's) refuses a name that is not registered, a script not allowed at this version, and a tool that acts outside the machine, or any step the plan marks so, when the run's plan has no yes, and names the next step each time.
+A yes counts for the tool the plan names and for the plan as it is when the tool starts.
+A tool marked `--outside` in your computer's `roj.toml` stays marked in every project, whatever that project's file says.
+A program that a collection also brings an entry for counts as marked while Roj's stored copy of that entry is missing or changed, because Roj then cannot tell; `roj doctor` says how to store it again.
 Otherwise it starts the tool with your arguments as given and no shell, passes its output and exit code through unchanged, saves a capped copy of the output in the run ledger and counts the tool once in the journal.
 A program an agent starts itself still works but is not recorded; the host's own permission prompt stays the real stop.
 `roj mcp` is a server for hosts without a terminal, such as Claude Desktop's chat tab; it refuses a tool or a plan step that acts outside the machine, because no yes can be recorded there.
@@ -463,6 +466,7 @@ Ask for work too, such as a fix, and `/roj` shows its plan as always: a small jo
 ## Runs, checks and handoff
 
 `/roj` keeps the plan of a multi-step run in a ledger file (`roj ledger`) that outlives the chat, and `roj check` runs the project's own format, lint and test commands from `[checks]`, saves their output in the ledger and stops the run on a failure.
+A check whose command starts a tool marked `--outside` runs only as part of a plan, after your yes to the step that lists it; `roj check` alone refuses it and starts nothing, so name the other checks to run those.
 `roj handoff` offers and records a handoff of big work to Infinitary's first mate; it is absent where `infinitary-axi` is not installed and off inside a crew task.
 `roj init` is the one command after an install: it runs the starter pack, `roj setup` for the hosts found and `roj doctor`, asks one trust question for `superpowers`, `anthropic` and `kun` and none for Roj's own collection, and ends with what only you can do (the Claude Duet steps below).
 It is safe to run again and refreshes the `roj` skill, crew file and wiki helper Roj wrote; it never replaces one it did not write.
