@@ -64,6 +64,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     let scratch = Scratch::new(&ctx.dirs.data, "check")?;
     let mut rows: Vec<CheckRow> = Vec::new();
     let mut proof = String::new();
+    let mut ended: Vec<String> = Vec::new();
     let mut failed: Option<String> = None;
     let mut passed_names: Vec<&str> = Vec::new();
     let mut interrupted = false;
@@ -75,10 +76,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             rows.push(CheckRow::skipped(name, command));
             continue;
         }
-        let held = match led.as_ref().zip(step) {
-            Some((l, n)) => Some(still_planned(&l.path, n, &l.steps[n - 1])?),
-            None => None,
-        };
+        let held = before_next(led.as_ref().zip(step), &ended)?;
         let ran = run_one(
             held,
             &signals,
@@ -95,6 +93,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             ran.output.trim_end()
         );
         proof.push('\n');
+        ended.push(format!("{name} {} ({})", ran.verdict(), ran.exit_text()));
         if ran.passed() {
             passed_names.push(name);
         } else if failed.is_none() {
@@ -160,6 +159,22 @@ fn still_planned(path: &Path, n: usize, opened: &Step) -> Result<File> {
     }
     crate::commands::ledger::require_outside_yes(&led, n)?;
     Ok(held)
+}
+
+/// The lock to start the next check under. Its refusal is all the person gets, and the checks
+/// before it may have acted outside, so it says how each of them ended.
+fn before_next(at: Option<(&Ledger, usize)>, ended: &[String]) -> Result<Option<File>> {
+    let Some((led, n)) = at else {
+        return Ok(None);
+    };
+    still_planned(&led.path, n, &led.steps[n - 1])
+        .map(Some)
+        .map_err(|mut e| {
+            if !ended.is_empty() {
+                e.message = format!("{}; already run: {}", e.message, ended.join(", "));
+            }
+            e
+        })
 }
 
 #[derive(Default)]

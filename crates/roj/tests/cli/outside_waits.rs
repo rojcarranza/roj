@@ -45,11 +45,17 @@ fn add_and_allow(h: &Home, pack: &Path, name: &str) {
         .success();
 }
 
+/// Plans with the probe on the path, as it is when the tool runs: where a program is found is part
+/// of whether it has the mark.
 fn planned(h: &Home, dir: &Path, plan: &str) -> String {
-    ledger_new(h, dir, "act", "publish it", plan)["id"]
-        .as_str()
-        .unwrap()
-        .to_string()
+    let made = ok_json(
+        roj_probe(h)
+            .current_dir(dir)
+            .env("ROJ_PROFILE", "work")
+            .args(["ledger", "new", "--need", "publish it", "--kind", "act"])
+            .write_stdin(plan),
+    );
+    made["id"].as_str().unwrap().to_string()
 }
 
 /// The person's two yeses to revision `rev` of a plan with one step: to the plan and to the step.
@@ -200,6 +206,9 @@ fn no_further_check_of_an_outside_step_starts_once_the_run_is_stopped_or_replann
             Some(if refused.is_some() { 3 } else { 0 })
         );
         assert!(said.contains(refused.unwrap_or("passed")), "{said}");
+        // The first check ran, and may have acted outside: the refusal says how it ended.
+        let first_ended = said.contains("already run: first pass (exit 0)");
+        assert_eq!(first_ended, refused.is_some(), "{said}");
     }
 }
 
@@ -233,7 +242,8 @@ fn a_step_changed_and_changed_back_asks_again() {
 
 /// Source: R2, "a tool marked as acting outside the computer": the machine's entry marks the
 /// program, and a project's file, which comes with a clone, cannot take the mark away. A
-/// collection's entry for the same program cannot either.
+/// collection's entry for the same program cannot either, nor can another name Windows has for
+/// the program's file.
 #[test]
 fn a_program_the_machine_marks_outside_waits_whatever_another_entry_says() {
     let h = Home::new();
@@ -241,11 +251,18 @@ fn a_program_the_machine_marks_outside_waits_whatever_another_entry_says() {
     let mark = h.dir.path().join("mark");
     let add = ["tool", "add", "probe", "--use", "publishes"];
     roj_probe(&h).args(add).arg("--outside").assert().success();
-    write(
-        &dir,
-        "roj.toml",
-        "version = 1\n[[tool]]\nname = \"probe\"\nuse = \"prints\"\n",
-    );
+    let also: &[&str] = if cfg!(windows) {
+        &["probe.exe", "probe.exe."]
+    } else {
+        &[]
+    };
+    let lines: Vec<String> = ["probe"]
+        .iter()
+        .chain(also)
+        .map(|name| format!("[[tool]]\nname = \"{name}\"\nuse = \"prints\"\n"))
+        .collect();
+    let lines = format!("version = 1\n{}", lines.concat());
+    write(&dir, "roj.toml", &lines);
     let c = collection(h.dir.path(), "pack", &[("debug", "Bisect.")]);
     write(&c, "tools/probe.toml", "use = \"prints\"\n");
     write(
@@ -258,7 +275,7 @@ fn a_program_the_machine_marks_outside_waits_whatever_another_entry_says() {
     git(&c, &["commit", "-qm", "tools"]);
     add_and_allow(&h, &c, "x");
 
-    for tool in ["probe", "pack/probe", "pack/x"] {
+    for tool in ["probe", "pack/probe", "pack/x"].iter().chain(also) {
         let plan = format!(r#"{{"steps":[{{"job":"print","tool":"{tool}"}}]}}"#);
         let id = planned(&h, &dir, &plan);
         ok_json(roj_in(&h, &dir, "work").args(["ledger", "approve", &id, "--rev", "1"]));

@@ -372,18 +372,36 @@ pub(crate) fn all_tools(ctx: &Ctx) -> Result<Vec<ToolInfo>> {
 fn keep_outside_marks(tools: &mut [ToolInfo]) {
     // Without regard to case: on Windows and macOS `GH` starts the program `gh`.
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
-    let marked: Vec<(ToolKind, String, String)> = tools
+    let marked: Vec<(ToolKind, String, String, Option<String>)> = tools
         .iter()
         .filter(|t| t.outside)
-        .map(|t| (t.kind, t.name.clone(), t.program.clone()))
+        .map(|t| (t.kind, t.name.clone(), t.program.clone(), file_of(t)))
         .collect();
     for t in tools {
-        t.outside |= marked.iter().any(|(kind, name, program)| {
+        let file = file_of(t);
+        t.outside |= marked.iter().any(|(kind, name, program, marked_file)| {
             // A script's mark says nothing about its interpreter, but a script that starts a
             // marked program does what that program does.
-            same(name, &t.name) || (*kind == ToolKind::Program && same(program, &t.program))
+            same(name, &t.name)
+                || (*kind == ToolKind::Program
+                    && (same(program, &t.program)
+                        || matches!((marked_file, &file), (Some(a), Some(b)) if same(a, b))))
         });
     }
+}
+
+/// The file a tool's program is. On Windows one file has several names, such as `gh`, `gh.exe`,
+/// `gh.exe.` and a short name with `~1`, and the resolved path is the same for all of them.
+/// Elsewhere the path is taken as found: there a link can be one program under several names that
+/// do different things, as a version manager's are.
+fn file_of(t: &ToolInfo) -> Option<String> {
+    let found = t.found.as_ref()?;
+    let file = if cfg!(windows) {
+        std::fs::canonicalize(found).unwrap_or_else(|_| found.clone())
+    } else {
+        found.clone()
+    };
+    Some(file.to_string_lossy().into_owned())
 }
 
 /// One tool by its name, or by its own part when only one collection brings a tool of
