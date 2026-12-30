@@ -255,15 +255,15 @@ fn name_it(rng: &mut Rng, name: Name) -> (&'static str, String) {
     };
     match rng.below(if name.declared { 8 } else { 6 }) {
         0 => ("source/skill", around(format!("{}/{skill}", name.source))),
+        1 => ("/skill", around(format!("/{skill}"))),
+        2 if skill.contains('-') => ("hyphenated", around(skill.to_string())),
+        3 => ("the name skill", around(format!("the {written} skill"))),
+        4 => ("the name alone", written),
         6 => (FIRST, format!("{written} {after}")),
         7 => {
             let ticket = rng.pick(&["PROJ-1234", "ab2-7", "Web_App-10", "PROJ-1234.md"]);
             ("a page", around(format!("{skill}-{ticket}")))
         }
-        1 => ("/skill", around(format!("/{skill}"))),
-        2 if skill.contains('-') => ("hyphenated", around(skill.to_string())),
-        3 => ("the name skill", around(format!("the {written} skill"))),
-        4 => ("the name alone", written),
         _ => {
             let verb = rng.pick(&["run", "use", "call", "execute", "load"]);
             ("a verb and the name", around(format!("{verb} {written}")))
@@ -278,18 +278,19 @@ fn hold_a_name(rng: &mut Rng, skill: &str) -> String {
     let (head, tail) = (rng.pick(&HEADS), rng.pick(&TAILS));
     match rng.below(8) {
         0 => format!("{verb} {skill}-{tail}"),
-        5 => format!("the {} {tail}", skill.replace('-', " ")).replace(" skill", " skills"),
-        6 => format!("{skill}-{tail}-upload"),
-        7 => format!("{skill}-1234 and {head}-{skill}-PROJ-1234"),
         1 => format!("{verb} {head}-{skill}"),
         2 => format!("the {skill}-{tail} skill"),
         3 => format!("the {} skill-set", skill.replace('-', " ")),
+        4 => format!("the {} {tail}", skill.replace('-', " ")).replace(" skill", " skills"),
+        5 => format!("{skill}-{tail}-upload"),
+        6 => format!("{skill}-1234 and {head}-{skill}-PROJ-1234"),
         _ => format!("a single-{verb} {}", skill.replace('-', " ")),
     }
 }
 
 /// Source: ADR-0045's forms, "the verb and then the name": a skill is not named by a longer
-/// word that holds its name.
+/// word that holds its name. And the owner's "an ordinary ask never names sb": a short name in
+/// the middle of a sentence names nothing either.
 #[test]
 fn a_longer_word_that_holds_a_name_names_nothing() {
     let tmp = tempfile::tempdir().unwrap();
@@ -297,10 +298,8 @@ fn a_longer_word_that_holds_a_name_names_nothing() {
     let names = names();
     let mut rng = Rng(SEED);
     for case in 0..CASES {
-        let held = {
-            let name = rng.pick(&names);
-            hold_a_name(&mut rng, name.word)
-        };
+        let name = rng.pick(&names);
+        let held = hold_a_name(&mut rng, name.word);
         let (before, after) = (rng.pick(&FILLER), rng.pick(&FILLER));
         // Half the asks also name a skill, which stays the only one.
         let (need, want) = if rng.below(2) == 0 {
