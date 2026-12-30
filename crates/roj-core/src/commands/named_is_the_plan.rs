@@ -203,10 +203,10 @@ fn rewrite(ctx: &Ctx, change: impl Fn(&str) -> String) {
 
 /// `register`, and Roj's own collection as `roj`. It is added from a folder and its lines then
 /// get its real address, because a test reaches no network.
-fn registry(base: &Path) -> Ctx {
+fn registry(base: &Path, skills: &[(&str, &str)]) -> Ctx {
     let ctx = register(base, &SKILLS);
     let own = base.join("roj");
-    collection(&own, &OWN);
+    collection(&own, skills);
     add_folder(&ctx, &own);
     let folder = crate::paths::display(&crate::atomic_file::canonicalize(&own).unwrap());
     rewrite(&ctx, |text| {
@@ -289,12 +289,12 @@ fn hold_a_name(rng: &mut Rng, skill: &str) -> String {
 }
 
 /// Source: ADR-0045's forms, "the verb and then the name": a skill is not named by a longer
-/// word that holds its name. And the owner's "an ordinary ask never names sb": a short name in
-/// the middle of a sentence names nothing either.
+/// word that holds its name. And its "Anywhere else it is an ordinary word": a short name in the
+/// middle of a sentence names nothing either.
 #[test]
 fn a_longer_word_that_holds_a_name_names_nothing() {
     let tmp = tempfile::tempdir().unwrap();
-    let skills = skills_of(&registry(tmp.path()));
+    let skills = skills_of(&registry(tmp.path(), &OWN));
     let names = names();
     let mut rng = Rng(SEED);
     for case in 0..CASES {
@@ -328,7 +328,7 @@ fn an_ask_that_names_a_skill_has_it_as_its_whole_plan() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
-    let mut ctx = registry(tmp.path());
+    let mut ctx = registry(tmp.path(), &OWN);
     // Which project the route is in decides nothing here, and learning it starts Git.
     ctx.folder_names_project = false;
     let skills = skills_of(&ctx);
@@ -431,7 +431,7 @@ fn a_skill_named_in_full_and_again_short_names_no_skill_inside_it() {
 #[test]
 fn a_short_name_another_collection_ships_as_a_skill_is_asked_about() {
     let tmp = tempfile::tempdir().unwrap();
-    let ctx = registry(tmp.path());
+    let ctx = registry(tmp.path(), &OWN);
     let theirs = tmp.path().join("theirs");
     collection(&theirs, &[("soundboard", "soundboard")]);
     add_folder(&ctx, &theirs);
@@ -466,7 +466,23 @@ fn a_short_name_another_collection_ships_as_a_skill_is_asked_about() {
     assert_eq!(out.ask_which, Vec::<String>::new());
 }
 
-/// Source: the same rule, only Roj's own collection declares: a lock changes when a cloned
+/// Source: ADR-0045, "`<source>/<skill>` always means the skill of exactly that name": also
+/// where another skill beside it declares that name.
+#[test]
+fn a_full_name_means_the_skill_of_exactly_that_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let own = [("sb", "sb soundboard"), ("soundboard", "")];
+    let skills = skills_of(&registry(tmp.path(), &own));
+    let found = naming::named("roj/soundboard for PROJ-1234", &skills, &[]);
+    assert_eq!(found.skills, ["roj/soundboard"]);
+    assert_eq!(found.ask_which, Vec::<String>::new());
+    // Without the source the name is both skills', so the case above is not one of a name that
+    // `sb` failed to declare.
+    let short = naming::named("run soundboard", &skills, &[]);
+    assert_eq!(short.ask_which, ["roj/sb", "roj/soundboard"]);
+}
+
+/// Source: ADR-0045, only Roj's own collection declares: a lock changes when a cloned
 /// project is pulled, and the copy only at the next update, so the copy of another repository
 /// stays another's until then.
 #[test]

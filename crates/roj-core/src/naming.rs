@@ -220,16 +220,10 @@ pub(crate) fn named(need: &str, skills: &[SkillInfo], prefs: &[Preference]) -> N
     };
     // Each skill with where the ask first names it and whether the person has to pick it.
     let mut found: BTreeMap<&str, (usize, bool)> = BTreeMap::new();
-    let in_full = full.iter().map(|m| (m, !m.own_name(), &full));
-    let in_short = short
-        .iter()
-        .filter(|m| kept(m) && !settled(m))
-        .map(|m| (m, true, &short));
-    for (m, shared, all) in in_full.chain(in_short) {
-        let mut same: Vec<&SkillInfo> = vec![m.skill];
-        if shared {
-            same.extend(all.iter().filter(|o| o.at == m.at).map(|o| o.skill));
-        }
+    let counted = short.iter().filter(|m| kept(m) && !settled(m));
+    for m in full.iter().chain(counted) {
+        let here = full.iter().chain(&short).filter(|o| o.at == m.at);
+        let mut same: Vec<&SkillInfo> = here.map(|o| o.skill).collect();
         // One name can match in two forms at one place, as `run verify-code` does.
         same.sort_by(|a, b| a.name.cmp(&b.name));
         same.dedup_by(|a, b| a.name == b.name);
