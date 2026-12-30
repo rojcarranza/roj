@@ -39,6 +39,7 @@ mod notes;
 mod own_collection;
 mod profile_by_name;
 mod profiles;
+mod proof_files;
 mod publish_crates;
 mod push_hook;
 mod registry;

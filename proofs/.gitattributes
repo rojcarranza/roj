@@ -1,0 +1,2 @@
+# proofs.sh judges each proof byte for byte as committed, and Git on Windows can write other line ends.
+* -text
