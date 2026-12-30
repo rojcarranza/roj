@@ -61,6 +61,7 @@ pub use commands::add::{
 };
 pub use commands::advise::{AdviseArgs, AdviseResult, Hit, KunNotes, advise};
 pub use commands::check::{CheckArgs, CheckResult, CheckRow, check};
+pub use commands::check_run::check_run;
 pub use commands::doctor::{DoctorArgs, DoctorResult, MemoryRow, doctor};
 pub use commands::done::{DoneArgs, DoneResult, done};
 pub use commands::forget::{ForgetArgs, ForgetResult, forget};

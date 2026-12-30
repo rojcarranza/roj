@@ -1000,12 +1000,13 @@ Optional names from `[checks]` (default all in order; with `--run`, the step's o
 Runs each check as a command in the project root, with no shell beyond what the command string itself names (a check is a command line split by the platform's rules; use a script for anything more).
 Prints each check's name, pass or fail, exit code and the last 40 lines of output; saves capped output to the ledger step as proof, and marks the step done only when every check it lists passed.
 A step that lists no checks is never marked done by `roj check`: checks named for it keep their proof there, and `roj ledger step` finishes it.
+With the id of a direct run, which has no ledger, it does what it does without `--run`.
 A `known-fix` step is refused with `usage` before any check runs: its proof is the verdict, and no check judges a search.
 The ledger is read again under its lock when the checks end: a run that ended meanwhile, or a step the plan replaced meanwhile, gets nothing written, and the result carries `not_recorded` (a `ledger:` line in the text output) with the reason; the exit code is unchanged.
 Stops at the first failure unless `--keep-going`.
 Each check runs in its own process group; a timeout stops the whole group and the check counts as failed.
 An interrupt, terminate or hang-up sent to Roj stops the group too, keeps the output as proof and records an `interrupted` event; the result is `interrupted` with a non-zero exit, and the step and run keep their states.
-**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them); `usage` (`--step` without `--run`; with `--run`: no `--step` on a plan where no step lists checks, or no names for a step that lists none; nothing runs); `refused` (a check fails; exit `3`: the step is marked failed and the run is `stopped` with the check named as the reason); a check that cannot start, or that runs past the timeout, counts as a failed check.
+**Failures.** `not-found` (no `[checks]`; says `roj setup` proposes them; or no ledger for a run that is not a direct one); `usage` (`--step` without `--run`, or with a direct run, which has no steps; with `--run`: no `--step` on a plan where no step lists checks, or no names for a step that lists none; nothing runs); `refused` (a check fails; exit `3`: the step is marked failed and the run is `stopped` with the check named as the reason); a check that cannot start, or that runs past the timeout, counts as a failed check.
 **Agent output.**
 ```text
 checks[3]:
