@@ -256,8 +256,8 @@ fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {
 }
 
 /// The program to start, once the tool can run at all: found on the path, stored as the lock
-/// names it and, for a script, allowed at this exact version. A tool whose stored entry is
-/// missing or changed reads as not outside, so it must stop here, before the yes check.
+/// names it and, for a script, allowed at this exact version. This comes before the yes check:
+/// no yes may start a copy that is not the locked version, and the refusal names that copy.
 fn ready(ctx: &Ctx, t: &ToolInfo) -> Result<std::path::PathBuf> {
     if !t.stored {
         let gone = Error::new(
