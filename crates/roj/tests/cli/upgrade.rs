@@ -24,6 +24,8 @@ enum Inside {
     Newer,
     /// A file no system can start.
     Broken,
+    /// The newer one, in an archive that was put out cut short.
+    CutShort,
 }
 
 /// A computer where the install line put roj, and the folder its releases are read from.
@@ -124,19 +126,32 @@ impl Computer {
         write(folder, &format!("{top}/README.md"), "# roj\n");
         let program = folder.join(&top).join(PROGRAM);
         match inside {
-            Inside::Newer => drop(std::fs::copy(newer_roj(), &program).unwrap()),
+            Inside::Newer | Inside::CutShort => {
+                std::fs::copy(newer_roj(), &program).unwrap();
+            }
             Inside::Broken => {
                 std::fs::copy(newer_roj(), &program).unwrap();
                 std::fs::write(&program, "no program\n").unwrap();
             }
         }
         let name = archive.file_name().unwrap().to_str().unwrap();
+        // Not compressed when cut short: with `xz` between them, `xz` and `tar` would both say
+        // what is wrong, in no fixed order.
+        let how = match inside {
+            Inside::CutShort => "-cf",
+            _ if cfg!(windows) => "-czf",
+            _ => "-cJf",
+        };
         let made = Std::new("tar")
             .current_dir(folder)
-            .args([if cfg!(windows) { "-czf" } else { "-cJf" }, name, &top])
+            .args([how, name, &top])
             .status()
             .unwrap();
         assert!(made.success());
+        if matches!(inside, Inside::CutShort) {
+            let whole = std::fs::read(&archive).unwrap();
+            std::fs::write(&archive, &whole[..whole.len() / 2]).unwrap();
+        }
         let sha256 = format!("{:x}", Sha256::digest(std::fs::read(&archive).unwrap()));
         self.manifest(version, |m| {
             m["artifacts"][name] = json!({
@@ -242,6 +257,43 @@ fn the_newest_release_takes_the_old_program_s_place_and_the_skill_files_are_refr
     assert_eq!(c.beside(), left);
 }
 
+/// Source: ADR-0055, "written to disk before the swap": a rename that a power cut keeps, of a
+/// program whose bytes it does not, would leave no roj that runs.
+#[test]
+fn the_new_program_is_on_disk_before_it_takes_the_old_one_s_place() {
+    let c = Computer::with_release(&Inside::Newer);
+    let log = c.h.dir.path().join("steps.log");
+    ok_json(c.upgrade().env("ROJ_TEST_FILE_STEPS", &log));
+    let steps = std::fs::read_to_string(log).unwrap();
+    let new = Path::new(".roj-upgrade").join(PROGRAM);
+    let at = |step: &str| {
+        steps.lines().position(|l| {
+            let mut parts = l.split('\t');
+            parts.next() == Some(step) && Path::new(parts.next().unwrap()).ends_with(&new)
+        })
+    };
+    let (synced, renamed) = (at("sync"), at("rename"));
+    assert!(synced.is_some() && synced < renamed, "{steps}");
+}
+
+/// Source: the tech spec, "A command that fetches from the network says so while it waits", for
+/// both of an upgrade's fetches.
+#[cfg(unix)]
+#[test]
+fn a_terminal_shows_the_look_up_and_the_download_while_they_run() {
+    use super::fetch_progress::{last_row, plain, run_on_terminal};
+    let c = Computer::with_release(&Inside::Newer);
+    let ran = run_on_terminal(plain(c.started(&c.program())), "text", &["upgrade"]);
+    for line in [
+        "Fetching roj's release manifest  1 of 1 \u{2026}",
+        "Fetching roj 9.9.9  2 of 2 \u{2026}",
+    ] {
+        assert!(ran.err.contains(line), "{line}: {:?}", ran.err);
+    }
+    assert_eq!(last_row(&ran.err), "");
+    assert!(ran.out.contains("9.9.9"), "{}", ran.out);
+}
+
 /// Source: issue #269, "When roj is already the newest, nothing changes". A release older than
 /// the program, as before a new one is out, is no reason to go back.
 #[test]
@@ -267,98 +319,113 @@ fn nothing_changes_when_no_newer_release_is_out() {
     }
 }
 
+type BreakIt = fn(&Computer, &mut Command);
+
+/// Each way an upgrade fails: what is in the release, what else is broken, and why it says it
+/// failed.
+const FAILURES: [(&str, Inside, BreakIt, &str); 11] = [
+    (
+        "no network",
+        Inside::Newer,
+        // Nothing listens on port 9 of this computer.
+        |_, cmd| {
+            cmd.env("ROJ_INSTALLER_GITHUB_BASE_URL", "http://127.0.0.1:9");
+        },
+        "cannot look up the newest roj: curl: (7)",
+    ),
+    (
+        "an answer that is no manifest",
+        Inside::Newer,
+        |c, _| {
+            let latest = c.releases().join("latest/download");
+            write(&latest, "dist-manifest.json", "<html>Sign in</html>");
+        },
+        "dist-manifest.json is not JSON",
+    ),
+    (
+        "no file for this system",
+        Inside::Newer,
+        |c, _| c.manifest(NEWER, |_| {}),
+        "roj 9.9.9 has no file for this system",
+    ),
+    (
+        "the archive is missing",
+        Inside::Newer,
+        |c, _| std::fs::remove_file(c.archive()).unwrap(),
+        "cannot download roj 9.9.9: curl: (37)",
+    ),
+    (
+        "the archive is cut short",
+        Inside::Newer,
+        |c, _| {
+            let whole = std::fs::read(c.archive()).unwrap();
+            std::fs::write(c.archive(), &whole[..whole.len() / 2]).unwrap();
+        },
+        "the download of roj 9.9.9 is not the released file",
+    ),
+    (
+        "the archive is whole, but not the released one",
+        Inside::Newer,
+        |c, _| {
+            let released = c.releases().join("latest/download/dist-manifest.json");
+            let manifest = std::fs::read(&released).unwrap();
+            c.release(NEWER, &Inside::Broken);
+            std::fs::write(released, manifest).unwrap();
+        },
+        "the download of roj 9.9.9 is not the released file",
+    ),
+    (
+        "the archive was put out cut short",
+        Inside::CutShort,
+        |_, _| {},
+        // The first line of what tar says; its last one only says that it stops.
+        if cfg!(target_os = "linux") {
+            "tar: Unexpected EOF in archive"
+        } else {
+            "Truncated"
+        },
+    ),
+    (
+        "the new program does not start",
+        Inside::Broken,
+        |_, _| {},
+        "the new roj 9.9.9 does not start",
+    ),
+    (
+        "the new program is another version",
+        Inside::Newer,
+        |c, _| {
+            c.release("9.9.8", &Inside::Newer);
+            // The archive is in the folder of 9.9.9, as its program is.
+            let to = c.releases().join("download/v9.9.8");
+            std::fs::rename(c.archive().parent().unwrap(), to).unwrap();
+        },
+        "the new program does not say it is roj 9.9.8: roj 9.9.9",
+    ),
+    (
+        "the first rename of the swap fails",
+        Inside::Newer,
+        |_, cmd| {
+            cmd.env(FAIL, "rename:roj@1");
+        },
+        "cannot put the new roj in place",
+    ),
+    (
+        "the last rename of the swap fails",
+        Inside::Newer,
+        |_, cmd| {
+            let last = if cfg!(windows) { 2 } else { 1 };
+            cmd.env(FAIL, format!("rename:roj@{last}"));
+        },
+        "cannot put the new roj in place",
+    ),
+];
+
 /// Source: issue #269, "A failed or interrupted upgrade leaves a roj that runs", for each way an
 /// upgrade fails before the swap and for a swap that fails.
 #[test]
 fn an_upgrade_that_fails_leaves_the_old_program_in_place() {
-    type Broken = fn(&Computer, &mut Command);
-    let cases: [(&str, Inside, Broken, &str); 10] = [
-        (
-            "no network",
-            Inside::Newer,
-            // Nothing listens on port 9 of this computer.
-            |_, cmd| {
-                cmd.env("ROJ_INSTALLER_GITHUB_BASE_URL", "http://127.0.0.1:9");
-            },
-            "cannot look up the newest roj: curl: (7)",
-        ),
-        (
-            "an answer that is no manifest",
-            Inside::Newer,
-            |c, _| {
-                let latest = c.releases().join("latest/download");
-                write(&latest, "dist-manifest.json", "<html>Sign in</html>");
-            },
-            "dist-manifest.json is not JSON",
-        ),
-        (
-            "no file for this system",
-            Inside::Newer,
-            |c, _| c.manifest(NEWER, |_| {}),
-            "roj 9.9.9 has no file for this system",
-        ),
-        (
-            "the archive is missing",
-            Inside::Newer,
-            |c, _| std::fs::remove_file(c.archive()).unwrap(),
-            "cannot download roj 9.9.9: curl: (37)",
-        ),
-        (
-            "the archive is cut short",
-            Inside::Newer,
-            |c, _| {
-                let whole = std::fs::read(c.archive()).unwrap();
-                std::fs::write(c.archive(), &whole[..whole.len() / 2]).unwrap();
-            },
-            "the download of roj 9.9.9 is not the released file",
-        ),
-        (
-            "the archive is whole, but not the released one",
-            Inside::Newer,
-            |c, _| {
-                let released = c.releases().join("latest/download/dist-manifest.json");
-                let manifest = std::fs::read(&released).unwrap();
-                c.release(NEWER, &Inside::Broken);
-                std::fs::write(released, manifest).unwrap();
-            },
-            "the download of roj 9.9.9 is not the released file",
-        ),
-        (
-            "the new program does not start",
-            Inside::Broken,
-            |_, _| {},
-            "the new roj 9.9.9 does not start",
-        ),
-        (
-            "the new program is another version",
-            Inside::Newer,
-            |c, _| {
-                c.release("9.9.8", &Inside::Newer);
-                // The archive is in the folder of 9.9.9, as its program is.
-                let to = c.releases().join("download/v9.9.8");
-                std::fs::rename(c.archive().parent().unwrap(), to).unwrap();
-            },
-            "the new program does not say it is roj 9.9.8: roj 9.9.9",
-        ),
-        (
-            "the first rename of the swap fails",
-            Inside::Newer,
-            |_, cmd| {
-                cmd.env(FAIL, "rename:roj@1");
-            },
-            "cannot put the new roj in place",
-        ),
-        (
-            "the last rename of the swap fails",
-            Inside::Newer,
-            |_, cmd| {
-                let last = if cfg!(windows) { 2 } else { 1 };
-                cmd.env(FAIL, format!("rename:roj@{last}"));
-            },
-            "cannot put the new roj in place",
-        ),
-    ];
-    for (case, inside, break_it, why) in cases {
+    for (case, inside, break_it, why) in FAILURES {
         let c = Computer::with_release(&inside);
         let mut cmd = c.upgrade();
         break_it(&c, &mut cmd);

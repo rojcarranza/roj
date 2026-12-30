@@ -113,14 +113,16 @@ Name any of its skills after `/roj`, as in `/roj verify-code`.
 It is followed: the next `/roj` takes its later changes, new and changed scripts included, without asking.
 `roj add roj --no-follow` ends that, and its changes then come through `roj update`, which asks before changed scripts.
 Setup keeps that choice when you run it again.
-A removal lasts only until the next setup, which the install line runs each time and `roj upgrade` does not: a skill you removed comes back, and after `roj remove roj` the whole collection comes back and is followed again.
+A removal lasts only until the next `roj init` or `roj starter`, and the install line runs `roj init` each time, while `roj upgrade` does not: a skill you removed comes back, and after `roj remove roj` the whole collection comes back and is followed again.
 So to stop later changes from coming unasked, use `--no-follow` and keep the collection.
 A computer that had the repository before keeps the name it gave it, and whether it follows it.
 
 ## Upgrading Roj
 
 `roj upgrade` looks up the newest release and, when it is newer than the Roj you run, downloads it, checks its SHA-256, starts it once and only then puts it in place of the old one.
-It then runs the new Roj's `roj setup`, which refreshes the skill files Roj wrote; your skills, your registry and what you removed stay as they are.
+It then runs the new Roj's `roj setup`, which refreshes the skill files Roj wrote.
+Your registry stays as it is, and a skill you removed from it stays removed.
+Setup writes for every agent it finds, so `/roj` also comes to an agent you left out with `--hosts`, or whose files you deleted.
 When you have the newest release it says so and changes nothing.
 
 ```text
@@ -130,6 +132,7 @@ $ roj upgrade
 ```
 
 Until the new program is in its place the old one stays there, so an upgrade that fails or is stopped leaves a Roj that runs; run `roj upgrade` again.
+If that says you already have the newest release, the upgrade was stopped after the new program was in place: `roj setup` finishes it.
 On Windows one short moment is the exception, see [docs/install.md](install.md#updating).
 Another Roj that is still running, such as a `roj mcp` your editor keeps open, goes on as the old version until it is started again.
 

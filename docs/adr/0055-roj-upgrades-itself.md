@@ -27,6 +27,7 @@ On Windows the installer copies over `roj.exe`, which Windows refuses while a Ro
   If the second rename fails, the first is taken back.
   The name does not end in `.exe`, so no shell finds it as a command, and the next upgrade removes it.
 - **The new program then runs `roj setup`, not `roj init`**, so skill files are refreshed and removed starter skills stay removed.
+  It writes the `/roj` skill for every agent it finds, as it does after the install line.
   If that fails the new program stays, and the output says to run `roj setup`.
 - **`ROJ_INSTALLER_GITHUB_BASE_URL` names another place for the releases**, as it does for the installer.
   Tests and a try-out before a release use it with a folder.

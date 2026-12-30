@@ -80,7 +80,8 @@ It needs `curl` and `tar`, which macOS, Windows and most Linux systems have.
 It looks up the newest release and changes nothing when you have it.
 Otherwise it downloads the file for your system, checks its SHA-256 against the one in the release, starts the new program once, puts it in place of the old one and runs its `roj setup`.
 The SHA-256 comes from the same release as the file, so it catches a damaged download, not a release that someone else put out.
-If anything fails before the last step, the old program stays and still runs.
+If anything fails before the new program is in place, the old one stays and still runs.
+If only `roj setup` is left, because it failed or the upgrade was stopped there, run it yourself: a second `roj upgrade` finds nothing newer and changes nothing.
 
 - **On Windows** a running program cannot be replaced, so the old one is first renamed to `roj-<version>.old` beside the new one; the next upgrade removes it.
   If the computer stops between that rename and the next, there is no `roj.exe`: rename that file back to `roj.exe`, or run [the one command](#the-one-command) again.

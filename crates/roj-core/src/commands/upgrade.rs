@@ -175,7 +175,9 @@ fn newest(ctx: &Ctx, base: &str) -> Result<Newest> {
     let scratch = Scratch::new(&ctx.dirs.data, "upgrade")?;
     let url = format!("{base}/{REPOSITORY}/releases/latest/download/dist-manifest.json");
     let cannot = "cannot look up the newest roj";
-    let out = printed(curl(base, &url), scratch.path(), LOOK_UP, cannot)?;
+    let out = ctx.progress.fetching("roj's release manifest", || {
+        printed(curl(base, &url), scratch.path(), LOOK_UP, cannot)
+    })?;
     Newest::read(&out.stdout)
 }
 
@@ -448,7 +450,7 @@ fn printed(command: Command, keep: &Path, within: Duration, cannot: &str) -> Res
     let why = said
         .lines()
         .map(str::trim)
-        .rfind(|l| !l.is_empty())
+        .find(|l| !l.is_empty())
         .map_or_else(|| out.status.to_string(), str::to_string);
     let err = Error::new(kind, format!("{cannot}: {why}"));
     Err(if kind == Kind::Network {
