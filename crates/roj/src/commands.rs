@@ -192,7 +192,7 @@ fn give(
         Cmd::Forget(f) => Output::of(&roj_core::forget(ctx, &f.to_core(), &mut Terminal)?),
         Cmd::Sync(s) => Output::of(&roj_core::sync(ctx, &s.to_core())?),
         Cmd::Setup(s) => Output::of(&roj_core::setup(ctx, &s.to_core(cli.profile.as_deref()))?),
-        Cmd::Check(c) => Output::of(&roj_core::check(ctx, &c.to_core())?),
+        Cmd::Check(c) => Output::of(&roj_core::check_run(ctx, &c.to_core())?),
         Cmd::Ledger(l) => match &l.command {
             LedgerCmd::New(n) => Output::of(&roj_core::ledger_new(ctx, &n.to_core()?)?),
             LedgerCmd::Show(i) => Output::of(&roj_core::ledger_show(ctx, &i.to_core())?),

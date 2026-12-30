@@ -193,6 +193,97 @@ fn a_project_with_no_checks_or_an_unknown_check_name_is_refused_with_the_way_out
     assert_eq!(err["error"]["next"], "the checks are test");
 }
 
+/// A direct run's id, from the command that the `/roj` skill gives an agent for a small job.
+fn direct_run(h: &Home, dir: &std::path::Path) -> String {
+    register(h, &real_pack(h));
+    let loaded = ok_json(roj_in(h, dir, "work").args([
+        "load",
+        "pack/test-driven-development",
+        "--need",
+        "the total is wrong after a refund",
+        "--kind",
+        "bug",
+        "--mode",
+        "direct",
+    ]));
+    loaded["run"].as_str().unwrap().to_string()
+}
+
+/// Source: issue #251: an agent gave `roj check` the id that `roj load` had just printed, as
+/// `roj run` and `roj done` take it, and was sent to `roj ledger list`, where a direct run
+/// never is. The id finds a run of any profile, as a ledger's id does.
+#[test]
+fn a_direct_runs_id_checks_the_project_as_no_id_does() {
+    let h = Home::new();
+    let dir = project_with_checks(
+        &h,
+        "app",
+        &[("format", GOOD), ("lint", BAD), ("test", GOOD)],
+    );
+    let run = direct_run(&h, &dir);
+    for profile in ["work", "personal"] {
+        let said = |args: &[&str]| {
+            let out = roj_in(&h, &dir, profile)
+                .arg("check")
+                .args(args)
+                .output()
+                .unwrap();
+            (out.status.code(), json(&out.stdout))
+        };
+        let (code, out) = said(&["--run", &run]);
+        assert_eq!(code, Some(3), "{out}");
+        assert_eq!(out["failed_check"], "lint");
+        assert_eq!((code, out), said(&[]));
+
+        let (code, out) = said(&["test", "--run", &run]);
+        assert_eq!(code, Some(0), "{out}");
+        assert_eq!(out["checks"][0]["name"], "test");
+        assert_eq!((code, out), said(&["test"]));
+    }
+}
+
+/// Source: issue #251, "gets the agent to its checks without `roj ledger list`", for a step,
+/// which only a plan has.
+#[test]
+fn a_step_of_a_direct_run_is_refused_with_the_command_that_checks_it() {
+    let h = Home::new();
+    let dir = project_with_checks(
+        &h,
+        "app",
+        &[("lint", GOOD), ("test", "git init -q tests-ran")],
+    );
+    let run = direct_run(&h, &dir);
+    let asked = ["check", "test", "--run", &run, "--step", "1"];
+    let (code, err) = fails(roj_in(&h, &dir, "work").args(asked));
+    assert_eq!((code, &err["error"]["kind"]), (2, &"usage".into()));
+    assert_eq!(err["error"]["next"], "roj check test");
+    assert!(!dir.join("tests-ran").exists(), "a check ran");
+}
+
+/// Source: issue #251, "a run that has a plan is checked as before": its checks are the proof
+/// of a step, so when its ledger is gone nothing runs, although the journal has the run.
+#[test]
+fn a_planned_run_whose_ledger_is_gone_is_not_taken_for_a_direct_one() {
+    let h = Home::new();
+    register(&h, &real_pack(&h));
+    let dir = project_with_checks(&h, "app", &[("test", "git init -q tests-ran")]);
+    let plan = r#"{"steps":[{"job":"debug","skill":"pack/systematic-debugging"},{"job":"verify","checks":["test"]}]}"#;
+    let made = ledger_new(&h, &dir, "bug", "the total is wrong after a refund", plan);
+    let id = made["id"].as_str().unwrap();
+    for args in [
+        &["ledger", "approve", id][..],
+        &["ledger", "state", id, "--to", "running"],
+        &["load", "pack/systematic-debugging", "--run", id],
+    ] {
+        ok_json(roj_in(&h, &dir, "work").args(args));
+    }
+    std::fs::remove_file(ledger_file(&h, id)).unwrap();
+    let (code, err) = fails(roj_in(&h, &dir, "work").args(["check", "--run", id]));
+    assert_eq!((code, &err["error"]["kind"]), (5, &"not-found".into()));
+    assert_eq!(err["error"]["next"], "roj ledger list");
+    assert!(!dir.join("tests-ran").exists(), "a check ran");
+}
+
 /// Source: the brief, "saves the output in the ledger": a step is marked done only on the proof
 /// of every check it lists, and with a ledger the step's own checks are the default.
 #[test]

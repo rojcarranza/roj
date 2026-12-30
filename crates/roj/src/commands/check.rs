@@ -6,7 +6,7 @@ use roj_core::CheckArgs;
 pub(crate) struct Args {
     /// Names from [checks] to run; none runs them all in the order written, or with --run the step's own checks
     names: Vec<String>,
-    /// The run's ledger, which keeps the output as proof and stops on a failure
+    /// The run whose ledger keeps the output as proof and stops on a failure; a direct run has no ledger, so its id changes nothing
     #[arg(long)]
     run: Option<String>,
     /// The ledger step the proof belongs to; default the first step that lists checks

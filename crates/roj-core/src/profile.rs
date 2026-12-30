@@ -317,6 +317,22 @@ fn with_run(ctx: &Ctx, id: &str, by: RunCommand) -> Result<Vec<String>> {
     }
 }
 
+/// Whether a journal of this machine has the run as a direct one, which never had a plan. A
+/// planned run says so in its journal line, also when its ledger is gone.
+pub(crate) fn has_direct_run(ctx: &Ctx, id: &str) -> Result<bool> {
+    for profile in with_run(ctx, id, RunCommand::Load)? {
+        let read = Journal::open(ctx, &memory(ctx, &profile)?)?.read()?;
+        if read
+            .runs
+            .iter()
+            .any(|r| r.latest.id == id && r.latest.mode == "direct")
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// `roj run` goes on with a run that any computer of a synced journal began; the other commands
 /// change only runs of this machine. Looking must write nothing, and must not wait for a command
 /// that holds a journal's lock: `Journal::read` makes and takes one for each file, and opening a

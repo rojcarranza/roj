@@ -3,6 +3,7 @@
 pub(crate) mod add;
 pub(crate) mod advise;
 pub(crate) mod check;
+pub(crate) mod check_run;
 pub(crate) mod doctor;
 pub(crate) mod done;
 pub(crate) mod forget;
