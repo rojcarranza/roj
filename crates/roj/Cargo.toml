@@ -13,7 +13,7 @@ categories = ["command-line-utilities", "development-tools"]
 exclude = ["tests"]
 
 [dependencies]
-roj-core = { path = "../roj-core", version = "=0.2.0" }
+roj-core = { path = "../roj-core", version = "=0.3.0" }
 clap.workspace = true
 anstream.workspace = true
 anstyle.workspace = true
