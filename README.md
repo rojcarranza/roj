@@ -52,14 +52,14 @@ cargo install roj && roj init
 ```
 
 On Windows outside WSL it also needs Microsoft's C++ build tools.
-Run it again to update.
 If you already installed with the line above, [switch](docs/install.md#switching-between-the-two) so that only one copy stays.
 
 WSL versus Git Bash, switching and the unsigned Windows file: [docs/install.md](docs/install.md).
 
 ## Quick start
 
-`roj init` is safe to run again, and after an update it refreshes Roj's own skill files.
+`roj upgrade` puts the newest release in place and refreshes Roj's own skill files; for a copy that cargo built it prints the line that updates it.
+`roj init` is safe to run again.
 It never replaces a file Roj did not write.
 The three steps it runs are also commands of their own: `roj starter`, `roj setup` and `roj doctor`.
 

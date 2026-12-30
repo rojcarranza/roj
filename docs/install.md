@@ -45,7 +45,8 @@ On Windows outside WSL it also needs Microsoft's C++ build tools.
 Elsewhere it needs the linker Rust already asks for, such as `build-essential` on Ubuntu or Xcode's command line tools on macOS.
 cargo puts `roj` in `~/.cargo/bin`, or in `$CARGO_HOME/bin`; Rust's installer, `rustup`, adds that folder to your `PATH`, and if yours does not hold it, add it, or the shell will not find `roj`.
 
-To update, run the same line again: cargo builds only when there is a newer version, and `roj init` refreshes Roj's own skill files.
+To update, run `cargo install roj && roj setup`: cargo builds only when there is a newer version, and `roj setup` refreshes Roj's own skill files.
+`roj upgrade` leaves a copy that cargo built alone and prints that line.
 
 ### Switching between the two
 
@@ -68,6 +69,23 @@ From cargo back to the one command, remove cargo's copy first, then run [the one
 ```sh
 cargo uninstall roj
 ```
+
+## Updating
+
+```sh
+roj upgrade
+```
+
+It needs `curl` and `tar`, which macOS, Windows and most Linux systems have.
+It looks up the newest release and changes nothing when you have it.
+Otherwise it downloads the file for your system, checks its SHA-256 against the one in the release, starts the new program once, puts it in place of the old one and runs its `roj setup`.
+The SHA-256 comes from the same release as the file, so it catches a damaged download, not a release that someone else put out.
+If anything fails before the last step, the old program stays and still runs.
+
+- **On Windows** a running program cannot be replaced, so the old one is first renamed to `roj-<version>.old` beside the new one; the next upgrade removes it.
+  If the computer stops between that rename and the next, there is no `roj.exe`: rename that file back to `roj.exe`, or run [the one command](#the-one-command) again.
+- **Roj 0.2.0 and older have no `roj upgrade`**: run [the one command](#the-one-command) again, which always updates too.
+  It also runs `roj init`, which brings back starter skills you removed.
 
 ## Using roj in the same shell
 
@@ -137,7 +155,7 @@ Delete the old skill folder and the start rule yourself once `roj doctor` is cle
 
 ## Uninstall
 
-Delete the program (`~/.local/bin/roj`, or `cargo uninstall roj` for a copy cargo built) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).
+Delete the program (`~/.local/bin/roj`, on Windows `roj.exe` and any `roj-<version>.old` there, or `cargo uninstall roj` for a copy cargo built) and, to drop the registry, the config and data folders (`~/.config/roj` and `~/.local/share/roj` on Linux and macOS; `%APPDATA%/roj` and `%LOCALAPPDATA%/roj` on Windows).
 
 `roj init` also wrote files that point at the program you are deleting: the `roj` skill, the `/roj-wiki` command and the `roj-crew` and `roj-wiki` agent files in the agent folders it found (`~/.claude/skills/roj`, `~/.claude/skills/roj-wiki`, `~/.claude/agents/roj-crew.md`, `~/.claude/agents/roj-wiki.md`, `~/.copilot/agents/roj-wiki.agent.md`, `~/.agents/skills/roj`), the `roj` entry in Claude Desktop's `claude_desktop_config.json` and, if you used `--start-line`, the sentence between the `roj:start-line` markers in your instruction files.
 Delete each by hand; `roj setup --remove-start-line` takes out the sentence.

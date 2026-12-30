@@ -47,7 +47,8 @@ impl Home {
         Command::from_std(self.at_home(cmd))
     }
 
-    fn at_home(&self, mut cmd: std::process::Command) -> std::process::Command {
+    /// `cmd` with the scratch home's environment.
+    pub fn at_home(&self, mut cmd: std::process::Command) -> std::process::Command {
         cmd.env("ROJ_HOME", self.dir.path().join("roj-home"))
             .env("HOME", self.dir.path())
             .env("USERPROFILE", self.dir.path())
@@ -735,6 +736,13 @@ pub fn gitleaks_dir() -> &'static Path {
         let made_from = ["tests/cli/gitleaks_program.rs"];
         built("gitleaks", "gitleaks", &made_from, |_, _| {})
     })
+}
+
+/// The program that stands in for a newer roj (see `newer_program.rs`).
+pub fn newer_roj() -> PathBuf {
+    let made_from = ["tests/cli/newer_program.rs"];
+    built("newer", "newer", &made_from, |_, _| {})
+        .join(format!("newer{}", std::env::consts::EXE_SUFFIX))
 }
 
 /// `roj` with the probe program on its PATH, as a tool would be.

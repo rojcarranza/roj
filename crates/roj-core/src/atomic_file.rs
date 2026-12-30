@@ -85,6 +85,15 @@ fn write_flushed(path: &Path, text: &str, permissions: Option<std::fs::Permissio
     at(path, unless_no_flush(flushed, &[ErrorKind::Unsupported]))
 }
 
+/// Puts on disk a file that another program wrote. Opened to write, which Windows asks for.
+pub(crate) fn flush(path: &Path) -> Result<()> {
+    let flushed = File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.sync_all());
+    at(path, unless_no_flush(flushed, &[ErrorKind::Unsupported]))
+}
+
 /// Puts a folder's renames and deletes on disk. Windows has no such call for a folder.
 fn sync_dir(dir: &Path) -> Result<()> {
     if cfg!(unix) {

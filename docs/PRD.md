@@ -562,6 +562,14 @@ Acceptance: a gate check refuses a test with no intent line.
 Piece 3.
 Sources: T2.
 
+### DST-8 One command upgrades Roj
+`roj upgrade` looks up the newest release and, when it is newer, puts it in place of the installed one and refreshes the skill files Roj wrote.
+It changes nothing when no newer release is out.
+It runs only when the person starts it, and acts only on a copy the install line made; a copy that cargo built, or any other, is left alone and gets the line that updates it.
+Until the new program has started once on this computer the installed one stays in place, so an upgrade that fails or is stopped leaves a Roj that runs.
+Acceptance: a test ends the upgrade at every step and starts the Roj it finds; tests cover each way an upgrade fails, the copies that are left alone and another Roj that still runs.
+Sources: N30.
+
 ### 4.12 Process and the move
 
 ### NAM-1 One product name
@@ -669,6 +677,7 @@ Each is paraphrased.
 | N27 | Look for a solution on the work wiki first, before exploring a new one. |
 | N28 | Keep the content of the work wiki in a private place of its own, and find the right part of it. |
 | N29 | Looking something up in the wiki should cost a small model, not the large one, also in Copilot. |
+| N30 | One command that checks whether there is a newer version of Roj and upgrades to it, instead of a workaround. |
 | D1 | Decision 1, how much `/roj` does before asking: ask before chains only. |
 | D3 | Decision 3, what is built in: a starter pack of nineteen, and since issue #224 Roj's own collection. |
 | D4 | Decision 4, how far voice goes: design now, build after the first release. |
@@ -723,6 +732,7 @@ Decision 2, where memory lives, was answered by N19.
 | N27 | RTE-5, TUL-5, MEM-1 |
 | N28 | RTE-6, RTE-7, MEM-1 |
 | N29 | RTE-9 |
+| N30 | DST-8 |
 | D1 | PLN-2 |
 | D3 | BLT-1 |
 | D4 | VOI-1, VOI-2 |

@@ -945,6 +945,7 @@ dependencies = [
  "roj-core",
  "rustix",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "terminal_size",
  "tokio",

@@ -84,10 +84,7 @@ fn print_error(err: &Error, format: Format, look: &Look) {
         }
         Format::Text => emit(
             std::io::stderr(),
-            &look::paint(
-                &error_lines(&err.message, err.next.as_deref(), look.width),
-                look.color_err,
-            ),
+            &look::paint(&error_lines(err, look.width), look.color_err),
             look.color_err,
         ),
     }

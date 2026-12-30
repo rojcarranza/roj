@@ -55,7 +55,7 @@ docs/                      these documents
 ```
 
 `roj-core` modules: `progress` (the fetch hook), `manifest`, `lock`, `store`, `fetch`, `merge`, `state`, `route`, `journal`, `ledger`, `playbook`, `tool`, `profile`, `sync`, `notes`, `host`, `check`, `output`, `error`.
-Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills; and the short name of Roj's own collection), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `wiki_copy` (a copy of a Confluence space, ADR-0049: `confluence` asks the wiki, `choose` decides which pages and which repository, `storage` writes Markdown, `leaks` runs gitleaks, `repository` replaces the one commit, `marker` holds the copy's own files), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `own_collection` (what `starter` and `init` say of Roj's own collection), `import` and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
+Built so far, in `crates/roj-core/src/`: the domain modules `manifest`, `lock`, `skill` (scan, hash, copy), `store`, `fetch`, `merge` (three-way merge on `git merge-file`), `state`, `registry` (the scopes a command sees), `paths`, `atomic_file` (atomic writes flushed to disk, ADR-0044, the intent record that rolls a command back, scratch folders), `registry_lock` (the one lock for registry commands, ADR-0037), `index` (the built-in short names), `clock` (UTC times and run ids, written by hand), `profile` (the profile and where it keeps its journal), `journal` (the lines, the lock and the three places they live), `sync` (the private Git repository), `notes` (the four notes files and the pointer line), `rank` (BM25 over plain text), `playbook` (the built-in and the person's playbooks) and `usage` (what the journal says about each skill), `starter` (the pack: collections, pinned commits, skills; and the short name of Roj's own collection), then `tool` (tool entries, the path lookup and what each command sees of a tool), `allow` (the allow list), `jobs` (preferences, jobs and what names a skill), `naming` (the skills an ask names, ADR-0045), `lookup` (the search for a known fix: its settings, when a request gets it and how it ends, ADR-0046), `wiki` (which folders a profile has, their indexes and the search `route` runs, ADR-0047), `wiki_copy` (a copy of a Confluence space, ADR-0049: `confluence` asks the wiki, `choose` decides which pages and which repository, `storage` writes Markdown, `leaks` runs gitleaks, `repository` replaces the one commit, `marker` holds the copy's own files), `search_lines` (where a wiki's search lines are kept, ADR-0048), `secrets` (gitleaks, for text that is about to be kept), `follow` (the refresh of followed sources, ADR-0045), `again` (the commands that register a source again), `typed` (words Git Bash changed, as they were typed), `ask` (the questions a command may put to the person), `progress` (the hook that names each fetch while it runs), `textdiff` (a script's changed lines), `harmless` (control characters, and those that reorder or hide text, written out), `output` and `error`; and one module per command in `commands/`: `add` (with `--prefer`), `try`, `list`, `search`, `show`, `load`, `route`, `done`, `history`, `stats`, `forget`, `note`, `learn`, `advise`, `sync`, `setup`, `remove` (with `--unused`), `doctor`, `outdated`, `update` (with its undo and its tools), `tool`, `ledger`, `check`, `run`, `wiki`, `mcp`, `starter`, `own_collection` (what `starter` and `init` say of Roj's own collection), `import`, `upgrade` (the look-up, the trial and the swap of the program itself, ADR-0055) and `version`; `host` (the hosts `roj setup` writes to and the files it writes), `mcp_config` (the roj entry merged into an MCP host's JSON config) and `propose` (checks proposed from a project's files) sit beside them.
 `lib.rs` declares every module as private and re-exports only what the program uses: each command's function, arguments type and result types, `Ctx`, `Progress`, `Error`, `Kind`, `Result`, `Format`, `Output`, `Report`, `render_error`, `harmless`, `harmless_lines`, `as_typed`, plus the `State`, `ScopeKind`, `Resolve`, `Allowed` and `ToolKind` values the arguments and results carry, and the `Ask` trait the program answers on a terminal (no terminal answers no).
 `crates/roj/src/` mirrors it: `main.rs` (parse, format choice, print, exit code), `progress.rs` (the fetch line on standard error), `cli.rs` (the global flags), `commands.rs` (the command list and dispatch) and `commands/<name>.rs` (that command's flags and their conversion into the core's arguments).
 `scripts/` holds the install smoke test, the package check, `publish-crates.sh` (the publish to crates.io and its rehearsal), the intent check, the file size check (`check-size.sh`), the lint steps the push hook and the quick check share (`lint.sh`), the quick check, `check-models.sh` (TLC on the TLA+ models in `docs/models/`), `plan-first.sh` and `proofs.sh`; `.github/workflows/gate.yml` runs the gate (its macOS job only on `main`), `plan-first.yml` runs the plan and proof check on pull requests, `models.yml` runs the models nightly, and `release.yml` calls `publish-crates.yml` for the upload to crates.io.
@@ -499,13 +499,13 @@ Every command has a view; a command that is added later and has none shows its a
   A change that cannot be undone has no undo line; the undo line of `update` and `remove` shows only when something changed.
 - One `Next:` line ends the view, with the command in cyan.
 - The width is `ROJ_WIDTH` when set (for tests), else the terminal's, else 80, and never under 20.
-- Errors go to standard error as `error: <message>` in red, then `hint: <next>` wrapped under the label.
+- Errors go to standard error as `error: <message>` in red, then `hint: <next>` wrapped under the label, or whole on one line when it is a line to paste into a shell.
   The kind name stays in the exit code and in the agent and JSON errors, which do not change.
   A usage error keeps clap's own message.
 - `roj --help` groups the commands under Skills, Runs, Tools, History and notes, and Setting up.
 
 **Progress.**
-A command that fetches from the network says so while it waits: `add`, `try`, `outdated`, `update`, `sync`, `starter` and `import` (and `done` when it syncs).
+A command that fetches from the network says so while it waits: `add`, `try`, `outdated`, `update`, `sync`, `starter`, `import` and `upgrade` (and `done` when it syncs).
 `Ctx` carries a `Progress` hook, a trait object with `fetching(source, n, of)` and `done()`; the core calls it around each fetch and prints nothing itself, and with no hook set it is silent.
 `roj` sets the hook only when standard error is a terminal, the format is text and `--quiet` is not given, so agent and JSON output, a pipe and a file never see it.
 The hook draws one line on standard error, `Fetching <source>  n of m …`, with the source in bold and the rest dim when standard error has colour, in place with a carriage return and cut one column short of the width, and clears the row when the fetch ends, before any question or result prints.
@@ -568,6 +568,7 @@ A command whose subcommand is required, run with nothing after it, gets the same
 | [`roj init`](#roj-init) | 18 | Set a computer up in one run: starter pack, host files, doctor |
 | [`roj starter`](#roj-starter) | 10 | Register the starter pack |
 | [`roj import`](#roj-import) | 10 | Import the old tool's manifest and lock |
+| [`roj upgrade`](#roj-upgrade) | - | Put the newest release in place of the installed Roj |
 | [`roj version`](#roj-version) | 3 | Print version and commit |
 
 ### `roj add`
@@ -1455,6 +1456,40 @@ Next: roj setup   writes /roj into the agents on this computer
 ```
 A source that could not be fetched shows as `left out`, with the reason on a dim line under it (`roj import` does the same), the answer turns to `!`, and the exit code is 1.
 
+### `roj upgrade`
+
+`roj upgrade`
+
+**Inputs.**
+None.
+`ROJ_INSTALLER_GITHUB_BASE_URL` names another address in place of `https://github.com`, as it does for the installer; a `file://` folder laid out like GitHub's releases works.
+**Built.**
+It works in this order ([ADR-0055](adr/0055-roj-upgrades-itself.md)):
+
+1. Read `releases/latest/download/dist-manifest.json` with `curl` and compare its version of `roj` with the running one. Not newer: say so and end.
+2. Find who installed the running program. `<folder above>/.crates.toml` that names `roj` means cargo; an installer's `roj-receipt.json` (in `%LOCALAPPDATA%/roj` on Windows, `$XDG_CONFIG_HOME/roj` or `~/.config/roj`) that names the program's folder means the install line; anything else is another copy. Only the install line's copy goes on.
+3. Take `roj-upgrade.lock` beside the receipt, so one upgrade runs at a time. On Windows, remove the `roj-<version>.old` files of earlier upgrades.
+4. In `.roj-upgrade` beside the program: download the file for this system, compare its SHA-256 with the manifest's, unpack it with `tar` and flush it to disk.
+5. Run the new program's `--version`, which must give the new version within two minutes.
+6. Swap: one rename. On Windows, first rename the running program to `roj-<version>.old`, then the new one to `roj.exe`; if that fails, rename the old one back.
+7. Remove `.roj-upgrade` and run `roj setup` with the new program.
+
+The rule: until the swap in step 6 is done the old program is in its place and runs, and after it the new one does.
+`crates/roj/tests/cli/upgrade.rs` checks it by ending the program at every step and starting what is there.
+**Output.**
+`from`, `newest`, `upgraded`, `program`, and `setup_failed`, the reason when step 7 fails: the new program then stays, the exit code is `1` and the next line is `roj setup`.
+**Failures.** `network` (GitHub not reached, a file missing, or a download that is not the released one); `parse` (a manifest Roj cannot read); `not-found` (no file for this system); `refused` (a copy cargo or something else installed: the next line updates it); `state` (another upgrade runs); `io` (`curl` or `tar` missing, a new program that does not start, a swap that fails).
+In each the old program stays.
+**Agent output.**
+```text
+roj 0.3.0 → 0.4.0
+/roj skill files: refreshed
+```
+```text
+roj 0.4.0 is the newest release
+nothing changed
+```
+
 ### `roj version`
 
 `roj --version` or `roj version`
@@ -1581,7 +1616,7 @@ In Git Bash the installer sees the MINGW or MSYS shell and downloads the Windows
 It needs `curl` and `tar`; the Windows file is a `tar.gz` because Git Bash ships `tar` but not always `unzip`.
 There is no PowerShell installer; `dist` can add one with one setting if other Windows users ask.
 With Rust 1.95 or newer, `cargo install roj && roj init` builds the latest release from crates.io; on Windows outside WSL that needs Microsoft's C++ build tools, so the pasted line stays the main install.
-The same line updates it, and [docs/install.md](install.md#switching-between-the-two) says how to switch from one way to the other without leaving two copies.
+`roj upgrade` updates a copy the pasted line installed; `cargo install roj && roj setup` updates cargo's, and [docs/install.md](install.md#switching-between-the-two) says how to switch from one way to the other without leaving two copies.
 `cargo install --git https://github.com/rojcarranza/roj --locked roj` builds the `main` branch instead, which can be ahead of the latest release.
 
 Install Roj where the editor runs.

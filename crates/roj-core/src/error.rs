@@ -53,6 +53,8 @@ pub struct Error {
     pub kind: Kind,
     pub message: String,
     pub next: Option<String>,
+    /// `next` is a line to paste, so no view may break it.
+    pub paste: bool,
 }
 
 impl Error {
@@ -61,6 +63,7 @@ impl Error {
             kind,
             message: message.into(),
             next: None,
+            paste: false,
         }
     }
 
@@ -73,6 +76,14 @@ impl Error {
     pub fn next(mut self, next: impl Into<String>) -> Self {
         self.next = Some(next.into());
         self
+    }
+
+    #[must_use]
+    pub fn next_to_paste(self, line: impl Into<String>) -> Self {
+        Error {
+            paste: true,
+            ..self.next(line)
+        }
     }
 }
 
