@@ -1631,6 +1631,7 @@ A Lean rule also has cases in `proofs/cases/`, which the proof's own definitions
 The cases that compare the program with a Lean proof need `jq`.
 The two scripts and `proofs/.gitattributes` are the `new-project` skill's, unchanged.
 That file has Git write each proof file as committed on Windows too, where `proofs.sh` would refuse one with other line ends.
+On Windows it still refuses R1, R3 and R5: their replays need tests that hold a command with a named pipe, which exist only on macOS and Linux.
 
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check, the file size check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 
