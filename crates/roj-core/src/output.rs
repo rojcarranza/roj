@@ -127,11 +127,7 @@ pub fn render_error(err: &Error, format: Format) -> String {
             let value = json!({ "error": inner });
             format!("{}\n", harmless_json(&value.to_string()))
         }
-        Format::Text => view::plain(&view::error_lines(
-            &err.message,
-            err.next.as_deref(),
-            DEFAULT_WIDTH,
-        )),
+        Format::Text => view::plain(&view::error_lines(err, DEFAULT_WIDTH)),
         Format::Agent => {
             let mut out = format!(
                 "error: {}\nmessage: {}\n",

@@ -1,0 +1,574 @@
+{
+  "dist_version": "0.34.0",
+  "announcement_tag": "v0.2.0",
+  "announcement_tag_is_implicit": false,
+  "announcement_is_prerelease": false,
+  "announcement_title": "Version 0.2.0",
+  "announcement_changelog": "## New\n\n- Installing Roj brings every skill in [rojcarranza/skills](https://github.com/rojcarranza/skills), so there is nothing to install separately.\n  `roj init` asks nothing for that collection and prints its licence, scripts and size.\n- That collection stays current: each `/roj` takes its later changes, new and changed scripts included, without asking.\n  `roj add roj --no-follow` ends that.\n- A computer that already has the repository under another name keeps that name, so no skill is listed twice, and keeps whether it follows it.\n\n## Fixed\n\n- `roj add`, `roj import` and adopting a folder take only a file named exactly `SKILL.md` for a skill, so on macOS and Windows a folder of documents with a `skill.md` is no longer listed.\n- `roj done` records a run whose plan loaded no skill, and `roj stats` counts how runs ended.\n- `roj wiki add` given again for a copied Confluence space shows the pages of the copy.\n- `roj wiki update` sends a request again when the wiki does not answer it, so one lost answer no longer ends the update.\n- `roj wiki update` copies a Confluence Data Center space that has pages you may not view, and leaves those out.\n\n## Update\n\nUpdate the way you installed Roj: run the pasted line in [Install](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md) again, or, if cargo installed it, `cargo install roj && roj init`.\nTo change from one way to the other, follow [Switching between the two](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md#switching-between-the-two), so that you do not keep two programs.\nYour registry and journal stay, and `roj init` brings back starter skills you removed.\nThe pasted line also replaces a 1.x release it installed, which was numbered before the numbering restarted at 0.1.0.",
+  "announcement_github_body": "## Release Notes\n\n## New\n\n- Installing Roj brings every skill in [rojcarranza/skills](https://github.com/rojcarranza/skills), so there is nothing to install separately.\n  `roj init` asks nothing for that collection and prints its licence, scripts and size.\n- That collection stays current: each `/roj` takes its later changes, new and changed scripts included, without asking.\n  `roj add roj --no-follow` ends that.\n- A computer that already has the repository under another name keeps that name, so no skill is listed twice, and keeps whether it follows it.\n\n## Fixed\n\n- `roj add`, `roj import` and adopting a folder take only a file named exactly `SKILL.md` for a skill, so on macOS and Windows a folder of documents with a `skill.md` is no longer listed.\n- `roj done` records a run whose plan loaded no skill, and `roj stats` counts how runs ended.\n- `roj wiki add` given again for a copied Confluence space shows the pages of the copy.\n- `roj wiki update` sends a request again when the wiki does not answer it, so one lost answer no longer ends the update.\n- `roj wiki update` copies a Confluence Data Center space that has pages you may not view, and leaves those out.\n\n## Update\n\nUpdate the way you installed Roj: run the pasted line in [Install](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md) again, or, if cargo installed it, `cargo install roj && roj init`.\nTo change from one way to the other, follow [Switching between the two](https://github.com/rojcarranza/roj/blob/v0.2.0/docs/install.md#switching-between-the-two), so that you do not keep two programs.\nYour registry and journal stay, and `roj init` brings back starter skills you removed.\nThe pasted line also replaces a 1.x release it installed, which was numbered before the numbering restarted at 0.1.0.\n\n## Install roj 0.2.0\n\n### Install prebuilt binaries via shell script\n\n```sh\ncurl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-installer.sh | sh\n```\n\n## Download roj 0.2.0\n\n|  File  | Platform | Checksum |\n|--------|----------|----------|\n| [roj-aarch64-apple-darwin.tar.xz](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-aarch64-apple-darwin.tar.xz) | Apple Silicon macOS | [checksum](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-aarch64-apple-darwin.tar.xz.sha256) |\n| [roj-x86_64-apple-darwin.tar.xz](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-x86_64-apple-darwin.tar.xz) | Intel macOS | [checksum](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-x86_64-apple-darwin.tar.xz.sha256) |\n| [roj-x86_64-pc-windows-msvc.tar.gz](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-x86_64-pc-windows-msvc.tar.gz) | x64 Windows | [checksum](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-x86_64-pc-windows-msvc.tar.gz.sha256) |\n| [roj-aarch64-unknown-linux-gnu.tar.xz](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-aarch64-unknown-linux-gnu.tar.xz) | ARM64 Linux | [checksum](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-aarch64-unknown-linux-gnu.tar.xz.sha256) |\n| [roj-x86_64-unknown-linux-gnu.tar.xz](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-x86_64-unknown-linux-gnu.tar.xz) | x64 Linux | [checksum](https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-x86_64-unknown-linux-gnu.tar.xz.sha256) |\n\n",
+  "releases": [
+    {
+      "app_name": "roj",
+      "app_version": "0.2.0",
+      "env": {
+        "install_dir_env_var": "ROJ_INSTALL_DIR",
+        "unmanaged_dir_env_var": "ROJ_UNMANAGED_INSTALL",
+        "disable_update_env_var": "ROJ_DISABLE_UPDATE",
+        "no_modify_path_env_var": "ROJ_NO_MODIFY_PATH",
+        "print_quiet_env_var": "ROJ_PRINT_QUIET",
+        "print_verbose_env_var": "ROJ_PRINT_VERBOSE",
+        "download_url_env_var": "ROJ_DOWNLOAD_URL",
+        "github_base_url_env_var": "ROJ_INSTALLER_GITHUB_BASE_URL",
+        "ghe_base_url_env_var": "ROJ_INSTALLER_GHE_BASE_URL",
+        "github_token_env_var": "ROJ_GITHUB_TOKEN"
+      },
+      "display_name": "roj",
+      "display": true,
+      "artifacts": [
+        "source.tar.gz",
+        "source.tar.gz.sha256",
+        "roj-installer.sh",
+        "sha256.sum",
+        "roj-aarch64-apple-darwin.tar.xz",
+        "roj-aarch64-apple-darwin.tar.xz.sha256",
+        "roj-aarch64-unknown-linux-gnu.tar.xz",
+        "roj-aarch64-unknown-linux-gnu.tar.xz.sha256",
+        "roj-x86_64-apple-darwin.tar.xz",
+        "roj-x86_64-apple-darwin.tar.xz.sha256",
+        "roj-x86_64-pc-windows-msvc.tar.gz",
+        "roj-x86_64-pc-windows-msvc.tar.gz.sha256",
+        "roj-x86_64-unknown-linux-gnu.tar.xz",
+        "roj-x86_64-unknown-linux-gnu.tar.xz.sha256"
+      ],
+      "hosting": {
+        "github": {
+          "artifact_base_url": "https://github.com",
+          "artifact_download_path": "/rojcarranza/roj/releases/download/v0.2.0",
+          "owner": "rojcarranza",
+          "repo": "roj"
+        }
+      }
+    }
+  ],
+  "artifacts": {
+    "roj-aarch64-apple-darwin.tar.xz": {
+      "name": "roj-aarch64-apple-darwin.tar.xz",
+      "kind": "executable-zip",
+      "target_triples": [
+        "aarch64-apple-darwin"
+      ],
+      "assets": [
+        {
+          "name": "LICENSE",
+          "path": "LICENSE",
+          "kind": "license"
+        },
+        {
+          "name": "README.md",
+          "path": "README.md",
+          "kind": "readme"
+        },
+        {
+          "name": "RELEASES.md",
+          "path": "RELEASES.md",
+          "kind": "changelog"
+        },
+        {
+          "id": "roj-aarch64-apple-darwin-exe-roj",
+          "name": "roj",
+          "path": "roj",
+          "kind": "executable"
+        }
+      ],
+      "checksum": "roj-aarch64-apple-darwin.tar.xz.sha256",
+      "checksums": {
+        "sha256": "2fd25491139ca7ad0aeaddcf76aab86877d8b3fbb17e21f9af74d4d917834004"
+      }
+    },
+    "roj-aarch64-apple-darwin.tar.xz.sha256": {
+      "name": "roj-aarch64-apple-darwin.tar.xz.sha256",
+      "kind": "checksum",
+      "target_triples": [
+        "aarch64-apple-darwin"
+      ]
+    },
+    "roj-aarch64-unknown-linux-gnu.tar.xz": {
+      "name": "roj-aarch64-unknown-linux-gnu.tar.xz",
+      "kind": "executable-zip",
+      "target_triples": [
+        "aarch64-unknown-linux-gnu"
+      ],
+      "assets": [
+        {
+          "name": "LICENSE",
+          "path": "LICENSE",
+          "kind": "license"
+        },
+        {
+          "name": "README.md",
+          "path": "README.md",
+          "kind": "readme"
+        },
+        {
+          "name": "RELEASES.md",
+          "path": "RELEASES.md",
+          "kind": "changelog"
+        },
+        {
+          "id": "roj-aarch64-unknown-linux-gnu-exe-roj",
+          "name": "roj",
+          "path": "roj",
+          "kind": "executable"
+        }
+      ],
+      "checksum": "roj-aarch64-unknown-linux-gnu.tar.xz.sha256",
+      "checksums": {
+        "sha256": "124e770881f28809685aea7600f88bd9c8b0d5877070ca0b76da2b7fad63561c"
+      }
+    },
+    "roj-aarch64-unknown-linux-gnu.tar.xz.sha256": {
+      "name": "roj-aarch64-unknown-linux-gnu.tar.xz.sha256",
+      "kind": "checksum",
+      "target_triples": [
+        "aarch64-unknown-linux-gnu"
+      ]
+    },
+    "roj-installer.sh": {
+      "name": "roj-installer.sh",
+      "kind": "installer",
+      "target_triples": [
+        "aarch64-apple-darwin",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-gnu",
+        "x86_64-unknown-linux-gnu"
+      ],
+      "install_hint": "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rojcarranza/roj/releases/download/v0.2.0/roj-installer.sh | sh",
+      "description": "Install prebuilt binaries via shell script"
+    },
+    "roj-x86_64-apple-darwin.tar.xz": {
+      "name": "roj-x86_64-apple-darwin.tar.xz",
+      "kind": "executable-zip",
+      "target_triples": [
+        "x86_64-apple-darwin"
+      ],
+      "assets": [
+        {
+          "name": "LICENSE",
+          "path": "LICENSE",
+          "kind": "license"
+        },
+        {
+          "name": "README.md",
+          "path": "README.md",
+          "kind": "readme"
+        },
+        {
+          "name": "RELEASES.md",
+          "path": "RELEASES.md",
+          "kind": "changelog"
+        },
+        {
+          "id": "roj-x86_64-apple-darwin-exe-roj",
+          "name": "roj",
+          "path": "roj",
+          "kind": "executable"
+        }
+      ],
+      "checksum": "roj-x86_64-apple-darwin.tar.xz.sha256",
+      "checksums": {
+        "sha256": "006872d3a13e996c39fea3a1cbddceb221d85be91bb67258720dcfc2ee045c97"
+      }
+    },
+    "roj-x86_64-apple-darwin.tar.xz.sha256": {
+      "name": "roj-x86_64-apple-darwin.tar.xz.sha256",
+      "kind": "checksum",
+      "target_triples": [
+        "x86_64-apple-darwin"
+      ]
+    },
+    "roj-x86_64-pc-windows-msvc.tar.gz": {
+      "name": "roj-x86_64-pc-windows-msvc.tar.gz",
+      "kind": "executable-zip",
+      "target_triples": [
+        "x86_64-pc-windows-msvc"
+      ],
+      "assets": [
+        {
+          "name": "LICENSE",
+          "path": "LICENSE",
+          "kind": "license"
+        },
+        {
+          "name": "README.md",
+          "path": "README.md",
+          "kind": "readme"
+        },
+        {
+          "name": "RELEASES.md",
+          "path": "RELEASES.md",
+          "kind": "changelog"
+        },
+        {
+          "id": "roj-x86_64-pc-windows-msvc-exe-roj",
+          "name": "roj",
+          "path": "roj.exe",
+          "kind": "executable"
+        }
+      ],
+      "checksum": "roj-x86_64-pc-windows-msvc.tar.gz.sha256",
+      "checksums": {
+        "sha256": "98ad824124b25913e52557daf23f8e43c2e8faa98c3b6d615b4cf8655f1bcafe"
+      }
+    },
+    "roj-x86_64-pc-windows-msvc.tar.gz.sha256": {
+      "name": "roj-x86_64-pc-windows-msvc.tar.gz.sha256",
+      "kind": "checksum",
+      "target_triples": [
+        "x86_64-pc-windows-msvc"
+      ]
+    },
+    "roj-x86_64-unknown-linux-gnu.tar.xz": {
+      "name": "roj-x86_64-unknown-linux-gnu.tar.xz",
+      "kind": "executable-zip",
+      "target_triples": [
+        "x86_64-unknown-linux-gnu"
+      ],
+      "assets": [
+        {
+          "name": "LICENSE",
+          "path": "LICENSE",
+          "kind": "license"
+        },
+        {
+          "name": "README.md",
+          "path": "README.md",
+          "kind": "readme"
+        },
+        {
+          "name": "RELEASES.md",
+          "path": "RELEASES.md",
+          "kind": "changelog"
+        },
+        {
+          "id": "roj-x86_64-unknown-linux-gnu-exe-roj",
+          "name": "roj",
+          "path": "roj",
+          "kind": "executable"
+        }
+      ],
+      "checksum": "roj-x86_64-unknown-linux-gnu.tar.xz.sha256",
+      "checksums": {
+        "sha256": "50a5d6ef234277d9870ef50dbde5dcaef023e3a6e60e5346171b7d63debc4aa8"
+      }
+    },
+    "roj-x86_64-unknown-linux-gnu.tar.xz.sha256": {
+      "name": "roj-x86_64-unknown-linux-gnu.tar.xz.sha256",
+      "kind": "checksum",
+      "target_triples": [
+        "x86_64-unknown-linux-gnu"
+      ]
+    },
+    "sha256.sum": {
+      "name": "sha256.sum",
+      "kind": "unified-checksum"
+    },
+    "source.tar.gz": {
+      "name": "source.tar.gz",
+      "kind": "source-tarball",
+      "checksum": "source.tar.gz.sha256",
+      "checksums": {
+        "sha256": "fb5bf222d1521bc8dbfe7162619115f9ad7657d0ac0dccb2a00c6d2a5a12eeac"
+      }
+    },
+    "source.tar.gz.sha256": {
+      "name": "source.tar.gz.sha256",
+      "kind": "checksum"
+    }
+  },
+  "systems": {
+    "build:global:": {
+      "id": "build:global:",
+      "cargo_version_line": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "build_environment": {
+        "linux": {
+          "glibc_version": {
+            "major": 2,
+            "series": 35
+          }
+        }
+      }
+    },
+    "build:local:aarch64-apple-darwin": {
+      "id": "build:local:aarch64-apple-darwin",
+      "cargo_version_line": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "build_environment": {
+        "macos": {
+          "os_version": "26.7.3"
+        }
+      }
+    },
+    "build:local:aarch64-unknown-linux-gnu": {
+      "id": "build:local:aarch64-unknown-linux-gnu",
+      "cargo_version_line": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "build_environment": {
+        "linux": {
+          "glibc_version": {
+            "major": 2,
+            "series": 35
+          }
+        }
+      }
+    },
+    "build:local:x86_64-apple-darwin": {
+      "id": "build:local:x86_64-apple-darwin",
+      "cargo_version_line": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "build_environment": {
+        "macos": {
+          "os_version": "15.8.3"
+        }
+      }
+    },
+    "build:local:x86_64-pc-windows-msvc": {
+      "id": "build:local:x86_64-pc-windows-msvc",
+      "cargo_version_line": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "build_environment": "windows"
+    },
+    "build:local:x86_64-unknown-linux-gnu": {
+      "id": "build:local:x86_64-unknown-linux-gnu",
+      "cargo_version_line": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "build_environment": {
+        "linux": {
+          "glibc_version": {
+            "major": 2,
+            "series": 35
+          }
+        }
+      }
+    },
+    "host:create:all:": {
+      "id": "host:create:all:",
+      "cargo_version_line": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "build_environment": {
+        "linux": {
+          "glibc_version": {
+            "major": 2,
+            "series": 35
+          }
+        }
+      }
+    },
+    "host:upload,release:all:": {
+      "id": "host:upload,release:all:",
+      "cargo_version_line": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "build_environment": {
+        "linux": {
+          "glibc_version": {
+            "major": 2,
+            "series": 35
+          }
+        }
+      }
+    }
+  },
+  "assets": {
+    "roj-aarch64-apple-darwin-exe-roj": {
+      "id": "roj-aarch64-apple-darwin-exe-roj",
+      "name": "roj",
+      "system": "build:local:aarch64-apple-darwin",
+      "target_triples": [
+        "aarch64-apple-darwin"
+      ],
+      "linkage": {
+        "system": [
+          {
+            "path": "/usr/lib/libSystem.B.dylib",
+            "package_manager": null
+          },
+          {
+            "path": "/usr/lib/libiconv.2.dylib",
+            "package_manager": null
+          }
+        ]
+      }
+    },
+    "roj-aarch64-unknown-linux-gnu-exe-roj": {
+      "id": "roj-aarch64-unknown-linux-gnu-exe-roj",
+      "name": "roj",
+      "system": "build:local:aarch64-unknown-linux-gnu",
+      "target_triples": [
+        "aarch64-unknown-linux-gnu"
+      ],
+      "linkage": {
+        "system": [
+          {
+            "path": "/usr/lib/aarch64-linux-gnu/libc.so.6",
+            "package_manager": null
+          },
+          {
+            "path": "/usr/lib/aarch64-linux-gnu/libgcc_s.so.1",
+            "package_manager": null
+          },
+          {
+            "path": "/usr/lib/aarch64-linux-gnu/libm.so.6",
+            "package_manager": null
+          }
+        ]
+      }
+    },
+    "roj-x86_64-apple-darwin-exe-roj": {
+      "id": "roj-x86_64-apple-darwin-exe-roj",
+      "name": "roj",
+      "system": "build:local:x86_64-apple-darwin",
+      "target_triples": [
+        "x86_64-apple-darwin"
+      ],
+      "linkage": {
+        "system": [
+          {
+            "path": "/usr/lib/libSystem.B.dylib",
+            "package_manager": null
+          },
+          {
+            "path": "/usr/lib/libiconv.2.dylib",
+            "package_manager": null
+          }
+        ]
+      }
+    },
+    "roj-x86_64-pc-windows-msvc-exe-roj": {
+      "id": "roj-x86_64-pc-windows-msvc-exe-roj",
+      "name": "roj",
+      "system": "build:local:x86_64-pc-windows-msvc",
+      "target_triples": [
+        "x86_64-pc-windows-msvc"
+      ],
+      "linkage": {
+        "other": [
+          {
+            "path": "KERNEL32.dll",
+            "package_manager": null
+          },
+          {
+            "path": "api-ms-win-core-synch-l1-2-0.dll",
+            "package_manager": null
+          },
+          {
+            "path": "bcryptprimitives.dll",
+            "package_manager": null
+          },
+          {
+            "path": "kernel32.dll",
+            "package_manager": null
+          },
+          {
+            "path": "ntdll.dll",
+            "package_manager": null
+          }
+        ]
+      }
+    },
+    "roj-x86_64-unknown-linux-gnu-exe-roj": {
+      "id": "roj-x86_64-unknown-linux-gnu-exe-roj",
+      "name": "roj",
+      "system": "build:local:x86_64-unknown-linux-gnu",
+      "target_triples": [
+        "x86_64-unknown-linux-gnu"
+      ],
+      "linkage": {
+        "system": [
+          {
+            "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+            "package_manager": null
+          },
+          {
+            "path": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+            "package_manager": null
+          },
+          {
+            "path": "/usr/lib/x86_64-linux-gnu/libm.so.6",
+            "package_manager": null
+          }
+        ]
+      }
+    }
+  },
+  "publish_prereleases": false,
+  "force_latest": false,
+  "ci": {
+    "github": {
+      "artifacts_matrix": {
+        "include": [
+          {
+            "runner": "macos-26-intel",
+            "host": "x86_64-apple-darwin",
+            "install_dist": {
+              "shell": "sh",
+              "run": "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh"
+            },
+            "dist_args": "--artifacts=local --target=aarch64-apple-darwin",
+            "targets": [
+              "aarch64-apple-darwin"
+            ],
+            "cache_provider": "github"
+          },
+          {
+            "runner": "ubuntu-22.04-arm",
+            "host": "aarch64-unknown-linux-gnu",
+            "install_dist": {
+              "shell": "sh",
+              "run": "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh"
+            },
+            "dist_args": "--artifacts=local --target=aarch64-unknown-linux-gnu",
+            "targets": [
+              "aarch64-unknown-linux-gnu"
+            ],
+            "cache_provider": "github"
+          },
+          {
+            "runner": "macos-15-intel",
+            "host": "x86_64-apple-darwin",
+            "install_dist": {
+              "shell": "sh",
+              "run": "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh"
+            },
+            "dist_args": "--artifacts=local --target=x86_64-apple-darwin",
+            "targets": [
+              "x86_64-apple-darwin"
+            ],
+            "cache_provider": "github"
+          },
+          {
+            "runner": "windows-2022",
+            "host": "x86_64-pc-windows-msvc",
+            "install_dist": {
+              "shell": "pwsh",
+              "run": "irm https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.ps1 | iex"
+            },
+            "dist_args": "--artifacts=local --target=x86_64-pc-windows-msvc",
+            "targets": [
+              "x86_64-pc-windows-msvc"
+            ],
+            "cache_provider": "github"
+          },
+          {
+            "runner": "ubuntu-22.04",
+            "host": "x86_64-unknown-linux-gnu",
+            "install_dist": {
+              "shell": "sh",
+              "run": "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh"
+            },
+            "dist_args": "--artifacts=local --target=x86_64-unknown-linux-gnu",
+            "targets": [
+              "x86_64-unknown-linux-gnu"
+            ],
+            "cache_provider": "github"
+          }
+        ]
+      },
+      "pr_run_mode": "plan"
+    }
+  },
+  "linkage": [],
+  "upload_files": []
+}

@@ -24,7 +24,7 @@ cargo install roj && roj init
 ```
 
 On Windows outside WSL, the build also needs Microsoft's C++ build tools.
-Run the line again to update.
+To update, run `cargo install roj && roj setup`.
 Without Rust, or to switch from a copy the pasted install line put in `~/.local/bin`, see [Install](https://github.com/rojcarranza/roj/blob/main/docs/install.md).
 
 ## Read more

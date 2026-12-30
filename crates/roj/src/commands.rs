@@ -30,6 +30,7 @@ mod sync;
 mod tool;
 mod r#try;
 mod update;
+mod upgrade;
 mod version;
 mod wiki;
 
@@ -126,6 +127,8 @@ pub(crate) enum Cmd {
     Advise(advise::Args),
     /// Move the old tool's manifest and lock into Roj
     Import(import::Args),
+    /// Upgrade roj itself to the newest release
+    Upgrade,
     /// Print the version, commit and target
     Version,
 }
@@ -234,6 +237,7 @@ fn give(
         Cmd::Note(n) => Output::of(&roj_core::note(ctx, &n.to_core(), &mut Terminal)?),
         Cmd::Learn(l) => Output::of(&roj_core::learn(ctx, &l.to_core(), &mut Terminal)?),
         Cmd::Advise(a) => Output::of(&roj_core::advise(ctx, &a.to_core())?),
+        Cmd::Upgrade => Output::of(&roj_core::upgrade(ctx, &upgrade::args())?),
         Cmd::Version => Output::of(&version::result()),
     }
 }

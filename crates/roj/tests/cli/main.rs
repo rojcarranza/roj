@@ -60,6 +60,7 @@ mod text_view_rest;
 mod tools;
 mod unshown_question;
 mod update;
+mod upgrade;
 mod usage_errors;
 mod wiki;
 mod wiki_copy;

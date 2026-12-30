@@ -112,6 +112,7 @@ Setting up
   doctor    Problems and their fixes
   import    Move the old tool's skills in
   mcp       Serve hosts with no terminal
+  upgrade   Upgrade roj itself to the newest release
   version   Version, commit and target
 
 Options for every command

@@ -2,6 +2,7 @@
 //! `View::lines` lays them out for a width as styled lines. The core builds no escape codes
 //! and prints nothing; the program decides colour and width and draws the lines.
 
+use crate::error::Error;
 use crate::harmless::{harmless, harmless_lines};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -686,18 +687,20 @@ fn friendly_date_at(text: &str, now: i64, zone: &jiff::tz::TimeZone) -> String {
 }
 
 /// An error as a person reads it: what went wrong in red, then the way out. The hint wraps at
-/// `width` on word breaks and is never cut; a long word stays whole.
-pub fn error_lines(message: &str, hint: Option<&str>, width: usize) -> Vec<Line> {
+/// `width` on word breaks and is never cut; a long word stays whole, and so does a line to paste,
+/// which a shell would read as several commands.
+pub fn error_lines(err: &Error, width: usize) -> Vec<Line> {
     const LABEL: &str = "hint: ";
-    let mut lines: Vec<Line> = harmless_lines(&format!("error: {message}"))
+    let mut lines: Vec<Line> = harmless_lines(&format!("error: {}", err.message))
         .split('\n')
         .map(|l| plain_line(l, Style::RED))
         .collect();
-    if let Some(hint) = hint {
+    if let Some(hint) = &err.next {
         let room = width
             .saturating_sub(1)
             .saturating_sub(LABEL.width())
             .max(MIN_PROSE);
+        let room = if err.paste { usize::MAX } else { room };
         for (n, part) in wrap(hint, room).into_iter().enumerate() {
             let lead = if n == 0 { LABEL } else { "      " };
             lines.push(vec![
@@ -729,6 +732,7 @@ mod tests {
     //! column short of the width, names are never cut, columns align on display width.
     //! Layer: unit, because layout is a pure function of the blocks and the width.
     use super::*;
+    use crate::error::Kind;
 
     /// Source: issue #108, the marks right-to-left languages need keep working: the mark after
     /// `C++` stays on a line that a cut or a wrap left without its Hebrew.
@@ -928,8 +932,7 @@ mod tests {
     #[test]
     fn a_hint_wraps_on_words_and_keeps_a_long_word_whole() {
         let lines = error_lines(
-            "no skill or tool named nothing/here",
-            Some(
+            &Error::new(Kind::NotFound, "no skill or tool named nothing/here").next(
                 "registered: addy/documentation-and-adrs, addy/git-workflow-and-versioning, kun/kun",
             ),
             40,

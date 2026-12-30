@@ -114,6 +114,7 @@ pub use commands::update::result::{
 pub use commands::update::tools::ToolChange;
 pub use commands::update::undo::{KeptCopy, UpdateUndoResult, update_undo};
 pub use commands::update::{UpdateArgs, update};
+pub use commands::upgrade::{UpgradeArgs, UpgradeResult, upgrade};
 pub use commands::version::{VersionResult, version};
 pub use commands::wiki::{
     WikiAddArgs, WikiAddResult, WikiCopied, WikiFrom, WikiListResult, WikiReadArgs, WikiReadResult,

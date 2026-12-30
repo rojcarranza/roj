@@ -358,7 +358,7 @@ $ roj tool add lavish-axi --use "review a plan or a design on a page" --install 
 
 - **Registered, never installed.**
   Roj records that a program exists and what it is for.
-  It installs and updates no program.
+  It installs and updates no program but itself, and only when you run `roj upgrade`.
   An entry can carry an install hint, and `roj doctor` prints it when the tool is missing.
 - **Read when chosen.**
   The agent reads the tool's own help only when Roj picks it, so a tool adds nothing to a chat until then.
@@ -893,7 +893,7 @@ Each limit is a decision.
    The host's agent does all thinking.
    The voice companion starts a model, so it is a separate program, `roj-voice`, in its own workspace.
 2. **Roj is not an MCP client.** `roj mcp` serves four tools (`route`, `load`, `done`, `run`) and, because no MCP tool can record a yes, `run` there refuses any tool or plan step that acts outside the machine; Roj connects to no other MCP server.
-3. **Roj installs and updates no program.**
+3. **Roj installs and updates no program but itself, and itself only when you run `roj upgrade`** ([ADR-0055](adr/0055-roj-upgrades-itself.md)).
    It registers tools and prints an install hint.
    It holds a collection's scripts, pinned, as it holds skills.
 4. **Roj is not a sandbox.**

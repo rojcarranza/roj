@@ -31,6 +31,7 @@ pub(crate) mod sync;
 pub(crate) mod tool;
 pub(crate) mod r#try;
 pub(crate) mod update;
+pub(crate) mod upgrade;
 pub(crate) mod version;
 pub(crate) mod wiki;
 pub(crate) mod wiki_lines;

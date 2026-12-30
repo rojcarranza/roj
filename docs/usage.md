@@ -6,7 +6,7 @@ Every command is listed here; its inputs, output and failure cases are in [tech-
 ## What you see in a terminal
 
 In a terminal Roj prints a view made for reading: a one-line answer, aligned rows, descriptions cut to the width, and one `Next:` line.
-`roj list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list`, `wiki` and `version` have it; the other commands still print their plain lines until they get one.
+`roj list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list`, `wiki`, `upgrade` and `version` have it; the other commands still print their plain lines until they get one.
 Scripts and agents get compact lines instead: when standard output is a pipe or a file, or when `AGENT`, `AI_AGENT`, `CLAUDECODE`, `CURSOR_AGENT`, `GEMINI_CLI` or `CODEX_SANDBOX` is set.
 `--format text|json|agent` or `ROJ_FORMAT` overrides both, and `--agent` is the short form; an agent whose shell is a real terminal should pass `--agent`.
 
@@ -15,7 +15,7 @@ Set `NO_COLOR`, pass `--no-color`, or use `TERM=dumb` to turn it off; `CLICOLOR_
 The view fits the terminal's width; `ROJ_WIDTH=100` sets another.
 A font that lacks `✓` shows a box in its place.
 
-While Roj fetches from the network (`add`, `try`, `starter`, `import`, `outdated`, `update`, `sync`, and `done` when it syncs), one line on standard error, `Fetching <source>  2 of 6 …`, updates in place and goes away before the result prints.
+While Roj fetches from the network (`add`, `try`, `starter`, `import`, `outdated`, `update`, `sync`, `upgrade`, and `done` when it syncs), one line on standard error, `Fetching <source>  2 of 6 …`, updates in place and goes away before the result prints.
 It shows only when standard error is a terminal and the format is text: a pipe, a file, `--agent`, `--format json` and `--quiet` get nothing.
 
 ## Commands
@@ -61,6 +61,7 @@ roj sync                          # push and pull this profile's journal and not
 roj check                         # run the project's format, lint and test commands from [checks]
 roj ledger new|show|revise|design|step|state|approve|page|list   # the plan of a multi-step run, kept in a file that outlives the chat
 roj handoff check|begin|record  # offer and record a handoff of big work to Infinitary's first mate
+roj upgrade                       # put the newest released roj in place of this one and refresh its skill files
 roj version                       # the version, commit and target
 ```
 
@@ -112,9 +113,32 @@ Name any of its skills after `/roj`, as in `/roj verify-code`.
 It is followed: the next `/roj` takes its later changes, new and changed scripts included, without asking.
 `roj add roj --no-follow` ends that, and its changes then come through `roj update`, which asks before changed scripts.
 Setup keeps that choice when you run it again.
-A removal lasts only until the next setup, which the install line runs at every update of Roj: a skill you removed comes back, and after `roj remove roj` the whole collection comes back and is followed again.
+A removal lasts only until the next `roj init` or `roj starter`, and the install line runs `roj init` each time, while `roj upgrade` does not: a skill you removed comes back, and after `roj remove roj` the whole collection comes back and is followed again.
 So to stop later changes from coming unasked, use `--no-follow` and keep the collection.
 A computer that had the repository before keeps the name it gave it, and whether it follows it.
+
+## Upgrading Roj
+
+`roj upgrade` looks up the newest release and, when it is newer than the Roj you run, downloads it, checks its SHA-256, starts it once and only then puts it in place of the old one.
+It then runs the new Roj's `roj setup`, which refreshes the skill files Roj wrote.
+Your registry stays as it is, and a skill you removed from it stays removed.
+Setup writes for every agent it finds, so `/roj` also comes to an agent you left out with `--hosts`, or whose files you deleted.
+When you have the newest release it says so and changes nothing.
+
+```text
+$ roj upgrade
+✓ roj 0.3.0 → 0.4.0
+/roj skill files: refreshed
+```
+
+Until the new program is in its place the old one stays there, so an upgrade that fails or is stopped leaves a Roj that runs; run `roj upgrade` again.
+If that says you already have the newest release, the upgrade was stopped after the new program was in place: `roj setup` finishes it.
+On Windows one short moment is the exception, see [docs/install.md](install.md#updating).
+Another Roj that is still running, such as a `roj mcp` your editor keeps open, goes on as the old version until it is started again.
+
+Roj installs and updates no program but itself, and itself only when you run `roj upgrade`.
+It acts only on a copy that the install line made.
+A copy that cargo built, or any other, stays as it is, and Roj prints the line that updates it.
 
 ## Names, edits and conflicts
 

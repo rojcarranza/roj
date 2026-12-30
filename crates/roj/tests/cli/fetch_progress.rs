@@ -12,9 +12,9 @@ use super::support::*;
 use std::path::Path;
 
 /// What one run printed: standard output (always a pipe) and standard error.
-struct Ran {
-    out: String,
-    err: String,
+pub(super) struct Ran {
+    pub(super) out: String,
+    pub(super) err: String,
 }
 
 fn run_piped(h: &Home, format: &str, args: &[&str]) -> Ran {
@@ -32,14 +32,14 @@ fn run_piped(h: &Home, format: &str, args: &[&str]) -> Ran {
 
 /// The same command with colour off, so the line reads as plain text.
 #[cfg(unix)]
-fn plain(mut cmd: std::process::Command) -> std::process::Command {
+pub(super) fn plain(mut cmd: std::process::Command) -> std::process::Command {
     cmd.env("NO_COLOR", "1");
     cmd
 }
 
 /// Runs `roj` with standard error on a pseudo-terminal and standard output on a pipe.
 #[cfg(unix)]
-fn run_on_terminal(mut cmd: std::process::Command, format: &str, args: &[&str]) -> Ran {
+pub(super) fn run_on_terminal(mut cmd: std::process::Command, format: &str, args: &[&str]) -> Ran {
     use std::io::{Read, Write};
     use std::process::Stdio;
 
@@ -97,7 +97,7 @@ fn add_args(pack: &Path) -> [String; 4] {
 /// The drawing steps of a terminal's standard error: what stays on screen when the carriage
 /// returns are replayed, as the last row.
 #[cfg(unix)]
-fn last_row(err: &str) -> String {
+pub(super) fn last_row(err: &str) -> String {
     let mut row: Vec<char> = Vec::new();
     let mut at = 0;
     for c in err.chars() {

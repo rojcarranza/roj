@@ -68,7 +68,7 @@ One orchestrator skill, `/roj`, over one Rust program, `roj`.
    Each profile has its own journal, its own preferences and its own memory store.
    Work history never ranks a skill in personal projects.
 7. **Never more than asked.**
-   Roj installs no program, runs no script until you allow that version, stores no password, and overwrites no file it did not write.
+   Roj installs and updates no program but itself, and only when you run `roj upgrade`; it runs no script until you allow that version, stores no password, and overwrites no file it did not write.
 8. **Small and honest.**
    Roj says what it cannot do: it is not an MCP client, not a sandbox, and cannot stop an agent from starting a program itself.
    Every limit is written down in the scope chapter of the architecture.
