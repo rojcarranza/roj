@@ -213,6 +213,9 @@ You need Roj with its own collection, which [the install line](../README.md#inst
    Refused: a rule did not pass its check.
    ```
 
+If all four are refused, the check could not start its tools, and each line says why.
+`Java is missing` means the shell your agent uses finds no Java: install a JDK, close your agent or editor completely, open it again and send the message again.
+
 R1 is the planted bug, so a refusal is the right answer here.
 In `src/shop/PaymentHandler.java`, `paid` hands the order to the warehouse first and marks it `SHIPPED` after that.
 When the same payment message reaches a second worker in between, that worker still finds the order `PAID` and ships it again.
