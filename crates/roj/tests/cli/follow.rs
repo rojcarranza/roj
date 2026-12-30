@@ -494,6 +494,7 @@ fn a_source_that_never_answers_is_given_up_within_the_limit() {
     let out = ok_json(
         h.roj()
             .env("PATH", &hung.path)
+            .env_remove(REFRESH_LIMIT)
             .args(["route", "--refresh", "verify-code"])
             .timeout(std::time::Duration::from_secs(60)),
     );
@@ -524,6 +525,7 @@ fn a_terminated_refresh_stops_the_fetch_it_was_running_and_ends_at_once() {
     let mut roj = h
         .command()
         .env("PATH", &hung.path)
+        .env_remove(REFRESH_LIMIT)
         .args(["route", "--refresh", "verify-code"])
         .stdout(std::process::Stdio::null())
         .spawn()

@@ -11,6 +11,21 @@ use std::time::{Duration, Instant};
 /// What a route waits for its followed sources, fetches and registry lock together.
 const BUDGET: Duration = Duration::from_secs(5);
 
+/// `BUDGET`, or the seconds a test gives in `ROJ_TEST_REFRESH_SECONDS`, because on a busy computer
+/// a fetch that works can take longer. Not in release builds.
+#[cfg(debug_assertions)]
+fn budget() -> Duration {
+    std::env::var("ROJ_TEST_REFRESH_SECONDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .map_or(BUDGET, Duration::from_secs)
+}
+
+#[cfg(not(debug_assertions))]
+fn budget() -> Duration {
+    BUDGET
+}
+
 /// The followed sources. Following needs the whole collection, so that a skill added
 /// upstream arrives.
 pub(crate) fn sources(ctx: &Ctx) -> crate::error::Result<Vec<Source>> {
@@ -24,7 +39,7 @@ pub(crate) fn sources(ctx: &Ctx) -> crate::error::Result<Vec<Source>> {
 /// Updates the followed sources and returns one line when there is something to say. It never
 /// fails: whatever goes wrong, the copy already here is what the route uses.
 pub(crate) fn refresh(ctx: &Ctx) -> Option<String> {
-    let deadline = Instant::now() + BUDGET;
+    let deadline = Instant::now() + budget();
     let line = match sources(ctx) {
         Ok(s) if s.is_empty() => return None,
         Ok(s) => update::refresh(ctx, &s, deadline),
