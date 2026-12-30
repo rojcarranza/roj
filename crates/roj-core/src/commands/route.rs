@@ -918,6 +918,7 @@ mod tests {
             state: State::Current,
             edited: false,
             description: description.into(),
+            short_names: Vec::new(),
             work_dir: std::path::PathBuf::new(),
         }
     }

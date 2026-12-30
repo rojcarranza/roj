@@ -9,6 +9,7 @@ use crate::manifest::{Manifest, Source};
 use crate::paths::{Scope, display};
 use crate::registry::Ctx;
 use crate::skill;
+use crate::starter;
 use std::path::Path;
 
 /// A collection Roj knows by a short name. Only the name and the address live here;
@@ -100,6 +101,11 @@ pub(crate) fn registered(manifest: &Manifest, short: &str) -> Option<Source> {
         .sources()
         .into_iter()
         .find(|s| same_repo(&s.repo, known.repo))
+}
+
+/// Whether a saved address is that of Roj's own collection, whatever name it has here.
+pub(crate) fn is_own(repo: &str) -> bool {
+    known(starter::OWN).is_some_and(|k| same_repo(repo, k.repo))
 }
 
 fn known(short: &str) -> Option<&'static Known> {

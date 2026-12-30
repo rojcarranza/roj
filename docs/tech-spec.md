@@ -820,6 +820,8 @@ Without `--refresh` it works offline; it calls no model.
 **Named skills** (ADR-0045).
 A need that names registered skills returns them in `named`, with them as the only candidates, no playbook and `next: roj load <names>`.
 A skill is named by `<source>/<skill>`, `/<skill>`, a hyphenated name as written, `the <name> skill`, the name alone, or `run`, `use`, `call`, `execute` or `load` before it; hyphens may be spaces in the last three, and a name inside a longer hyphenated word does not count.
+A skill of `rojcarranza/skills` declares short names in its header, as `metadata.roj-names`, separated by spaces and made of letters, digits and hyphens.
+Each counts as the skill's name does, and also as the first words of the need and in `<name>-<ticket key>`, such as `sb-PROJ-1234` or `sb-PROJ-1234.md`; from any other source the line is ignored.
 Git Bash can hand words that start with a slash to a Windows program as a path under Git's own folder; every command that takes a need (`route`, `load`, `advise`, `ledger new`, `handoff`) gives the slash back first.
 A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
 **A small job** (ADR-0053).

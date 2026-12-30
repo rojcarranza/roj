@@ -220,23 +220,42 @@ fn header_and_body(page: &str) -> (Option<&str>, &str) {
     (Some(yaml), close.split_once('\n').map_or("", |(_, b)| b))
 }
 
-/// The `description` of a skill's YAML header. A skill without a readable header
-/// has no description; it still registers.
-pub(crate) fn description(dir: &Path) -> String {
+/// What `T` reads from the YAML header of the skill in `dir`. A skill without a readable
+/// header still registers, so that is `T`'s default and no error.
+fn header<T: serde::de::DeserializeOwned + Default>(dir: &Path) -> T {
     let Ok(text) = atomic_file::read_to_string(dir.join("SKILL.md")) else {
-        return String::new();
+        return T::default();
     };
     let text = text.replace("\r\n", "\n");
     let (Some(yaml), _) = header_and_body(&text) else {
-        return String::new();
+        return T::default();
     };
-    match serde_saphyr::from_str::<Header>(yaml) {
-        Ok(h) => h
-            .description
-            .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
-            .unwrap_or_default(),
-        Err(_) => String::new(),
-    }
+    serde_saphyr::from_str(yaml).unwrap_or_default()
+}
+
+/// The `description` of a skill's YAML header, on one line.
+pub(crate) fn description(dir: &Path) -> String {
+    header::<Header>(dir)
+        .description
+        .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_default()
+}
+
+/// The short names a skill declares, `metadata.roj-names` cut at spaces, in lower case. Whether
+/// they count is the caller's to say (ADR-0045). A word with anything but letters, digits and
+/// hyphens is left out: a name of hyphens alone has no words, so every ask would hold it.
+pub(crate) fn declared_names(dir: &Path) -> Vec<String> {
+    header::<Declared>(dir)
+        .metadata
+        .names
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter(|n| {
+            n.starts_with(char::is_alphanumeric)
+                && n.chars().all(|c| c.is_alphanumeric() || c == '-')
+        })
+        .map(str::to_lowercase)
+        .collect()
 }
 
 /// A short licence name for the files in `dir`, a folder of the repository at `repo_root`:
@@ -465,6 +484,19 @@ struct Header {
     description: Option<String>,
 }
 
+/// Read apart from `Header`, so that metadata in another shape never costs the description.
+#[derive(Debug, Default, Deserialize)]
+struct Declared {
+    #[serde(default)]
+    metadata: Metadata,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Metadata {
+    #[serde(rename = "roj-names")]
+    names: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     //! Intent: the old tool's fixture "Windows line endings pass": the same skill
@@ -506,6 +538,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!(description(dir.path()), "Write the test first.");
+    }
+
+    /// Source: ADR-0045, how a skill declares its short names. The first header is the one the
+    /// `sb` skill ships; a header in another shape declares none and keeps its description.
+    #[test]
+    fn short_names_come_from_the_metadata_of_the_header() {
+        let dir = tempfile::tempdir().unwrap();
+        for (metadata, want) in [
+            (
+                "metadata:\n  roj-names: sb soundboard\n",
+                &["sb", "soundboard"][..],
+            ),
+            ("metadata:\r\n  author: roj\r\n  roj-names: SB\r\n", &["sb"]),
+            (
+                "metadata:\n  roj-names: \"- /fix a:b test-again\"\n",
+                &["test-again"],
+            ),
+            ("metadata:\n  roj-names: [sb]\n", &[]),
+            ("metadata: sb\n", &[]),
+            ("metadata:\n  author: roj\n", &[]),
+            ("roj-names: sb\n", &[]),
+            ("", &[]),
+        ] {
+            let page = format!("---\nname: sb\ndescription: The plan.\n{metadata}---\nbody\n");
+            atomic_file::write(dir.path().join("SKILL.md"), page).unwrap();
+            assert_eq!(declared_names(dir.path()), want, "{metadata:?}");
+            assert_eq!(description(dir.path()), "The plan.", "{metadata:?}");
+        }
     }
 
     /// Intent: issue #231: `roj load` gives the text below a skill's header, all of it and

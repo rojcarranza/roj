@@ -287,3 +287,55 @@ fn a_source_of_the_persons_own_under_a_pack_name_counts_as_registered() {
     assert_eq!(kun["already"], 1, "{kun}");
     assert_eq!(kun.get("failed").filter(|f| !f.is_null()), None, "{kun}");
 }
+
+/// Source: the owner's words, "/roj should understand sb or soundboard for this skill", and
+/// ADR-0045: a skill of this collection declares its short names, and no other skill can.
+#[test]
+fn a_skill_of_the_collection_runs_by_the_short_names_it_declares_and_no_other_skill_does() {
+    let sb = |names: &str| {
+        format!(
+            "---\nname: sb\ndescription: The soundboard. Turns a ticket into a one-page plan before any code.\nmetadata:\n  roj-names: {names}\n---\n\n# sb\n"
+        )
+    };
+    let h = Home::new();
+    let (gh, repo) = github(&h);
+    commit(&repo, "skills/sb/SKILL.md", &sb("sb soundboard"));
+    // A repository of the same skills at another address, which claims an ordinary word too.
+    let fork = collection(&gh, "someone/skills.git", &[("plan-page", "Plans a page.")]);
+    commit(&fork, "skills/plan-page/SKILL.md", &sb("sb soundboard fix"));
+    ok_json(h.roj_github(&gh).args(["add", "someone/skills", "--yes"]));
+
+    let asks = [
+        "sb PROJ-1234",
+        "soundboard PROJ-1234",
+        "use soundboard for PROJ-1234",
+        "build sb-PROJ-1234",
+    ];
+    let ordinary = [
+        "fix the soundboard button in the mixer",
+        "fix the login test",
+        "add a mute key to the soundboard",
+        "add sb-button styles to the page",
+    ];
+    let route = |need: &str| ok_json(h.roj().args(["route", need]));
+    let before = ordinary.map(route);
+    for (need, out) in asks
+        .iter()
+        .map(|n| (n, route(n)))
+        .chain(ordinary.iter().zip(before))
+    {
+        assert_eq!(out.get("named"), None, "{need}: {out}");
+    }
+
+    run(&h, &gh, &["init"]);
+    for need in asks {
+        let out = route(need);
+        assert_eq!(out["named"], json!(["roj/sb"]), "{need}: {out}");
+        assert_eq!(out["playbook"], Value::Null, "{need}: {out}");
+        assert_eq!(out["next"], "roj load roj/sb", "{need}: {out}");
+    }
+    for need in ordinary {
+        let out = route(need);
+        assert_eq!(out.get("named"), None, "{need}: {out}");
+    }
+}

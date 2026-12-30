@@ -3,6 +3,7 @@
 
 use crate::jobs::{self, Preference};
 use crate::registry::SkillInfo;
+use std::collections::BTreeMap;
 
 /// The verbs that, written just before a skill's name, ask for it.
 const RUN_VERBS: [&str; 5] = ["run", "use", "call", "execute", "load"];
@@ -17,7 +18,7 @@ pub(crate) struct Named {
 
 /// The words of an ask a name was written in. A name inside a longer one that is also
 /// named, such as `test` in `run test-driven-development`, was not asked for.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Span {
     start: usize,
     len: usize,
@@ -39,6 +40,19 @@ impl Span {
 struct Ask {
     tokens: Vec<(String, Span)>,
     words: Vec<String>,
+}
+
+/// Whether `word`, in lower case, has the form of a Jira ticket's key, such as `proj-1234`.
+fn is_ticket(word: &str) -> bool {
+    word.split_once('-').is_some_and(|(project, number)| {
+        project.len() > 1
+            && project.starts_with(|c: char| c.is_ascii_lowercase())
+            && project
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !number.is_empty()
+            && number.chars().all(|c| c.is_ascii_digit())
+    })
 }
 
 impl Ask {
@@ -71,9 +85,9 @@ impl Ask {
         Ask { tokens, words }
     }
 
-    /// Where the ask writes `source/skill`.
-    fn full(&self, source: &str, skill: &str) -> Option<Span> {
-        let full = format!("{source}/{skill}").to_lowercase();
+    /// Where the ask writes `source/name`.
+    fn full(&self, source: &str, name: &str) -> Option<Span> {
+        let full = format!("{source}/{name}").to_lowercase();
         self.tokens.iter().find(|(t, _)| *t == full).map(|t| t.1)
     }
 
@@ -81,6 +95,34 @@ impl Ask {
     fn whole(&self, at: Span) -> bool {
         self.tokens.iter().any(|(_, t)| t.start == at.start)
             && self.tokens.iter().any(|(_, t)| t.end() == at.end())
+    }
+
+    /// Whether the words from `at` on are `name`, whole.
+    fn holds(&self, name: &[&str], at: usize) -> bool {
+        let len = name.len();
+        self.words
+            .get(at..at + len)
+            .is_some_and(|words| words == name)
+            && self.whole(Span { start: at, len })
+    }
+
+    /// The places only a declared short name counts: the first words of the ask, and
+    /// `name-PROJ-1234`, the page such a skill keeps for a ticket, also as a `.md` file.
+    fn declared(&self, name: &str) -> Vec<Span> {
+        let name = name.to_lowercase();
+        let words: Vec<&str> = name.split('-').filter(|w| !w.is_empty()).collect();
+        let first = self.holds(&words, 0).then_some(Span {
+            start: 0,
+            len: words.len(),
+        });
+        let page = |token: &str| {
+            token
+                .strip_prefix(name.as_str())
+                .and_then(|rest| rest.strip_prefix('-'))
+                .is_some_and(|rest| is_ticket(rest.strip_suffix(".md").unwrap_or(rest)))
+        };
+        let pages = self.tokens.iter().filter(|(t, _)| page(t)).map(|t| t.1);
+        first.into_iter().chain(pages).collect()
     }
 
     /// Every place the ask names the skill without its source: `/skill`, a hyphenated name as
@@ -101,17 +143,13 @@ impl Ask {
         let asked_for = (0..self.words.len())
             .filter(|&before| {
                 let at = before + 1;
-                let here = name
-                    .iter()
-                    .enumerate()
-                    .all(|(n, w)| word(at + n) == Some(w))
-                    && self.whole(Span { start: at, len });
                 let asked = |len| self.whole(Span { start: before, len });
-                here && match word(before) {
-                    Some("the") => word(at + len) == Some("skill") && asked(len + 2),
-                    Some(verb) => RUN_VERBS.contains(&verb) && asked(len + 1),
-                    None => false,
-                }
+                self.holds(&name, at)
+                    && match word(before) {
+                        Some("the") => word(at + len) == Some("skill") && asked(len + 2),
+                        Some(verb) => RUN_VERBS.contains(&verb) && asked(len + 1),
+                        None => false,
+                    }
             })
             .map(|before| Span {
                 start: before + 1,
@@ -121,61 +159,105 @@ impl Ask {
     }
 }
 
-/// The skills `need` names among `skills`, whose names are all different.
-pub(crate) fn named(need: &str, skills: &[SkillInfo], prefs: &[Preference]) -> Named {
-    let ask = Ask::read(need);
-    let full: Vec<(Span, &SkillInfo)> = skills
-        .iter()
-        .filter_map(|s| ask.full(&s.source, &s.skill).map(|at| (at, s)))
-        .collect();
-    let written: Vec<(Vec<Span>, &SkillInfo)> =
-        skills.iter().map(|s| (ask.short(&s.skill), s)).collect();
-    let spans: Vec<Span> = full
-        .iter()
-        .map(|m| m.0)
-        .chain(written.iter().flat_map(|m| m.0.iter().copied()))
-        .collect();
-    let kept = |at: Span| !spans.iter().any(|&other| at.inside(other));
-    // A name counts where it is asked for on its own, even if it also sits in a longer one.
-    // A source written out settles which skill of that name was meant.
-    let short: Vec<(Span, &SkillInfo)> = written
-        .iter()
-        .filter(|(_, s)| !full.iter().any(|(_, f)| f.skill == s.skill))
-        .filter_map(|(at, s)| {
-            let own = at.iter().copied().filter(|&a| kept(a));
-            own.min_by_key(|a| a.start).map(|a| (a, *s))
-        })
-        .collect();
-    // (where in the ask, the skill, whether its source was left to be chosen)
-    let mut found: Vec<(usize, &SkillInfo, bool)> =
-        full.iter().map(|&(at, s)| (at.start, s, false)).collect();
-    for &(at, s) in &short {
-        let same: Vec<&SkillInfo> = short
-            .iter()
-            .map(|(_, o)| *o)
-            .filter(|o| o.skill == s.skill)
-            .collect();
-        match preferred(&same, prefs) {
-            Some(pick) if pick != s.name => {}
-            pick => found.push((at.start, s, same.len() > 1 && pick.is_none())),
-        }
-    }
-    found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
-    Named {
-        ask_which: found
-            .iter()
-            .filter(|f| f.2)
-            .map(|f| f.1.name.clone())
-            .collect(),
-        skills: found.iter().map(|f| f.1.name.clone()).collect(),
+/// A place where the ask names a skill, and the name it uses there.
+#[derive(Clone, Copy)]
+struct Match<'a> {
+    at: Span,
+    name: &'a str,
+    skill: &'a SkillInfo,
+}
+
+impl Match<'_> {
+    /// The name is the skill's own, not a short one it declares.
+    fn own_name(&self) -> bool {
+        self.name == self.skill.skill
     }
 }
 
-/// Which of several skills of one name the preferences pick: the line for the job of that
-/// name, else the only one any line names.
-fn preferred(same: &[&SkillInfo], prefs: &[Preference]) -> Option<String> {
+/// Every name of every skill: its own and the short ones it declares.
+fn names(skills: &[SkillInfo]) -> impl Iterator<Item = (&str, &SkillInfo)> {
+    skills.iter().flat_map(|s| {
+        let short = s.short_names.iter().map(String::as_str);
+        std::iter::once(s.skill.as_str())
+            .chain(short.filter(|n| !n.eq_ignore_ascii_case(&s.skill)))
+            .map(move |n| (n, s))
+    })
+}
+
+/// The skills `need` names among `skills`, whose names are all different.
+pub(crate) fn named(need: &str, skills: &[SkillInfo], prefs: &[Preference]) -> Named {
+    let ask = Ask::read(need);
+    let declared: Vec<&String> = skills.iter().flat_map(|s| &s.short_names).collect();
+    let mut full: Vec<Match> = names(skills)
+        .filter_map(|(name, skill)| {
+            let at = ask.full(&skill.source, name)?;
+            Some(Match { at, name, skill })
+        })
+        .collect();
+    // `source/skill` is a skill's one full name, so a short name never takes it from its skill.
+    let own: Vec<usize> = full
+        .iter()
+        .filter(|m| m.own_name())
+        .map(|m| m.at.start)
+        .collect();
+    full.retain(|m| m.own_name() || !own.contains(&m.at.start));
+    let short: Vec<Match> = names(skills)
+        .flat_map(|(name, skill)| {
+            let mut at = ask.short(name);
+            // Counts for every skill of that name, so a name two of them have is still asked about.
+            if declared.iter().any(|d| d.eq_ignore_ascii_case(name)) {
+                at.extend(ask.declared(name));
+            }
+            at.into_iter().map(move |at| Match { at, name, skill })
+        })
+        .collect();
+    // A name counts where it is asked for on its own, even if it also sits in a longer one.
+    let kept = |m: &Match| !full.iter().chain(&short).any(|o| m.at.inside(o.at));
+    // A source written out settles which skill of that name was meant.
+    let settled = |m: &Match| {
+        let mut here = short.iter().filter(|o| o.at == m.at);
+        here.any(|o| full.iter().any(|f| f.skill.name == o.skill.name))
+    };
+    // Each skill with where the ask first names it and whether the person has to pick it.
+    let mut found: BTreeMap<&str, (usize, bool)> = BTreeMap::new();
+    let in_full = full.iter().map(|m| (m, !m.own_name(), &full));
+    let in_short = short
+        .iter()
+        .filter(|m| kept(m) && !settled(m))
+        .map(|m| (m, true, &short));
+    for (m, shared, all) in in_full.chain(in_short) {
+        let mut same: Vec<&SkillInfo> = vec![m.skill];
+        if shared {
+            same.extend(all.iter().filter(|o| o.at == m.at).map(|o| o.skill));
+        }
+        // One name can match in two forms at one place, as `run verify-code` does.
+        same.sort_by(|a, b| a.name.cmp(&b.name));
+        same.dedup_by(|a, b| a.name == b.name);
+        let pick = preferred(&same, m.name, prefs);
+        if pick.as_ref().is_some_and(|p| *p != m.skill.name) {
+            continue;
+        }
+        let of = found.entry(&m.skill.name).or_insert((m.at.start, false));
+        of.0 = of.0.min(m.at.start);
+        of.1 |= same.len() > 1 && pick.is_none();
+    }
+    let mut found: Vec<(&str, (usize, bool))> = found.into_iter().collect();
+    found.sort_by_key(|(_, (start, _))| *start);
+    Named {
+        ask_which: found
+            .iter()
+            .filter(|f| f.1.1)
+            .map(|f| f.0.to_string())
+            .collect(),
+        skills: found.iter().map(|f| f.0.to_string()).collect(),
+    }
+}
+
+/// Which of several skills the ask calls `name` the preferences pick: the line for the job of
+/// that name, else the only one any line names.
+fn preferred(same: &[&SkillInfo], name: &str, prefs: &[Preference]) -> Option<String> {
     let is_one = |name: &str| same.iter().any(|s| s.name == name);
-    if let Some(p) = jobs::preferred(prefs, &same.first()?.skill)
+    if let Some(p) = jobs::preferred(prefs, name)
         && is_one(&p.line.skill)
     {
         return Some(p.line.skill.clone());
