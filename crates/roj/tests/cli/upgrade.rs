@@ -614,7 +614,8 @@ fn a_second_upgrade_at_the_same_time_is_refused() {
     assert_eq!(code, 3);
     assert_eq!(said["error"]["message"], "another roj upgrade is running");
     assert_eq!(c.installed().as_ref(), Some(&c.old));
-    drop(lock);
+    // Not by closing it: a program that another test's thread starts at that moment holds a copy.
+    lock.unlock().unwrap();
     ok_json(&mut c.upgrade());
     assert_eq!(c.installed().as_deref(), Some(NEWER));
 }

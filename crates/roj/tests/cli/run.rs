@@ -460,7 +460,8 @@ fn the_next_run_removes_the_private_copy_of_a_killed_run_and_keeps_a_live_ones()
         "a run that was still starting lost its folder"
     );
     std::fs::remove_dir_all(&starting).unwrap();
-    drop(held);
+    // Not by closing it: a program that another test's thread starts at that moment holds a copy.
+    held.unlock().unwrap();
     roj_probe(&h).args(["run", "pack/x"]).assert().success();
     assert!(!tmp.exists(), "nothing is left in tmp when no run is going");
 }
