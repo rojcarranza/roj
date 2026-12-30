@@ -69,7 +69,8 @@ The model does not cover two runs at once, longer plans, an agent that calls the
 Each of the three repairs can be taken out alone (`FIX`), and TLC then finds a start with no yes.
 All three were reproduced with the real program first; the tests in `crates/roj/tests/cli/outside_waits.rs` hold them closed, and `proofs/cases/R2.sh` runs those.
 The model does not cover `roj wiki update`, which starts the wiki's tool with no plan ([ADR-0049](../adr/0049-a-private-copy-of-a-space.md)), or how a mark is read and written (`lookup.rs`, `manifest.rs`, `commands/tool.rs`, `commands/add.rs`).
-It also leaves out a `[checks]` command edited after the yes, since the plan keeps only the check's name, a `roj.toml` edited while a command is starting, a program an agent or a project's check starts by itself, a yes recorded with no `--rev`, or a change to the plan's `touches` alone, which asks for no new yes.
+Outside Windows, a link to a marked program under another name counts as another tool, so it starts with no yes until it is marked itself.
+The model also leaves out a `[checks]` command edited after the yes, since the plan keeps only the check's name, a `roj.toml` edited while a command is starting, a program an agent or a project's check starts by itself, a yes recorded with no `--rev`, or a change to the plan's `touches` alone, which asks for no new yes.
 
 ## Limits
 

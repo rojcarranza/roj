@@ -304,6 +304,7 @@ A program tool has no `run`; it is started by name.
 Roj reads no tool entry or script through a symbolic link, since a link can point at any file on the machine: a collection with one is a `parse` error naming the file, on `add` and on `update`, where `roj update <source>/<skill>` still updates the source's skills and leaves its tools as they are.
 A tool that one entry marks `outside` is outside in every entry for it: the same name, or the same program started (on Windows also under another name of its file, such as `gh.exe` for `gh`), in the machine's or the project's `roj.toml` or in a collection.
 So a project's file, which is found first, can add the mark and never take it away.
+Outside Windows, a link to the program under another name, such as `mailx` for `mail`, counts as another tool until it is marked itself: a version manager's links lead to one file that does different things under each name.
 A collection's tools come with it only when it is registered whole; one skill brings none.
 Adding or updating a collection runs none of its scripts: the entry and its script are stored at the locked commit under `store/tools/`, and the add or update names them in its trust summary.
 A script's identity for the allow list is the hash of the entry and the script, line endings made equal, beside the commit it was read at.
