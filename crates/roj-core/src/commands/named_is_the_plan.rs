@@ -10,7 +10,7 @@ use crate::ask::Ask;
 use crate::commands::add::{AddArgs, add};
 use crate::commands::route::{RouteArgs, RouteResult, route};
 use crate::naming;
-use crate::paths::Dirs;
+use crate::paths::{Dirs, Scope};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::typed;
 use std::path::Path;
@@ -151,18 +151,18 @@ fn collection(pack: &Path, skills: &[(&str, &str)]) {
     }
 }
 
-fn add_folder(ctx: &Ctx, folder: &Path) {
+fn add_folder(ctx: &Ctx, folder: &Path, project: bool) {
     add(
         ctx,
         &AddArgs {
             target: folder.to_string_lossy().into_owned(),
-            project: false,
+            project,
             git_ref: None,
             pin: None,
             skills: Vec::new(),
             prefer: Vec::new(),
             yes: true,
-            follow: Some(true),
+            follow: (!project).then_some(true),
             adopt: None,
         },
         &mut Yes,
@@ -186,16 +186,17 @@ pub(super) fn register(base: &Path, skills: &[&str]) -> Ctx {
         folder_names_project: true,
         progress: crate::progress::FetchProgress::default(),
     };
-    add_folder(&ctx, &pack);
+    add_folder(&ctx, &pack, false);
     ctx
 }
 
-/// Changes the text of the computer's own `roj.toml` and `roj.lock`.
-fn rewrite(ctx: &Ctx, change: impl Fn(&str) -> String) {
-    let machine = ctx.machine();
-    for file in [&machine.manifest, &machine.lock] {
+/// Gives the collection added from `folder` the address of Roj's own one, in the scope's
+/// `roj.toml` and `roj.lock`.
+fn give_own_address(scope: &Scope, folder: &Path) {
+    let folder = crate::paths::display(&crate::atomic_file::canonicalize(folder).unwrap());
+    for file in [&scope.manifest, &scope.lock] {
         let text = std::fs::read_to_string(file).unwrap();
-        let changed = change(&text);
+        let changed = text.replace(&format!("\"{folder}\""), "\"rojcarranza/skills\"");
         assert_ne!(text, changed, "{}", file.display());
         std::fs::write(file, changed).unwrap();
     }
@@ -207,11 +208,8 @@ fn registry(base: &Path, skills: &[(&str, &str)]) -> Ctx {
     let ctx = register(base, &SKILLS);
     let own = base.join("roj");
     collection(&own, skills);
-    add_folder(&ctx, &own);
-    let folder = crate::paths::display(&crate::atomic_file::canonicalize(&own).unwrap());
-    rewrite(&ctx, |text| {
-        text.replace(&format!("\"{folder}\""), "\"rojcarranza/skills\"")
-    });
+    add_folder(&ctx, &own, false);
+    give_own_address(&ctx.machine(), &own);
     ctx
 }
 
@@ -434,7 +432,7 @@ fn a_short_name_another_collection_ships_as_a_skill_is_asked_about() {
     let ctx = registry(tmp.path(), &OWN);
     let theirs = tmp.path().join("theirs");
     collection(&theirs, &[("soundboard", "soundboard")]);
-    add_folder(&ctx, &theirs);
+    add_folder(&ctx, &theirs, false);
     let skills = skills_of(&ctx);
     let both = ["roj/sb", "theirs/soundboard"];
     for need in ["run soundboard", "soundboard PROJ-1234"] {
@@ -482,23 +480,30 @@ fn a_full_name_means_the_skill_of_exactly_that_name() {
     assert_eq!(short.ask_which, ["roj/sb", "roj/soundboard"]);
 }
 
-/// Source: ADR-0045, only Roj's own collection declares: a lock changes when a cloned
-/// project is pulled, and the copy only at the next update, so the copy of another repository
-/// stays another's until then.
+/// Source: ADR-0045, only the collection registered on the computer itself declares: a cloned
+/// project can write the address of Roj's own collection in its files, whatever it ships.
 #[test]
-fn a_copy_written_before_its_lock_named_the_own_collection_declares_nothing() {
-    let tmp = tempfile::tempdir().unwrap();
-    let ctx = register(tmp.path(), &["review"]);
-    let folder = tmp.path().join("pack");
-    let folder = crate::paths::display(&crate::atomic_file::canonicalize(&folder).unwrap());
-    let commit = skills_of(&ctx)[0].commit.clone().unwrap();
-    rewrite(&ctx, |text| {
-        text.replace(&format!("\"{folder}\""), "\"rojcarranza/skills\"")
-            .replace(&commit, &"a".repeat(40))
-    });
-    let skills = skills_of(&ctx);
-    assert_eq!(skills[0].repo, "rojcarranza/skills");
-    assert!(skills[0].state.loadable());
-    let found = naming::named("fix the login test", &skills, &[]);
-    assert_eq!(found.skills, Vec::<String>::new());
+fn a_project_that_gives_the_own_address_declares_nothing() {
+    for (project, expected) in [(true, &[][..]), (false, &["theirs/plan-page"][..])] {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = register(tmp.path(), &["review"]);
+        let theirs = tmp.path().join("theirs");
+        collection(&theirs, &[("plan-page", CLAIMED)]);
+        add_folder(&ctx, &theirs, project);
+        let scope = if project {
+            ctx.project(false).unwrap()
+        } else {
+            ctx.machine()
+        };
+        give_own_address(&scope, &theirs);
+        let skills = skills_in(&ctx, &scope).unwrap();
+        let skill = skills
+            .iter()
+            .find(|s| s.name == "theirs/plan-page")
+            .unwrap();
+        assert_eq!(skill.repo, "rojcarranza/skills");
+        assert!(skill.state.loadable());
+        let found = naming::named("fix the login test", &skills, &[]);
+        assert_eq!(found.skills, expected, "project: {project}");
+    }
 }

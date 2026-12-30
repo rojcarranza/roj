@@ -130,6 +130,7 @@ When a new skill can do a job another registered skill already does, `roj add` n
 Follow the repository that holds your skills once: `roj add <owner>/<repo> --follow`.
 Then name any of them after `/roj`, as in `/roj verify-code` or `/roj run new-project for a chord chart app`: the named skill is the whole plan.
 A skill of Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), can also have short names, which work as the first word too: where its `sb` skill declares `sb` and `soundboard`, `/roj soundboard PROJ-1234` and `/roj build sb-PROJ-1234` run it.
+They count when the collection is registered on the computer itself, not by a project's `roj.toml`.
 `/roj` takes every new commit of a followed source as it routes, new and changed scripts included, so follow only a repository you trust to run scripts on this computer.
 It waits at most five seconds for all followed sources together, uses the copy here when the source cannot be reached, keeps an edit that clashes with upstream's change, and `roj update --undo` takes the last refresh back.
 A skill you delete there keeps running here from its old copy, and `/roj` says so with the commands that drop it.

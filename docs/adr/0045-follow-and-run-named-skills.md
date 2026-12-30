@@ -57,8 +57,9 @@ Naming.
   Each counts in every form above, as the skill's own name does.
   It also counts as the first word of a need (`sb PROJ-1234`), and before a hyphen and a Jira ticket's key (`build sb-PROJ-1234`, also with `.md`), because a skill can keep a page of that name for each ticket.
   Anywhere else it is an ordinary word: "fix the soundboard button in the mixer" names no skill.
-- Only a skill whose `roj.lock` line has the address of [rojcarranza/skills](https://github.com/rojcarranza/skills), under whatever name it is registered, and whose copy was written from the commit on that line, declares anything.
+- Only a skill of [rojcarranza/skills](https://github.com/rojcarranza/skills) registered on the computer itself, under whatever name, declares anything.
   What another source declares changes nothing, or any collection could take the needs that start with an ordinary word such as `fix`.
+  A project's `roj.toml` and `roj.lock` do not count either: they arrive with cloned code, which can write that address beside any skill.
 - A short name that is also another source's skill is a name two sources ship; `<source>/<skill>` always means the skill of exactly that name.
 - A followed skill fills a playbook step only when a preference names it or it has the step's name.
   It is still a candidate.
@@ -78,8 +79,7 @@ Naming.
 
 A need that starts with a short name runs that skill, also where the word was meant plainly ("soundboard is too loud"); starting with another word ("the soundboard is too loud") avoids it.
 A new short name in Roj's own collection should therefore be a word that rarely starts a need.
-The address in `roj.lock` is taken as written: a cloned project can pin the collection at a commit that GitHub serves for it from a fork.
-Such a skill registers only when the person installs that project's skills, and can then declare names in that project.
+In a project whose own `roj.toml` registers Roj's own collection, its skills are the project's, and their short names do not count there; the names of the skills themselves do.
 
 Whoever can push to a followed repository can change the scripts an agent may run on this computer, with no yes.
 Follow only a repository you trust that far.
