@@ -1,0 +1,330 @@
+//! Intent: rule R2 of docs/ARCHITECTURE.md, chapter 16: a tool marked as acting outside the
+//! computer, or a step the plan marks so, starts only after a yes to the plan as it stands. These
+//! are the orders in which the program broke it: the plan moved on between the look at the yes
+//! and the start, a project's own entry hid the machine's mark, and a yes given for one tool
+//! let another one of the same short name start.
+//! Layer: end to end, because the claim is that a real program is never started; the program
+//! leaves a mark file when it runs. `proofs/cases/R2.sh` runs these for the proof check.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::held::{Gate, stand_in};
+use super::support::*;
+use serde_json::Value;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+
+/// What a person does to the run, given its id, while a command is held.
+type Meanwhile<'a> = &'a dyn Fn(&str);
+
+const PUBLISH: &str = r#"{"steps":[{"job":"publish","tool":"pack/x"}]}"#;
+
+/// Commits a collection `pack` whose tool `name` acts outside the machine: a script the probe
+/// "interprets".
+fn outside_pack(h: &Home, name: &str) -> PathBuf {
+    let c = collection(h.dir.path(), "pack", &[("debug", "Bisect.")]);
+    write(
+        &c,
+        &format!("tools/{name}.toml"),
+        "use = \"publishes a page\"\nrun = [\"probe\", \"tools/x.txt\"]\noutside = true\n",
+    );
+    write(&c, "tools/x.txt", "version one\n");
+    git(&c, &["add", "-A"]);
+    git(&c, &["commit", "-qm", "tools"]);
+    c
+}
+
+fn add_and_allow(h: &Home, pack: &Path, name: &str) {
+    roj_probe(h)
+        .args(["add", &path_arg(pack), "--yes"])
+        .assert()
+        .success();
+    roj_probe(h)
+        .args(["tool", "allow", &format!("pack/{name}")])
+        .assert()
+        .success();
+}
+
+fn planned(h: &Home, dir: &Path, plan: &str) -> String {
+    ledger_new(h, dir, "act", "publish it", plan)["id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// The person's two yeses to revision `rev` of a plan with one step: to the plan and to the step.
+fn both_yeses(h: &Home, dir: &Path, id: &str, rev: &str) {
+    let approve = ["ledger", "approve", id, "--rev", rev];
+    ok_json(roj_in(h, dir, "work").args(approve));
+    ok_json(roj_in(h, dir, "work").args(approve).args(["--step", "1"]));
+}
+
+/// Starts `tool` in the run and returns the exit code and what the program answered.
+fn run_tool(h: &Home, dir: &Path, mark: &Path, id: &str, tool: &str) -> (Option<i32>, Value) {
+    let out = roj_probe(h)
+        .current_dir(dir)
+        .env("ROJ_PROFILE", "work")
+        .env("PROBE_MARK", mark)
+        .args(["run", "--run", id, tool, "0"])
+        .output()
+        .unwrap();
+    let said = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+    (out.status.code(), said)
+}
+
+/// Holds `roj run` between its first look at the yes and the start of the tool, does
+/// `meanwhile`, and returns the exit code and what the program said.
+fn held_before_the_start(
+    h: &Home,
+    dir: &Path,
+    mark: &Path,
+    id: &str,
+    meanwhile: impl FnOnce(),
+) -> (Option<i32>, String) {
+    let held = roj_probe(h);
+    let mut plain = std::process::Command::new(held.get_program());
+    for (key, value) in held.get_envs() {
+        match value {
+            Some(v) => plain.env(key, v),
+            None => plain.env_remove(key),
+        };
+    }
+    let mut child = plain
+        .current_dir(dir)
+        .env("ROJ_PROFILE", "work")
+        .env("ROJ_TEST_PAUSE_BEFORE_COPY", "1")
+        .env("PROBE_MARK", mark)
+        .args(["run", "--run", id, "pack/x", "0"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    err.read_line(&mut line).unwrap();
+    assert_eq!(line, "roj-test: paused before the copy\n");
+    meanwhile();
+    child.stdin.take().unwrap().write_all(b"go\n").unwrap();
+    let mut said = Vec::new();
+    let mut out = child.stdout.take().unwrap();
+    out.read_to_end(&mut said).unwrap();
+    let said = String::from_utf8_lossy(&said).into_owned();
+    (child.wait().unwrap().code(), said)
+}
+
+/// Source: R2, "a yes to the plan as it stands": the plan the person changed, or the run they
+/// stopped, while the tool was about to start is not the one they said yes to.
+#[test]
+fn a_plan_changed_or_stopped_while_an_outside_tool_starts_starts_nothing() {
+    let h = Home::new();
+    add_and_allow(&h, &outside_pack(&h, "x"), "x");
+    let dir = project(&h, "app");
+    let mark = h.dir.path().join("mark");
+    let changed = r#"{"steps":[{"job":"publish the draft","tool":"pack/x"}]}"#;
+    let revise = |id: &str| {
+        ok_json(
+            roj_in(&h, &dir, "work")
+                .args(["ledger", "revise", id])
+                .write_stdin(changed),
+        );
+    };
+    let stop = |id: &str| {
+        ok_json(roj_in(&h, &dir, "work").args(["ledger", "state", id, "--to", "stopped"]));
+    };
+    let meanwhile: [(Meanwhile, &str); 2] = [
+        (&revise, "step 1 was added or changed after the yes"),
+        (&stop, "the plan has no yes"),
+    ];
+    for (does, why) in meanwhile {
+        let id = planned(&h, &dir, PUBLISH);
+        both_yeses(&h, &dir, &id, "1");
+        let (code, said) = held_before_the_start(&h, &dir, &mark, &id, || does(&id));
+        assert!(!mark.exists(), "the tool started, though now {why}: {said}");
+        assert_eq!(code, Some(3), "{said}");
+        assert!(said.contains(why), "{said}");
+    }
+
+    let id = planned(&h, &dir, PUBLISH);
+    both_yeses(&h, &dir, &id, "1");
+    let (code, said) = held_before_the_start(&h, &dir, &mark, &id, || ());
+    assert_eq!(code, Some(0), "{said}");
+    assert!(mark.exists(), "with the plan as it was the tool starts");
+}
+
+/// Source: R2, "or a step the plan marks so": the checks of such a step are how it acts, and
+/// the person can stop the run or change the plan while the first one runs. A yes to the
+/// changed step is no yes to the checks of the step it replaced.
+#[test]
+fn no_further_check_of_an_outside_step_starts_once_the_run_is_stopped_or_replanned() {
+    let h = Home::new();
+    let first = format!("'{}'", path_arg(&stand_in()));
+    let dir = project_with_checks(&h, "app", &[("first", &first), ("then", "probe")]);
+    let mark = h.dir.path().join("mark");
+    let plan = |job: &str| {
+        format!(r#"{{"steps":[{{"job":"{job}","checks":["first","then"],"outside":true}}]}}"#)
+    };
+    let stop = |id: &str| {
+        ok_json(roj_in(&h, &dir, "work").args(["ledger", "state", id, "--to", "stopped"]));
+    };
+    let replan = |id: &str| {
+        let revise = ["ledger", "revise", id];
+        let new = plan("publish the draft");
+        ok_json(roj_in(&h, &dir, "work").args(revise).write_stdin(new));
+        both_yeses(&h, &dir, id, "2");
+    };
+    let nothing = |_: &str| {};
+    let meanwhile: [(Meanwhile, Option<&str>); 3] = [
+        (&stop, Some("is stopped")),
+        (&replan, Some("step 1 was replaced")),
+        (&nothing, None),
+    ];
+    for (does, refused) in meanwhile {
+        let id = planned(&h, &dir, &plan("publish"));
+        both_yeses(&h, &dir, &id, "1");
+        ok_json(roj_in(&h, &dir, "work").args(["ledger", "state", &id, "--to", "running"]));
+        let mut check = roj_probe(&h);
+        check
+            .current_dir(&dir)
+            .env("ROJ_PROFILE", "work")
+            .env("PROBE_MARK", &mark)
+            .args(["check", "--run", &id]);
+        let pipes = Home::new();
+        let gate = Gate::new(&pipes);
+        gate.holds_what_it_starts(&mut check);
+        let out = gate.hold(check, || does(&id));
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert_eq!(mark.exists(), refused.is_none(), "{said}");
+        assert_eq!(
+            out.status.code(),
+            Some(if refused.is_some() { 3 } else { 0 })
+        );
+        assert!(said.contains(refused.unwrap_or("passed")), "{said}");
+    }
+}
+
+/// Source: R2, "a yes to the plan as it stands", and `proofs/tla/RojOutside.tla`, where three
+/// revisions show it: a step that was changed and changed back is not the one the yes was for.
+#[test]
+fn a_step_changed_and_changed_back_asks_again() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    let mark = h.dir.path().join("mark");
+    let add = ["tool", "add", "probe", "--use", "publishes", "--outside"];
+    roj_probe(&h).args(add).assert().success();
+    let step = |job: &str| format!(r#"{{"steps":[{{"job":"{job}","tool":"probe"}}]}}"#);
+    let id = planned(&h, &dir, &step("publish"));
+    both_yeses(&h, &dir, &id, "1");
+    for job in ["publish the draft", "publish"] {
+        let revise = ["ledger", "revise", &id];
+        ok_json(roj_in(&h, &dir, "work").args(revise).write_stdin(step(job)));
+    }
+    let (code, said) = run_tool(&h, &dir, &mark, &id, "probe");
+    assert!(
+        !mark.exists(),
+        "the yes was for the plan before two changes"
+    );
+    assert_eq!(code, Some(3), "{said}");
+    both_yeses(&h, &dir, &id, "3");
+    let (code, said) = run_tool(&h, &dir, &mark, &id, "probe");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(mark.exists());
+}
+
+/// Source: R2, "a tool marked as acting outside the computer": the machine's entry marks the
+/// program, and a project's file, which comes with a clone, cannot take the mark away. A
+/// collection's entry for the same program cannot either.
+#[test]
+fn a_program_the_machine_marks_outside_waits_whatever_another_entry_says() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    let mark = h.dir.path().join("mark");
+    let add = ["tool", "add", "probe", "--use", "publishes"];
+    roj_probe(&h).args(add).arg("--outside").assert().success();
+    write(
+        &dir,
+        "roj.toml",
+        "version = 1\n[[tool]]\nname = \"probe\"\nuse = \"prints\"\n",
+    );
+    let c = collection(h.dir.path(), "pack", &[("debug", "Bisect.")]);
+    write(&c, "tools/probe.toml", "use = \"prints\"\n");
+    write(
+        &c,
+        "tools/x.toml",
+        "use = \"a script\"\nrun = [\"probe\", \"tools/x.txt\"]\n",
+    );
+    write(&c, "tools/x.txt", "version one\n");
+    git(&c, &["add", "-A"]);
+    git(&c, &["commit", "-qm", "tools"]);
+    add_and_allow(&h, &c, "x");
+
+    for tool in ["probe", "pack/probe", "pack/x"] {
+        let plan = format!(r#"{{"steps":[{{"job":"print","tool":"{tool}"}}]}}"#);
+        let id = planned(&h, &dir, &plan);
+        ok_json(roj_in(&h, &dir, "work").args(["ledger", "approve", &id, "--rev", "1"]));
+        let (code, said) = run_tool(&h, &dir, &mark, &id, tool);
+        assert!(!mark.exists(), "{tool} started with no yes of its own");
+        assert_eq!(code, Some(3), "{said}");
+        assert_eq!(
+            said["error"]["message"],
+            format!("{tool} acts outside this machine, and step 1 has no yes of its own")
+        );
+    }
+}
+
+/// Source: R2, "a yes to the plan as it stands": the plan names one tool, and the yes to it is no
+/// yes to another tool that shares its short name.
+#[test]
+fn a_yes_for_one_tool_does_not_start_another_of_the_same_short_name() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    let mark = h.dir.path().join("mark");
+    let add = ["tool", "add", "probe", "--use", "reads a page", "--outside"];
+    roj_probe(&h).args(add).assert().success();
+    add_and_allow(&h, &outside_pack(&h, "probe"), "probe");
+    let plan = r#"{"steps":[{"job":"read","tool":"probe"}]}"#;
+    let id = planned(&h, &dir, plan);
+    both_yeses(&h, &dir, &id, "1");
+
+    let (code, said) = run_tool(&h, &dir, &mark, &id, "pack/probe");
+    assert!(
+        !mark.exists(),
+        "the yes was for the program, not the script"
+    );
+    assert_eq!(code, Some(3), "{said}");
+    let (code, said) = run_tool(&h, &dir, &mark, &id, "probe");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(mark.exists());
+}
+
+/// Source: the same rule the other way round: a short name in the plan stands for the tool it
+/// named when the person said yes, also when a program of that name is registered later.
+#[test]
+fn a_short_name_in_the_plan_keeps_naming_the_tool_the_yes_was_for() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    let mark = h.dir.path().join("mark");
+    add_and_allow(&h, &outside_pack(&h, "probe"), "probe");
+    let plan = r#"{"steps":[{"job":"publish","tool":"probe"}]}"#;
+    let id = planned(&h, &dir, plan);
+    both_yeses(&h, &dir, &id, "1");
+    let add = [
+        "tool",
+        "add",
+        "probe",
+        "--use",
+        "deletes a page",
+        "--outside",
+    ];
+    roj_probe(&h).args(add).assert().success();
+
+    let (code, said) = run_tool(&h, &dir, &mark, &id, "probe");
+    assert!(
+        !mark.exists(),
+        "the yes was for the script, not the program"
+    );
+    assert_eq!(code, Some(3), "{said}");
+    let (code, said) = run_tool(&h, &dir, &mark, &id, "pack/probe");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(mark.exists());
+}

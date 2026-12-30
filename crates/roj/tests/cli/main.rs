@@ -38,6 +38,7 @@ mod migrate;
 mod named_wiki;
 mod names;
 mod notes;
+mod outside_waits;
 mod own_collection;
 mod profile_by_name;
 mod profiles;

@@ -362,7 +362,28 @@ pub(crate) fn all_tools(ctx: &Ctx) -> Result<Vec<ToolInfo>> {
     for scope in ctx.scopes() {
         out.extend(tools_in(ctx, &scope, &allow)?);
     }
+    keep_outside_marks(&mut out);
     Ok(out)
+}
+
+/// Gives every entry the mark another entry has for the same tool. A project's `roj.toml` comes
+/// with a clone and its entry is found first, and a collection can bring an entry for a program
+/// the person registered, so an entry without the mark must not hide the one that has it.
+fn keep_outside_marks(tools: &mut [ToolInfo]) {
+    // Without regard to case: on Windows and macOS `GH` starts the program `gh`.
+    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    let marked: Vec<(ToolKind, String, String)> = tools
+        .iter()
+        .filter(|t| t.outside)
+        .map(|t| (t.kind, t.name.clone(), t.program.clone()))
+        .collect();
+    for t in tools {
+        t.outside |= marked.iter().any(|(kind, name, program)| {
+            // A script's mark says nothing about its interpreter, but a script that starts a
+            // marked program does what that program does.
+            same(name, &t.name) || (*kind == ToolKind::Program && same(program, &t.program))
+        });
+    }
 }
 
 /// One tool by its name, or by its own part when only one collection brings a tool of

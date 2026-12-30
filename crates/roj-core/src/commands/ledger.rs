@@ -176,10 +176,13 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
             ));
         }
         let mut outside = s.outside || search;
+        let mut named = None;
         if let Some(name) = &s.tool {
             // A tool Roj has not been told about cannot be judged safe, so the plan stops.
             let info = tool::find_tool(&tools, name)?;
             outside |= info.outside;
+            // In full: what a short name stands for can change after the person's yes.
+            named = Some(info.name.clone());
         }
         for c in &s.checks {
             if !known.contains(c) {
@@ -193,7 +196,7 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
         steps.push(Step {
             job: s.job,
             skill: s.skill,
-            tool: s.tool,
+            tool: named,
             checks: s.checks,
             crew: s.crew,
             outside,

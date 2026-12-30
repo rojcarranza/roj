@@ -14,6 +14,7 @@ use crate::tool;
 use crate::view::{Cell, Mark, Row, View};
 use serde::Serialize;
 use std::fmt::Write as _;
+use std::fs::File;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -74,7 +75,12 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
             rows.push(CheckRow::skipped(name, command));
             continue;
         }
+        let held = match led.as_ref().zip(step) {
+            Some((l, n)) => Some(still_planned(&l.path, n, &l.steps[n - 1])?),
+            None => None,
+        };
         let ran = run_one(
+            held,
             &signals,
             &root,
             command,
@@ -132,6 +138,28 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         stopped_run: recorded.stopped_run,
         not_recorded: recorded.not_recorded,
     })
+}
+
+/// Whether the next check of step `n` may start, looked at under the ledger's lock, which the
+/// caller holds until the check has started. The checks before it can take minutes, in which the
+/// person can stop the run or change its plan. A step that stays on this machine is not
+/// held; `record` drops a result the run no longer wants.
+fn still_planned(path: &Path, n: usize, opened: &Step) -> Result<File> {
+    let held = Ledger::lock(path)?;
+    let led = Ledger::load(path)?;
+    if !opened.outside && !led.steps.get(n - 1).is_some_and(|s| s.outside) {
+        return Ok(held);
+    }
+    under_way(&led)?;
+    if !led.step_is(n, opened) {
+        return Err(Error::new(
+            Kind::Refused,
+            format!("step {n} was replaced in the plan, and its next check did not start"),
+        )
+        .next(format!("roj ledger show {}", led.id)));
+    }
+    crate::commands::ledger::require_outside_yes(&led, n)?;
+    Ok(held)
 }
 
 #[derive(Default)]
@@ -283,15 +311,7 @@ fn no_checks() -> Error {
 
 fn open_ledger(ctx: &Ctx, id: &str, step: Option<usize>) -> Result<Ledger> {
     let led = Ledger::load(&ledger::find(ctx, id)?)?;
-    if !matches!(led.state, RunState::Running | RunState::Checking) {
-        return Err(Error::new(
-            Kind::State,
-            format!(
-                "ledger {id} is {}: checks run while it is running or checking",
-                led.state.name()
-            ),
-        ));
-    }
+    under_way(&led)?;
     if let Some(n) = step
         && (n == 0 || n > led.steps.len())
     {
@@ -301,6 +321,20 @@ fn open_ledger(ctx: &Ctx, id: &str, step: Option<usize>) -> Result<Ledger> {
         ));
     }
     Ok(led)
+}
+
+fn under_way(led: &Ledger) -> Result<()> {
+    if matches!(led.state, RunState::Running | RunState::Checking) {
+        return Ok(());
+    }
+    Err(Error::new(
+        Kind::State,
+        format!(
+            "ledger {} is {}: checks run while it is running or checking",
+            led.id,
+            led.state.name()
+        ),
+    ))
 }
 
 /// The step the proof belongs to: the one named, else the first step that lists checks.
@@ -400,7 +434,16 @@ impl Ran {
     }
 }
 
-fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, file: &Path) -> Ran {
+/// `held` is the ledger's lock, let go once the command has started: the command may itself be
+/// what changes the run.
+fn run_one(
+    held: Option<File>,
+    stop: &StopSignals,
+    root: &Path,
+    command: &str,
+    timeout: Duration,
+    file: &Path,
+) -> Ran {
     let failed = |why: String| Ran {
         code: None,
         output: String::new(),
@@ -431,6 +474,7 @@ fn run_one(stop: &StopSignals, root: &Path, command: &str, timeout: Duration, fi
     // So a timeout can stop what the command started as well.
     process::own_group(&mut command);
     let spawned = command.spawn();
+    drop(held);
     let mut child = match spawned {
         Ok(c) => c,
         Err(e) => return failed(e.to_string()),

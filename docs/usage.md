@@ -168,6 +168,8 @@ A tool is a program on your path or a script a collection brings in `tools/<name
 Roj never installs a program, and adding or updating a collection runs none of its scripts.
 A script is stored at the collection's commit; `roj tool allow <name> --version <version>` allows that one version, the one `roj show` printed, and refuses if the stored script is another version by now; a changed script loses its allow until you read it and allow it again. `roj run` copies the script to a private folder, checks the copy against the lock and the allow list, and starts the copy, so an update during the start cannot change what runs.
 `roj run [--run <id>] <tool> [arguments]` (Roj's flags go before the tool; everything after it is the tool's) refuses a name that is not registered, a script not allowed at this version, and a tool that acts outside the machine, or any step the plan marks so, when the run's plan has no yes, and names the next step each time.
+A yes counts for the tool the plan names and for the plan as it is when the tool starts.
+A tool marked `--outside` in one `roj.toml` stays marked in every project, whatever that project's file says.
 Otherwise it starts the tool with your arguments as given and no shell, passes its output and exit code through unchanged, saves a capped copy of the output in the run ledger and counts the tool once in the journal.
 A program an agent starts itself still works but is not recorded; the host's own permission prompt stays the real stop.
 `roj mcp` is a server for hosts without a terminal, such as Claude Desktop's chat tab; it refuses a tool or a plan step that acts outside the machine, because no yes can be recorded there.

@@ -21,7 +21,7 @@ use serde::Serialize;
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
 /// Where the tool's standard input comes from. A host that talks to Roj over its own standard
@@ -97,19 +97,7 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
         Some(id) => ledger::find_ledger(ctx, id)?,
         None => None,
     };
-    let step = match &led {
-        Some(l) => pick_step(l, t, args.step)?,
-        None => None,
-    };
-    let at = led.as_ref().zip(step);
-    // The plan's mark counts as much as the tool's own: the person said yes to the plan, and
-    // the tool may have been registered without it.
-    if t.outside || at.is_some_and(|(l, n)| l.steps[n - 1].outside) {
-        require_yes(t, led.as_ref(), step, args)?;
-    }
-    if let Some((l, n)) = at {
-        search_under_way(l, n)?;
-    }
+    may_start(led.as_ref(), t, args)?;
     let own = match &args.run {
         Some(id) => Some(own_run(ctx, id, led.as_ref(), args.host.as_deref())?),
         None => None,
@@ -128,11 +116,16 @@ pub fn run(ctx: &Ctx, args: &RunArgs, sink: &mut dyn Sink) -> Result<RunResult> 
         Input::Inherit => Stdio::inherit(),
         Input::Null => Stdio::null(),
     });
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (child, opened) = match &led {
+        Some(seen) => start_as_planned(&mut command, &seen.path, t, args)?,
+        None => (start(&mut command, &t.program)?, None),
+    };
     let mut tail = Tail { bytes: Vec::new() };
-    let exit_code = start(&mut command, &t.program, sink, &mut tail)?;
+    let exit_code = pass_on(child, &t.program, sink, &mut tail)?;
 
     let output = String::from_utf8_lossy(&tail.bytes).into_owned();
-    let opened = led.as_ref().zip(step).map(|(l, n)| (n, &l.steps[n - 1]));
+    let opened = opened.as_ref().map(|(n, step)| (*n, step));
     let record = record(ctx, args, own, t, exit_code, opened, &output);
     let (run_id, ledger_step, record_error) = match record {
         Ok((run_id, saved)) => (args.run.is_some().then_some(run_id), saved, None),
@@ -316,14 +309,49 @@ fn ready(ctx: &Ctx, t: &ToolInfo) -> Result<std::path::PathBuf> {
     })
 }
 
+/// The plan step this call belongs to, once nothing in the plan holds the tool back.
+fn may_start(led: Option<&Ledger>, t: &ToolInfo, args: &RunArgs) -> Result<Option<usize>> {
+    let step = match led {
+        Some(l) => pick_step(l, t, args.step)?,
+        None => None,
+    };
+    let at = led.zip(step);
+    // The plan's mark counts as much as the tool's own: the person said yes to the plan, and
+    // the tool may have been registered without it.
+    if t.outside || at.is_some_and(|(l, n)| l.steps[n - 1].outside) {
+        require_yes(t, led, step, args)?;
+    }
+    if let Some((l, n)) = at {
+        search_under_way(l, n)?;
+    }
+    Ok(step)
+}
+
+/// Starts the tool under the plan as it stands at that moment. The plan was read a while ago,
+/// before the script was copied, and may have been changed or stopped since; under the ledger's
+/// lock it is read again, and nobody changes it before the tool has started. The lock is let go
+/// then, because the tool may run for hours and may itself be what changes the run.
+fn start_as_planned(
+    command: &mut Command,
+    path: &std::path::Path,
+    t: &ToolInfo,
+    args: &RunArgs,
+) -> Result<(Child, Option<(usize, ledger::Step)>)> {
+    let _unchanged = Ledger::lock(path)?;
+    let led = Ledger::load(path)?;
+    let step = may_start(Some(&led), t, args)?;
+    let child = start(command, &t.program)?;
+    Ok((child, step.map(|n| (n, led.steps[n - 1].clone()))))
+}
+
 /// The plan step this call belongs to: the one `--step` names, else the first step of the run
 /// that uses the tool and is not finished, else the last one that does.
 fn pick_step(led: &Ledger, t: &ToolInfo, wanted: Option<usize>) -> Result<Option<usize>> {
-    let uses = |s: &ledger::Step| {
-        s.tool
-            .as_deref()
-            .is_some_and(|n| n == t.name || n == t.short())
-    };
+    let names = |s: &ledger::Step, name: &str| s.tool.as_deref() == Some(name);
+    // A plan made by an older Roj may hold a collection's tool by its short name. Such a step
+    // still counts, so that its mark holds the tool back; `require_yes` takes no yes from it.
+    let exact = led.steps.iter().any(|s| names(s, &t.name));
+    let uses = |s: &ledger::Step| names(s, &t.name) || (!exact && names(s, t.short()));
     if let Some(n) = wanted {
         return match led.steps.get(n.wrapping_sub(1)) {
             Some(s) if uses(s) => Ok(Some(n)),
@@ -419,6 +447,20 @@ fn require_yes(
             ),
         );
     }
+    if let Some(named) = led.steps[n - 1].tool.as_deref()
+        && named != t.name
+    {
+        return refuse(
+            format!(
+                "{what}, and step {n} of the plan names {named}, not {}",
+                t.name
+            ),
+            format!(
+                "revise the plan so step {n} names {}, then roj ledger show {id}",
+                t.name
+            ),
+        );
+    }
     if !led.steps[n - 1].outside {
         return refuse(
             format!("{what}, and step {n} of the plan is not marked as acting outside it"),
@@ -469,14 +511,16 @@ fn own_run(ctx: &Ctx, id: &str, led: Option<&Ledger>, host: Option<&str>) -> Res
     .next("roj load <skill> starts a run and prints its id"))
 }
 
-/// Starts the program and passes its two streams on as they arrive. Both are drained to the
-/// end whatever the sink does with them, so a closed pipe never stalls the tool.
-fn start(command: &mut Command, name: &str, sink: &mut dyn Sink, tail: &mut Tail) -> Result<i32> {
-    command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|e| {
+fn start(command: &mut Command, name: &str) -> Result<Child> {
+    command.spawn().map_err(|e| {
         Error::new(Kind::Io, format!("could not start {name}: {e}"))
             .next("check that the program runs by itself, then try again")
-    })?;
+    })
+}
+
+/// Passes the tool's two streams on as they arrive and waits for its end. Both are drained to
+/// the end whatever the sink does with them, so a closed pipe never stalls the tool.
+fn pass_on(mut child: Child, name: &str, sink: &mut dyn Sink, tail: &mut Tail) -> Result<i32> {
     let streams = (child.stdout.take(), child.stderr.take());
     let shared = Mutex::new((sink, tail));
     std::thread::scope(|scope| {

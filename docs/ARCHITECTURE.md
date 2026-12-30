@@ -393,6 +393,8 @@ Every call, from a terminal or through `roj mcp`, passes the same three checks:
 2. For a script, Roj checks that the user allowed this exact version (`roj tool allow`).
    A changed script asks again.
 3. For a tool that acts outside the machine, or a step the plan marks as acting outside, Roj checks that the run's ledger holds a yes for the step.
+   The yes counts for the one tool the step names, and a mark in the machine's or the project's `roj.toml`, or in a collection's entry, counts for every entry of that tool.
+   Roj looks at the plan once more right before the start, and no command can change it until the tool has started.
    A search for a known fix also starts only while its step is running.
 
 Then Roj starts the tool with the arguments as given, with no shell in between; the tool's output and exit code reach the agent unchanged.
