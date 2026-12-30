@@ -76,6 +76,7 @@ It never replaces a file Roj did not write.
 The three steps it runs are also commands of their own: `roj starter`, `roj setup` and `roj doctor`.
 
 Then type `/roj` in your agent and say what you want done.
+To see it work first, [check a small example project with verify-code](docs/usage.md#example-check-a-small-project-with-verify-code): one message, and the verdicts you should get.
 Coming from the old tool?
 Run `roj import --from-old`.
 Claude Duet can call Roj too, through a Claude Code session on your computer: add the `rojcarranza/roj` plugin marketplace on claude.ai once (it holds `call-roj`), then see [Calling Roj from Claude Duet](docs/usage.md#calling-roj-from-claude-duet).
