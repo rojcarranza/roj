@@ -639,10 +639,25 @@ pub(crate) fn hold_for_test() {
         return;
     };
     let dir = Path::new(&dir);
-    let _ = std::fs::write(dir.join("started"), "held\n");
+    let _ = tell_test(dir.join("started"), "held\n");
     if let Ok(release) = File::open(dir.join("release")) {
         let _ = std::io::BufReader::new(release).read_line(&mut String::new());
     }
+}
+
+/// Adds a line to the file or the named pipe a test gave. Neither emptied nor opened to append:
+/// Windows refuses both on a pipe. Not in release builds.
+#[cfg(debug_assertions)]
+pub(crate) fn tell_test(to: impl AsRef<Path>, line: &str) -> std::io::Result<()> {
+    use std::io::Seek as _;
+    let mut to = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(to)?;
+    // A pipe has no end to go to.
+    let _ = to.seek(std::io::SeekFrom::End(0));
+    to.write_all(line.as_bytes())
 }
 
 /// Makes one step of a save or a delete. Debug builds let a test see the steps: each one done
@@ -687,11 +702,7 @@ fn step<T>(
             line.push_str(&display(path));
         }
         line.push('\n');
-        std::fs::File::options()
-            .create(true)
-            .append(true)
-            .open(log)?
-            .write_all(line.as_bytes())?;
+        tell_test(log, &line)?;
     }
     Ok(done)
 }

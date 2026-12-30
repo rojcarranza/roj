@@ -28,5 +28,8 @@ serde_json.workspace = true
 [target.'cfg(unix)'.dev-dependencies]
 rustix.workspace = true
 
+[target.'cfg(windows)'.dev-dependencies]
+tokio = { workspace = true, features = ["net"] }
+
 [lints]
 workspace = true

@@ -3,6 +3,7 @@
 //! refused, and nothing here had Git write them that way. Layer: Git writing the files, since
 //! this repository's part is what Git does with them; the refusal itself is tested in
 //! rojcarranza/skills, where `scripts/proofs.sh` comes from.
+//! Also that every test a replay in `proofs/cases/` runs exists on each system (issue #265).
 // Fixture helpers are not #[test] functions; a broken fixture should stop the test with a panic.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -46,4 +47,44 @@ fn git_writes_each_proof_file_as_committed_where_it_writes_windows_line_ends() {
         .map(|(_, (_, file))| *file)
         .collect();
     assert!(changed.is_empty(), "written with other text: {changed:?}");
+}
+
+/// Source: issue #265: a replay counts the tests that passed, and some of the tests it names
+/// existed on macOS and Linux only, so the proof check refused their rules on Windows.
+#[test]
+fn every_test_of_the_program_that_a_replay_names_exists_on_this_system() {
+    let listed = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--list")
+        .output()
+        .unwrap();
+    let listed = String::from_utf8(listed.stdout).unwrap();
+    let here: Vec<&str> = listed
+        .lines()
+        .filter_map(|line| line.strip_suffix(": test"))
+        .collect();
+
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../proofs/cases");
+    let mut wanted = Vec::new();
+    for file in std::fs::read_dir(folder).unwrap() {
+        let file = file.unwrap().path();
+        if file.extension().is_none_or(|e| e != "sh") {
+            continue;
+        }
+        let script = std::fs::read_to_string(&file).unwrap().replace("\\\n", " ");
+        let runs = script
+            .lines()
+            .filter_map(|line| line.split_once("-p roj --test cli -- --exact "));
+        for (_, tests) in runs {
+            let names = tests
+                .split_whitespace()
+                .take_while(|word| !word.starts_with('>'));
+            wanted.extend(names.map(str::to_string));
+        }
+    }
+    assert!(
+        !wanted.is_empty(),
+        "no replay names a test: say how they do"
+    );
+    wanted.retain(|name| !here.contains(&name.as_str()));
+    assert!(wanted.is_empty(), "not on this system: {wanted:?}");
 }

@@ -18,6 +18,7 @@ mod fetch_progress;
 mod follow;
 mod git_server;
 mod harmless_text;
+mod held;
 mod history;
 mod hosts;
 mod infinitary;

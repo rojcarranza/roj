@@ -375,6 +375,14 @@ pub fn path_with_git(first: &Path) -> std::ffi::OsString {
     std::env::join_paths([first.to_path_buf(), git_only(first, &installed_git())]).unwrap()
 }
 
+/// The installed git, as a program that starts from anywhere.
+pub fn real_git() -> PathBuf {
+    let git = installed_git();
+    #[cfg(windows)]
+    let git = git_for_windows(&git).join("cmd/git.exe");
+    git
+}
+
 fn installed_git() -> PathBuf {
     let git_name = if cfg!(windows) { "git.exe" } else { "git" };
     std::env::split_paths(&std::env::var_os("PATH").unwrap())
@@ -624,7 +632,12 @@ pub fn ledger_file(h: &Home, id: &str) -> PathBuf {
 /// program that another test is running fails on Windows, and fails with "text file busy" on
 /// Linux. A new file is written under another name and renamed, so a reader never sees half of
 /// one, and the program comes last, so a build cut short is done again.
-fn built(folder: &str, name: &str, made_from: &[&str], lay_out: impl Fn(&Path, &Path)) -> PathBuf {
+pub fn built(
+    folder: &str,
+    name: &str,
+    made_from: &[&str],
+    lay_out: impl Fn(&Path, &Path),
+) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(folder);
     std::fs::create_dir_all(&dir).unwrap();
     let lock = std::fs::File::create(dir.join("build.lock")).unwrap();
@@ -743,58 +756,12 @@ pub fn direct_probe(args: &[&str]) -> std::process::Output {
 #[cfg(unix)]
 pub fn named_pipe(h: &Home, name: &str) -> PathBuf {
     let path = h.dir.path().join(name);
-    let made = Std::new("mkfifo").arg(&path).status().unwrap();
-    assert!(made.success(), "mkfifo {}: {made}", path.display());
+    make_fifo(&path);
     path
 }
 
-/// Waits for the line a command sends on `pipe` to signal a test, and returns it. Empty means
-/// the command only opened and closed the pipe, which is no signal: macOS can lose the end of
-/// such a pipe, and its reader then waits forever.
 #[cfg(unix)]
-pub fn signal(pipe: PathBuf) -> String {
-    use std::io::BufRead;
-    let mut line = String::new();
-    std::io::BufReader::new(std::fs::File::open(pipe).unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    line
-}
-
-/// The release of a command that a test holds open on a named pipe.
-#[cfg(unix)]
-pub struct LetGo {
-    pipe: PathBuf,
-    writer: std::thread::JoinHandle<std::io::Result<()>>,
-}
-
-/// Lets go the command held on `pipe`. On a thread, because opening the pipe waits for a reader,
-/// and a command that is not held never comes to read it.
-#[cfg(unix)]
-pub fn let_go(pipe: PathBuf) -> LetGo {
-    let writer = std::thread::spawn({
-        let pipe = pipe.clone();
-        move || std::fs::write(pipe, "go\n")
-    });
-    LetGo { pipe, writer }
-}
-
-#[cfg(unix)]
-impl LetGo {
-    /// Whether the held command read its release. Ask only once that command has ended.
-    pub fn was_read(self) -> bool {
-        use std::io::{BufRead, Write};
-        // Opening both ends never waits, and it gives a writer nobody read from its reader. Then
-        // the first line left in the pipe says whether the command read its own.
-        let mut left = std::fs::File::options()
-            .read(true)
-            .write(true)
-            .open(&self.pipe)
-            .unwrap();
-        self.writer.join().unwrap().unwrap();
-        left.write_all(b"end\n").unwrap();
-        let mut line = String::new();
-        std::io::BufReader::new(left).read_line(&mut line).unwrap();
-        line == "end\n"
-    }
+pub fn make_fifo(path: &Path) {
+    let made = Std::new("mkfifo").arg(path).status().unwrap();
+    assert!(made.success(), "mkfifo {}: {made}", path.display());
 }

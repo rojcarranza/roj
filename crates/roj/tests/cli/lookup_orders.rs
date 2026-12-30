@@ -5,6 +5,7 @@
 //! running at once, and the rules are about the files they leave.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::held::Gate;
 use super::lookup::*;
 use super::support::*;
 use std::path::Path;
@@ -236,7 +237,6 @@ fn two_step_commands_at_once_leave_one_word_in_the_file_and_the_journal() {
 
 /// Source: `RojLookup` rule 3, "no later answer, ending, stop or kill leaves any page text behind":
 /// a command is killed after it wrote the new copy beside the run's file and before it renamed it.
-#[cfg(unix)]
 #[test]
 fn page_text_a_killed_save_left_is_gone_once_the_search_ends() {
     let (h, dir) = home(LOOKUP);
@@ -255,9 +255,9 @@ fn page_text_a_killed_save_left_is_gone_once_the_search_ends() {
             .collect::<Vec<_>>()
     };
     // Nobody reads the pipe, so the program stops at its first step, the copy just written.
-    let steps = named_pipe(&h, "steps");
+    let steps = Gate::new(&h).started;
     let design = ["ledger", "design", &id, "--file", "design.md"];
-    let mut save = start(&h, &dir, &design, &[("ROJ_TEST_FILE_STEPS", &steps)]);
+    let mut save = start(&h, &dir, &design, &[("ROJ_TEST_FILE_STEPS", steps.path())]);
     wait_for("the copy beside the run's file", || {
         copies()
             .iter()
@@ -274,9 +274,8 @@ fn page_text_a_killed_save_left_is_gone_once_the_search_ends() {
     assert_eq!(shown["steps"][0]["state"], "done");
 }
 
-/// Source: `RojLookup` rule 3, as above, on every system: the copy a killed save left is planted
-/// here, since the kill itself needs a pipe. Another run's save may be under way, so its copy
-/// stays.
+/// Source: `RojLookup` rule 3, as above, with the copy a killed save left planted for two runs:
+/// another run's save may be under way, so its copy stays.
 #[test]
 fn ending_a_search_removes_its_own_runs_left_copies_only() {
     let (h, dir) = home(LOOKUP);
@@ -294,15 +293,14 @@ fn ending_a_search_removes_its_own_runs_left_copies_only() {
 
 /// Source: `RojLookup` rule 3, whose sweep removes every copy with the run's name: the review
 /// page is written through such a copy, so no save may come while it is under way.
-#[cfg(unix)]
 #[test]
 fn a_review_page_being_written_keeps_saves_out() {
     let (h, dir) = home(LOOKUP);
     let id = searching(&h, &dir);
     // Nobody reads the pipe, so the program stops with its copy just written.
-    let steps = named_pipe(&h, "steps");
+    let steps = Gate::new(&h).started;
     let show = ["ledger", "page", &id];
-    let mut page = start(&h, &dir, &show, &[("ROJ_TEST_FILE_STEPS", &steps)]);
+    let mut page = start(&h, &dir, &show, &[("ROJ_TEST_FILE_STEPS", steps.path())]);
     let folder = ledger_file(&h, &id).parent().unwrap().to_path_buf();
     wait_for("the page's copy", || {
         std::fs::read_dir(&folder).unwrap().any(|e| {

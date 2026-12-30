@@ -77,7 +77,7 @@ fn say_waiting() {
     if let Some(path) = std::env::var_os("ROJ_TEST_LOCK_WAITING")
         && !SAID.swap(true, Ordering::SeqCst)
     {
-        let _ = atomic_file::write(path, "waiting\n");
+        let _ = atomic_file::tell_test(path, "waiting\n");
     }
 }
 
