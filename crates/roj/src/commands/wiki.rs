@@ -76,6 +76,9 @@ pub(crate) struct SearchArgs {
     /// A short line of other words for it, at most three times
     #[arg(long, value_name = "LINE", value_parser = super::words())]
     words: Vec<String>,
+    /// Search only this wiki; without it, a wiki the need names comes first
+    #[arg(long, value_name = "NAME")]
+    pub(crate) wiki: Option<String>,
 }
 
 #[derive(clap::Args)]
@@ -120,6 +123,7 @@ impl SearchArgs {
         WikiSearchArgs {
             need: self.need.clone(),
             words: self.words.clone(),
+            wiki: self.wiki.clone(),
         }
     }
 }

@@ -9,6 +9,8 @@ use crate::ledger;
 use crate::manifest::Manifest;
 use crate::registry::Ctx;
 use crate::skill::ensure_clean_name;
+use crate::wiki::Wiki;
+use crate::wiki_ask;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -174,6 +176,8 @@ pub(crate) fn known(ctx: &Ctx) -> Result<Vec<String>> {
 #[derive(Debug, Clone, Copy)]
 pub enum Named<'a> {
     Wiki(&'a str),
+    /// A wiki to search, by any name a request can use for it: a wrong guess changes nothing.
+    WikiToSearch(&'a str),
     Run(&'a str, RunCommand),
 }
 
@@ -220,7 +224,21 @@ impl Ctx {
 pub(crate) fn find(ctx: &Ctx, named: Named, typed: &str) -> Result<Option<Chosen>> {
     let set = set(ctx)?;
     let mut holders = match named {
-        Named::Wiki(name) => with_wiki(ctx, |wiki| wiki == name)?,
+        Named::Wiki(name) => with_wiki(ctx, called(name))?,
+        Named::WikiToSearch(name) => {
+            // The profile that is set has it under any of its names, also where another profile
+            // has a wiki called just that.
+            let exact = if set.is_some() {
+                Vec::new()
+            } else {
+                with_wiki(ctx, called(name))?
+            };
+            if exact.is_empty() {
+                with_wiki(ctx, |wikis| wiki_ask::meant(name, wikis).is_some())?
+            } else {
+                exact
+            }
+        }
         Named::Run(id, by) => {
             let planned = ledger::find_ledger(ctx, id)?;
             if let Some(profile) = &set
@@ -236,7 +254,7 @@ pub(crate) fn find(ctx: &Ctx, named: Named, typed: &str) -> Result<Option<Chosen
         }
     };
     let from = match named {
-        Named::Wiki(name) => format!("wiki {name}"),
+        Named::Wiki(name) | Named::WikiToSearch(name) => format!("wiki {name}"),
         Named::Run(id, _) => format!("run {id}"),
     };
     let commands = holders
@@ -288,14 +306,18 @@ fn refuses_itself(
     Ok(by_plan || has_run(ctx, &memory, id, by)?)
 }
 
-/// The profiles with a wiki that `wanted` says yes to. A project's file names none.
-fn with_wiki(ctx: &Ctx, wanted: impl Fn(&str) -> bool) -> Result<Vec<String>> {
+fn called(name: &str) -> impl Fn(&[Wiki]) -> bool {
+    move |wikis| wikis.iter().any(|w| w.name == name)
+}
+
+/// The profiles whose wikis `wanted` says yes to. A project's file names none.
+fn with_wiki(ctx: &Ctx, wanted: impl Fn(&[Wiki]) -> bool) -> Result<Vec<String>> {
     let machine = Manifest::load(&ctx.machine().manifest)?;
     Ok(machine
         .wiki_profiles()
         .into_iter()
         .filter(|p| ensure_clean_name(p).is_ok())
-        .filter(|p| machine.wikis(p).iter().any(|w| wanted(&w.name)))
+        .filter(|p| wanted(&machine.wikis(p)))
         .collect())
 }
 
@@ -367,8 +389,8 @@ fn in_a_shard(ctx: &Ctx, memory: &Memory, id: &str) -> Result<bool> {
 /// The error for a name that no profile has. It never gives the names of a profile's wikis.
 fn nowhere(ctx: &Ctx, named: Named) -> Result<Error> {
     let (message, next) = match named {
-        Named::Wiki(name) => {
-            let lists: Vec<String> = with_wiki(ctx, |_| true)?
+        Named::Wiki(name) | Named::WikiToSearch(name) => {
+            let lists: Vec<String> = with_wiki(ctx, |wikis| !wikis.is_empty())?
                 .iter()
                 .map(|p| format!("roj wiki list --profile {}", again::word(p)))
                 .collect();

@@ -61,6 +61,7 @@ All take effect when they merge.
 | [ADR-0051](0051-a-small-model-looks-up-the-wiki.md) | A small model looks up the person's own wiki |
 | [ADR-0052](0052-load-prints-the-skills-text.md) | `roj load` prints the skill's text, so an agent opens no file to follow it |
 | [ADR-0053](0053-the-path-fits-the-size-of-the-job.md) | The path fits the size of the job, and rarely used instructions sit in files of their own |
+| [ADR-0054](0054-a-request-names-the-wiki-to-search.md) | A request that names a wiki searches that one, and other wikis' pages come apart |
 
 The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0042 (voice listener).
 

@@ -14,6 +14,7 @@ use crate::search_lines;
 use crate::skill::ensure_clean_name;
 use crate::view::{Cell, Mark, Row, View, friendly_date, friendly_path, plural};
 use crate::wiki::{self, Opened, Wiki, WikiOffer, WikiPages};
+use crate::wiki_ask::{self, Asked};
 use crate::wiki_copy::{self, Outcome, Source};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -701,6 +702,9 @@ pub struct WikiSearchArgs {
     pub need: String,
     /// Up to three short lines of other words for the need.
     pub words: Vec<String>,
+    /// The only wiki to search. Without it the need may name some, and other wikis' pages then
+    /// come apart.
+    pub wiki: Option<String>,
 }
 
 /// Finds the five sections of the current profile's wikis that fit a need best.
@@ -710,10 +714,21 @@ pub fn wiki_search(ctx: &Ctx, args: &WikiSearchArgs) -> Result<WikiSearchResult>
             .next("roj wiki search \"the login page answers 401\""));
     }
     let profile = profile::current(ctx)?;
-    if wiki::of_profile(ctx, &profile)?.is_empty() {
+    let mut wikis = wiki::of_profile(ctx, &profile)?;
+    if let Some(name) = &args.wiki {
+        wikis = match wiki_ask::meant(name, &wikis) {
+            Some(i) => vec![wikis.swap_remove(i)],
+            None => vec![named(ctx, &profile, name)?],
+        };
+    }
+    if wikis.is_empty() {
         return Err(Error::new(Kind::NotFound, format!("profile {profile} has no wiki")).next(ADD));
     }
-    let found = wiki::find(ctx, &profile, &args.need, &args.words)?;
+    let asked = wiki_ask::asked(&args.need, &wikis).unwrap_or_else(|| Asked {
+        named: Vec::new(),
+        need: args.need.clone(),
+    });
+    let found = wiki::find_asked(ctx, &profile, wikis, &asked, &args.words)?;
     if found.wikis.is_empty() {
         // A copy that is too old or missing has one way out, and a folder that is gone another.
         return Err(match found.offers.first() {

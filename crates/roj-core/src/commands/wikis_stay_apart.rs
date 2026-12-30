@@ -2,7 +2,8 @@
 //! computer's own roj.toml names wikis, and a project's file cannot", for the pages and for
 //! their search lines (ADR-0048), also of a copied space (ADR-0049). A bounded check: every way
 //! of giving two profiles two wikis in the two files. With no profile set (issue #220, ADR-0050)
-//! a name opens the wiki of the one profile that has it, and no answer names another's. Layer: unit, on the commands
+//! a name opens the wiki of the one profile that has it, and no answer names another's. A search
+//! of one named wiki keeps the profile's other wikis apart (issue #221). Layer: unit, on the commands
 //! themselves, because the end-to-end tests run the program once per case.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,6 +14,7 @@ use crate::error::Kind;
 use crate::paths::Dirs;
 use crate::profile::Named;
 use crate::registry::Ctx;
+use crate::wiki::WikiPages;
 use crate::wiki_copy::marker::Marker;
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -99,16 +101,16 @@ fn copied_space(base: &Path, [file, profile, name]: [&str; 3]) -> String {
     let home = base.join("data/wiki-copies").join(profile).join(name);
     let folder = home.join("copies/c1");
     if file == "machine" {
-        std::fs::create_dir_all(folder.join("OPS")).unwrap();
-        let marker = Marker::new("OPS", "https://wiki.example.com", 1);
+        std::fs::create_dir_all(folder.join("KB")).unwrap();
+        let marker = Marker::new("KB", "https://wiki.example.com", 1);
         std::fs::write(folder.join("roj-wiki.toml"), marker.text().unwrap()).unwrap();
         let text = format!("# {}\n\n{NEED}\n", title(file, profile, name));
-        std::fs::write(folder.join("OPS/login.md"), text).unwrap();
-        let lines = lines(profile, "OPS/login.md");
+        std::fs::write(folder.join("KB/login.md"), text).unwrap();
+        let lines = lines(profile, "KB/login.md");
         std::fs::write(folder.join("search-lines.jsonl"), lines).unwrap();
         std::fs::write(home.join("current"), "c1").unwrap();
     }
-    "tool = \"confluence\"\nspace = \"OPS\"\nrepo = \"https://git.example.com/copy.git\"\n".into()
+    "tool = \"confluence\"\nspace = \"KB\"\nrepo = \"https://git.example.com/copy.git\"\n".into()
 }
 
 #[test]
@@ -126,7 +128,7 @@ fn a_profile_finds_lists_and_opens_only_the_copies_the_computer_gives_it() {
     if ran_cheaply(test, Git::Missing) {
         return;
     }
-    every_layout(copied_space, "OPS/login.md");
+    every_layout(copied_space, "KB/login.md");
 }
 
 /// Every one of the 256 ways to have or leave out a table for two profiles and two names in the
@@ -162,8 +164,9 @@ fn every_layout(table: Table, file_name: &str) {
             let search = WikiSearchArgs {
                 need: NEED.into(),
                 words: Vec::new(),
+                wiki: None,
             };
-            let titles = |w: crate::wiki::WikiPages| -> BTreeSet<String> {
+            let titles = |w: WikiPages| -> BTreeSet<String> {
                 w.hits.into_iter().map(|h| h.title).collect()
             };
             let found = wiki_search(&ctx, &search).map(|r| titles(r.found));
@@ -172,6 +175,7 @@ fn every_layout(table: Table, file_name: &str) {
                 let search = WikiSearchArgs {
                     need: word(of),
                     words: Vec::new(),
+                    wiki: None,
                 };
                 let found = wiki_search(&ctx, &search).map(|r| titles(r.found));
                 let want = if of == profile {
@@ -190,6 +194,7 @@ fn every_layout(table: Table, file_name: &str) {
                 "list, {at}"
             );
             for name in NAMES {
+                one_wiki_is_kept_apart(&ctx, profile, name, &own, &at);
                 let page = format!("{name}:{file_name}");
                 let read = wiki_read(&ctx, &WikiReadArgs { page, whole: false }).ok();
                 let want = Some(title("machine", profile, name)).filter(|t| own.contains(t));
@@ -227,6 +232,52 @@ fn every_layout(table: Table, file_name: &str) {
             let other = NAMES.into_iter().find(|n| *n != name).unwrap();
             assert!(!said.contains(other), "{at}: {said}");
         }
+    }
+}
+
+/// Source: issue #221 and ADR-0054: a search limited to one wiki gives that wiki's pages and no
+/// other's; a request that names one gives its pages first, and the profile's others apart and
+/// only when it has none. `own` holds the titles this profile may see.
+fn one_wiki_is_kept_apart(ctx: &Ctx, profile: &str, name: &str, own: &BTreeSet<String>, at: &str) {
+    let titles =
+        |w: &WikiPages| -> BTreeSet<String> { w.hits.iter().map(|h| h.title.clone()).collect() };
+    let title = |name: &str| title("machine", profile, name);
+    let there = own.contains(&title(name));
+    let other = NAMES.into_iter().find(|n| *n != name).unwrap();
+    // Words of both pages, of the other wiki's page alone, and of neither.
+    for words in [NEED, other, "zebra"] {
+        let has = |name: &str| words == NEED || words == name;
+        let at = format!("{words} in {name}, {at}");
+        let limited = WikiSearchArgs {
+            need: words.into(),
+            words: Vec::new(),
+            wiki: Some(name.into()),
+        };
+        let found = wiki_search(ctx, &limited).ok().map(|r| r.found);
+        assert_eq!(found.is_some(), there, "limited, {at}");
+        if let Some(found) = &found {
+            let want = [title(name)].into_iter().filter(|_| has(name)).collect();
+            assert_eq!(titles(found), want, "limited, {at}");
+            assert!(found.elsewhere.is_none(), "limited, {at}");
+        }
+
+        let mut asks = args("research", false);
+        asks.need = format!("check in the {name} wiki for {words}");
+        let Some(routed) = route(ctx, &asks).unwrap().wiki else {
+            assert!(own.is_empty(), "named, {at}");
+            continue;
+        };
+        if !there {
+            // The profile has no such wiki, so the words ask for the one it has.
+            assert!(titles(&routed).is_subset(own), "not there, {at}");
+            continue;
+        }
+        let want: BTreeSet<String> = [title(name)].into_iter().filter(|_| has(name)).collect();
+        assert_eq!(titles(&routed), want, "named, {at}");
+        let apart = routed.elsewhere.as_deref().map(titles).unwrap_or_default();
+        let others = [title(other)].into_iter();
+        let shown = others.filter(|t| want.is_empty() && has(other) && own.contains(t));
+        assert_eq!(apart, shown.collect(), "apart, {at}");
     }
 }
 

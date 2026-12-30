@@ -826,7 +826,7 @@ A name two sources ship goes to the one a preference line names; otherwise both 
 For a `bug` or `feature` whose playbook has a skill for its `tdd` step, `next:` first gives the direct run with that skill for a small job that stays in the project, "without asking" or, with `ask` = `always`, "after a yes", and then the playbook for a larger one.
 A named skill, a wiki page or a known fix comes before it, with its own `next:`; the text view for a person still names the playbook's first skill.
 **Known fix** (ADR-0046).
-When the profile has a lookup, and the kind is one of its `kinds` or the need says "check the wiki", the result's `known_fix` holds step 1 of the plan: `n`, `job`, `tool`, `spaces`, `asks_first`, `ready` and `not_ready` (why the tool cannot search, with the way out).
+When the profile has a lookup, and the kind is one of its `kinds` or the need [asks for the wiki](#which-words-ask-for-the-wiki), the result's `known_fix` holds step 1 of the plan: `n`, `job`, `tool`, `spaces`, `asks_first`, `ready` and `not_ready` (why the tool cannot search, with the way out).
 A need that names a skill gets it only with those words, because the skill is the whole plan (ADR-0045).
 The playbook's own steps are then counted from 2, and `next:` says to read the search's instructions beside the skill and show the plan.
 Through `roj mcp`, where no yes can be recorded, `ready` is false and the next step stays loading the skill.
@@ -836,8 +836,14 @@ kind: bug  project: acme/web  host: claude-code  profile: work
 known_fix: step 1  tool confluence  spaces OPS  asks first
 ```
 **The person's own wiki** (ADR-0047).
-When the profile has a wiki and the kind is `bug` or the need says "check the wiki", the result's `wiki` holds what [`roj wiki search`](#roj-wiki) finds for the need and up to three `--words`: `wikis`, `pages`, `hits`, `lines_due` when a wiki with search lines has pages that need one, `problems` and `offers`.
+When the profile has a wiki and the kind is `bug` or the need asks for the wiki, the result's `wiki` holds what [`roj wiki search`](#roj-wiki) finds for the need and up to three `--words`: `wikis`, `pages`, `hits`, `lines_due` when a wiki with search lines has pages that need one, `problems` and `offers`.
 Named skills count as for a known fix.
+<a id="which-words-ask-for-the-wiki"></a>**Which words ask for the wiki** (ADR-0054).
+A need names a wiki of the profile by its name or its space's key beside "wiki" or "Confluence" ("pst wiki", "wiki apa", "the pst and apa wikis"), or without that word where it looks in it ("look in pst", "what does pst say").
+Else it asks for all of them: "check the wiki", "look in our wiki", "what does the wiki say".
+A "don't" before it, or words that change the wiki ("update the wiki", "add a page to the pst wiki"), ask for nothing.
+When it names wikis, `wiki` holds only theirs; `elsewhere`, printed as `other wikis:`, holds the same for the profile's others, only when the named ones have no hit and the others have one.
+The words that name the wiki are not searched for, and `known_fix` then has the spaces of the wikis named; when they are all folders, the words add no `known_fix`.
 The lines stand before `known_fix:`, and `next:` says to read `wiki.md` beside the skill and open at most three pages.
 A folder that cannot be read is a `problem:` line and never fails the route.
 A copy that is over `offer_after_days` old or was never made is an `offer:` line with the command to run; one over `stop_after_days` old is not searched, and the rest of the answer is then what it is without a wiki.
@@ -1191,7 +1197,7 @@ next: show the plan and wait for a yes
 
 ### `roj wiki`
 
-`roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]...` ; `roj wiki read [--whole] <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
+`roj wiki add <name> --folder <folder>` ; `roj wiki add <name> --space <KEY> --repo <address> [--tool <tool>]` ; `roj wiki list` ; `roj wiki update [<name>]` ; `roj wiki remove <name>` ; `roj wiki search "<need>" [--words "<text>"]... [--wiki <name>]` ; `roj wiki read [--whole] <wiki>:<file>[#<section>]` ; `roj wiki lines next [<wiki>] [--yes]` ; `roj wiki lines save`
 
 A wiki is a folder of Markdown files that the current profile names (ADR-0047).
 Where none is set, a command that names a wiki [finds its profile](#a-name-picks-the-profile-when-none-is-set).
@@ -1202,6 +1208,7 @@ Or it is a Confluence space, which `update` copies into the private repository `
 `--folder` names an existing folder; it is saved as a whole path.
 `--space` takes the key of a team's space, `--repo` an `https://` or `git@` address with no password in it or the whole path of a repository, and `--tool` a registered tool, the lookup's when left out. `add` saves them and copies nothing; given again, it shows the copy that is there.
 `--words` gives a short line of other words a page might use, at most three times.
+`--wiki` searches that wiki only and shows no other; without it, a wiki the need names comes first, [as in `route`](#which-words-ask-for-the-wiki), and one that cannot be searched is the error.
 `read` takes a page as `search` prints it, with sections counted from 1. Without a section it gives a page of up to about 6,000 tokens whole; with one, a page of up to about 1,000, else that section; `--whole` leaves the section out of a name copied from `search` (ADR-0051).
 `lines save` takes JSON lines on standard input, at most 1 MiB, one object for each page: `page` and `version` as `lines next` gives them, `phrases` and `words`.
 **Output.**

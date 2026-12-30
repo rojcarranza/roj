@@ -35,7 +35,7 @@ The search.
 
 The plan.
 
-- `roj route` searches the profile's wikis for a problem, or for any request that says "check the wiki", and puts the five sections into its answer.
+- `roj route` searches the profile's wikis for a problem, or for any request that asks for the wiki or names one ([ADR-0054](0054-a-request-names-the-wiki-to-search.md)), and puts the five sections into its answer.
   Nothing leaves the computer, so this asks nothing first.
   With no wiki set its answer is the same, byte for byte.
 - The skill opens at most three pages.

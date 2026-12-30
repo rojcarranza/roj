@@ -15,7 +15,7 @@ The name already said which profile was meant, and the person had to say it a se
 When.
 
 - Only when nothing sets a profile: no `--profile`, no `ROJ_PROFILE`, and no `profile` in the project's or the computer's `roj.toml`.
-- Only for a command that names one wiki or one run: `roj wiki read`, `update <name>`, `remove`, `lines next <name>` and `lines save`; `roj load --run`, `roj run --run`, `roj ledger step`, `roj done` and `roj handoff record --run`.
+- Only for a command that names one wiki or one run: `roj wiki read`, `update <name>`, `remove`, `lines next <name>`, `lines save` and, since [ADR-0054](0054-a-request-names-the-wiki-to-search.md), `search --wiki <name>`; `roj load --run`, `roj run --run`, `roj ledger step`, `roj done` and `roj handoff record --run`.
 - A profile that is set always wins.
   Its error says which profile has the name, and never switches to it.
 
@@ -28,6 +28,7 @@ What happens.
 | None | fails as before, with a next step that fits the command |
 
 - A wiki belongs to the profiles that name it.
+  Only `roj wiki search --wiki` also takes the other names a request can use, when no profile has a wiki called just that ([ADR-0054](0054-a-request-names-the-wiki-to-search.md)).
   A run belongs to the profile its ledger names, and without a ledger to the profile whose journal has it.
   `roj run` also takes a run that another computer began in a synced journal, as it does with a profile set.
 - Looking writes nothing, on this computer or in a shared store.
@@ -36,7 +37,7 @@ What happens.
 
 What stays as it is.
 
-- `roj route`, `roj wiki search`, `list` and `add`, and `update` with no name work in the current profile, `default` when none is set.
+- `roj route`, `roj wiki search` without `--wiki`, `list` and `add`, and `update` with no name work in the current profile, `default` when none is set.
   They name no wiki or run, so any choice would be a guess, and a search across profiles would mix them.
 - `roj ledger show`, `page`, `approve`, `state`, `revise` and `design` always found a ledger from any profile; now their answers name its profile.
 - `roj check --run` and `roj mcp`.

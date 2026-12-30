@@ -10,7 +10,7 @@ use crate::follow;
 use crate::infinitary;
 use crate::jobs::{self, Preference};
 use crate::journal::{self, Journal};
-use crate::lookup::{self, KnownFix};
+use crate::lookup::{self, KnownFix, Lookup};
 use crate::manifest::Manifest;
 use crate::naming::{self, Named};
 use crate::output::Report;
@@ -24,6 +24,7 @@ use crate::state::State;
 use crate::tool;
 use crate::view::{Cell, Mark, Row, View};
 use crate::wiki::{self, WikiPages};
+use crate::wiki_ask;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -197,8 +198,15 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         })
         .unwrap_or_else(|| "other".into());
     let names_a_skill = !(named.is_empty() && ask_which.is_empty());
-    let known_fix = known_fix(ctx, &profile, &kind, args, names_a_skill)?;
-    let wiki = wiki::for_plan(ctx, &profile, args, &kind, names_a_skill)?;
+    let wikis = wiki::of_profile(ctx, &profile)?;
+    let asked = wiki_ask::asked(&args.need, &wikis);
+    let known_fix = known_fix(ctx, &profile, args, |lookup| {
+        let named = asked.as_ref().and_then(|a| a.live(lookup, &wikis));
+        let covered = !names_a_skill && lookup.kinds.contains(&kind);
+        named.or_else(|| covered.then(|| lookup.clone()))
+    })?;
+    let is_a_problem = kind == "bug" && !names_a_skill;
+    let wiki = wiki::for_plan(ctx, &profile, args, wikis, asked, is_a_problem)?;
     let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
     let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses));
     let mut playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
@@ -220,7 +228,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         && tools.is_empty()
         && playbook.is_none()
         && !known_fix.as_ref().is_some_and(|k| k.ready)
-        && wiki.as_ref().is_none_or(|w| w.hits.is_empty());
+        && !wiki.as_ref().is_some_and(WikiPages::any);
     let next_step = next_step(
         &ask_which,
         &named,
@@ -250,21 +258,17 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
 }
 
 /// The search this request starts with: the profile's lookup covers its kind, or the words ask
-/// for the wiki. A named skill is the whole plan (ADR-0045), so then only the words count.
+/// for a wiki it can search, which then says in what spaces. A named skill is the whole plan
+/// (ADR-0045), so then only the words count.
 fn known_fix(
     ctx: &Ctx,
     profile: &str,
-    kind: &str,
     args: &RouteArgs,
-    names_a_skill: bool,
+    wanted: impl Fn(&Lookup) -> Option<Lookup>,
 ) -> Result<Option<KnownFix>> {
-    let Some(l) = lookup::of_profile(ctx, profile)? else {
+    let Some(l) = lookup::of_profile(ctx, profile)?.and_then(|l| wanted(&l)) else {
         return Ok(None);
     };
-    let covered = !names_a_skill && l.kinds.iter().any(|k| k == kind);
-    if !covered && !lookup::asked_for(&args.need) {
-        return Ok(None);
-    }
     Ok(Some(KnownFix::new(
         &l,
         &tool::all_tools(ctx)?,
@@ -642,7 +646,8 @@ fn tool_rows(tools: &[ToolCandidate]) -> Vec<Row> {
 }
 
 impl RouteResult {
-    /// The search of the person's own wikis found something to open.
+    /// The search found something to open in the person's own wikis, those the request names when
+    /// it names any.
     fn has_pages(&self) -> bool {
         self.wiki.as_ref().is_some_and(|w| !w.hits.is_empty())
     }
@@ -756,7 +761,8 @@ impl Report for RouteResult {
         }
         // "Answer without a skill" and a search that starts inside /roj are the agent's to do;
         // a person has nothing to run.
-        let agent_first = self.known_fix.is_some() || self.has_pages();
+        let agent_first =
+            self.known_fix.is_some() || self.wiki.as_ref().is_some_and(WikiPages::any);
         if !self.none_fits && !agent_first {
             v.next(self.next_step.clone(), None);
         }
@@ -839,6 +845,12 @@ impl Report for RouteResult {
         if self.known_fix.as_ref().is_some_and(|k| !k.no_terminal) && self.ask_which.is_empty() {
             return Some(
                 "read known-fix.md beside the skill, show the plan with its step 1 and wait for a yes"
+                    .into(),
+            );
+        }
+        if self.wiki.as_ref().is_some_and(WikiPages::any) && self.ask_which.is_empty() {
+            return Some(
+                "read wiki.md beside the skill: the wiki that was named has no page, another has"
                     .into(),
             );
         }
