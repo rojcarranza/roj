@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+# As in gate.yml: a newer push stops a pull request's replaced run, and no other run.
+concurrency:
+  group: voice-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
