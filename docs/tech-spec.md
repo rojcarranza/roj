@@ -1538,7 +1538,7 @@ So the spec keeps types plain: concrete structs and enums, no heavy generics.
 ### Release targets
 
 `dist` 0.34 builds five targets on GitHub runners: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`, with checksums and one shell installer.
-The `aarch64-apple-darwin` file is built on an Intel runner, because GitHub often has no Apple silicon one free.
+One job on one Intel runner (`macos-26-intel`) builds both macOS files, one after the other, because GitHub is often short of Mac runners and a release waits for each one it asks for.
 The first releases are unsigned.
 Piece 3 ends with a first release.
 Pushing a version tag, such as `v0.1.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
