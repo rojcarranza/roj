@@ -1,5 +1,5 @@
 //! Intent: the move from the old tool (PRD MIG-1) and the starter pack (PRD BLT-1): the old
-//! manifest and lock register the same skills at the same commits, and the pack lists nineteen.
+//! manifest and lock register the same skills at the same commits, and the pack lists twenty.
 //! Layer: end to end, because each fact is about files the real program reads and writes.
 
 use super::support::*;
@@ -204,13 +204,13 @@ fn an_import_takes_no_folder_with_only_a_skill_md_document_for_a_skill() {
     assert_eq!(out["old_skill"], json!([]), "{out}");
 }
 
-/// Source: PRD BLT-1: nineteen skills, one per job, and Roj's own collection whole, whose skills
+/// Source: PRD BLT-1: twenty skills, one per job, and Roj's own collection whole, whose skills
 /// a run that fetches nothing cannot name or count.
 #[test]
 fn the_dry_run_of_the_starter_pack_lists_its_sources_and_fetches_nothing() {
     let h = Home::new();
     let out = ok_json(h.roj().args(["starter", "--dry-run"]));
-    assert_eq!(out["registered"], 19);
+    assert_eq!(out["registered"], 20);
     let sources: Vec<&str> = out["rows"]
         .as_array()
         .unwrap()

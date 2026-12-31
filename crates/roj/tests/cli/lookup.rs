@@ -46,7 +46,7 @@ fn routes_with_no_lookup(h: &Home, dir: &Path) -> String {
 
 /// Source: the approved plan, "with no lookup prints what 1.2.0 prints, byte for byte". The
 /// fixture is what the program printed before it knew `[lookup]`, with the later `next:` for a
-/// small job (ADR-0053).
+/// small job (ADR-0053) and `simplify` step (PRD PLN-9).
 #[test]
 fn with_no_lookup_route_prints_what_it_printed_before() {
     let h = Home::new();

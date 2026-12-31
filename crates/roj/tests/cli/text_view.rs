@@ -382,7 +382,7 @@ fn route_prints_numbered_steps_and_leaves_out_the_internal_flags() {
     register(&h, &pack);
     let r = text(&h, &["route", "fix a failing test"]);
     let lines: Vec<&str> = r.out.lines().collect();
-    assert_eq!(lines[0], "Bug · the bug playbook, 3 steps");
+    assert_eq!(lines[0], "Bug · the bug playbook, 4 steps");
     assert!(lines[2].starts_with("  1  debug  "), "{lines:?}");
     assert!(
         !r.out.contains("none_fits") && !r.out.contains("tools[0]"),

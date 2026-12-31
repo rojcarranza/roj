@@ -5,11 +5,12 @@ Roj is a command-line companion that finds, loads and keeps track of the skills 
 ```text
 $ roj route "fix the failing login test"
 kind: bug  ask: chains
-playbook: bug (3 steps)
+playbook: bug (4 steps)
   1 debug  superpowers/systematic-debugging
   2 tdd  superpowers/test-driven-development  crew
-  3 verify  superpowers/verification-before-completion  gate: evidence
-next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
+  3 simplify  ponytail/ponytail
+  4 verify  superpowers/verification-before-completion  gate: evidence
+next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development ponytail/ponytail --kind bug --mode direct; larger: plan the playbook
 ```
 
 It offers one short list of skills per request, offline and with no model call.

@@ -147,6 +147,11 @@ struct Session {
 fn session() -> Session {
     let h = Home::new();
     register(&h, &real_pack(&h));
+    let lean = "The smallest change that fully solves the task. Use on any coding task";
+    register(
+        &h,
+        &collection(h.dir.path(), "ponytail", &[("ponytail", lean)]),
+    );
     let dir = project_with_checks(
         &h,
         "app",
@@ -298,7 +303,11 @@ fn a_playbook_session_routes_plans_loads_runs_checks_and_records() {
     assert_eq!(line["playbook"], "bug");
     assert_eq!(
         line["skills"],
-        serde_json::json!(["pack/systematic-debugging", "pack/test-driven-development"])
+        serde_json::json!([
+            "pack/systematic-debugging",
+            "pack/test-driven-development",
+            "ponytail/ponytail"
+        ])
     );
 }
 

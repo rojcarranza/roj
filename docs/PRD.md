@@ -258,7 +258,7 @@ Piece 7.
 Sources: N6.
 
 ### PLN-2 When Roj waits for a yes
-A single skill that touches only the project: a one-line plan and the work starts.
+A small job that touches only the project, with a single skill or the two of a code change (PLN-9): a one-line plan and the work starts.
 A chain or crew run waits for a yes.
 A step that signs in, sends, pays or deletes always waits.
 The setting `ask` (`never`, `chains`, `always`) moves the first two and never the third.
@@ -277,7 +277,7 @@ Sources: N6.
 ### PLN-4 The ledger outlives the chat
 The plan becomes the run ledger, a Markdown file.
 A run that loses its chat resumes from it, and a subagent reads its step from it.
-A one-skill request writes no ledger.
+A small job writes no ledger.
 Acceptance: a recorded run is stopped mid-way and continues in a new chat from the ledger.
 Piece 7.
 Sources: N4, N6.
@@ -310,10 +310,19 @@ Sources: N11.
 The starter pack's review pick is Ponytail's review skill, registered from source as it is; Addy Osmani's is the runner-up.
 Piece 10 compares them on three real changes before the pack is fixed.
 The review playbook runs the checks first and the review second, in a fresh subagent where the host has one.
-Ponytail's main skill, hooks and status band are not registered by default.
+Ponytail's hooks and status band are never registered.
 Acceptance: the comparison's result is in the release notes.
 Piece 10.
 Sources: N11, T6.
+
+### PLN-9 Tests first, then lean code, on every code change
+A change to code uses two skills in this order: the tests-first skill, then the `simplify` job's skill, which keeps the change as small as the need allows.
+The starter pack's pick for `simplify` is Ponytail's coding skill, registered from source as it is.
+The feature, bug and refactor playbooks have the step once the code is written; a small bug or feature loads both skills with one command.
+A skill the user names is still the whole plan (ADR-0045).
+Where no skill for `simplify` is registered, a small change loads no guess in its place.
+Acceptance: with the starter pack, each of the three playbooks names Ponytail's skill after `tdd`, and the command for a small bug or feature loads both in that order.
+Sources: N11, issue #300.
 
 ### 4.5 Tools
 
@@ -606,7 +615,7 @@ Piece 2.
 Sources: G2.
 
 ### BLT-1 The built-in set
-`roj starter` registers a starter pack of nineteen skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
+`roj starter` registers a starter pack of twenty skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
 It also registers the whole of Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), at its newest commit and followed, with no question, so that installing Roj is all a person does to have those skills.
 That repository is the only place they are listed and versioned: Roj holds its address and nothing else of it.
 Roj's own files come with every install: the `roj` skill, the crew agent file, and the wiki helper with its `/roj-wiki` command.
@@ -693,7 +702,7 @@ Each is paraphrased.
 | N30 | One command that checks whether there is a newer version of Roj and upgrades to it, instead of a workaround. |
 | N31 | Get the description and context of a Jira ticket as input for a skill, and list the tasks assigned to the author in the current sprint to plan from. |
 | D1 | Decision 1, how much `/roj` does before asking: ask before chains only. |
-| D3 | Decision 3, what is built in: a starter pack of nineteen, and since issue #224 Roj's own collection. |
+| D3 | Decision 3, what is built in: a starter pack of nineteen, twenty since issue #300, and since issue #224 Roj's own collection. |
 | D4 | Decision 4, how far voice goes: design now, build after the first release. |
 
 Decision 2, where memory lives, was answered by N19.

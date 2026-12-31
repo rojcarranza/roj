@@ -8,5 +8,8 @@ job = "debug"
 job = "tdd"
 
 [[steps]]
+job = "simplify"
+
+[[steps]]
 job = "verify"
 gate = "evidence"

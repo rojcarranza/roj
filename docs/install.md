@@ -135,7 +135,7 @@ roj doctor
 ```
 
 `roj starter` asks for your yes before it registers `superpowers`, `anthropic` and `kun`, because they carry scripts or have no licence.
-Where no terminal can ask, such as an agent's shell, it registers the other eight and Roj's own collection, exits 1 and names `roj starter --yes`, which registers the rest.
+Where no terminal can ask, such as an agent's shell, it registers the other nine and Roj's own collection, exits 1 and names `roj starter --yes`, which registers the rest.
 `roj init` leaves out what is yours to do: the Claude Duet steps (see [docs/usage.md](usage.md#calling-roj-from-claude-duet)), the start line (`roj init --start-line`), the sign-in to a private memory repository, and each script's `roj tool allow`.
 
 ## Moving from the old tool

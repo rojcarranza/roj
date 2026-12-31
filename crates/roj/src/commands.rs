@@ -119,7 +119,7 @@ pub(crate) enum Cmd {
     Run(run::Args),
     /// Offer and record a handoff of big work to Infinitary's first mate
     Handoff(handoff::Args),
-    /// Register the starter pack: nineteen skills, each at a pinned commit, and Roj's own collection
+    /// Register the starter pack: twenty skills, each at a pinned commit, and Roj's own collection
     Starter(starter::Args),
     /// Set this computer up in one go: the starter pack, the host skill files and doctor
     Init(init::Args),
