@@ -120,6 +120,7 @@ fn title(name: &str, settings: &str, out: &mut Vec<Block>) {
 /// over every block in it, and only an empty line ends it, as in Jira 10.3's own rendering.
 fn lines(text: &str, list: &mut List, out: &mut Vec<Block>) {
     let mut paragraph = String::new();
+    let earlier = out.len();
     // What stands before the first line end or after the last is part of a macro's own line, so
     // spaces there are no empty line.
     let text = text.trim_end_matches(|c: char| c != '\n' && c.is_whitespace());
@@ -154,11 +155,12 @@ fn lines(text: &str, list: &mut List, out: &mut Vec<Block>) {
         } else if line.len() >= 4 && line.chars().all(|c| c == '-') {
             end_paragraph(&mut paragraph, out);
             out.push(Block::paragraph("---".into()));
-        } else if let (Some(under), Some(last)) = (list.under(), out.last_mut())
+        } else if let (Some(under), Some(last)) = (list.under(), out[earlier..].last_mut())
             && paragraph.is_empty()
             && last.kind == Kind::Item
         {
-            // A line right below an item belongs to it.
+            // A line right below an item belongs to it, but not to one inside a closed quotation
+            // or panel.
             let _ = write!(last.text, "\n{under}{}", inline(line, 0));
         } else {
             paragraph.push_str(&inline(line, 0));
@@ -475,6 +477,15 @@ mod tests {
             (
                 "# Read\n{quote}\n# His first\n# His second\n{quote}\n# Answer\n{panel:title=Note}\n# Mine\n{panel}\n# Close",
                 "1. Read\n> 1. His first\n> 2. His second\n2. Answer\n\n**Note**\n\n1. Mine\n3. Close\n",
+            ),
+            // Words below a quotation or a panel are no part of its last item.
+            (
+                "# Review the draft\n{quote}\n* old rule\n{quote}\nLeave this rule out\n# Send it",
+                "1. Review the draft\n> - old rule\n\nLeave this rule out\n\n2. Send it\n",
+            ),
+            (
+                "# Review the draft\n{panel}\n* old rule\n{panel}\nLeave this rule out\n# Send it",
+                "1. Review the draft\n- old rule\n\nLeave this rule out\n\n2. Send it\n",
             ),
             // Jira 10.3 counts on after a heading and a table too.
             (
