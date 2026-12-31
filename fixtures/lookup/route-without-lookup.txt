@@ -4,7 +4,10 @@ playbook: bug (4 steps)
   1 debug  pack/systematic-debugging
   2 tdd  pack/test-driven-development
   3 simplify  no skill registered
-  4 verify  pack/requesting-code-review  gate: evidence
+  4 verify  pack/requesting-code-review  stand-in  gate: evidence
+missing[2]: tell the user in your plan, or in your final answer to a small job
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
 also[0]:
 tools[0]:
 none_fits: false
@@ -15,12 +18,16 @@ Bug · the bug playbook, 4 steps
   1  debug     pack/systematic-debugging
   2  tdd       pack/test-driven-development
   3  simplify  no skill registered
-  4  verify    pack/requesting-code-review   gate: evidence
+  4  verify    pack/requesting-code-review   stand-in · gate: evidence
+
+Not registered
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
 
 app · unknown · profile work · asks first for a chain
 Next: roj load pack/systematic-debugging
 $ json: route Maven fails with java.lang.OutOfMemoryError: Java heap space
-{"need":"Maven fails with java.lang.OutOfMemoryError: Java heap space","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":3,"job":"simplify","skill":null,"why":null,"used_here":0,"crew":false,"gate":null,"optional":false},{"n":4,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"candidates":[],"tools":[],"none_fits":false,"ask":"chains","next":"small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook"}
+{"need":"Maven fails with java.lang.OutOfMemoryError: Java heap space","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"named like the starter pack's","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"named like the starter pack's","used_here":0,"crew":false,"gate":null,"optional":false},{"n":3,"job":"simplify","skill":null,"why":null,"used_here":0,"crew":false,"gate":null,"optional":false},{"n":4,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"missing":[{"job":"simplify","own":"ponytail/ponytail","why":"not registered","stand_in":null,"add":"roj add ponytail/ponytail"},{"job":"verify","own":"superpowers/verification-before-completion","why":"not registered","stand_in":"pack/requesting-code-review","add":"roj add superpowers/verification-before-completion","keep":"roj add --prefer verify=pack/requesting-code-review"}],"candidates":[],"tools":[],"none_fits":false,"ask":"chains","next":"small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook"}
 $ agent: route --kind idea Maven fails with java.lang.OutOfMemoryError: Java heap space
 kind: idea  project: app  host: unknown  profile: work  ask: chains
 playbook: idea (2 steps)
@@ -33,13 +40,19 @@ next: roj load pack/brainstorming
 $ agent: route --kind feature Maven fails with java.lang.OutOfMemoryError: Java heap space
 kind: feature  project: app  host: unknown  profile: work  ask: chains
 playbook: feature (7 steps)
-  1 spec  pack/writing-plans
+  1 spec  pack/writing-plans  stand-in
   2 plan  pack/writing-plans
   3 tdd  pack/test-driven-development  crew
   4 simplify  no skill registered  crew
-  5 review  pack/requesting-code-review  crew
-  6 verify  pack/requesting-code-review  gate: evidence
-  7 land  pack/requesting-code-review  optional
+  5 review  pack/requesting-code-review  stand-in  crew
+  6 verify  pack/requesting-code-review  stand-in  gate: evidence
+  7 land  pack/requesting-code-review  stand-in  optional
+missing[5]: tell the user in your plan, or in your final answer to a small job
+  job spec: addy/spec-driven-development is not registered, so pack/writing-plans stands in; to get it: roj add addy/spec-driven-development; or to keep the stand-in: roj add --prefer spec=pack/writing-plans
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job review: ponytail/ponytail-review is not registered, so pack/requesting-code-review stands in; to get it: roj add ponytail/ponytail-review; or to keep the stand-in: roj add --prefer review=pack/requesting-code-review
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
+  job land: superpowers/finishing-a-development-branch is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/finishing-a-development-branch; or to keep the stand-in: roj add --prefer land=pack/requesting-code-review
 also[0]:
 tools[0]:
 none_fits: false
@@ -50,7 +63,10 @@ playbook: bug (4 steps)
   1 debug  pack/systematic-debugging
   2 tdd  pack/test-driven-development
   3 simplify  no skill registered
-  4 verify  pack/requesting-code-review  gate: evidence
+  4 verify  pack/requesting-code-review  stand-in  gate: evidence
+missing[2]: tell the user in your plan, or in your final answer to a small job
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
 also[0]:
 tools[0]:
 none_fits: false
@@ -60,10 +76,15 @@ kind: refactor  project: app  host: unknown  profile: work  ask: chains
 playbook: refactor (6 steps)
   1 plan  pack/writing-plans
   2 tdd  pack/test-driven-development
-  3 execute  pack/writing-plans  crew
+  3 execute  pack/writing-plans  stand-in  crew
   4 simplify  no skill registered  crew
-  5 review  pack/requesting-code-review  crew
-  6 verify  pack/requesting-code-review  gate: evidence
+  5 review  pack/requesting-code-review  stand-in  crew
+  6 verify  pack/requesting-code-review  stand-in  gate: evidence
+missing[4]: tell the user in your plan, or in your final answer to a small job
+  job execute: superpowers/executing-plans is not registered, so pack/writing-plans stands in; to get it: roj add superpowers/executing-plans; or to keep the stand-in: roj add --prefer execute=pack/writing-plans
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job review: ponytail/ponytail-review is not registered, so pack/requesting-code-review stands in; to get it: roj add ponytail/ponytail-review; or to keep the stand-in: roj add --prefer review=pack/requesting-code-review
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
 also[0]:
 tools[0]:
 none_fits: false
@@ -72,11 +93,13 @@ $ agent: route --kind review Maven fails with java.lang.OutOfMemoryError: Java h
 kind: review  project: app  host: unknown  profile: work  ask: chains
 playbook: review (2 steps)
   1 checks  no skill and no [checks] in roj.toml: run the project's own tests  gate: evidence
-  2 review  pack/requesting-code-review
+  2 review  pack/requesting-code-review  stand-in
+missing[1]: tell the user in your plan, or in your final answer to a small job
+  job review: ponytail/ponytail-review is not registered, so pack/requesting-code-review stands in; to get it: roj add ponytail/ponytail-review; or to keep the stand-in: roj add --prefer review=pack/requesting-code-review
 also[0]:
 tools[0]:
 none_fits: false
-next: roj load pack/requesting-code-review
+next: tell the user in your plan, or in your final answer to a small job: pack/requesting-code-review stands in for ponytail/ponytail-review, which is not registered (to get it: roj add ponytail/ponytail-review); then roj load pack/requesting-code-review
 $ agent: route --kind research Maven fails with java.lang.OutOfMemoryError: Java heap space
 kind: research  project: app  host: unknown  profile: work  ask: chains
 also[0]:
@@ -107,7 +130,10 @@ playbook: bug (4 steps)
   1 debug  pack/systematic-debugging
   2 tdd  pack/test-driven-development
   3 simplify  no skill registered
-  4 verify  pack/requesting-code-review  gate: evidence
+  4 verify  pack/requesting-code-review  stand-in  gate: evidence
+missing[2]: tell the user in your plan, or in your final answer to a small job
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
 also[0]:
 tools[1]:
   confluence  Search and read our Confluence wiki  asks first  not found
@@ -119,7 +145,11 @@ Bug · the bug playbook, 4 steps
   1  debug     pack/systematic-debugging
   2  tdd       pack/test-driven-development
   3  simplify  no skill registered
-  4  verify    pack/requesting-code-review   gate: evidence
+  4  verify    pack/requesting-code-review   stand-in · gate: evidence
+
+Not registered
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
 
 Tools
   confluence  asks first, not found  Search and read our Confluence wiki
@@ -127,7 +157,7 @@ Tools
 app · unknown · profile work · asks first for a chain
 Next: roj load pack/systematic-debugging
 $ json: route check the wiki before you fix the login test
-{"need":"check the wiki before you fix the login test","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"text match","used_here":0,"crew":false,"gate":null,"optional":false},{"n":3,"job":"simplify","skill":null,"why":null,"used_here":0,"crew":false,"gate":null,"optional":false},{"n":4,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"candidates":[{"name":"pack/systematic-debugging","state":"current","scope":"machine","score":2.54,"text_match":0.4,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.40, never used here"},{"name":"pack/test-driven-development","state":"current","scope":"machine","score":1.41,"text_match":0.2,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.20, never used here"}],"tools":[{"name":"confluence","use_line":"Search and read our Confluence wiki","asks_first":true,"ready":false,"text_match":0.2}],"none_fits":false,"ask":"chains","next":"small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook"}
+{"need":"check the wiki before you fix the login test","kind":"bug","project":"app","host":"unknown","profile":"work","playbook":{"name":"bug","when":"something is broken or a test fails","steps":[{"n":1,"job":"debug","skill":"pack/systematic-debugging","why":"named like the starter pack's","used_here":0,"crew":false,"gate":null,"optional":false},{"n":2,"job":"tdd","skill":"pack/test-driven-development","why":"named like the starter pack's","used_here":0,"crew":false,"gate":null,"optional":false},{"n":3,"job":"simplify","skill":null,"why":null,"used_here":0,"crew":false,"gate":null,"optional":false},{"n":4,"job":"verify","skill":"pack/requesting-code-review","why":"text match","used_here":0,"crew":false,"gate":"evidence","optional":false}]},"missing":[{"job":"simplify","own":"ponytail/ponytail","why":"not registered","stand_in":null,"add":"roj add ponytail/ponytail"},{"job":"verify","own":"superpowers/verification-before-completion","why":"not registered","stand_in":"pack/requesting-code-review","add":"roj add superpowers/verification-before-completion","keep":"roj add --prefer verify=pack/requesting-code-review"}],"candidates":[{"name":"pack/systematic-debugging","state":"current","scope":"machine","score":2.54,"text_match":0.4,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.40, never used here"},{"name":"pack/test-driven-development","state":"current","scope":"machine","score":1.41,"text_match":0.2,"used_here":{"runs":0,"done":0,"partial":0,"dropped":0},"preferred_for":null,"in_playbook":true,"reason":"text match 0.20, never used here"}],"tools":[{"name":"confluence","use_line":"Search and read our Confluence wiki","asks_first":true,"ready":false,"text_match":0.2}],"none_fits":false,"ask":"chains","next":"small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load pack/test-driven-development --kind bug --mode direct; larger: plan the playbook"}
 $ agent: route --kind idea check the wiki before you fix the login test
 kind: idea  project: app  host: unknown  profile: work  ask: chains
 playbook: idea (2 steps)
@@ -143,13 +173,19 @@ next: roj load pack/brainstorming
 $ agent: route --kind feature check the wiki before you fix the login test
 kind: feature  project: app  host: unknown  profile: work  ask: chains
 playbook: feature (7 steps)
-  1 spec  pack/writing-plans
+  1 spec  pack/writing-plans  stand-in
   2 plan  pack/writing-plans
   3 tdd  pack/test-driven-development  crew
   4 simplify  no skill registered  crew
-  5 review  pack/requesting-code-review  crew
-  6 verify  pack/requesting-code-review  gate: evidence
-  7 land  pack/requesting-code-review  optional
+  5 review  pack/requesting-code-review  stand-in  crew
+  6 verify  pack/requesting-code-review  stand-in  gate: evidence
+  7 land  pack/requesting-code-review  stand-in  optional
+missing[5]: tell the user in your plan, or in your final answer to a small job
+  job spec: addy/spec-driven-development is not registered, so pack/writing-plans stands in; to get it: roj add addy/spec-driven-development; or to keep the stand-in: roj add --prefer spec=pack/writing-plans
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job review: ponytail/ponytail-review is not registered, so pack/requesting-code-review stands in; to get it: roj add ponytail/ponytail-review; or to keep the stand-in: roj add --prefer review=pack/requesting-code-review
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
+  job land: superpowers/finishing-a-development-branch is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/finishing-a-development-branch; or to keep the stand-in: roj add --prefer land=pack/requesting-code-review
 also[1]:
   pack/systematic-debugging  text match 0.40, never used here
 tools[1]:
@@ -162,7 +198,10 @@ playbook: bug (4 steps)
   1 debug  pack/systematic-debugging
   2 tdd  pack/test-driven-development
   3 simplify  no skill registered
-  4 verify  pack/requesting-code-review  gate: evidence
+  4 verify  pack/requesting-code-review  stand-in  gate: evidence
+missing[2]: tell the user in your plan, or in your final answer to a small job
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
 also[0]:
 tools[1]:
   confluence  Search and read our Confluence wiki  asks first  not found
@@ -173,10 +212,15 @@ kind: refactor  project: app  host: unknown  profile: work  ask: chains
 playbook: refactor (6 steps)
   1 plan  pack/writing-plans
   2 tdd  pack/test-driven-development
-  3 execute  pack/writing-plans  crew
+  3 execute  pack/writing-plans  stand-in  crew
   4 simplify  no skill registered  crew
-  5 review  pack/requesting-code-review  crew
-  6 verify  pack/requesting-code-review  gate: evidence
+  5 review  pack/requesting-code-review  stand-in  crew
+  6 verify  pack/requesting-code-review  stand-in  gate: evidence
+missing[4]: tell the user in your plan, or in your final answer to a small job
+  job execute: superpowers/executing-plans is not registered, so pack/writing-plans stands in; to get it: roj add superpowers/executing-plans; or to keep the stand-in: roj add --prefer execute=pack/writing-plans
+  job simplify: ponytail/ponytail is not registered and nothing stands in; to get it: roj add ponytail/ponytail
+  job review: ponytail/ponytail-review is not registered, so pack/requesting-code-review stands in; to get it: roj add ponytail/ponytail-review; or to keep the stand-in: roj add --prefer review=pack/requesting-code-review
+  job verify: superpowers/verification-before-completion is not registered, so pack/requesting-code-review stands in; to get it: roj add superpowers/verification-before-completion; or to keep the stand-in: roj add --prefer verify=pack/requesting-code-review
 also[1]:
   pack/systematic-debugging  text match 0.40, never used here
 tools[1]:
@@ -187,14 +231,16 @@ $ agent: route --kind review check the wiki before you fix the login test
 kind: review  project: app  host: unknown  profile: work  ask: chains
 playbook: review (2 steps)
   1 checks  no skill and no [checks] in roj.toml: run the project's own tests  gate: evidence
-  2 review  pack/requesting-code-review
+  2 review  pack/requesting-code-review  stand-in
+missing[1]: tell the user in your plan, or in your final answer to a small job
+  job review: ponytail/ponytail-review is not registered, so pack/requesting-code-review stands in; to get it: roj add ponytail/ponytail-review; or to keep the stand-in: roj add --prefer review=pack/requesting-code-review
 also[2]:
   pack/systematic-debugging  text match 0.40, never used here
   pack/test-driven-development  text match 0.20, never used here
 tools[1]:
   confluence  Search and read our Confluence wiki  asks first  not found
 none_fits: false
-next: roj load pack/requesting-code-review
+next: tell the user in your plan, or in your final answer to a small job: pack/requesting-code-review stands in for ponytail/ponytail-review, which is not registered (to get it: roj add ponytail/ponytail-review); then roj load pack/requesting-code-review
 $ agent: route --kind research check the wiki before you fix the login test
 kind: research  project: app  host: unknown  profile: work  ask: chains
 also[2]:

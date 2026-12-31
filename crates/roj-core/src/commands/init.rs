@@ -130,7 +130,8 @@ fn init_with(
             "no host file was written ({why}); fix that, then run roj init again with the same flags"
         ));
     }
-    if starter_result.rows.iter().any(|r| r.failed.is_some()) {
+    let left_out = starter_result.rows.iter().any(|r| r.failed.is_some());
+    if left_out {
         left.push(
             "some collections were left out; read why above, then run roj starter --yes".into(),
         );
@@ -142,7 +143,9 @@ fn init_with(
         ));
         next_command.get_or_insert(next);
     }
-    if let Some(next) = Report::next(&doctor_result) {
+    // The collections left out bring the skills the jobs miss.
+    let said = left_out && doctor_result.only_misses_skills();
+    if let Some(next) = Report::next(&doctor_result).filter(|_| !said) {
         left.push(format!("doctor found a problem; its way out is {next}"));
         next_command.get_or_insert(next);
     } else if !doctor_result.errors.is_empty() {

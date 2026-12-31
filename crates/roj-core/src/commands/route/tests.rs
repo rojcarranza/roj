@@ -1,12 +1,10 @@
 //! Intent: the review of the route view: a person is never told to run "answer without a
 //! skill"; the agent's next step stays. Layer: unit, because both come from one result.
-//! Intent: ADR-0016, the skill of a playbook step follows one fixed order. Layer: unit,
-//! because the check runs every mix of the skills that order chooses between.
 //! Intent: issue #299, the kind an agent names decides the playbook, and with none named a request
 //! to deal with comments someone left on a change gets the playbook for it, and one to give a review
 //! does not. Layer: unit, because the wordings are many and the answer is one name.
 use super::*;
-use crate::manifest::PreferLine;
+use crate::job_skills::tests::{arrangements, job_skills, prefer, registered};
 use crate::view::plain;
 
 fn nothing_fits() -> RouteResult {
@@ -23,6 +21,8 @@ fn nothing_fits() -> RouteResult {
         ticket: None,
         known_fix: None,
         playbook: None,
+        missing: Vec::new(),
+        missing_collections: Vec::new(),
         candidates: Vec::new(),
         tools: Vec::new(),
         none_fits: true,
@@ -48,81 +48,6 @@ fn nothing_that_fits_leaves_the_person_no_next_line_but_the_agent_its_step() {
     );
 }
 
-fn registered(name: &str, description: &str) -> SkillInfo {
-    let (source, skill) = name.split_once('/').unwrap_or_default();
-    SkillInfo {
-        name: name.into(),
-        source: source.into(),
-        skill: skill.into(),
-        scope: ScopeKind::Machine,
-        repo: String::new(),
-        commit: None,
-        state: State::Current,
-        edited: false,
-        description: description.into(),
-        short_names: Vec::new(),
-        work_dir: std::path::PathBuf::new(),
-    }
-}
-
-/// Every ordering of every subset of `items`, the empty one included.
-fn arrangements(items: &[usize]) -> Vec<Vec<usize>> {
-    let mut out = vec![Vec::new()];
-    for (i, first) in items.iter().enumerate() {
-        let rest: Vec<usize> = [&items[..i], &items[i + 1..]].concat();
-        for mut tail in arrangements(&rest) {
-            tail.insert(0, *first);
-            out.push(tail);
-        }
-    }
-    out
-}
-
-/// Source: PRD RTE-3 and ADR-0016, a preference first and the starter pack after it, with
-/// ADR-0045's "a followed skill fills a playbook step only when a preference names it or it
-/// has the step's name". A bounded check: for each job the pack has a skill for, every mix
-/// of the four kinds of skill in every order of registration, the pack's source followed
-/// or not.
-#[test]
-fn a_step_takes_its_skill_in_one_fixed_order_whatever_else_is_registered() {
-    let mut cases = 0;
-    for (job, pick) in starter::PICKS {
-        let named_alike = format!("own/{job}");
-        // Best first. The last one's text says every word the job is matched by, so a
-        // guess from text always prefers it to the pack's skill.
-        let order = [
-            registered("own/preferred", "Something else"),
-            registered(&named_alike, "Something else"),
-            registered(pick, "Something else"),
-            registered("own/lookalike", &playbook::job_words(job)),
-        ];
-        let prefs = [Preference {
-            line: PreferLine {
-                table: "[prefer]".into(),
-                job: (*job).into(),
-                skill: "own/preferred".into(),
-            },
-            file: std::path::PathBuf::new(),
-        }];
-        let pack_source = order[2].source.clone();
-        for followed in [BTreeSet::new(), BTreeSet::from([pack_source])] {
-            for here in arrangements(&[0, 1, 2, 3]) {
-                let skills: Vec<SkillInfo> = here.iter().map(|i| order[*i].clone()).collect();
-                let want = (0..order.len())
-                    .filter(|i| here.contains(i))
-                    .find(|i| *i != 2 || followed.is_empty())
-                    .map(|i| order[i].name.clone());
-                let got = skill_for_job(job, &skills, &followed, &prefs, "").and_then(|p| p.0);
-                let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
-                assert_eq!(got, want, "{job} among {names:?}, followed {followed:?}");
-                cases += 1;
-            }
-        }
-    }
-    // Eleven jobs, the source followed or not, 65 ways to register up to four skills.
-    assert_eq!(cases, 11 * 2 * 65);
-}
-
 /// Source: issue #300, "tests first, then ponytail, on every code change". Rule: the command for
 /// a small bug or feature loads the tests-first skill first, and after it ponytail's or the
 /// person's own pick whenever one is registered, never a skill guessed from its text. A bounded
@@ -138,21 +63,13 @@ fn a_small_code_change_loads_tests_first_then_the_simplify_skill_and_never_a_gue
         registered(own, "Something else"),
         registered("own/lookalike", &playbook::job_words("simplify")),
     ];
-    let preference = Preference {
-        line: PreferLine {
-            table: "[prefer]".into(),
-            job: "simplify".into(),
-            skill: own.into(),
-        },
-        file: std::path::PathBuf::new(),
-    };
     let books: Vec<Playbook> = playbook::built_in().unwrap_or_default();
     let mut cases = 0;
     for kind in ["bug", "feature"] {
         let Some(book) = books.iter().find(|b| b.name == kind) else {
             panic!("no {kind} playbook");
         };
-        for prefs in [&[][..], std::slice::from_ref(&preference)] {
+        for preferred in [false, true] {
             for here in arrangements(&[0, 1, 2, 3]) {
                 if !here.contains(&0) {
                     continue;
@@ -160,15 +77,10 @@ fn a_small_code_change_loads_tests_first_then_the_simplify_skill_and_never_a_gue
                 let skills: Vec<SkillInfo> = here.iter().map(|i| all[*i].clone()).collect();
                 let mut result = nothing_fits();
                 result.kind = kind.into();
-                result.playbook = Some(playbook_pick(
-                    book,
-                    &skills,
-                    &BTreeSet::new(),
-                    prefs,
-                    &BTreeMap::new(),
-                    "",
-                ));
-                let second = if !prefs.is_empty() && here.contains(&2) {
+                let prefs = preferred.then(|| prefer("simplify", own));
+                let from = job_skills(skills, &[], prefs.into_iter().collect());
+                result.playbook = Some(playbook_pick(book, &from, &BTreeMap::new(), ""));
+                let second = if preferred && here.contains(&2) {
                     format!(" {own}")
                 } else if here.contains(&1) {
                     format!(" {ponytail}")
@@ -194,14 +106,19 @@ fn a_small_code_change_loads_tests_first_then_the_simplify_skill_and_never_a_gue
 fn a_few_review_comments_load_no_guess_beside_the_skill_that_judges_them() {
     let books = playbook::built_in().unwrap();
     let book = books.iter().find(|b| b.name == "feedback").unwrap();
-    let skills = [
+    let skills = vec![
         registered("superpowers/receiving-code-review", "Something else"),
         registered("own/like-tdd", &playbook::job_words("tdd")),
         registered("own/like-simplify", &playbook::job_words("simplify")),
     ];
     let mut result = nothing_fits();
     result.kind = "feedback".into();
-    let pick = playbook_pick(book, &skills, &BTreeSet::new(), &[], &BTreeMap::new(), "");
+    let pick = playbook_pick(
+        book,
+        &job_skills(skills, &[], Vec::new()),
+        &BTreeMap::new(),
+        "",
+    );
     let guessed: Vec<&str> = pick
         .steps
         .iter()
@@ -285,20 +202,52 @@ fn work_that_only_speaks_of_comments_and_reviews_is_not_taken() {
 /// an agent reads the names off the printed line into its plan. No check has nothing to read.
 #[test]
 fn a_checks_step_takes_no_skill_and_its_names_read_back_as_the_projects_checks() {
-    let named_alike = [registered("own/checks", "Run the checks")];
+    let books = playbook::built_in().unwrap();
+    let review = books.iter().find(|b| b.name == "review").unwrap();
+    let skills = job_skills(
+        vec![registered("own/checks", "Run the checks")],
+        &[],
+        Vec::new(),
+    );
     for names in [&["test"][..], &["format", "lint", "test"], &[]] {
         let known: Vec<(String, String)> = names
             .iter()
             .map(|n| ((*n).to_string(), "git --version".to_string()))
             .collect();
         let printed = checks_step(&known);
-        let (skill, line) =
-            skill_for_job("checks", &named_alike, &BTreeSet::new(), &[], &printed).unwrap();
-        assert_eq!(skill, None);
+        let mut pick = playbook_pick(review, &skills, &BTreeMap::new(), &printed);
+        let step = pick.steps.remove(0);
+        assert_eq!((step.job.as_str(), step.skill), ("checks", None));
+        let line = step.why.unwrap();
         let read = line
             .strip_prefix("checks: ")
             .and_then(|l| l.split_once(" ("))
             .map(|(listed, _)| listed.split(", ").collect::<Vec<_>>());
         assert_eq!(read.unwrap_or_default(), names, "{line}");
+    }
+}
+
+/// Source: issue #301, "`next:` says it before it sends the agent to a stand-in", for the two
+/// skills that a small bug or feature loads since issue #300.
+#[test]
+fn next_says_it_for_each_of_the_two_skills_a_small_job_loads() {
+    let from = job_skills(
+        vec![
+            registered("own/lookalike", &playbook::job_words("tdd")),
+            registered("ponytail/ponytail", "Something else"),
+        ],
+        &[],
+        vec![prefer("simplify", "matt/lean-code")],
+    );
+    let books = playbook::built_in().unwrap_or_default();
+    for kind in ["bug", "feature"] {
+        let book = books.iter().find(|b| b.name == kind);
+        let mut result = nothing_fits();
+        result.kind = kind.into();
+        result.missing = from.missing_in(book);
+        result.playbook = book.map(|b| playbook_pick(b, &from, &BTreeMap::new(), ""));
+        let next = result.next().unwrap_or_default();
+        let want = "own/lookalike stands in for superpowers/test-driven-development, which is not registered (to get it: roj add superpowers/test-driven-development); ponytail/ponytail stands in for matt/lean-code, which is not registered (to get it: roj add matt/lean-code); then small job";
+        assert!(next.contains(want), "{kind}: {next}");
     }
 }

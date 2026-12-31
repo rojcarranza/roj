@@ -56,6 +56,7 @@ mod script_versions;
 mod session;
 mod size_check;
 mod smoke;
+mod stand_in;
 mod stores;
 mod support;
 mod sync_forget;

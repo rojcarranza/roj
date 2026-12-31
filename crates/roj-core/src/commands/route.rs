@@ -9,6 +9,7 @@ use crate::error::{Error, Kind, Result};
 use crate::feedback;
 use crate::follow;
 use crate::infinitary;
+use crate::job_skills::{JobSkills, MissingCollection, MissingJob, Why};
 use crate::jobs::{self, Preference};
 use crate::journal::{self, Journal};
 use crate::lookup::{self, KnownFix, Lookup};
@@ -20,7 +21,6 @@ use crate::playbook::{self, Playbook};
 use crate::profile;
 use crate::rank::{self, rank, words_of_name};
 use crate::registry::{Ctx, SkillInfo, skills_in};
-use crate::starter;
 use crate::state::State;
 use crate::tickets::TicketStep;
 use crate::tool;
@@ -28,7 +28,7 @@ use crate::view::{Cell, Mark, Row, View};
 use crate::wiki::{self, WikiPages};
 use crate::wiki_ask;
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use super::check;
@@ -86,8 +86,8 @@ pub struct StepPick {
     pub n: usize,
     pub job: String,
     pub skill: Option<String>,
-    /// `preferred`, `named like the job`, `starter pack` or `text match`; with no skill, who does
-    /// the step instead, or null when nothing registered fits.
+    /// `preferred`, `named like the job`, `starter pack`, `named like the starter pack's` or
+    /// `text match`; with no skill, who does the step instead, or null when nothing registered fits.
     pub why: Option<String>,
     pub used_here: u32,
     pub crew: bool,
@@ -146,6 +146,12 @@ pub struct RouteResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub known_fix: Option<KnownFix>,
     pub playbook: Option<PlaybookPick>,
+    /// The playbook's jobs that no registered skill of their own does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<MissingJob>,
+    /// The collections the ask names while not every skill of them is registered.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing_collections: Vec<MissingCollection>,
     pub candidates: Vec<Candidate>,
     pub tools: Vec<ToolCandidate>,
     pub none_fits: bool,
@@ -155,7 +161,11 @@ pub struct RouteResult {
     next_step: String,
 }
 
-pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
+/// Where the agent says what is missing. "First tell the user" was left out of small jobs in real
+/// sessions: those start without a word, and their one sure message is the final answer.
+const TELL_WHERE: &str = "tell the user in your plan, or in your final answer to a small job";
+
+fn check_usage(args: &RouteArgs) -> Result<()> {
     if args.need.trim().is_empty() {
         return Err(Error::new(Kind::Usage, "say what you need")
             .next("roj route \"fix the failing login test\""));
@@ -168,6 +178,11 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
             format!("--kind must be one of {}, not {k}", KINDS.join(", ")),
         ));
     }
+    Ok(())
+}
+
+pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
+    check_usage(args)?;
     let limit = args.limit.clamp(1, 5);
     let profile = profile::current(ctx)?;
     let memory = profile::memory(ctx, &profile)?;
@@ -178,18 +193,18 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         None
     };
 
-    let skills = registered_skills(ctx)?;
-    let prefs = jobs::preferences(ctx)?;
+    let job_skills = registered_skills(ctx)?;
+    let (skills, prefs) = (&job_skills.skills, &job_skills.prefs);
     let uses = history(ctx, &memory, &project)?;
 
-    let mut candidates = ranked_skills(&skills, &args.need, &prefs, &uses);
+    let mut candidates = ranked_skills(skills, &args.need, prefs, &uses);
     candidates.truncate(limit);
     let Named {
         skills: named,
         ask_which,
-    } = naming::named(&args.need, &skills, &prefs);
+    } = naming::named(&args.need, skills, prefs);
     if !named.is_empty() {
-        candidates = named_candidates(&named, &skills, &args.need, &prefs, &uses);
+        candidates = named_candidates(&named, skills, &args.need, prefs, &uses);
     }
 
     // Playbook and kind
@@ -214,10 +229,17 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     })?;
     let is_a_problem = kind == "bug" && !names_a_skill;
     let wiki = wiki::for_plan(ctx, &profile, args, wikis, asked, is_a_problem)?;
-    let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
     let checks = checks_step(&check::of_project(ctx)?);
-    let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses, &checks));
+    // Before a playbook with no skill at all is left out: its jobs miss theirs too.
+    let missing = job_skills.missing_in(book);
+    let playbook = book.map(|b| playbook_pick(b, &job_skills, &uses, &checks));
     let mut playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
+    let doing = doing_the_work(&kind, playbook.as_ref(), &missing);
+    let missing_collections = job_skills.missing_collections(
+        ctx,
+        &args.need,
+        named.iter().map(String::as_str).chain(doing),
+    )?;
     number_steps(ticket.as_ref(), known_fix.as_mut(), playbook.as_mut());
     if let Some(p) = &playbook {
         for c in &mut candidates {
@@ -255,6 +277,8 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         ticket,
         known_fix,
         playbook,
+        missing,
+        missing_collections,
         candidates,
         tools,
         none_fits,
@@ -381,17 +405,12 @@ fn named_candidates(
         .collect()
 }
 
-/// Every registered skill whose files can be read, the project's copy first.
-fn registered_skills(ctx: &Ctx) -> Result<Vec<SkillInfo>> {
-    let mut out: Vec<SkillInfo> = Vec::new();
+fn registered_skills(ctx: &Ctx) -> Result<JobSkills> {
+    let mut registered: Vec<SkillInfo> = Vec::new();
     for scope in ctx.scopes() {
-        for info in skills_in(ctx, &scope)? {
-            if info.state.loadable() && !out.iter().any(|s| s.name == info.name) {
-                out.push(info);
-            }
-        }
+        registered.extend(skills_in(ctx, &scope)?);
     }
-    Ok(out)
+    JobSkills::of(ctx, registered)
 }
 
 /// What each skill's runs in this project and profile ended as, from the latest snapshots.
@@ -501,9 +520,7 @@ fn pick_playbook<'a>(
 
 fn playbook_pick(
     book: &Playbook,
-    skills: &[SkillInfo],
-    followed: &BTreeSet<String>,
-    prefs: &[Preference],
+    job_skills: &JobSkills,
     uses: &BTreeMap<String, Uses>,
     checks: &str,
 ) -> PlaybookPick {
@@ -512,16 +529,17 @@ fn playbook_pick(
         .iter()
         .enumerate()
         .map(|(i, step)| {
-            let pick = skill_for_job(&step.job, skills, followed, prefs, checks);
+            let pick = job_skills.pick(&step.job);
+            let skill = pick.and_then(|(skill, _)| skill).map(|s| s.name.clone());
             StepPick {
                 n: i + 1,
                 job: step.job.clone(),
-                used_here: pick
+                used_here: skill
                     .as_ref()
-                    .and_then(|(name, _)| uses.get(name.as_ref()?))
+                    .and_then(|name| uses.get(name))
                     .map_or(0, |u| u.runs),
-                skill: pick.as_ref().and_then(|(n, _)| n.clone()),
-                why: pick.map(|(_, why)| why),
+                skill,
+                why: pick.map(|(_, why): (_, Why)| why.text().unwrap_or(checks).into()),
                 crew: step.crew,
                 gate: step.gate.clone(),
                 optional: step.optional,
@@ -546,50 +564,50 @@ fn checks_step(checks: &[(String, String)]) -> String {
     format!("checks: {} (no skill: run roj check)", names.join(", "))
 }
 
-/// The skill that does a job: the preference order first (the project's file, the profile,
-/// the general pick), else a registered skill named like the job, else the starter pack's skill
-/// for it when that is registered, else the best text match for what the job is. A followed
-/// skill is never picked in the last two ways (ADR-0045): the person's own skills are asked for
-/// by name, and a playbook step must not take one on a likeness of words.
-/// A pick with no skill names who does the job instead; no pick means nothing registered fits.
-fn skill_for_job(
-    job: &str,
-    skills: &[SkillInfo],
-    followed: &BTreeSet<String>,
-    prefs: &[Preference],
-    checks: &str,
-) -> Option<(Option<String>, String)> {
-    if let Some(p) = jobs::preferred(prefs, job)
-        && skills.iter().any(|s| s.name == p.line.skill)
-    {
-        return Some((Some(p.line.skill.clone()), "preferred".into()));
+/// The steps of a small job: for a bug or a feature tests first and then the one that keeps the code
+/// small, and for review comments first the one that judges them. Where one that follows is only a
+/// guess from text, a small change does not pay for it.
+fn small_job_steps<'a>(kind: &str, playbook: Option<&'a PlaybookPick>) -> Vec<&'a StepPick> {
+    let (first, then): (&str, &[&str]) = match kind {
+        "bug" | "feature" => ("tdd", &["simplify"]),
+        feedback::KIND => ("receive-review", &["tdd", "simplify"]),
+        _ => return Vec::new(),
+    };
+    let step = |job: &str| {
+        let mut steps = playbook.into_iter().flat_map(|p| &p.steps);
+        steps.find(|s| s.job == job && s.skill.is_some())
+    };
+    let Some(first) = step(first) else {
+        return Vec::new();
+    };
+    let guess = |s: &StepPick| s.why.as_deref() == Why::TextMatch.text();
+    let then = then.iter().filter_map(|job| step(job));
+    std::iter::once(first)
+        .chain(then.filter(|s| !guess(s)))
+        .collect()
+}
+
+/// The steps whose skills `next:` sends the agent to: a small job's, else the first that has one.
+fn loaded<'a>(kind: &str, playbook: Option<&'a PlaybookPick>) -> Vec<&'a StepPick> {
+    let small = small_job_steps(kind, playbook);
+    if !small.is_empty() {
+        return small;
     }
-    // ADR-0011: checks are commands, because a skill is advice a model may skip. A skill whose
-    // name or text says "check" must not take their place unasked.
-    if job == "checks" {
-        return Some((None, checks.into()));
-    }
-    if let Some(s) = skills.iter().find(|s| s.skill == job) {
-        return Some((Some(s.name.clone()), "named like the job".into()));
-    }
-    let skills: Vec<&SkillInfo> = skills
-        .iter()
-        .filter(|s| !(s.scope == ScopeKind::Machine && followed.contains(&s.source)))
-        .collect();
-    if let Some(pick) = starter::pick(job)
-        && skills.iter().any(|s| s.name == pick)
-    {
-        return Some((Some(pick.into()), "starter pack".into()));
-    }
-    let texts: Vec<String> = skills
-        .iter()
-        .map(|s| format!("{} {}", words_of_name(&s.name), s.description))
-        .collect();
-    // A skill must carry the job's own words in its name or description to stand in for it.
-    rank(&texts, &playbook::job_words(job))
+    let mut steps = playbook.into_iter().flat_map(|p| &p.steps);
+    steps.find(|s| s.skill.is_some()).into_iter().collect()
+}
+
+/// The skills `next:` loads that do not only stand in.
+fn doing_the_work<'a>(
+    kind: &str,
+    playbook: Option<&'a PlaybookPick>,
+    missing: &[MissingJob],
+) -> Vec<&'a str> {
+    loaded(kind, playbook)
         .into_iter()
-        .find(|r| r.share >= 0.25)
-        .map(|r| (Some(skills[r.index].name.clone()), "text match".into()))
+        .filter(|s| !stands_in(s, missing))
+        .filter_map(|s| s.skill.as_deref())
+        .collect()
 }
 
 fn candidate_tools(ctx: &Ctx, need: &str, limit: usize) -> Result<Vec<ToolCandidate>> {
@@ -633,11 +651,14 @@ fn capitalised(text: &str) -> String {
         .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
 }
 
-fn step_rows(p: &PlaybookPick) -> Vec<Row> {
+fn step_rows(p: &PlaybookPick, missing: &[MissingJob]) -> Vec<Row> {
     p.steps
         .iter()
         .map(|s| {
             let mut notes: Vec<String> = Vec::new();
+            if stands_in(s, missing) {
+                notes.push("stand-in".into());
+            }
             if s.used_here > 0 {
                 notes.push(format!("used here {}x", s.used_here));
             }
@@ -661,6 +682,10 @@ fn step_rows(p: &PlaybookPick) -> Vec<Row> {
             ])
         })
         .collect()
+}
+
+fn stands_in(step: &StepPick, missing: &[MissingJob]) -> bool {
+    step.skill.is_some() && missing.iter().any(|m| m.job == step.job)
 }
 
 fn tool_rows(tools: &[ToolCandidate]) -> Vec<Row> {
@@ -707,27 +732,40 @@ impl RouteResult {
         }
     }
 
-    /// The skills a small job needs: for a bug or a feature tests first and then the one that keeps
-    /// the code small, and for review comments first the one that judges them. Where one that follows
-    /// is only a guess from text, a small change does not pay for it. A smaller model takes the last
-    /// line of this answer as its order: where it names only the playbook's first skill, a small fix
-    /// gets a playbook, and where it leaves out that nothing goes outside, "fix it and push" goes on
+    /// The jobs and collections with no skill of their own, a line each.
+    fn missing_lines(&self) -> Vec<String> {
+        let jobs = self.missing.iter().map(MissingJob::line);
+        jobs.chain(self.missing_collections.iter().map(MissingCollection::line))
+            .collect()
+    }
+
+    /// What the user must hear of the skills `next:` names: that one only stands in, or that a
+    /// collection they asked for is not here. It is in `next:` because a smaller model takes that
+    /// line as its order and the lines above it as background.
+    fn tell_first(&self) -> Option<String> {
+        let of_step = |s: &StepPick| self.missing.iter().find(|m| m.job == s.job);
+        let said: Vec<String> = loaded(&self.kind, self.playbook.as_ref())
+            .into_iter()
+            .filter_map(of_step)
+            .filter_map(MissingJob::before_loading)
+            .chain(
+                self.missing_collections
+                    .iter()
+                    .map(MissingCollection::before_loading),
+            )
+            .collect();
+        (!said.is_empty()).then(|| format!("{TELL_WHERE}: {}", said.join("; ")))
+    }
+
+    /// The one command a small job needs. A smaller model takes the last line of this
+    /// answer as its order: where it names only the playbook's first skill, a small fix gets a
+    /// playbook, and where it leaves out that nothing goes outside, "fix it and push" goes on
     /// without a yes.
     fn small_job(&self) -> Option<String> {
-        let (first, then): (&str, &[&str]) = match self.kind.as_str() {
-            "bug" | "feature" => ("tdd", &["simplify"]),
-            feedback::KIND => ("receive-review", &["tdd", "simplify"]),
-            _ => return None,
-        };
-        let steps = &self.playbook.as_ref()?.steps;
-        let step = |job: &str| steps.iter().find(|s| s.job == job);
-        let mut skills = step(first)?.skill.clone()?;
-        for job in then {
-            if let Some(s) = step(job).filter(|s| s.why.as_deref() != Some("text match"))
-                && let Some(name) = &s.skill
-            {
-                let _ = write!(skills, " {name}");
-            }
+        let steps = small_job_steps(&self.kind, self.playbook.as_ref());
+        let skills: Vec<&str> = steps.iter().filter_map(|s| s.skill.as_deref()).collect();
+        if skills.is_empty() {
+            return None;
         }
         let yes = if self.ask == "always" {
             "after a yes"
@@ -735,7 +773,8 @@ impl RouteResult {
             "without asking"
         };
         Some(format!(
-            "small job in this project (at most two source files and their tests, nothing sent outside): go on {yes}, roj load {skills} --kind {} --mode direct; larger: plan the playbook",
+            "small job in this project (at most two source files and their tests, nothing sent outside): go on {yes}, roj load {} --kind {} --mode direct; larger: plan the playbook",
+            skills.join(" "),
             self.kind
         ))
     }
@@ -767,7 +806,7 @@ impl Report for RouteResult {
                     ),
                 );
                 let mut rows = self.first_rows();
-                rows.extend(step_rows(p));
+                rows.extend(step_rows(p, &self.missing));
                 v.table(rows);
             }
             None if self.none_fits => {
@@ -779,6 +818,11 @@ impl Report for RouteResult {
             None => {
                 v.answer(Mark::Plain, format!("Best fits for \"{}\"", self.need));
             }
+        }
+        let missing = self.missing_lines();
+        if !missing.is_empty() {
+            let rows = missing.into_iter().map(|l| Row::new(vec![Cell::name(l)]));
+            v.section("Not registered").table(rows.collect());
         }
         if let Some(w) = &self.wiki {
             v.section("In your wiki");
@@ -860,6 +904,9 @@ impl Report for RouteResult {
                 match &s.skill {
                     Some(name) => {
                         let _ = write!(line, "  {name}");
+                        if stands_in(s, &self.missing) {
+                            line.push_str("  stand-in");
+                        }
                         if s.used_here > 0 {
                             let _ = write!(line, "  used here {}x", s.used_here);
                         }
@@ -879,6 +926,12 @@ impl Report for RouteResult {
                 }
                 lines.push(line);
             }
+        }
+        let missing = self.missing_lines();
+        if !missing.is_empty() {
+            let n = missing.len();
+            lines.push(format!("missing[{n}]: {TELL_WHERE}"));
+            lines.extend(missing.into_iter().map(|l| format!("  {l}")));
         }
         let also: Vec<&Candidate> = self.candidates.iter().filter(|c| !c.in_playbook).collect();
         lines.push(format!("also[{}]:", also.len()));
@@ -926,7 +979,11 @@ impl Report for RouteResult {
                     .into(),
             );
         }
-        Some(self.small_job().unwrap_or_else(|| self.next_step.clone()))
+        let then = self.small_job().unwrap_or_else(|| self.next_step.clone());
+        Some(match self.tell_first() {
+            Some(first) => format!("{first}; then {then}"),
+            None => then,
+        })
     }
 }
 

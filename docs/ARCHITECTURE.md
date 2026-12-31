@@ -259,6 +259,9 @@ A profile's pick replaces the general pick for the jobs it names; other jobs kee
 A skill registered only at work can be named only there, and other machines never look for it. `roj doctor` names a preferred skill that is not registered on this machine.
 See ADR-0016.
 
+A job whose own skill is not registered takes the best text match, or nothing.
+`roj route` and `roj doctor` then say which skill is missing, what stands in and the command that adds it, and route says the same of a known collection the request names (ADR-0058).
+
 ### Run modes
 
 | Mode | When | Shape |

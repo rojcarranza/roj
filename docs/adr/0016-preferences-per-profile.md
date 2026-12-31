@@ -19,6 +19,10 @@ A registered skill with the job's own name, such as `plan`, comes after the pref
 A guess from text is left for a job whose starter skill is not registered.
 A followed source's skill still takes a step only by preference or by name ([ADR-0045](0045-follow-and-run-named-skills.md)), also when that source is one of the pack's.
 
+## Update, 31 December 2026
+
+A skill with the name of the starter pack's skill, from another source, comes right after the pack's own, and a step filled by a guess from text now says so ([ADR-0058](0058-a-stand-in-is-said.md)).
+
 ## Alternatives considered
 
 One global pick; per-project picks only.
