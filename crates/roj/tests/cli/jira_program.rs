@@ -18,7 +18,11 @@ const MY_SPRINT: &str =
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(log) = std::env::var_os("JIRA_LOG") {
-        let mut log = std::fs::OpenOptions::new().create(true).append(true).open(log).unwrap();
+        let mut log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+            .unwrap();
         writeln!(log, "{args:?}").unwrap();
     }
     // A question on the terminal would hang a read, so nothing may be left to answer one.
@@ -30,6 +34,7 @@ fn main() {
         Ok("signed-out") => failed(SIGNED_OUT),
         Ok("forbidden") => failed(&SIGNED_OUT.replace("401 Unauthorized", "403 Forbidden")),
         Ok("not-public") => failed(NOT_PUBLIC),
+        Ok("no-token") => failed(NO_TOKEN),
         Ok("unreachable") => failed(UNREACHABLE),
         Ok("empty") => failed(NOTHING_FOUND),
         Ok("another-program") => return println!("PROJ-1 is done"),
@@ -96,6 +101,11 @@ Error:
 
 jira: Received unexpected response '401 Unauthorized'.
 Please check the parameters you supplied and try again.";
+
+/// The start of what it prints before `jira init`, or with no token where it looks for one.
+const NO_TOKEN: &str = "\u{1b}[0;33mThe tool needs a Jira API token to function.
+
+For cloud server: you can generate the token using this link: https://id.atlassian.com/manage-profile/security/api-tokens";
 
 const UNREACHABLE: &str = "Error: Get \"http://127.0.0.1:18431/jira/rest/api/2/issue/HUDI-1\": dial tcp 127.0.0.1:18431: connect: connection refused";
 

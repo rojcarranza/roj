@@ -261,6 +261,12 @@ impl Answered {
                 ),
             )
             .next("check the key"),
+            // jira-cli's own words when it finds neither a token nor a setup of its own.
+            _ if said.contains("needs a Jira API token") => Error::new(
+                Kind::Io,
+                format!("{} is not signed in to Jira", setting.tool),
+            )
+            .next(format!("sign in as in {CONNECT}, then run it again")),
             // A Jira that is not public takes a list asked with an ended sign-in for a stranger's, and
             // refuses the fields in it with status 400.
             _ if answered("401") || answered("403") || said.contains("by anonymous users") => {

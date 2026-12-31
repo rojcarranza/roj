@@ -468,6 +468,12 @@ fn a_read_that_fails_says_why() {
         ),
         ("forbidden", "FLINK-24847", "io", "Jira refused the sign-in"),
         (
+            "no-token",
+            "FLINK-24847",
+            "io",
+            "jira is not signed in to Jira",
+        ),
+        (
             "unreachable",
             "FLINK-24847",
             "io",
@@ -492,12 +498,14 @@ fn a_read_that_fails_says_why() {
         cmd.env("JIRA_FAULT", fault);
         fails(cmd.args(["ticket", "sprint", "--run", &id])).1["error"].clone()
     };
-    for error in [
-        read("signed-out", "FLINK-24847"),
-        sprint("signed-out"),
-        sprint("not-public"),
+    let refused = "Jira refused the sign-in";
+    for (error, said) in [
+        (read("signed-out", "FLINK-24847"), refused),
+        (sprint("signed-out"), refused),
+        (sprint("not-public"), refused),
+        (sprint("no-token"), "jira is not signed in to Jira"),
     ] {
-        assert_eq!(error["message"], "Jira refused the sign-in", "{error}");
+        assert_eq!(error["message"], said, "{error}");
         let next = error["next"].to_string();
         assert!(next.contains("usage.md#your-jira-tickets"), "{next}");
     }
