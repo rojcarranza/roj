@@ -12,7 +12,7 @@ use crate::process::{self, Asked};
 use crate::profile;
 use crate::registry::Ctx;
 use crate::tickets::answer::{self, Comments, Linked, SprintTicket, Ticket};
-use crate::tickets::{self, CONNECT, Key, Read, TICKET, Tickets};
+use crate::tickets::{self, CONNECT, Key, NO_TICKETS, Read, TICKET, Tickets};
 use crate::tool::{self, ToolInfo, ToolKind};
 use crate::view::{Cell, Mark, Row, View};
 use serde::Serialize;
@@ -74,7 +74,7 @@ pub fn ticket_sprint(ctx: &Ctx, args: &TicketArgs) -> Result<TicketSprintResult>
     let keys: Vec<Key> = tickets.iter().filter_map(|t| Key::parse(&t.key)).collect();
     let keys: Vec<&str> = keys.iter().map(Key::as_str).collect();
     let kept = if keys.is_empty() {
-        "sprint: no tickets".to_string()
+        NO_TICKETS.to_string()
     } else {
         format!("sprint: {}", keys.join(", "))
     };

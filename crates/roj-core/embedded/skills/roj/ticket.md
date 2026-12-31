@@ -15,7 +15,8 @@ It is step 1. Write it in the ledger with the tool the line names; Roj marks it 
 `{"job":"ticket","tool":"jira"}`
 
 - Skills the user named come after it, in their order. The plan has more than one step now, so it needs the ledger and a yes even when it names one skill.
-- With a `known_fix:` line too, that search is step 2: use 2 wherever `known-fix.md` says step 1.
+- With a `wiki:` line too, read the ticket first, then `wiki.md`: judge its pages by what the ticket says.
+- With a `known_fix:` line too, that search is step 2: use 2 wherever `known-fix.md` and `wiki.md` say step 1.
 - When the user only asks what is in the ticket, or what is assigned to them, this step is the whole plan.
 
 If the line says `cannot read:`, keep the step but leave out `tool`, tell the user the reason and the way out it names, skip the step once the run has started, and ask them to paste the ticket's text.

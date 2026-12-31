@@ -19,7 +19,7 @@ use crate::paths::display;
 use crate::profile;
 use crate::registry::Ctx;
 use crate::skill::ensure_clean_name;
-use crate::tickets::TICKET;
+use crate::tickets::{self, TICKET};
 use crate::tool;
 use serde::Deserialize;
 use std::fmt::Write as _;
@@ -475,7 +475,7 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
             ));
         } else if let Some(p) = &args.proof {
             takes_proof(led, n, to)?;
-            led.set_proof(n, p);
+            led.set_proof(n, &below_keys(led, n, p));
         }
         let word = word_for(ctx, led, verdict)?;
         led.steps[n - 1].state = to;
@@ -502,6 +502,17 @@ fn takes_proof(led: &Ledger, n: usize, to: StepState) -> Result<()> {
         led.id,
         to.name()
     )))
+}
+
+/// A read that fails after others worked ends its ticket step with the reason, and the record still
+/// says what was read: the keys stay above it. A new reason takes the place of the last one.
+fn below_keys(led: &Ledger, n: usize, reason: &str) -> String {
+    let kept = led.proofs.get(n - 1).map_or("", String::as_str);
+    kept.lines()
+        .filter(|line| led.steps[n - 1].job == TICKET && tickets::names_keys(line))
+        .chain([reason])
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The journal a search's word goes to and the run's first line there, found before the step is

@@ -108,7 +108,8 @@ pub(crate) fn asked_for(need: &str) -> bool {
     })
 }
 
-/// The first step of the plan, when this request searches the wiki first.
+/// The step that searches the wiki before anything new is tried, when this request asks for it: the
+/// first of the plan, or the second when a ticket is read first.
 #[derive(Debug, Clone, Serialize)]
 pub struct KnownFix {
     pub n: usize,

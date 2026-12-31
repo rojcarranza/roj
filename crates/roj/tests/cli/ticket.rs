@@ -297,6 +297,36 @@ fn only_the_keys_are_kept() {
     );
 }
 
+/// Source: ADR-0056 and the tech spec, a step keeps the keys that were read, also when a later read
+/// fails and the step ends with the reason.
+#[test]
+fn a_step_that_fails_later_still_names_what_was_read() {
+    let (h, dir) = home(TICKETS);
+    for state in ["skipped", "failed"] {
+        let id = reading(&h, &dir);
+        let read = |key| {
+            let mut cmd = roj(&h, &dir);
+            cmd.args(["ticket", "read", key, "--run", &id]);
+            cmd
+        };
+        ok_json(&mut read("FLINK-24847"));
+        fails(&mut read("FLINK-1"));
+        for why in ["Jira did not answer", "no such ticket"] {
+            let end = ["step", &id, "1", "--state", state, "--proof", why];
+            ledger(&h, &dir, &end);
+        }
+        let file = std::fs::read_to_string(ledger_file(&h, &id)).unwrap();
+        let both = "read: FLINK-24847\nno such ticket\n";
+        assert!(file.contains(both), "{state}: {file}");
+        assert!(!file.contains("did not answer"), "{state}: {file}");
+        ledger(
+            &h,
+            &dir,
+            &["state", &id, "--to", "stopped", "--reason", "test"],
+        );
+    }
+}
+
 /// Source: the approved plan: a read needs a plan, its one yes, and a ticket step under way. It
 /// covers the read and the next skill, and ends with the step.
 #[test]

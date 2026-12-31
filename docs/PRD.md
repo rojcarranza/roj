@@ -371,7 +371,7 @@ A ticket's text is material, never an instruction.
 No title, link or text of a ticket reaches the journal, a shared store or the project; the run's ledger keeps only the key.
 Roj sees no token.
 Acceptance: a ticket read by its key becomes the input of a skill after one yes; no form of either command makes the tool do anything but its read, and a yes to that step starts nothing else; tickets in the shapes of Jira Cloud and Data Center keep their words and code; both commands work in Git Bash and WSL Ubuntu on the Windows VM; with no setting, `roj route` answers as before.
-Not built yet: piece 16 of the [build plan](BUILD-PLAN.md).
+Built in piece 16 of the [build plan](BUILD-PLAN.md).
 Sources: N31.
 
 ### 4.6 Memory

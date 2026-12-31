@@ -868,17 +868,18 @@ impl Report for RouteResult {
     }
 
     fn next(&self) -> Option<String> {
-        // The pages cost nothing to have been searched, so they come before any other search.
-        if self.has_pages() && self.ask_which.is_empty() {
-            return Some(
-                "read wiki.md beside the skill, then open the pages that fit, at most three".into(),
-            );
-        }
-        // The ticket comes before the search, and ticket.md says how the two go together.
+        // Whether a page or a search fits is judged by the ticket's text, so its read comes before
+        // both; ticket.md says how they go together.
         if self.ticket.as_ref().is_some_and(|t| !t.no_terminal) && self.ask_which.is_empty() {
             return Some(
                 "read ticket.md beside the skill, show the plan with its step 1 and wait for a yes"
                     .into(),
+            );
+        }
+        // The pages cost nothing to have been searched, so they come before any other search.
+        if self.has_pages() && self.ask_which.is_empty() {
+            return Some(
+                "read wiki.md beside the skill, then open the pages that fit, at most three".into(),
             );
         }
         // Loading a skill comes after the search, so the agent is not sent there first.

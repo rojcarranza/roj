@@ -18,6 +18,9 @@ use std::fmt::Write as _;
 /// The job of a step that reads tickets.
 pub(crate) const TICKET: &str = "ticket";
 
+/// What a step keeps of a sprint with nothing in it.
+pub(crate) const NO_TICKETS: &str = "sprint: no tickets";
+
 /// The section on installing jira-cli and signing in to it.
 pub(crate) const CONNECT: &str =
     "https://github.com/rojcarranza/roj/blob/main/docs/usage.md#your-jira-tickets";
@@ -96,6 +99,16 @@ impl Key {
     pub(crate) fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// A line that says what a step read: `read: PROJ-1234`, `sprint: PROJ-1, PROJ-2` or
+/// `sprint: no tickets`.
+pub(crate) fn names_keys(line: &str) -> bool {
+    line == NO_TICKETS
+        || line
+            .strip_prefix("read: ")
+            .or_else(|| line.strip_prefix("sprint: "))
+            .is_some_and(|keys| keys.split(", ").all(|k| Key::parse(k).is_some()))
 }
 
 /// What Roj may ask Jira.

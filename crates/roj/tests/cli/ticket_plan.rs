@@ -7,6 +7,7 @@
 
 use super::support::*;
 use super::ticket::{TICKETS, home, roj};
+use super::wiki;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -74,6 +75,27 @@ fn the_read_comes_before_a_named_skill_and_before_the_search() {
         (&json!(1), &json!(2))
     );
     assert_eq!(problem["playbook"]["steps"][0]["n"], 3, "{problem}");
+}
+
+/// Source: ADR-0056 and TUL-7, the read comes first in the plan, also when the person's own wiki has
+/// a page: whether the page fits is judged by what the ticket says.
+#[test]
+fn the_read_comes_before_the_pages_of_your_own_wiki() {
+    let (h, dir) = home(TICKETS);
+    let folder = wiki::wiki_folder(&h, "maven");
+    wiki::add(&h, &dir, "notes", &folder);
+    let need = "FLINK-24847 fails with OutOfMemoryError Java heap space";
+    let both = route(&h, &dir, need);
+    assert_eq!(both["ticket"]["n"], 1);
+    assert_eq!(both["wiki"]["hits"][0]["title"], "OutOfMemoryError");
+    let last = |need: &str| {
+        let text = said(&h, &dir, "agent", &["route", need]);
+        text.lines().last().unwrap().to_string()
+    };
+    let ticket = last(need);
+    assert!(ticket.starts_with("next: read ticket.md"), "{ticket}");
+    let pages = last("it fails with OutOfMemoryError Java heap space");
+    assert!(pages.starts_with("next: read wiki.md"), "{pages}");
 }
 
 /// Source: ADR-0056, without the setting nothing changes; each profile has its own, so a work Jira

@@ -34,6 +34,9 @@ pub(super) fn blocks(text: &str) -> Vec<Block> {
     // The blocks before a quotation that is still open.
     let mut before: Option<Vec<Block>> = None;
     let mut words = String::new();
+    let mut list = List::default();
+    // The list around each quotation or panel that is still open: the block has lists of its own.
+    let mut around: Vec<(String, List)> = Vec::new();
     let mut rest = text.as_str();
     while let Some(found) = MACRO.captures(rest) {
         let whole = found.get(0).map_or(0..0, |m| m.range());
@@ -52,7 +55,7 @@ pub(super) fn blocks(text: &str) -> Vec<Block> {
                     words.push_str(&found[0]);
                     continue;
                 };
-                lines(&std::mem::take(&mut words), &mut out);
+                lines(&std::mem::take(&mut words), &mut list, &mut out);
                 title(name, settings, &mut out);
                 let language = settings
                     .split('|')
@@ -61,28 +64,40 @@ pub(super) fn blocks(text: &str) -> Vec<Block> {
                 rest = later;
             }
             "quote" => {
-                lines(&std::mem::take(&mut words), &mut out);
+                lines(&std::mem::take(&mut words), &mut list, &mut out);
                 if let Some(earlier) = before.take() {
                     let inside = std::mem::replace(&mut out, earlier);
                     out.extend(quoted(inside));
                 } else {
                     before = Some(std::mem::take(&mut out));
                 }
+                list = around_or_in("quote", list, &mut around);
             }
             "color" | "anchor" => {}
             name => {
-                lines(&std::mem::take(&mut words), &mut out);
+                lines(&std::mem::take(&mut words), &mut list, &mut out);
                 title(name, settings, &mut out);
+                list = around_or_in(name, list, &mut around);
             }
         }
     }
     words.push_str(rest);
-    lines(&words, &mut out);
+    lines(&words, &mut list, &mut out);
     if let Some(mut earlier) = before {
         earlier.append(&mut out);
         return earlier;
     }
     out
+}
+
+/// The list to go on with at a mark that opens or closes a block: a new one inside it, and after
+/// it the one it stands in, whose count goes on.
+fn around_or_in(name: &str, list: List, around: &mut Vec<(String, List)>) -> List {
+    if let Some(at) = around.iter().rposition(|(open, _)| open == name) {
+        return around.drain(at..).next().map_or(list, |(_, outer)| outer);
+    }
+    around.push((name.to_string(), list));
+    List::default()
 }
 
 /// A backslash before a macro makes it plain words.
@@ -101,16 +116,22 @@ fn title(name: &str, settings: &str, out: &mut Vec<Block>) {
     }
 }
 
-/// Text with no macro that holds blocks: headings, lists, tables and paragraphs.
-fn lines(text: &str, out: &mut Vec<Block>) {
+/// Text with no macro that holds blocks: headings, lists, tables and paragraphs. A list goes on
+/// over every block in it, and only an empty line ends it, as in Jira 10.3's own rendering.
+fn lines(text: &str, list: &mut List, out: &mut Vec<Block>) {
     let mut paragraph = String::new();
-    let mut list = List::default();
+    // What stands before the first line end or after the last is part of a macro's own line, so
+    // spaces there are no empty line.
+    let text = text.trim_end_matches(|c: char| c != '\n' && c.is_whitespace());
+    let text = match text.split_once('\n') {
+        Some((first, more)) if first.trim().is_empty() => more,
+        _ => text,
+    };
     let mut all = text.lines().peekable();
     while let Some(raw) = all.next() {
         let line = raw.trim();
         if line.starts_with('|') && line.len() > 1 {
             end_paragraph(&mut paragraph, out);
-            list = List::default();
             let mut rows = vec![row(line, &mut all)];
             while let Some(next) = all.next_if(|l| l.trim_start().starts_with('|')) {
                 rows.push(row(next.trim(), &mut all));
@@ -121,10 +142,9 @@ fn lines(text: &str, out: &mut Vec<Block>) {
             out.push(list.item(&found[1], &inline(&found[2], 0)));
         } else if line.is_empty() {
             end_paragraph(&mut paragraph, out);
-            list = List::default();
+            *list = List::default();
         } else if let Some(found) = HEADING.captures(line) {
             end_paragraph(&mut paragraph, out);
-            list = List::default();
             let level = found[1].parse().unwrap_or(1);
             let text = one_line(&inline(&found[2], 0));
             out.push(Block::paragraph(format!("{} {text}", "#".repeat(level))));
@@ -445,6 +465,21 @@ mod tests {
             (
                 "* throw?\n** If yes, a flag?\n*** which values?\n* or not",
                 "- throw?\n  - If yes, a flag?\n    - which values?\n- or not\n",
+            ),
+            // FLINK-38174: Jira counts on after code, with no empty line between.
+            (
+                "# If you have not already, check it out:\n{code}\ncd flink\n{code}\n# Remove files and commit.\n  {code}\nsvn remove flink\n\nsvn commit\n{code} \n# Verify\n\n# Another list",
+                "1. If you have not already, check it out:\n\n```\ncd flink\n```\n\n2. Remove files and commit.\n\n```\nsvn remove flink\n\nsvn commit\n```\n\n3. Verify\n1. Another list\n",
+            ),
+            // The same with a quotation, which has a count of its own.
+            (
+                "# Read\n{quote}\n# His first\n# His second\n{quote}\n# Answer\n{panel:title=Note}\n# Mine\n{panel}\n# Close",
+                "1. Read\n> 1. His first\n> 2. His second\n2. Answer\n\n**Note**\n\n1. Mine\n3. Close\n",
+            ),
+            // Jira 10.3 counts on after a heading and a table too.
+            (
+                "# Set it\nh3. Values\n# Run it\n|a|b|\n# Check it",
+                "1. Set it\n\n### Values\n\n2. Run it\n\n| a | b |\n| --- | --- |\n\n3. Check it\n",
             ),
             // SPARK-38719: Markdown has no underline.
             (

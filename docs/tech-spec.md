@@ -295,7 +295,7 @@ The front matter is the machine-read part; the rest is for people and subagents.
 `root` is the project's folder when the plan was made, as a JSON string; it tells the plan's own project from [another one](#a-run-stays-out-of-another-projects-shared-journal).
 Output kept in a ledger is capped at 64 KiB per entry, with a note when cut.
 A `known-fix` step keeps the tool's output only while it is `running`; its end, or the end of the run, replaces it with `lookup: <verdict>` and the proof given, at most 4 KiB.
-A `ticket` step keeps only the keys that were read, one line for each different read: `read: PROJ-1234`, `sprint: PROJ-1234, PROJ-7` or `sprint: no tickets`.
+A `ticket` step keeps only the keys that were read, one line for each different read: `read: PROJ-1234`, `sprint: PROJ-1234, PROJ-7` or `sprint: no tickets`; a reason given with `--proof` when the step is skipped or failed stands below them.
 A save is a copy named `<id>.tmp<process id>` renamed over the ledger, and each save first removes the copies that killed ones left, so no output stays in one after the search ends.
 Closed ledgers are kept for 30 days and then pruned by `roj forget --closed`.
 
@@ -856,7 +856,7 @@ known_fix: step 1  tool confluence  spaces OPS  asks first
 ```
 **Tickets** (ADR-0056).
 When the profile has `[tickets]` and the need holds a word shaped like a ticket's key or the word "sprint", the result's `ticket` holds step 1 of the plan: `n`, `job`, `tool`, `keys`, `sprint`, `asks_first`, `ready` and `not_ready`.
-It comes before a named skill and before a known fix, whose `n` is then 2, and `next:` says to read the ticket's instructions beside the skill.
+It comes before a named skill and before a known fix, whose `n` is then 2, and `next:` says to read `ticket.md` beside the skill, also when the person's own wiki has a page.
 Through `roj mcp`, `ready` is false, as for a known fix; without the setting the key and the line are absent.
 ```text
 ticket: step 1  tool jira  reads PROJ-1234  asks first
@@ -870,7 +870,7 @@ Else it asks for all of them: "check the wiki", "look in our wiki", "what does t
 A "don't" before it, or words that change the wiki ("update the wiki", "add a page to the pst wiki"), ask for nothing.
 When it names wikis, `wiki` holds only theirs; `elsewhere`, printed as `other wikis:`, holds the same for the profile's others, only when the named ones have no hit and the others have one.
 The words that name the wiki are not searched for, and `known_fix` then has the spaces of the wikis named; when they are all folders, the words add no `known_fix`.
-The lines stand before `known_fix:`, and `next:` says to read `wiki.md` beside the skill and open at most three pages.
+The lines stand before `known_fix:`, and `next:` says to read `wiki.md` beside the skill and open at most three pages, unless a ticket is read first.
 A folder that cannot be read is a `problem:` line and never fails the route.
 A copy that is over `offer_after_days` old or was never made is an `offer:` line with the command to run; one over `stop_after_days` old is not searched, and the rest of the answer is then what it is without a wiki.
 Without a wiki, or through `roj mcp`, the key and the lines are absent, and `--words` changes nothing.
@@ -1011,7 +1011,7 @@ A step's tool is kept by its full name (`source/tool` for a collection's), so it
 A step whose job is `known-fix` always acts outside the machine, whatever the plan or the tool's entry says; it lists no checks, and a plan has one at most.
 It moves to `done` only with `--lookup hit` (the proof names the page) or `--lookup miss`; `skipped` records `skipped`; the verdict goes to the ledger first and then to the journal.
 Once it is `done` or `skipped` it takes only that same state and verdict again (with new proof, or none to keep the old); anything else is refused with `state`, and another search needs a new run.
-A step whose job is `ticket` always acts outside the machine too, lists no checks, and takes `--proof` only when it is skipped or failed: `roj ticket` writes the keys into it.
+A step whose job is `ticket` always acts outside the machine too, lists no checks, and takes `--proof` only when it is skipped or failed, below the keys that `roj ticket` writes into it.
 A step that would record a verdict is refused, with nothing saved, when [another profile planned the run](#a-run-stays-in-its-profile), or [another project](#a-run-stays-out-of-another-projects-shared-journal) did and this one shares its journal.
 **Output.** `new` prints the id and the path. `show` prints the front matter and the next unfinished step. `page` writes one HTML file beside the ledger and prints its path, and, when `[plan] review` names a tool registered with `roj tool add` (ADR-0010) that is on the path, the `review_tool`, whether it acts outside the machine, and the line that opens the page with it, the path quoted. `approve` records the yes with its time and the plan revision it covers; with `--rev <n>` it refuses with `state` when the plan is no longer at revision `n`, so a plan revised after it was shown is never approved unseen, and every change to a ledger re-reads it under a lock, so one command never saves over another's change: a `roj check` that ends after the user stopped the run writes nothing to it, one that is refused between two checks of an outside step names the checks that already ran and how each ended, and a plan revised meanwhile stays revised.
 A step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
