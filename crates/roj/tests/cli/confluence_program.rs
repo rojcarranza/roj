@@ -114,7 +114,9 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
             let ids = read("list").unwrap();
             let ids: Vec<&str> = ids.lines().collect();
             let number = |name| field(name).and_then(|v| v.parse::<usize>().ok()).unwrap();
-            let cap = read("part").and_then(|p| p.trim().parse().ok()).unwrap_or(50);
+            let cap = read("part")
+                .and_then(|p| p.trim().parse().ok())
+                .unwrap_or(50);
             let (start, limit) = (number("start"), number("limit").min(cap));
             let to = (start + limit).min(ids.len());
             let mut pages: Vec<String> = ids[start.min(to)..to]
@@ -138,9 +140,16 @@ fn copy_answer(folder: &Path, path: &str, fields: &[&str]) {
         }
         "content/search" => {
             let cql = field("cql").unwrap();
-            let ids = cql.strip_prefix("id in (").and_then(|c| c.strip_suffix(')')).unwrap();
+            let ids = cql
+                .strip_prefix("id in (")
+                .and_then(|c| c.strip_suffix(')'))
+                .unwrap();
             let pages: Vec<String> = ids.split(',').filter_map(shown).filter(given).collect();
-            Some(format!(r#"{{"results":[{}],"size":{}}}"#, pages.join(","), pages.len()))
+            Some(format!(
+                r#"{{"results":[{}],"size":{}}}"#,
+                pages.join(","),
+                pages.len()
+            ))
         }
         "space/MAVEN" => read("space.json"),
         _ => {
@@ -181,8 +190,10 @@ fn answer_signed_out(path: &str) {
 }
 
 /// What Data Center says with a 403 for a page this person may not view, as issue 217 recorded it.
-const NOT_ALLOWED: &str = r#"{"statusCode":403,"data":{"authorized":false,"valid":true,"allowedInReadOnlyMode":true}}"#;
-const NOT_VALID: &str = r#"{"statusCode":403,"data":{"authorized":false,"valid":false,"allowedInReadOnlyMode":true}}"#;
+const NOT_ALLOWED: &str =
+    r#"{"statusCode":403,"data":{"authorized":false,"valid":true,"allowedInReadOnlyMode":true}}"#;
+const NOT_VALID: &str =
+    r#"{"statusCode":403,"data":{"authorized":false,"valid":false,"allowedInReadOnlyMode":true}}"#;
 
 /// What Data Center says with a 500, for the text of page 13850 of a public wiki on 2026-12-29.
 const BROKEN: &str = r#"{"statusCode":500,"message":"Please contact your admin passing attached Log's referral number: ca113feb-a9e5-4420-a367-872ba5edaf8a","reason":"Internal Server Error"}"#;

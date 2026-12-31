@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::TempDir;
 
-use crate::support::{NO_GIT_SETTINGS, git};
+use crate::support::{NO_GIT_SETTINGS, git, own_repository};
 
 /// The owner's list: whole files, and `docs/` but for the page the install test reads.
 fn on_the_list(file: &str) -> bool {
@@ -100,8 +100,7 @@ fn skips(files: &[String], changes: &[Change<'_>]) -> Vec<bool> {
 }
 
 fn files() -> Vec<String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let files = git(&root, &["ls-files"]);
+    let files = git(own_repository().path(), &["ls-files"]);
     files.lines().map(str::to_owned).collect()
 }
 

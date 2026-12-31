@@ -13,14 +13,13 @@ It is written in Rust and calls no model itself.
 ## Run and test
 - Needs Rust (pinned in `rust-toolchain.toml`), `cargo-nextest`, `cargo-deny`, `shellcheck`, installed Git and, on Linux, `jq`.
 - Run: `cargo run -p roj -- list`.
-- Tests: `cargo nextest run --workspace`.
+- Tests: `cargo nextest run --workspace`; one layer at a time by the table below.
 - Quick check: `scripts/quick-check.sh`. Run it on your committed change before asking for a review: it starts with `sh scripts/plan-first.sh guard origin/main`, which judges commits only.
 - TLA+ models of the design (needs Java; about ten minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
 - Before a merge, run `scripts/mac-check.sh <head commit>` on the owner's Mac and post the status it prints; GitHub requires it, and runs its macOS job only on `main`.
   A change that touches only files listed in `scripts/linux-only-change.sh` needs no Mac or Windows run: the gate skips them and posts that status itself.
 - The Mac check needs 4 processors and about 3 GB; keep other builds on a Mac to 4 processors in total, also when several run side by side.
 - Built on a computer that is not a Mac: ask the first mate for that Mac run.
-- On a Windows test computer, run the tests in a Git clone, not a copied folder: one test asks Git about this repository.
 - Packages for crates.io, on a commit: `scripts/package-check.sh` (needs `jq` and the network).
 - A version tag also publishes the crates to crates.io for good, so say that when asking to merge a release pull request; `scripts/publish-crates.sh` rehearses it.
 - Release files and the install smoke test: `scripts/install-smoke.sh` (needs `dist` 0.34).
@@ -33,8 +32,22 @@ It is written in Rust and calls no model itself.
 - No code file over 1,000 lines.
 - Keep the README and documents current in the same pull request.
 - Read VISION.md before judging what is worth building.
-## Project rules
-None yet.
+## Test layers
+What each layer holds is in `docs/tech-spec.md`, chapter 9.
+
+| Layer | Command | Runs |
+|---|---|---|
+| static | `dod check --static` | gate |
+| unit | `cargo nextest run --lib --bins` | gate |
+| integration | `cargo nextest run --test 'int_*'` | gate |
+| property | `cargo nextest run --workspace -E 'test(/^props::/)'` | gate |
+| end-to-end | `cargo nextest run -p roj --test cli` | gate |
+| model | `tlc proofs/tla` | gate |
+| fuzz | `cargo nextest run --test 'fuzz_*'` | gate |
+| smoke | `cargo nextest run -p roj --test cli -E 'test(/^smoke::/)'` | gate |
+| contract | `cargo nextest run -p roj --test cli -E 'test(/^results::/) + test(/^agent_lines::/)'` | gate |
+| contract | `cargo semver-checks` | gate |
+
 ## Maintaining this file
 Keep it for what almost every session here needs.
 Do not repeat the code or the personal rule file.

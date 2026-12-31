@@ -801,6 +801,7 @@ fn every_file_setup_writes_as_it_is_stays_lf_on_every_checkout() {
         .parent()
         .and_then(Path::parent)
         .unwrap();
+    let roj = own_repository();
     for rel in [
         "crates/roj-core/embedded/skills/roj/SKILL.md",
         "crates/roj-core/embedded/skills/roj/advice.md",
@@ -819,7 +820,7 @@ fn every_file_setup_writes_as_it_is_stays_lf_on_every_checkout() {
     ] {
         assert!(root.join(rel).is_file(), "{rel} moved: name its new place");
         assert_eq!(
-            git(root, &["check-attr", "eol", "--", rel]),
+            git(roj.path(), &["check-attr", "eol", "--", rel]),
             format!("{rel}: eol: lf")
         );
     }

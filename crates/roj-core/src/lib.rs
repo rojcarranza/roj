@@ -1,5 +1,7 @@
 //! Roj engine core: every rule, one typed result per command, no printing.
 
+// The README promises no API. Hidden, a change here is no broken contract to cargo-semver-checks.
+#![doc(hidden)]
 // Tests set up their fixtures with the standard library; `clippy.toml` holds product code only.
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
@@ -34,6 +36,8 @@ mod process;
 mod profile;
 mod progress;
 mod propose;
+#[cfg(test)]
+mod props;
 mod rank;
 mod registry;
 mod registry_lock;

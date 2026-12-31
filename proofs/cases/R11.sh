@@ -20,12 +20,15 @@ as() {
   [ "$profile" = - ] || set -- --profile "$profile" "$@"
   (cd "$home/app" && ROJ_HOME="$home/roj" "$roj" "$@" <"$work/plan" 2>>"$out.log")
 }
-must() { "$@" >"$out" || { cat "$out" "$out.log" >&2; echo "could not prepare: $*" >&2; exit 1; }; }
+must() { "$@" >"$out" || {
+  cat "$out" "$out.log" >&2
+  echo "could not prepare: $*" >&2; exit 1
+}; }
 
 home=$work/first out=$work/out
 mkdir -p "$home/app" "$work/pack/review"
 printf -- '---\nname: review\ndescription: Use when the payroll export is reviewed\n---\n# review\n' >"$work/pack/review/SKILL.md"
-( cd "$work/pack" && git init -q && git add . && git -c user.name=cases -c user.email=cases@example.com commit -qm pack )
+(cd "$work/pack" && git init -q && git add . && git -c user.name=cases -c user.email=cases@example.com commit -qm pack)
 git init -q "$home/app"
 must as work add "$work/pack" --yes --scope machine
 must as work tool add uname --use "names the system"
@@ -45,25 +48,37 @@ plan() {
 part() {
   home=$1/home out=$1/out
   while read -r store commands; do
-    rm -rf "$home"; cp -R "$work/first" "$home"
+    rm -rf "$home"
+    cp -R "$work/first" "$home"
     if [ "$store" = shared ]; then printf '[memory]\nstore = "project"\n' >"$home/app/roj.toml"; fi
     taken="" ids=""
     for command in $commands; do
       profile=${command%%:*} rest=${command#*:}
       name=${rest%%:*} run=${rest#*:}
       case $name in
-        plan) plan "$profile"; ids="$ids $id"; taken="$taken+"; continue ;;
-        open) must as "$profile" load pack/review; ids="$ids $(jq -r .run "$out")"; taken="$taken+"; continue ;;
+        plan)
+          plan "$profile"
+          ids="$ids $id"
+          taken="$taken+"; continue
+          ;;
+        open)
+          must as "$profile" load pack/review
+          ids="$ids $(jq -r .run "$out")"
+          taken="$taken+"; continue
+          ;;
       esac
       # shellcheck disable=SC2086 # one word for each run
       set -- $ids
-      shift $((run - 1)); id=$1
+      shift $((run - 1))
+      id=$1
       case $name in
         load) set -- load pack/review --run "$id" ;;
         tool) set -- run --run "$id" uname ;;
         search) set -- ledger step "$id" 1 --state done --lookup hit --proof "a title and a link" ;;
         partial | dropped) set -- "done" --run "$id" --outcome "$name" ;;
-        *) echo "not a command: $command" >&2; exit 1 ;;
+        *)
+          echo "not a command: $command" >&2; exit 1
+          ;;
       esac
       if as "$profile" "$@" >/dev/null; then taken="$taken+"; else taken="$taken-"; fi
     done

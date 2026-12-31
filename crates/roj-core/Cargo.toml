@@ -20,6 +20,7 @@ exclude = [
     "src/commands/run_words_stay_apart.rs",
     "src/commands/run_words_stay_home.rs",
     "src/commands/wikis_stay_apart.rs",
+    "src/props.rs",
     "src/wiki_copy/rules.rs",
 ]
 
@@ -44,6 +45,7 @@ quick-xml.workspace = true
 signal-hook.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 tempfile.workspace = true
 
 [package.metadata.dist]

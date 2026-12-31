@@ -13,7 +13,8 @@ shared=${CARGO_BUILD_BUILD_DIR:-${CARGO_TARGET_DIR:-$PWD/target}}
 CARGO_BUILD_BUILD_DIR=$shared CARGO_TARGET_DIR=$work/build cargo build --quiet --locked -p roj >&2
 roj=$work/build/debug/roj
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ROJ_FORMAT=json HOME="$work/home" ROJ_HOME="$work/one"
-mkdir -p "$HOME"; cd "$HOME"
+mkdir -p "$HOME"
+cd "$HOME"
 
 # commit <text of the skill's line that upstream changes>
 commit() {
@@ -23,7 +24,10 @@ commit() {
   git -C "$work/pack" -c user.name=Test -c user.email=test@example.com commit -qm "$1"
 }
 store=store/work/machine/pack
-paths() { config=$ROJ_HOME/config; data=$ROJ_HOME/data; }
+paths() {
+  config=$ROJ_HOME/config
+  data=$ROJ_HOME/data
+}
 git init -q "$work/pack"
 commit "Write the test."
 "$roj" add "$work/pack" --skill tdd --yes >/dev/null
@@ -31,7 +35,8 @@ ROJ_HOME=$work/two
 commit "Write one test."
 "$roj" add "$work/pack" --skill tdd --yes >/dev/null
 # Both refs a case names hold the newest commit, and repository 2 is the same one at another address.
-git -C "$work/pack" branch ref1; git -C "$work/pack" branch ref2
+git -C "$work/pack" branch ref1
+git -C "$work/pack" branch ref2
 git clone -q "$work/pack" "$work/moved"
 for ref in ref1 ref2; do git -C "$work/moved" branch -q "$ref" "origin/$ref"; done
 
@@ -52,9 +57,12 @@ run() {
       # An edit that clashes with upstream: the refusal names the way on.
       if "$roj" update pack/tdd --yes | jq -e '.error.next | contains("--resolve mine")'; then
         "$roj" update pack/tdd --resolve mine --yes
-      fi ;;
+      fi
+      ;;
     "roj add <source> --adopt <path>") "$roj" add "$work/pack" --skill tdd --adopt "$data/$store/tdd" --yes ;;
-    *) echo "R14.sh cannot run the way out '$1'" >&2; exit 1 ;;
+    *)
+      echo "R14.sh cannot run the way out '$1'" >&2; exit 1
+      ;;
   esac >/dev/null 2>&1 || true
 }
 
@@ -63,7 +71,8 @@ facts() { cat "$config/roj.toml" "$config/roj.lock" "$data/$store/.meta/tdd.toml
 
 answer() { # line, locked, copy, first
   line=$1 locked=$2 copy=$3 first=$4
-  ROJ_HOME=$work/case$number; paths
+  ROJ_HOME=$work/case$number
+  paths
   mkdir -p "$config" "$data/store/pristine/pack" "$data/$store/.meta"
   for from in one two; do cp -R "$work/$from/data/store/pristine/pack/." "$data/store/pristine/pack/"; done
 
@@ -86,7 +95,8 @@ answer() { # line, locked, copy, first
     esac
   fi
 
-  now=$(state); said=$now
+  now=$(state)
+  said=$now
   while [ "$now" != gone ] && [ "$now" != current ] && [ "$now" != edited ]; do
     out=$("$roj" doctor | jq -r '.warnings[] | select(startswith("pack/tdd is "))')
     ways=$(printf '%s\n' "$out" | grep -oE 'roj (doctor --fix|update <skill>|add <source> --adopt <path>)')
@@ -100,7 +110,8 @@ $ways
 WAYS
     # No command named changed anything, so this state has no way out.
     [ "$(facts)" != "$before" ] || break
-    now=$(state); said="$said $now"
+    now=$(state)
+    said="$said $now"
   done
   echo "$said"
   rm -rf "$ROJ_HOME"

@@ -5,7 +5,9 @@
 cargo test --quiet --locked -p roj-core --lib -- --exact \
   commands::setup::tests::a_file_a_person_makes_after_the_plan_is_kept \
   commands::setup::tests::an_edit_made_after_the_plan_survives_the_start_line_write \
-  commands::setup::tests::an_entry_added_after_the_plan_survives_the_mcp_config_write >"${TMPDIR:-/tmp}/r8.$$" 2>&1 || { cat "${TMPDIR:-/tmp}/r8.$$"; exit 1; }
+  commands::setup::tests::an_entry_added_after_the_plan_survives_the_mcp_config_write >"${TMPDIR:-/tmp}/r8.$$" 2>&1 || {
+    cat "${TMPDIR:-/tmp}/r8.$$"; exit 1
+  }
 grep -q '3 passed' "${TMPDIR:-/tmp}/r8.$$"
 cargo test --quiet --locked -p roj --test cli -- --exact \
   hosts::a_skill_file_roj_did_not_write_stops_setup_with_nothing_changed \
@@ -17,5 +19,7 @@ cargo test --quiet --locked -p roj --test cli -- --exact \
   notes::a_file_roj_did_not_write_is_left_untouched_and_nothing_else_is_written \
   notes::the_first_profile_to_write_in_a_project_store_owns_the_notes_and_the_other_is_refused \
   notes::a_sync_profile_keeps_its_notes_in_the_repository_root_and_two_machines_keep_both_lines \
-  notes::after_a_sync_conflict_a_line_the_other_machine_deleted_stays_deleted >"${TMPDIR:-/tmp}/r8.$$" 2>&1 || { cat "${TMPDIR:-/tmp}/r8.$$"; exit 1; }
+  notes::after_a_sync_conflict_a_line_the_other_machine_deleted_stays_deleted >"${TMPDIR:-/tmp}/r8.$$" 2>&1 || {
+    cat "${TMPDIR:-/tmp}/r8.$$"; exit 1
+  }
 grep -q '10 passed' "${TMPDIR:-/tmp}/r8.$$"

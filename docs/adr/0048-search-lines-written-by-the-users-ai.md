@@ -91,4 +91,4 @@ Writing a line costs about 500 tokens a page, reading included: about 63,000 for
 - A renamed page needs a new line.
 - Lines can be read by anyone who can read the folder they are kept in.
 
-The rules are checked on the code: `crates/roj-core/src/commands/lines_follow_pages.rs` (a line stays with its page and leaves with it), `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles and a project's file) and `crates/roj-wiki/tests/lines.rs` (a kept line is read back as it was saved, and the limits).
+The rules are checked on the code: `crates/roj-core/src/commands/lines_follow_pages.rs` (a line stays with its page and leaves with it), `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles and a project's file) and `crates/roj-wiki/tests/int_lines.rs` (a kept line is read back as it was saved, and the limits).
