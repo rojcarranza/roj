@@ -1,0 +1,484 @@
+{
+ "type": "doc",
+ "version": 1,
+ "content": [
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "With core "
+    },
+    {
+     "type": "text",
+     "text": "@org.hibernate.annotations.Audited",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": ", clearing a unidirectional "
+    },
+    {
+     "type": "text",
+     "text": "@OneToMany",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": " and adding a child before the next flush can make the audit log lose children that still belong to the parent."
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "The foreign key is non-nullable and "
+    },
+    {
+     "type": "text",
+     "text": "orphanRemoval",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": " is false. Hibernate cannot clear the foreign key and does not delete the children. A fresh session therefore still finds the original children. When there is also an insertion in the same flush, the audit log treats the in-memory removals as if they had been written to the database."
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 2
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "Reproducer"
+    }
+   ]
+  },
+  {
+   "type": "codeBlock",
+   "attrs": {
+    "language": "java"
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "@Audited\n@Entity(name = \"Parent\")\nstatic class Parent {\n    @Id int id;\n\n    @OneToMany(cascade = CascadeType.ALL)\n    @JoinColumn(name = \"parent_id\", nullable = false)\n    List<Child> children = new ArrayList<>();\n}\n\n@Audited\n@Entity(name = \"Child\")\nstatic class Child {\n    @Id int id;\n\n    Child() {}\n\n    Child(int id) {\n        this.id = id;\n    }\n}"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Persist a parent with two children and commit. In a second transaction, clear the collection and add a third child without an intervening flush."
+    }
+   ]
+  },
+  {
+   "type": "codeBlock",
+   "attrs": {
+    "language": "java"
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "scope.inTransaction( session -> {\n    var parent = new Parent();\n    parent.id = 10;\n    parent.children.add( new Child( 1 ) );\n    parent.children.add( new Child( 2 ) );\n    session.persist( parent );\n} );\n\nscope.inTransaction( session -> {\n    var parent = session.find( Parent.class, 10 );\n    parent.children.clear();\n    parent.children.add( new Child( 3 ) );\n} );"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Compare the child IDs returned by "
+    },
+    {
+     "type": "text",
+     "text": "session.find( Parent.class, 10 )",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": " in a fresh session with those returned by "
+    },
+    {
+     "type": "text",
+     "text": "AuditLog.find( Parent.class, 10, revision )",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": " at the latest parent changeset. IDs below are sorted."
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "attrs": {
+    "isNumberColumnEnabled": false,
+    "layout": "default"
+   },
+   "content": [
+    {
+     "type": "tableRow",
+     "content": [
+      {
+       "type": "tableHeader",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Second transaction"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableHeader",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Fresh session"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableHeader",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Audit log"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "tableRow",
+     "content": [
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Clear, then add 3"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "[1, 2, 3]"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "[3]"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "tableRow",
+     "content": [
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Remove only 1, then add 3"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "[1, 2, 3]"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "[2, 3]"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "tableRow",
+     "content": [
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Clear, flush, then add 3"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "[1, 2, 3]"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableCell",
+       "attrs": {},
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "[1, 2, 3]"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Expected behavior",
+     "marks": [
+      {
+       "type": "strong"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": " is for the audit log to show all three children in each case. An insertion should not cause the audit log to record a deletion for a membership that remains in the database."
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 2
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "Environment"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Reproduced on H2 with Hibernate ORM 8.1.0-SNAPSHOT at "
+    },
+    {
+     "type": "text",
+     "text": "17dc74f2485",
+     "marks": [
+      {
+       "type": "link",
+       "attrs": {
+        "href": "https://github.com/hibernate/hibernate-orm/commit/17dc74f248570c0f9f0b5d1c34f44337071f8ca0"
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": ", with both flush queues ("
+    },
+    {
+     "type": "text",
+     "text": "graph",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": " and "
+    },
+    {
+     "type": "text",
+     "text": "legacy",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": ") and both audit strategies ("
+    },
+    {
+     "type": "text",
+     "text": "DEFAULT",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": " and "
+    },
+    {
+     "type": "text",
+     "text": "VALIDITY",
+     "marks": [
+      {
+       "type": "code"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": ")."
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Related to "
+    },
+    {
+     "type": "text",
+     "text": "HHH-21304",
+     "marks": [
+      {
+       "type": "link",
+       "attrs": {
+        "href": "https://hibernate.atlassian.net/browse/HHH-21304"
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": ", which covers missing deletion records when membership actually ends. In this case the parent survives and the foreign key still points to it."
+    }
+   ]
+  }
+ ]
+}

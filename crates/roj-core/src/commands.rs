@@ -28,6 +28,7 @@ pub(crate) mod show;
 pub(crate) mod starter;
 pub(crate) mod stats;
 pub(crate) mod sync;
+pub(crate) mod ticket;
 pub(crate) mod tool;
 pub(crate) mod r#try;
 pub(crate) mod update;

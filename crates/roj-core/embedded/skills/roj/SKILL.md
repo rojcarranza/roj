@@ -37,8 +37,8 @@ For a bug, or when the words ask for or name a wiki, add up to three `--words "<
 
 Its lines say what to do next:
 - `refresh:` tell the user what it says.
-- `named:` those skills are the whole plan, in that order; offer no playbook. One of them alone runs Direct. `ask_which:` ask which they mean first.
-- `known_fix:` read `known-fix.md` beside this file before you plan. `wiki:` read `wiki.md` first.
+- `named:` those skills are the whole plan, in that order; offer no playbook. One alone runs Direct. `ask_which:` ask which they mean first.
+- `ticket:`, `known_fix:`, `wiki:` first read `ticket.md`, `known-fix.md`, `wiki.md` beside this file.
 - `none_fits: true`: say so and offer to answer without a skill.
 - `ask`: when Roj waits for a yes: `never`, `chains` or `always`. With `never`, a chain with no crew, handoff or outside step starts on `roj ledger approve <id> --by-setting`.
 

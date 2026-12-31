@@ -5,8 +5,8 @@ use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::process::{self, StopSignals};
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::process::{Child, Command, Stdio};
+use std::time::Instant;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Rev<'a> {
@@ -236,7 +236,7 @@ pub(crate) fn output_by(
     let signals = StopSignals::hold();
     let ended = command
         .spawn()
-        .and_then(|child| wait_by(child, &signals, deadline));
+        .and_then(|child| process::wait_by(child, &signals, deadline));
     signals.let_go();
     let Some(status) = ended? else {
         return Ok(None);
@@ -246,38 +246,6 @@ pub(crate) fn output_by(
         stdout: read(&out)?,
         stderr: read(&err)?,
     }))
-}
-
-/// `None` when the command had to be stopped, with everything it started.
-fn wait_by(
-    mut child: Child,
-    signals: &StopSignals,
-    deadline: Instant,
-) -> std::io::Result<Option<ExitStatus>> {
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(Some(status));
-        }
-        if signals.came() || Instant::now() >= deadline || time_is_up() {
-            process::kill_tree(&mut child);
-            child.wait()?;
-            return Ok(None);
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-/// Lets a test say that a command's time is up, without waiting for it: once the file
-/// `ROJ_TEST_TIME_IS_UP` names is there. It is taken away, so that it ends one command. Not in
-/// release builds.
-#[cfg(debug_assertions)]
-fn time_is_up() -> bool {
-    std::env::var_os("ROJ_TEST_TIME_IS_UP").is_some_and(|file| std::fs::remove_file(file).is_ok())
-}
-
-#[cfg(not(debug_assertions))]
-fn time_is_up() -> bool {
-    false
 }
 
 fn run(dir: &Path, args: &[&str]) -> Result<String> {

@@ -10,6 +10,7 @@ use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::process::{self, StopSignals};
 use crate::registry::Ctx;
+use crate::tickets::TICKET;
 use crate::tool::{self, ToolInfo};
 use crate::view::{Cell, Mark, Row, View};
 use serde::Serialize;
@@ -47,7 +48,7 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
     };
     let step = led.as_ref().map(|l| step_for(l, args.step)).transpose()?;
     if let (Some(l), Some(n)) = (&led, step) {
-        not_a_search(l, n)?;
+        takes_checks(l, n)?;
         crate::commands::ledger::require_outside_yes(l, n)?;
     }
     // With a ledger, the step's own checks are the default, so a step is never marked done
@@ -425,17 +426,18 @@ fn step_for(led: &Ledger, given: Option<usize>) -> Result<usize> {
 }
 
 /// A check keeps its output as the step's proof, which for a search would replace the verdict
-/// and links it ended with, and a failed one would stop the run over a step no check judges.
-fn not_a_search(led: &Ledger, n: usize) -> Result<()> {
-    if led.steps[n - 1].job != lookup::KNOWN_FIX {
-        return Ok(());
-    }
+/// and links it ended with, and for a ticket the keys that were read; a failed one would stop
+/// the run over a step no check judges.
+fn takes_checks(led: &Ledger, n: usize) -> Result<()> {
+    let job = &led.steps[n - 1].job;
+    let does = match job.as_str() {
+        lookup::KNOWN_FIX => "is a search",
+        TICKET => "only reads tickets",
+        _ => return Ok(()),
+    };
     Err(Error::new(
         Kind::Usage,
-        format!(
-            "step {n} ({}) is a search, so no check runs on it",
-            lookup::KNOWN_FIX
-        ),
+        format!("step {n} ({job}) {does}, so no check runs on it"),
     )
     .next(format!(
         "roj check <name> --run {} --step <the step the check is for>",

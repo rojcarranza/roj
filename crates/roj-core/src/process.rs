@@ -1,9 +1,12 @@
 //! Stopping a command Roj started together with everything it started, when it runs too long or
 //! when Roj itself is told to stop.
 
-use std::process::{Child, Command, Stdio};
+use std::io::Read;
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 #[cfg(unix)]
 use std::sync::atomic::Ordering::SeqCst;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
 /// Gives the command its own process group, so `kill_tree` reaches what it starts.
 pub(crate) fn own_group(command: &mut Command) {
@@ -110,4 +113,104 @@ impl StopSignals {
 
     #[allow(clippy::unused_self, reason = "same call as the unix version")]
     pub(crate) fn let_go(self) {}
+}
+
+/// `None` when the command had to be stopped, with everything it started.
+pub(crate) fn wait_by(
+    mut child: Child,
+    signals: &StopSignals,
+    deadline: Instant,
+) -> std::io::Result<Option<ExitStatus>> {
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        if signals.came() || Instant::now() >= deadline || time_is_up() {
+            kill_tree(&mut child);
+            child.wait()?;
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Lets a test say that a command's time is up, without waiting for it: once the file
+/// `ROJ_TEST_TIME_IS_UP` names is there. It is taken away, so that it ends one command. Not in
+/// release builds.
+#[cfg(debug_assertions)]
+fn time_is_up() -> bool {
+    std::env::var_os("ROJ_TEST_TIME_IS_UP").is_some_and(|file| std::fs::remove_file(file).is_ok())
+}
+
+#[cfg(not(debug_assertions))]
+fn time_is_up() -> bool {
+    false
+}
+
+/// A command whose answer is read from pipes and written nowhere.
+pub(crate) struct Asked {
+    child: Child,
+    signals: StopSignals,
+    out: Receiver<Vec<u8>>,
+    err: Receiver<Vec<u8>>,
+}
+
+/// Starts a command in a group of its own, with nothing on its standard input.
+pub(crate) fn ask(command: &mut Command) -> std::io::Result<Asked> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    own_group(command);
+    let signals = StopSignals::hold();
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            signals.let_go();
+            return Err(e);
+        }
+    };
+    Ok(Asked {
+        out: drained(child.stdout.take()),
+        err: drained(child.stderr.take()),
+        child,
+        signals,
+    })
+}
+
+impl Asked {
+    /// What the command printed, or `None` when it was stopped at the deadline. Told to stop
+    /// meanwhile, Roj stops it and ends.
+    pub(crate) fn answer_by(self, deadline: Instant) -> std::io::Result<Option<Output>> {
+        let ended = wait_by(self.child, &self.signals, deadline);
+        self.signals.let_go();
+        let Some(status) = ended? else {
+            return Ok(None);
+        };
+        // A helper the command left behind can hold a pipe open after its end.
+        let rest = |pipe: Receiver<Vec<u8>>| {
+            pipe.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        };
+        Ok(match (rest(self.out), rest(self.err)) {
+            (Ok(stdout), Ok(stderr)) => Some(Output {
+                status,
+                stdout,
+                stderr,
+            }),
+            _ => None,
+        })
+    }
+}
+
+/// Reads a pipe to its end on a thread of its own, so a long answer never stalls the command.
+fn drained(pipe: Option<impl Read + Send + 'static>) -> Receiver<Vec<u8>> {
+    let (send, receive) = channel();
+    std::thread::spawn(move || {
+        let mut all = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut all);
+        }
+        let _ = send.send(all);
+    });
+    receive
 }

@@ -27,6 +27,7 @@ mod show;
 mod starter;
 mod stats;
 mod sync;
+mod ticket;
 mod tool;
 mod r#try;
 mod update;
@@ -41,6 +42,7 @@ use ledger::LedgerCmd;
 use roj_core::{Ask, Ctx, Error, Kind, Output, harmless, harmless_lines};
 use std::fmt::Write as _;
 use std::io::{BufRead, IsTerminal, Read, Write};
+use ticket::TicketCmd;
 use tool::ToolCmd;
 use wiki::{LinesCmd, WikiCmd};
 
@@ -111,6 +113,8 @@ pub(crate) enum Cmd {
     Mcp(mcp::Args),
     /// Search your own documentation: folders of Markdown files, by section
     Wiki(wiki::Args),
+    /// Read one Jira ticket, or your tickets in the open sprints, and change nothing there
+    Ticket(ticket::Args),
     /// Start a registered tool after three checks; its output and exit code pass through
     Run(run::Args),
     /// Offer and record a handoff of big work to Infinitary's first mate
@@ -214,6 +218,10 @@ fn give(
             ToolCmd::List => Output::of(&roj_core::tool_list(ctx, &tool::list(scope))?),
             ToolCmd::Remove(n) => Output::of(&roj_core::tool_remove(ctx, &n.to_remove(scope))?),
             ToolCmd::Allow(n) => Output::of(&roj_core::tool_allow(ctx, &n.to_core())?),
+        },
+        Cmd::Ticket(t) => match &t.command {
+            TicketCmd::Read(r) => Output::of(&roj_core::ticket_read(ctx, &r.to_core())?),
+            TicketCmd::Sprint(s) => Output::of(&roj_core::ticket_sprint(ctx, &s.to_core())?),
         },
         Cmd::Wiki(w) => in_wiki(ctx, &w.command),
         // The tool's own output is the result, so `main` runs it through `run_tool`.

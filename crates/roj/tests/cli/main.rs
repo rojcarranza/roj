@@ -61,6 +61,7 @@ mod support;
 mod sync_forget;
 mod text_view;
 mod text_view_rest;
+mod ticket;
 mod tools;
 mod unshown_question;
 mod update;

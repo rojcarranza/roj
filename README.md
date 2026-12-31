@@ -22,6 +22,7 @@ Roj keeps one registry of them and one short list per request.
 - **No name clashes.**
   Names carry their source, so two collections with a `test-driven-development` register side by side.
 - **Your work wiki first.** Name a search tool, and `/roj` looks for a known fix on your Confluence wiki before it debugs, asking first ([how](docs/usage.md#your-wiki-searched-first)).
+- **A Jira ticket as the input.** `/roj sb PROJ-1234` reads the ticket through jira-cli and hands it to that skill, and `/roj` can list what is assigned to you this sprint; it asks first and can only read ([how](docs/usage.md#your-jira-tickets)).
 - **Your own pages, by section.** Name a folder of Markdown files, and `/roj` finds the section that fits a problem, on your computer, and asks before it uses the fix ([how](docs/usage.md#your-own-documentation)).
   Your AI can give each page the words people type for it, so it is found more often.
 - **A private copy of your Confluence space.** `roj wiki update` keeps one space in a private repository of yours, without restricted pages, their authors' names or any page in which `gitleaks` finds a secret, and `/roj` searches it before the live wiki ([how](docs/usage.md#a-copy-of-your-confluence-space)).
@@ -128,6 +129,7 @@ roj update                    # bring upstream changes in and keep your edits; -
 roj remove <source/skill>     # remove a skill; --undo puts it back
 roj outdated                  # per source: commits behind and skills you edited
 roj tool add <name> --use ... # register a program for agents to run with roj run
+roj ticket read <KEY> --run <id>   # one Jira ticket for the next skill; roj ticket sprint lists yours
 roj wiki add <name> --folder <folder>   # search your own Markdown files, offline
 roj wiki update               # copy the Confluence space you named into your private repository
 roj doctor                    # what is wrong and the way out; --fix repairs the safe cases

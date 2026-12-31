@@ -16,6 +16,7 @@ use crate::lookup;
 use crate::paths::display;
 use crate::profile::{self, Memory};
 use crate::registry::{Ctx, short};
+use crate::tickets::TICKET;
 use crate::tool::{self, ToolInfo, ToolKind};
 use serde::Serialize;
 use std::ffi::OsString;
@@ -258,7 +259,7 @@ fn not_allowed(t: &ToolInfo, state: Allowed) -> Error {
 /// The program to start, once the tool can run at all: found on the path, stored as the lock
 /// names it and, for a script, allowed at this exact version. This comes before the yes check:
 /// no yes may start a copy that is not the locked version, and the refusal names that copy.
-fn ready(ctx: &Ctx, t: &ToolInfo) -> Result<std::path::PathBuf> {
+pub(crate) fn ready(ctx: &Ctx, t: &ToolInfo) -> Result<std::path::PathBuf> {
     if !t.stored {
         let gone = Error::new(
             Kind::State,
@@ -301,15 +302,34 @@ fn may_start(led: Option<&Ledger>, t: &ToolInfo, args: &RunArgs) -> Result<Optio
         None => None,
     };
     let at = led.zip(step);
+    if let Some((l, n)) = at
+        && l.steps[n - 1].job == TICKET
+    {
+        return Err(only_reads(l, n));
+    }
     // The plan's mark counts as much as the tool's own: the person said yes to the plan, and
     // the tool may have been registered without it.
     if t.outside || at.is_some_and(|(l, n)| l.steps[n - 1].outside) {
-        require_yes(t, led, step, args)?;
+        require_yes(t, led, step, args.no_terminal)?;
     }
-    if let Some((l, n)) = at {
-        search_under_way(l, n)?;
+    if let Some((l, n)) = at
+        && l.steps[n - 1].job == lookup::KNOWN_FIX
+    {
+        under_way(l, n)?;
     }
     Ok(step)
+}
+
+/// A yes to read tickets starts nothing but the two reads: jira-cli can also write.
+fn only_reads(led: &Ledger, n: usize) -> Error {
+    Error::new(
+        Kind::Refused,
+        format!("step {n} ({TICKET}) only reads tickets, so roj run starts nothing for it"),
+    )
+    .next(format!(
+        "roj ticket read <KEY> --run {0}, or roj ticket sprint --run {0}",
+        led.id
+    ))
 }
 
 /// Starts the tool under the plan as it stands at that moment. The plan was read a while ago,
@@ -359,11 +379,11 @@ fn pick_step(led: &Ledger, t: &ToolInfo, wanted: Option<usize>) -> Result<Option
     Ok(open.or(last).map(|i| i + 1))
 }
 
-/// A search's tool starts only while its step is running: one that ended or was skipped is not
-/// searched again, and what the tool prints would be kept nowhere.
-fn search_under_way(led: &Ledger, n: usize) -> Result<()> {
+/// The tool of a search or a read starts only while its step is running: one that ended or was
+/// skipped is not done again, and nothing would be kept of it.
+pub(crate) fn under_way(led: &Ledger, n: usize) -> Result<()> {
     let step = &led.steps[n - 1];
-    if step.job != lookup::KNOWN_FIX || step.state == StepState::Running {
+    if step.state == StepState::Running {
         return Ok(());
     }
     Err(Error::new(
@@ -383,11 +403,11 @@ fn search_under_way(led: &Ledger, n: usize) -> Result<()> {
 
 /// The third check: a tool or a step that acts outside this machine runs only inside a plan
 /// whose yes covers its step.
-fn require_yes(
+pub(crate) fn require_yes(
     t: &ToolInfo,
     led: Option<&Ledger>,
     step: Option<usize>,
-    args: &RunArgs,
+    no_terminal: bool,
 ) -> Result<()> {
     let refuse = |why: String, next: String| Err(Error::new(Kind::Refused, why).next(next));
     let what = match led.zip(step) {
@@ -399,7 +419,7 @@ fn require_yes(
         }
         _ => format!("{} acts outside this machine", t.name),
     };
-    if args.no_terminal {
+    if no_terminal {
         return refuse(
             format!("{what}, and a host with no terminal cannot record a yes"),
             "run it from an agent that has a terminal, after the plan has the user's yes".into(),
@@ -467,13 +487,18 @@ fn require_yes(
 /// Where a run named with `--run` is recorded. Settled before the tool starts, so a mistyped id
 /// or a run this journal does not take never costs a run of the tool, and settings that change
 /// while the tool runs do not move the record.
-struct OwnRun {
+pub(crate) struct OwnRun {
     memory: Memory,
     /// The line of a run that has a ledger and no journal line yet.
     first: Option<Line>,
 }
 
-fn own_run(ctx: &Ctx, id: &str, led: Option<&Ledger>, host: Option<&str>) -> Result<OwnRun> {
+pub(crate) fn own_run(
+    ctx: &Ctx,
+    id: &str,
+    led: Option<&Ledger>,
+    host: Option<&str>,
+) -> Result<OwnRun> {
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     if let Some(led) = led {
         let first = Some(led.first_line(ctx, &memory, host)?);
@@ -551,6 +576,58 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
     status.code().unwrap_or(1)
 }
 
+/// Counts one start of `tool` in the run's journal line, and returns the run's id. A call with no
+/// run of its own gets a line of its own.
+pub(crate) fn count(
+    ctx: &Ctx,
+    own: OwnRun,
+    run: Option<&str>,
+    host: Option<&str>,
+    tool: &str,
+    ended_well: bool,
+) -> Result<String> {
+    let OwnRun { memory, first } = own;
+    let line = Journal::open(ctx, &memory)?.append(run, |previous| {
+        let mut line = if let Some(prev) = previous {
+            let mut next = prev.clone();
+            next.seq += 1;
+            next
+        } else if let Some(first) = first {
+            first
+        } else {
+            Line {
+                id: clock::new_id(),
+                seq: 1,
+                t: String::new(),
+                project: journal::project_id(ctx),
+                host: infinitary::resolve_host(host),
+                profile: memory.profile.clone(),
+                kind: KINDS[8].into(),
+                need: String::new(),
+                playbook: None,
+                mode: "direct".into(),
+                skills: Vec::new(),
+                tools: Vec::new(),
+                // A call with no run of its own is a whole run.
+                outcome: if ended_well { "done" } else { "partial" }.into(),
+                lookup: None,
+                wiki: None,
+                note: None,
+            }
+        };
+        line.t = clock::now();
+        match line.tools.iter_mut().find(|u| u.name == tool) {
+            Some(u) => u.count += 1,
+            None => line.tools.push(ToolUse {
+                name: tool.to_string(),
+                count: 1,
+            }),
+        }
+        Ok(line)
+    })?;
+    Ok(line.id)
+}
+
 /// The ledger's capped copy and the journal's count. Returns the run's id and the step that
 /// holds the copy.
 fn record(
@@ -566,49 +643,13 @@ fn record(
         Some(own) => (own.memory, own.first),
         None => (profile::memory(ctx, &profile::current(ctx)?)?, None),
     };
-    let journal = Journal::open(ctx, &memory)?;
     let planned = match &args.run {
         Some(id) => ledger::find_ledger(ctx, id)?,
         None => None,
     };
-    let line = journal.append(args.run.as_deref(), |previous| {
-        let mut line = if let Some(prev) = previous {
-            let mut next = prev.clone();
-            next.seq += 1;
-            next
-        } else if let Some(first) = first {
-            first
-        } else {
-            Line {
-                id: clock::new_id(),
-                seq: 1,
-                t: String::new(),
-                project: journal::project_id(ctx),
-                host: infinitary::resolve_host(args.host.as_deref()),
-                profile: memory.profile.clone(),
-                kind: KINDS[8].into(),
-                need: String::new(),
-                playbook: None,
-                mode: "direct".into(),
-                skills: Vec::new(),
-                tools: Vec::new(),
-                // A call with no run of its own is a whole run.
-                outcome: if exit_code == 0 { "done" } else { "partial" }.into(),
-                lookup: None,
-                wiki: None,
-                note: None,
-            }
-        };
-        line.t = clock::now();
-        match line.tools.iter_mut().find(|u| u.name == t.name) {
-            Some(u) => u.count += 1,
-            None => line.tools.push(ToolUse {
-                name: t.name.clone(),
-                count: 1,
-            }),
-        }
-        Ok(line)
-    })?;
+    let own = OwnRun { memory, first };
+    let (run, host) = (args.run.as_deref(), args.host.as_deref());
+    let id = count(ctx, own, run, host, &t.name, exit_code == 0)?;
     let mut saved = None;
     if let (Some(led), Some((n, opened))) = (planned, opened) {
         // The proof is added under the ledger's lock to the step as it is there now. A run
@@ -630,7 +671,7 @@ fn record(
             saved = Some(n);
         }
     }
-    Ok((line.id, saved))
+    Ok((id, saved))
 }
 
 impl crate::output::Report for RunResult {

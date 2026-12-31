@@ -1,0 +1,149 @@
+{
+ "id": "75343",
+ "self": "https://hibernate.atlassian.net/rest/api/3/issue/75343",
+ "key": "HHH-17404",
+ "fields": {
+  "summary": "Support reading/writing from/to special source/target in FormatMapper ",
+  "issuetype": {
+   "name": "Improvement"
+  },
+  "status": {
+   "name": "Closed"
+  },
+  "priority": {
+   "name": "Major"
+  },
+  "description": {
+   "type": "doc",
+   "version": 1,
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Add new methods to the "
+      },
+      {
+       "type": "text",
+       "text": "FormatMapper",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " SPI:"
+      }
+     ]
+    },
+    {
+     "type": "codeBlock",
+     "attrs": {
+      "language": "java"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "boolean supportsSourceType(Class<?> sourceType);\nboolean supportsTargetType(Class<?> targetType);\n<T> void writeToTarget(T value, JavaType<T> javaType, Object target, WrapperOptions options);\n<T> T readFromSource(JavaType<T> javaType, Object source, WrapperOptions options);"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "This will allow us to support reading/writing from/to sources/targets that are format specific i.e. the Jackson specific "
+      },
+      {
+       "type": "text",
+       "text": "JsonParser",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "/"
+      },
+      {
+       "type": "text",
+       "text": "JsonGenerator",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": ", which we can then use to i.e. bridge the native format of a driver i.e. OSON encoding for the Oracle JDBC driver."
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "We can introduce two special subtypes of "
+      },
+      {
+       "type": "text",
+       "text": "OracleJsonJdbcType",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " that are registered if the "
+      },
+      {
+       "type": "text",
+       "text": "FormatMapper",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " supports Jackson or JSONP respectively and use the Oracle OSON parser/generator wrapped in the format specific abstractions. This will allow more efficient JSON parsing/serialization."
+      }
+     ]
+    }
+   ]
+  },
+  "issuelinks": [
+   {
+    "type": {
+     "name": "Relates",
+     "inward": "relates to",
+     "outward": "relates to"
+    },
+    "outwardIssue": {
+     "key": "HHH-17846",
+     "fields": {
+      "summary": "Add OSON mapping support via Jackson API",
+      "status": {
+       "name": "Closed"
+      }
+     }
+    }
+   }
+  ],
+  "comment": {
+   "comments": [],
+   "total": 0
+  }
+ }
+}

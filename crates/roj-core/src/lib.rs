@@ -25,6 +25,7 @@ mod ledger;
 mod lock;
 mod lookup;
 mod manifest;
+mod markdown;
 mod mcp_config;
 mod merge;
 mod naming;
@@ -49,6 +50,7 @@ mod state;
 mod store;
 mod sync;
 mod textdiff;
+mod tickets;
 mod tool;
 mod typed;
 mod usage;
@@ -107,6 +109,10 @@ pub use commands::show::{ShowArgs, ShowResult, SkillDetail, ToolDetail, show};
 pub use commands::starter::{StarterArgs, StarterResult, StarterRow, starter};
 pub use commands::stats::{DEFAULT_UNUSED_DAYS, StatsArgs, StatsResult, UnusedRow, UseRow, stats};
 pub use commands::sync::{SyncArgs, SyncResult, SyncRow, sync};
+pub use commands::ticket::{
+    ReadAt, TicketArgs, TicketReadArgs, TicketReadResult, TicketSprintResult, ticket_read,
+    ticket_sprint,
+};
 pub use commands::tool::{
     ToolAddArgs, ToolAddResult, ToolAllowArgs, ToolAllowResult, ToolListArgs, ToolListResult,
     ToolRemoveArgs, ToolRemoveResult, ToolRow, tool_add, tool_allow, tool_list, tool_remove,
@@ -139,6 +145,8 @@ pub use profile::{Chosen, Named, RunCommand, StoreKind};
 pub use progress::Progress;
 pub use registry::Ctx;
 pub use state::State;
+pub use tickets::TicketStep;
+pub use tickets::answer::{Comment, Comments, Linked, SprintTicket, Ticket};
 pub use tool::ToolKind;
 pub use typed::as_typed;
 pub use usage::{Lookups, Outcomes, WikiUses};

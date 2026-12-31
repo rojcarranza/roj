@@ -18,6 +18,7 @@ use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
 use crate::state::State;
 use crate::store::Meta;
+use crate::tickets;
 use crate::tool::{self, ToolInfo, ToolKind};
 use crate::view::{Cell, Mark, Row, View, friendly_date, friendly_path, plural};
 use crate::wiki::{self, Wiki, WikiOffer};
@@ -167,7 +168,28 @@ fn lookup_warnings(ctx: &Ctx, tools: &[ToolInfo]) -> Result<Vec<(String, Option<
                     ),
                     None,
                 ));
-            } else if let Some(p) = lookup::problem(&l, tools) {
+            } else if let Some(p) = lookup::problem(&l.tool, lookup::SEARCHES, tools) {
+                out.push((format!("[{label}] {}", p.said()), p.way_out));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The same of the settings that name the tool for tickets.
+fn ticket_warnings(ctx: &Ctx, tools: &[ToolInfo]) -> Result<Vec<(String, Option<String>)>> {
+    let mut out = Vec::new();
+    for scope in ctx.scopes() {
+        for (label, t) in Manifest::load(&scope.manifest)?.all_tickets() {
+            if scope.kind == ScopeKind::Project {
+                out.push((
+                    format!(
+                        "[{label}] in {} is ignored: only the computer's own roj.toml says what reads tickets",
+                        display(&scope.manifest)
+                    ),
+                    None,
+                ));
+            } else if let Some(p) = tickets::problem(&t, tools) {
                 out.push((format!("[{label}] {}", p.said()), p.way_out));
             }
         }
@@ -246,14 +268,16 @@ fn tools_and_jobs(ctx: &Ctx, skills: &[SkillInfo]) -> Result<(Vec<String>, Optio
     let tools = tool::all_tools(ctx)?;
     let settings = lookup_warnings(ctx, &tools)?
         .into_iter()
+        .chain(ticket_warnings(ctx, &tools)?)
         .chain(wiki_warnings(ctx)?);
     for (warning, way_out) in settings {
         warnings.push(warning);
         next = next.or(way_out);
     }
-    let searches = lookup::tools(ctx)?;
+    let mut in_settings = lookup::tools(ctx)?;
+    in_settings.extend(tickets::tools(ctx)?);
     for t in tools {
-        let named = searches.iter().any(|s| *s == t.name || *s == t.short());
+        let named = in_settings.iter().any(|s| *s == t.name || *s == t.short());
         // A script's interpreter is read from its stored copy, so a copy that is missing or
         // changed names no interpreter worth looking for; the line below reports the copy.
         if t.found.is_none() && t.stored && !named {

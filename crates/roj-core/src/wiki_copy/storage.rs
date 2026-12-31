@@ -3,11 +3,14 @@
 //! also inside a list, so a command can be copied as the page has it. Pictures, attachments and
 //! people are left out, and e-mail addresses are masked.
 
+use crate::markdown::{
+    Block, cell, code, code_span, end_paragraph, flowing, grid, item, joined, one_line, quoted,
+    web_link, wrapped,
+};
 use quick_xml::Reader;
 use quick_xml::escape::resolve_html5_entity;
 use quick_xml::events::{BytesStart, Event};
 use regex_lite::Regex;
-use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 /// Deeper elements join the one at this depth, so a page cannot use up the stack.
@@ -55,39 +58,10 @@ struct Element {
     children: Vec<Node>,
 }
 
-/// One block of Markdown.
-struct Block {
-    text: String,
-    kind: Kind,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Paragraph,
-    /// A line of a list; two of them have no blank line between them.
-    Item,
-    /// A code block, which no list indents.
-    Code,
-}
-
 /// The page as Markdown, or why it cannot be read.
 pub(crate) fn markdown(storage: &str) -> Result<String, String> {
     let page = parse(storage)?;
-    let mut text = String::new();
-    let mut last = None;
-    for block in blocks(&page) {
-        text.push_str(match (last, block.kind) {
-            (None, _) => "",
-            (Some(Kind::Item), Kind::Item) => "\n",
-            _ => "\n\n",
-        });
-        text.push_str(&block.text);
-        last = Some(block.kind);
-    }
-    if !text.is_empty() {
-        text.push('\n');
-    }
-    Ok(masked(&text))
+    Ok(masked(&joined(&blocks(&page))))
 }
 
 /// The text with every e-mail address replaced. `git@` starts the address of a repository.
@@ -286,39 +260,8 @@ fn blocks(nodes: &[Node]) -> Vec<Block> {
     out
 }
 
-fn end_paragraph(line: &mut String, out: &mut Vec<Block>) {
-    let text: Vec<String> = std::mem::take(line)
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(plain_line)
-        .collect();
-    if !text.is_empty() {
-        out.push(Block {
-            text: text.join("\n"),
-            kind: Kind::Paragraph,
-        });
-    }
-}
-
-/// A line of text that Markdown would read as a heading, a rule, a fence or HTML, marked as text.
-fn plain_line(line: &str) -> String {
-    let rule = line.len() > 1 && (line.chars().all(|c| c == '-') || line.chars().all(|c| c == '='));
-    let marked = ["#", "```", "~~~", "<"].iter().any(|m| line.starts_with(m));
-    if rule || marked {
-        format!("\\{line}")
-    } else {
-        line.to_string()
-    }
-}
-
 fn block(e: &Element) -> Vec<Block> {
-    let paragraph = |text: String| {
-        vec![Block {
-            text,
-            kind: Kind::Paragraph,
-        }]
-    };
+    let paragraph = |text: String| vec![Block::paragraph(text)];
     match e.name.as_str() {
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
             let level = usize::from(e.name.as_bytes()[1] - b'0');
@@ -339,16 +282,7 @@ fn block(e: &Element) -> Vec<Block> {
         "ac:task-list" => tasks(e),
         "table" => table(e),
         "pre" => code(&e.raw(), ""),
-        "blockquote" => blocks(&e.children)
-            .into_iter()
-            .map(|b| match b.kind {
-                Kind::Code => b,
-                _ => Block {
-                    text: format!("> {}", b.text.replace('\n', "\n> ")),
-                    ..b
-                },
-            })
-            .collect(),
+        "blockquote" => quoted(blocks(&e.children)),
         "hr" => paragraph("---".into()),
         // Cloud stores the same content twice: for its editor, and as plain storage format.
         "ac:adf-extension" => match e.child("ac:adf-fallback") {
@@ -373,10 +307,7 @@ fn macro_blocks(e: &Element) -> Vec<Block> {
     let title = e.setting("title");
     let mut out = Vec::new();
     if !title.is_empty() {
-        out.push(Block {
-            text: format!("**{title}**"),
-            kind: Kind::Paragraph,
-        });
+        out.push(Block::paragraph(format!("**{title}**")));
     }
     if let Some(body) = e.child("ac:plain-text-body") {
         let language = if name == "code" {
@@ -392,28 +323,6 @@ fn macro_blocks(e: &Element) -> Vec<Block> {
     out
 }
 
-/// A fenced block. The fence is longer than any run of backticks in the text, so nothing in it
-/// ends the block.
-fn code(text: &str, language: &str) -> Vec<Block> {
-    let text = text.trim_matches(['\n', '\r']);
-    if text.trim().is_empty() {
-        return Vec::new();
-    }
-    let fence = "`".repeat((longest_run(text, '`') + 1).max(3));
-    let language: String = language
-        .chars()
-        .take_while(|c| c.is_ascii_alphanumeric() || "+-#._".contains(*c))
-        .collect();
-    vec![Block {
-        text: format!("{fence}{language}\n{text}\n{fence}"),
-        kind: Kind::Code,
-    }]
-}
-
-fn longest_run(text: &str, of: char) -> usize {
-    text.split(|c| c != of).map(str::len).max().unwrap_or(0)
-}
-
 fn list(e: &Element, mark: impl Fn(usize) -> String) -> Vec<Block> {
     let mut out = Vec::new();
     let mut n = 0;
@@ -425,31 +334,6 @@ fn list(e: &Element, mark: impl Fn(usize) -> String) -> Vec<Block> {
         } else {
             out.extend(item("  ", blocks(&child.children)));
         }
-    }
-    out
-}
-
-/// The blocks of a list's item: the mark before the first, the others below it.
-fn item(mark: &str, inner: Vec<Block>) -> Vec<Block> {
-    let under = " ".repeat(mark.len());
-    let mut out = Vec::new();
-    for (i, b) in inner.into_iter().enumerate() {
-        let first = i == 0;
-        if b.kind == Kind::Code {
-            if first {
-                out.push(Block {
-                    text: mark.trim_end().to_string(),
-                    kind: Kind::Item,
-                });
-            }
-            out.push(b);
-            continue;
-        }
-        let text = b.text.replace('\n', &format!("\n{under}"));
-        out.push(Block {
-            text: format!("{}{text}", if first { mark } else { &under }),
-            kind: if first { Kind::Item } else { b.kind },
-        });
     }
     out
 }
@@ -480,27 +364,15 @@ fn table(e: &Element) -> Vec<Block> {
             .flat_map(|cell| blocks(&cell.children))
             .collect();
     }
-    let rows: Vec<Vec<String>> = rows
-        .into_iter()
-        .map(|row| row.into_iter().map(cell).collect::<Vec<_>>())
-        .filter(|row| row.iter().any(|c| !c.is_empty()))
-        .collect();
-    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-    if width == 0 {
-        return Vec::new();
-    }
-    let mut lines = Vec::new();
-    for (i, mut row) in rows.into_iter().enumerate() {
-        row.resize(width, String::new());
-        lines.push(format!("| {} |", row.join(" | ")));
-        if i == 0 {
-            lines.push(format!("|{}", " --- |".repeat(width)));
-        }
-    }
-    vec![Block {
-        text: lines.join("\n"),
-        kind: Kind::Paragraph,
-    }]
+    grid(
+        rows.into_iter()
+            .map(|row| {
+                row.into_iter()
+                    .map(|c| cell(&blocks(&c.children)))
+                    .collect()
+            })
+            .collect(),
+    )
 }
 
 fn collect_rows<'a>(e: &'a Element, rows: &mut Vec<Vec<&'a Element>>) {
@@ -516,14 +388,6 @@ fn collect_rows<'a>(e: &'a Element, rows: &mut Vec<Vec<&'a Element>>) {
             _ => {}
         }
     }
-}
-
-fn cell(e: &Element) -> String {
-    blocks(&e.children)
-        .iter()
-        .map(|b| b.text.replace('\n', "<br>").replace('|', "\\|"))
-        .collect::<Vec<_>>()
-        .join("<br>")
 }
 
 /// The text of nodes without any block of its own.
@@ -548,12 +412,7 @@ fn inline(node: &Node, line: &mut String) {
         "strong" | "b" => wrapped(&words(&e.children), "**", line),
         "em" | "i" => wrapped(&words(&e.children), "*", line),
         "code" | "tt" | "kbd" | "samp" => {
-            let text = e.raw().replace(['\n', '\r'], " ");
-            if text.trim().is_empty() {
-                flowing(&text, line);
-            } else {
-                wrapped(&text, &"`".repeat(longest_run(&text, '`') + 1), line);
-            }
+            code_span(&e.raw(), line);
         }
         "a" => anchor(e, line),
         "ac:link" => link(e, line),
@@ -570,35 +429,6 @@ fn inline(node: &Node, line: &mut String) {
     }
 }
 
-/// Text in a paragraph, where any run of spaces and line ends counts as one space.
-fn flowing(text: &str, line: &mut String) {
-    for c in text.chars() {
-        let c = if c == '\u{a0}' || c.is_control() {
-            ' '
-        } else {
-            c
-        };
-        let after_space = line.ends_with([' ', '\n']);
-        if !(c == ' ' && after_space) {
-            line.push(c);
-        }
-    }
-}
-
-/// `text` between two marks, with the spaces at its ends outside them, where Markdown wants them.
-fn wrapped(text: &str, mark: &str, line: &mut String) {
-    let inside = text.trim();
-    if inside.is_empty() {
-        return flowing(text, line);
-    }
-    let start = text.len() - text.trim_start().len();
-    flowing(&text[..start], line);
-    line.push_str(mark);
-    line.push_str(inside);
-    line.push_str(mark);
-    flowing(&text[start + inside.len()..], line);
-}
-
 fn anchor(e: &Element, line: &mut String) {
     let inside = words(&e.children);
     let text = one_line(&inside);
@@ -613,11 +443,7 @@ fn anchor(e: &Element, line: &mut String) {
     } else if text.is_empty() {
         flowing(to, line);
     } else {
-        let to = to
-            .replace(' ', "%20")
-            .replace('(', "%28")
-            .replace(')', "%29");
-        let _ = write!(line, "[{text}]({to})");
+        web_link(&text, to, line);
     }
     space_after(&inside, line);
 }
@@ -653,10 +479,6 @@ fn link(e: &Element, line: &mut String) {
             }
         }
     }
-}
-
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]

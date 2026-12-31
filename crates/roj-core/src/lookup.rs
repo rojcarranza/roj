@@ -108,7 +108,8 @@ pub(crate) fn asked_for(need: &str) -> bool {
     })
 }
 
-/// The first step of the plan, when this request searches the wiki first.
+/// The step that searches the wiki before anything new is tried, when this request asks for it: the
+/// first of the plan, or the second when a ticket is read first.
 #[derive(Debug, Clone, Serialize)]
 pub struct KnownFix {
     pub n: usize,
@@ -130,7 +131,7 @@ impl KnownFix {
         let not_ready = if no_terminal {
             Some("an app with no terminal cannot record the yes a search needs".into())
         } else {
-            problem(lookup, tools).map(|p| p.said())
+            problem(&lookup.tool, SEARCHES, tools).map(|p| p.said())
         };
         KnownFix {
             n: 1,
@@ -179,7 +180,7 @@ impl KnownFix {
     }
 }
 
-/// Why a lookup's tool cannot search.
+/// Why a tool that a setting names cannot do its work.
 pub(crate) struct Problem {
     pub what: String,
     /// The command, or the install hint, that ends it.
@@ -195,13 +196,16 @@ impl Problem {
     }
 }
 
-pub(crate) fn problem(lookup: &Lookup, tools: &[ToolInfo]) -> Option<Problem> {
-    let name = &lookup.tool;
+/// What the tool of a lookup does, in the words its registration asks for.
+pub(crate) const SEARCHES: &str = "<what it searches>";
+
+/// `use_line` is what to say of the tool `name` when it has yet to be registered.
+pub(crate) fn problem(name: &str, use_line: &str, tools: &[ToolInfo]) -> Option<Problem> {
     let Ok(t) = tool::find_tool(tools, name) else {
         return Some(Problem {
             what: format!("tool {name} is not registered"),
             way_out: Some(format!(
-                "roj tool add {name} --use \"<what it searches>\" --outside"
+                "roj tool add {name} --use \"{use_line}\" --outside"
             )),
         });
     };

@@ -259,6 +259,37 @@ fn route_says_the_search_cannot_run_here_and_still_loads_the_skill() {
     assert!(client.finish().success());
 }
 
+/// Source: rule R16 and ADR-0056: only `roj ticket` reads Jira, and this app can neither record
+/// the yes it needs nor start the program itself, though nobody marked it as outside.
+#[test]
+fn a_ticket_cannot_be_read_here_and_the_plan_says_why() {
+    let h = Home::new();
+    let mark = h.dir.path().join("started");
+    register(&h, &real_pack(&h));
+    roj_probe(&h)
+        .args(["tool", "add", "probe", "--use", "reads Jira tickets"])
+        .assert()
+        .success();
+    append_machine_config(&h, "\n[tickets]\ntool = \"probe\"\n");
+    let mut client = Client::start(&h, h.dir.path(), Some(&mark));
+    let need = json!({"need": "run systematic-debugging on PROJ-12", "kind": "bug"});
+    let (failed, routed) = client.tool("route", &need);
+    assert!(!failed, "{routed}");
+    assert_eq!(
+        routed["ticket"]["not_ready"],
+        "an app with no terminal cannot record the yes a read needs"
+    );
+    assert_eq!(routed["next"], "roj load pack/systematic-debugging");
+    let (failed, refused) = client.tool("run", &json!({"tool": "probe", "args": ["0"]}));
+    assert!(failed);
+    assert_eq!(
+        refused["error"]["message"],
+        "probe acts outside this machine, and a host with no terminal cannot record a yes"
+    );
+    assert!(!mark.exists());
+    assert!(client.finish().success());
+}
+
 /// Source: the brief, "route, load, done": the three calls go through one run.
 #[test]
 fn route_load_and_done_answer_as_the_commands_do() {
