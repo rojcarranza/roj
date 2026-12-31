@@ -29,6 +29,7 @@ The app's own Skill tool does not know a skill that only Roj holds, so an agent 
 
 - With a text of one line, `roj load` prints the called skills too, those of the same source that are registered, each once and named as called. One that is not registered is named, with the command that adds it.
 - A longer text, such as that of `retro`, brings no other skill: it calls them at a step that may not come, and their texts would cost tokens on every load. The last line gives the command that loads them. In a real session without it, the agent left that step out.
+- `roj try` fetches one skill, so its last line gives the `roj try` command for each one that skill calls.
 - Only a call of the Skill tool counts. The `superpowers:<skill>` form needs no help: in two real sessions the agent turned it into `roj load superpowers/<skill>`.
 
 Considered and not taken: a fixed table of such pairs in the program, because a newer commit of a collection can change them.

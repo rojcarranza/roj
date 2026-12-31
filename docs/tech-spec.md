@@ -670,15 +670,16 @@ A new source names its skills, then a dim line with the licence, the scripts and
 One skill's source-qualified name or `owner/repo/skill`.
 **Output.**
 Fetches into a folder of its own under the data folder's `try/` and prints the path to read, the commit, the files and the skill's description.
+Where the text calls the app's Skill tool for another skill of the source, `next` names the `roj try` command for that one, and the JSON has it as `calls`.
 Records nothing in the manifest, the lock, the store or the journal; the folder is removed by the first command run 24 hours later, and a failed try leaves none.
 **Failures.** `not-found` (no such skill in the source; lists the neighbours); `git`; `usage`.
 **Agent output.**
 ```text
 try: matt/grill-me  commit: 9c1e2f4  path: ~/.local/share/roj/try/1797250000-ab12/grill-me
-description: One question at a time until the plan is clear.
-files: SKILL.md
+description: A relentless interview to sharpen a plan or design.
+files: SKILL.md, agents/openai.yaml
 recorded: nothing
-next: read the files at path; roj add matt/grill-me keeps it
+next: read the files at path; where it calls the Skill tool, run roj try matt/grilling; roj add matt/grill-me keeps it
 ```
 
 ### `roj remove`

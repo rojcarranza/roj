@@ -152,7 +152,7 @@ Only the `roj` skill lives in a host's folder.
 | Any repository on GitHub | `roj add owner/repo` | Every skill found in it; a full Git address works too |
 | One skill from a collection | `roj add addy/code-review-and-quality` | That skill, under its source name |
 | A private repository or a local folder | `roj add owner/team-skills` | The same, using the machine's own Git sign-in |
-| A skill once | `roj try matt/grilling` | Nothing recorded |
+| A skill once | `roj try matt/grill-me` | Nothing recorded |
 | In words from a chat | "add the superpowers skills" | The skill runs the same command and shows the trust summary first |
 
 Names carry their source: `superpowers/test-driven-development`.

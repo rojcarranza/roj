@@ -25,7 +25,7 @@ roj init [--yes] [--memory local|sync|project] [--remote <repo>] [--hosts <list>
 roj starter [--dry-run] [--yes]   # register the starter skills at pinned commits, and Roj's own collection
 roj add superpowers               # register a collection by its short name, or owner/repo, a Git address or a folder
 roj add superpowers/brainstorming --adopt <folder>   # register your own copy of a skill, edits kept
-roj try matt/grilling             # fetch one skill to use once; nothing is registered
+roj try matt/grill-me             # fetch one skill to use once; nothing is registered
 roj search "test first"           # registered skills by text; --known adds the built-in collections and tools
 roj show superpowers/test-driven-development   # source, commit, licence, scripts, job and what names it
 roj list                          # every skill as source/skill, with its commit and state; --tools adds tools

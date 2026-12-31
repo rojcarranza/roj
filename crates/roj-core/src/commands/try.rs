@@ -12,6 +12,7 @@ use crate::registry::{Ctx, short};
 use crate::skill;
 use crate::view::{Mark, View, friendly_path};
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 /// How long a tried skill's folder is kept.
@@ -27,7 +28,7 @@ pub fn try_skill(ctx: &Ctx, args: &TryArgs) -> Result<TryResult> {
     let Some(skill_name) = target.skill.clone() else {
         return Err(
             Error::new(Kind::Usage, format!("{} names no skill", args.target))
-                .next("name one skill, such as roj try matt/grilling"),
+                .next("name one skill, such as roj try matt/grill-me"),
         );
     };
     if !crate::lock::safe_address(&target.repo) {
@@ -63,6 +64,12 @@ pub fn try_skill(ctx: &Ctx, args: &TryArgs) -> Result<TryResult> {
     };
     let path = dir.path.join(&skill_name);
     skill::copy_dir(&hit.dir, &path)?;
+    // Read before the repository goes: a name in the text that is no skill of it is left out.
+    let calls = skill::calls(&skill::text(&path).unwrap_or_default())
+        .into_iter()
+        .filter(|called| found.iter().any(|f| f.name == *called))
+        .map(|called| format!("{}/{called}", target.name))
+        .collect();
     atomic_file::remove_dir_all(&repo_dir)?;
     let result = TryResult {
         name: format!("{}/{skill_name}", target.name),
@@ -71,6 +78,7 @@ pub fn try_skill(ctx: &Ctx, args: &TryArgs) -> Result<TryResult> {
         description: skill::description(&path),
         files: skill::file_list(&path)?,
         path: display(&path),
+        calls,
         recorded: "nothing".into(),
     };
     dir.keep = true;
@@ -86,6 +94,9 @@ pub struct TryResult {
     pub path: String,
     pub description: String,
     pub files: Vec<String>,
+    /// The skills of the same source that its text calls, which this fetch does not bring.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub calls: BTreeSet<String>,
     /// What `roj try` wrote to the manifest, the lock, the store and the journal.
     pub recorded: String,
 }
@@ -127,10 +138,15 @@ impl Report for TryResult {
     }
 
     fn next(&self) -> Option<String> {
-        Some(format!(
-            "read the files at path; roj add {} keeps it",
-            self.name
-        ))
+        let mut next = "read the files at path; ".to_string();
+        if !self.calls.is_empty() {
+            let each: Vec<String> = self.calls.iter().map(|c| format!("roj try {c}")).collect();
+            next += &format!(
+                "where it calls the Skill tool, run {}; ",
+                each.join(" and ")
+            );
+        }
+        Some(format!("{next}roj add {} keeps it", self.name))
     }
 }
 

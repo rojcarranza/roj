@@ -325,3 +325,32 @@ fn a_longer_text_comes_with_the_way_to_load_the_skills_it_calls() {
         "where it calls the Skill tool, run roj load pack/domain-modeling --run <run>"
     );
 }
+
+/// Source: the same defect where nothing is registered: `roj try` fetches one skill, and for
+/// `grill-me` that was the one line alone.
+#[test]
+fn a_tried_skill_comes_with_the_way_to_try_the_ones_it_calls() {
+    let h = Home::new();
+    with_skill(
+        &h,
+        &[
+            ("domain-modeling", DOMAIN),
+            ("grill-me", GRILL_ME),
+            ("grilling", GRILLING),
+            ("wayfinder", WAYFINDER),
+        ],
+    );
+    let next = |name: &str| {
+        let out = h.roj().env("ROJ_FORMAT", "agent").args(["try", name]);
+        let out = String::from_utf8(out.output().unwrap().stdout).unwrap();
+        out.lines().last().unwrap_or_default().to_string()
+    };
+    assert_eq!(
+        next("pack/grill-me"),
+        "next: read the files at path; where it calls the Skill tool, run roj try pack/grilling; roj add pack/grill-me keeps it"
+    );
+    assert_eq!(
+        next("pack/wayfinder"),
+        "next: read the files at path; where it calls the Skill tool, run roj try pack/domain-modeling and roj try pack/grilling; roj add pack/wayfinder keeps it"
+    );
+}
