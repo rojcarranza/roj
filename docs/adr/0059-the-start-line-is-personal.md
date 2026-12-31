@@ -1,0 +1,43 @@
+# ADR-0059: The start line goes into a person's own files, never a project's
+
+Status: written 31 December 2026; in effect since the change that wrote it merged.
+It says where the line of [ADR-0031](0031-optional-start-line.md) goes; that it is optional and off by default stays.
+
+## Context
+
+Up to 0.2.1 the line went to `~/.claude/CLAUDE.md` for Claude Code, and to files of the project for Copilot and the hosts of the shared folder ([#302](https://github.com/rojcarranza/roj/issues/302)).
+
+- A project's file reaches everyone who works on the project once it is committed, and the line had to be written again for each project.
+- A dotfiles tool often links `~/.claude/CLAUDE.md` to a read-only copy.
+  Setup then stopped halfway with "Permission denied".
+
+Claude Code and Copilot each read files that are the person's own, in every project.
+
+## Decision
+
+| Host | File |
+|---|---|
+| Claude Code | `~/.claude/rules/roj.md` |
+| Copilot in VS Code | `~/.copilot/copilot-instructions.md` |
+| Copilot in JetBrains | `global-copilot-instructions.md`, in the plugin's own folder |
+
+- No flag adds the line to a project's file.
+- Codex, Gemini CLI, OpenCode and Junie get no line, and setup says so.
+- A line that an earlier Roj wrote into `~/.claude/CLAUDE.md` counts as on, so Claude Code never reads it twice.
+- `--remove-start-line` also takes out the lines an earlier Roj wrote, in that file and in the project it runs in.
+
+## Alternatives considered
+
+- `~/.claude/CLAUDE.md`, with an error before anything is written where it is read-only: a person whose dotfiles tool owns that file could not use the option.
+- `~/.copilot/instructions/roj.instructions.md`, a file of Roj's own: such a file applies by a file pattern, and a question in an empty chat has no file to match.
+- The personal files of the four other hosts: OpenCode stops reading `~/.claude/CLAUDE.md` once its own global `AGENTS.md` exists, so making that file could silence a person's rules, and none of the four was tried.
+
+## Consequences
+
+- One run sets the line for every project, and a project's files never show that a person uses Roj.
+- A person of the four other hosts who used the line in a project keeps it there until they remove it, and cannot add it to another project with Roj.
+- Where `CLAUDE_CONFIG_DIR` or `COPILOT_HOME` moves an app's folder, the app does not see the line, as it does not see the skill and agent files that setup writes.
+
+## Traces to
+
+PRD ADV-4; ADR-0031.

@@ -1,7 +1,7 @@
 //! Intent: `roj setup` writes the `roj` skill and the crew agent file for Claude Code and VS
 //! Code Copilot, never replaces a file it did not write, and touches an instruction file only
 //! when the person asks for the optional start line (brief: "the crew agent file and setup for
-//! Claude Code and VS Code Copilot" and "the optional start line, off by default"; ADR-0031).
+//! Claude Code and VS Code Copilot" and "the optional start line, off by default"; ADR-0031, ADR-0059).
 //! It also writes the `call-roj` skill into a folder the person names, for Claude Duet (the
 //! user's ask: "when I ask claude duet to call roj, it would call you").
 //! Layer: end to end, because the files in a scratch HOME are what a host reads.
@@ -321,71 +321,233 @@ fn without_a_host_list_setup_writes_only_where_a_host_is() {
     assert!(!h.dir.path().join(".agents").exists());
 }
 
-/// Source: the brief, "the optional start line, off by default": no flag leaves a person's
-/// instruction file alone, the flag adds one sentence once, and removing it restores the file.
+/// Where Claude Code reads a person's own rules, for every project.
+const CLAUDE_PLACE: &str = ".claude/rules/roj.md";
+/// Where Copilot reads a person's own instructions, for every project.
+const COPILOT_PLACE: &str = ".copilot/copilot-instructions.md";
+/// Where Roj up to 0.2.1 wrote the line for Copilot, below the project.
+const OLD_COPILOT_PLACE: &str = ".github/copilot-instructions.md";
+
+fn marked_line() -> String {
+    format!("<!-- roj:start-line -->\n{START_LINE}\n<!-- /roj:start-line -->\n")
+}
+
+/// Source: the brief, "the optional start line, off by default", and the owner's choice of
+/// "my personal settings, never a project's files" (ADR-0059): the flag writes one sentence to
+/// each app's personal place, from inside a project too, and the project stays as it was.
+#[test]
+fn the_start_line_goes_to_personal_files_and_never_into_the_project() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    write(&dir, OLD_COPILOT_PLACE, "# The team's rules\n");
+    let hosts = ["--hosts", "claude-code,copilot-vscode"];
+    let before = snapshot(&dir);
+    let run = |more: &[&str]| ok_json(roj_in(&h, &dir, "work").arg("setup").args(hosts).args(more));
+
+    assert_eq!(run(&[])["start_line"], "off");
+    for place in [CLAUDE_PLACE, COPILOT_PLACE] {
+        assert!(!h.dir.path().join(place).exists(), "off until asked");
+    }
+
+    let on = run(&["--start-line"]);
+    assert_eq!(on["start_line"], "on");
+    assert_eq!(on["start_line_files"].as_array().unwrap().len(), 2);
+    for place in [CLAUDE_PLACE, COPILOT_PLACE] {
+        assert_eq!(read(&h, place), marked_line(), "{place}");
+    }
+    assert_eq!(
+        run(&["--start-line"])["start_line_files"],
+        serde_json::json!([]),
+        "asking twice changes nothing"
+    );
+    assert_eq!(run(&[])["start_line"], "on", "plain setup reports it");
+
+    assert_eq!(run(&["--remove-start-line"])["start_line"], "off");
+    for place in [CLAUDE_PLACE, COPILOT_PLACE] {
+        assert!(!h.dir.path().join(place).exists(), "{place} leaves with it");
+    }
+    assert_unchanged(&before, &snapshot(&dir));
+}
+
+/// Source: the owner's choice, "never a project's files" (ADR-0059): for each host that `--hosts`
+/// can name beside others, turning the line on leaves a project as it was, both one with no
+/// instruction files and one that holds the lines an earlier Roj wrote.
+#[test]
+fn no_host_gets_the_start_line_in_a_project() {
+    let hosts = [
+        "claude-code",
+        "copilot-vscode",
+        "copilot-jetbrains",
+        "shared-agents",
+        "claude-desktop-chat",
+    ];
+    let check = |host: &str, with_old_lines: bool| {
+        let h = Home::new();
+        let dir = project(&h, "app");
+        if with_old_lines {
+            for place in [OLD_COPILOT_PLACE, "AGENTS.md", "CLAUDE.md"] {
+                write(&dir, place, &marked_line());
+            }
+        }
+        let before = snapshot(&dir);
+        ok_json(roj_in(&h, &dir, "work").args(["setup", "--start-line", "--hosts", host]));
+        assert_unchanged(&before, &snapshot(&dir));
+    };
+    // Side by side: each run waits for the disk, and ten in a row take many seconds.
+    std::thread::scope(|s| {
+        for host in hosts {
+            for with_old_lines in [false, true] {
+                s.spawn(move || check(host, with_old_lines));
+            }
+        }
+    });
+}
+
+/// Source: PRD ADV-4 and rule R8, "setting up loses nothing you wrote in your own files": a
+/// person's own Copilot instructions stay around the line and are whole again without it.
 #[test]
 fn the_start_line_is_off_until_asked_and_comes_out_leaving_the_persons_text() {
     let h = Home::new();
     let mine = "# My rules\n\nUse tabs.\n";
-    write(h.dir.path(), ".claude/CLAUDE.md", mine);
-    setup(&h, &["--hosts", "claude-code"]);
+    write(h.dir.path(), COPILOT_PLACE, mine);
+    setup(&h, &["--hosts", "copilot-vscode"]);
     assert_eq!(
-        read(&h, ".claude/CLAUDE.md"),
+        read(&h, COPILOT_PLACE),
         mine,
-        "setup alone never touches an instruction file"
+        "setup alone never touches it"
     );
-
-    let on = setup(&h, &["--hosts", "claude-code", "--start-line"]);
-    assert_eq!(on["start_line"], "on");
-    let text = read(&h, ".claude/CLAUDE.md");
-    assert!(text.starts_with(mine));
-    assert_eq!(text.matches(START_LINE).count(), 1);
-    setup(&h, &["--hosts", "claude-code", "--start-line"]);
+    setup(&h, &["--hosts", "copilot-vscode", "--start-line"]);
     assert_eq!(
-        read(&h, ".claude/CLAUDE.md"),
-        text,
-        "asking twice adds one sentence"
+        read(&h, COPILOT_PLACE),
+        format!("{mine}\n{}", marked_line())
     );
-    assert_eq!(
-        setup(&h, &["--hosts", "claude-code"])["start_line"],
-        "on",
-        "plain setup reports it"
-    );
-
-    let off = setup(&h, &["--hosts", "claude-code", "--remove-start-line"]);
-    assert_eq!(off["start_line"], "off");
-    assert_eq!(read(&h, ".claude/CLAUDE.md"), mine);
+    setup(&h, &["--hosts", "copilot-vscode", "--remove-start-line"]);
+    assert_eq!(read(&h, COPILOT_PLACE), mine);
 }
 
-/// Source: architecture chapter 10: Copilot reads the project's instruction file, so the start
-/// line for it goes in the project and a removal that leaves it empty removes the file Roj made.
+/// Source: the fault this change found: where a dotfiles tool links `~/.claude/CLAUDE.md` to a
+/// read-only copy, the start line stopped setup halfway with "Permission denied".
+#[cfg(unix)]
 #[test]
-fn for_copilot_the_start_line_goes_in_the_project_file_and_leaves_with_it() {
+fn a_read_only_claude_md_does_not_stop_the_start_line() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let h = Home::new();
+    write(h.dir.path(), "managed/CLAUDE.md", "# Managed\n");
+    let managed = h.dir.path().join("managed");
+    std::fs::create_dir_all(h.dir.path().join(".claude")).unwrap();
+    symlink(
+        managed.join("CLAUDE.md"),
+        h.dir.path().join(".claude/CLAUDE.md"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&managed, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let out = h
+        .roj()
+        .args(["setup", "--hosts", "claude-code", "--start-line"])
+        .output()
+        .unwrap();
+    std::fs::set_permissions(&managed, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(read(&h, CLAUDE_PLACE), marked_line());
+    assert_eq!(read(&h, ".claude/CLAUDE.md"), "# Managed\n");
+}
+
+/// Source: ADR-0059: Roj up to 0.2.1 wrote the line into `~/.claude/CLAUDE.md` and into project
+/// files. The first counts as on, so Claude Code never reads the line twice, and
+/// `--remove-start-line` still takes it out of both.
+#[test]
+fn a_start_line_an_earlier_roj_wrote_counts_and_can_still_be_removed() {
     let h = Home::new();
     let dir = project(&h, "app");
+    let old = format!("# Mine\n\n{}", marked_line());
+    write(h.dir.path(), ".claude/CLAUDE.md", &old);
+    write(&dir, OLD_COPILOT_PLACE, &marked_line());
+    write(&dir, "AGENTS.md", &old);
+    let hosts = ["--hosts", "claude-code,copilot-vscode,shared-agents"];
+    let run = |flag: &str| ok_json(roj_in(&h, &dir, "work").arg("setup").args(hosts).arg(flag));
+
+    run("--start-line");
+    assert!(!h.dir.path().join(CLAUDE_PLACE).exists());
+    assert_eq!(read(&h, ".claude/CLAUDE.md"), old);
+    assert_eq!(read(&h, COPILOT_PLACE), marked_line());
+
+    assert_eq!(run("--remove-start-line")["start_line"], "off");
+    assert_eq!(read(&h, ".claude/CLAUDE.md"), "# Mine\n");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("AGENTS.md")).unwrap(),
+        "# Mine\n"
+    );
+    assert!(!dir.join(OLD_COPILOT_PLACE).exists());
+    assert!(!h.dir.path().join(COPILOT_PLACE).exists());
+}
+
+/// Source: ADR-0059: Roj has tried no personal place for the hosts of the shared folder, so it
+/// writes none, says so, and does not fall back to the project's `AGENTS.md`.
+#[test]
+fn a_host_without_a_personal_place_is_left_out_and_says_so() {
+    let h = Home::new();
+    let dir = project(&h, "app");
+    let before = snapshot(&dir);
     let out = ok_json(roj_in(&h, &dir, "work").args([
+        "setup",
+        "--hosts",
+        "shared-agents",
+        "--start-line",
+    ]));
+    assert_eq!(out["start_line"], "off");
+    assert_eq!(out["start_line_files"], serde_json::json!([]));
+    let skipped = out["start_line_skipped"].as_array().unwrap();
+    assert_eq!(skipped.len(), 1);
+    assert!(skipped[0].as_str().unwrap().starts_with("shared-agents: "));
+    assert_unchanged(&before, &snapshot(&dir));
+}
+
+/// Source: the same choice: the personal place is read in every project, so the line needs no
+/// project folder to run in.
+#[test]
+fn outside_a_project_the_copilot_start_line_is_written_all_the_same() {
+    let h = Home::new();
+    let out = ok_json(h.roj().current_dir(h.dir.path()).args([
         "setup",
         "--hosts",
         "copilot-vscode",
         "--start-line",
     ]));
-    let file = dir.join(".github/copilot-instructions.md");
-    assert!(std::fs::read_to_string(&file).unwrap().contains(START_LINE));
-    assert_eq!(out["start_line_files"].as_array().unwrap().len(), 1);
-    assert!(
-        out["start_line_files"][0]
-            .as_str()
-            .unwrap()
-            .ends_with(".github/copilot-instructions.md"),
-        "the output names the file it changed"
+    assert_eq!(out["start_line"], "on");
+    assert_eq!(out["start_line_skipped"], serde_json::json!([]));
+    assert_eq!(read(&h, COPILOT_PLACE), marked_line());
+    assert!(!h.dir.path().join(".github").exists());
+}
+
+/// Source: tech spec, `roj setup`: `~/.agents` alone, which setup makes for other hosts too,
+/// does not say Copilot is here, so its folder is not made for the start line.
+#[test]
+fn the_shared_folder_alone_gets_no_copilot_start_line() {
+    let h = Home::new();
+    std::fs::create_dir_all(h.dir.path().join(".agents")).unwrap();
+    let out = setup(&h, &["--start-line"]);
+    assert_eq!(out["start_line_files"], serde_json::json!([]));
+    assert!(!h.dir.path().join(".copilot").exists());
+}
+
+/// Source: GitHub's page on custom instructions for `JetBrains` IDEs names this file for macOS
+/// and Windows; the plugin keeps its files in the same folder on Linux.
+#[test]
+fn for_copilot_in_jetbrains_the_start_line_goes_in_its_global_file() {
+    let h = Home::new();
+    setup(&h, &["--hosts", "copilot-jetbrains", "--start-line"]);
+    let folder = if cfg!(windows) {
+        "AppData/Local"
+    } else {
+        ".config"
+    };
+    assert_eq!(
+        read(
+            &h,
+            &format!("{folder}/github-copilot/intellij/global-copilot-instructions.md")
+        ),
+        marked_line()
     );
-    ok_json(roj_in(&h, &dir, "work").args([
-        "setup",
-        "--hosts",
-        "copilot-vscode",
-        "--remove-start-line",
-    ]));
-    assert!(!Path::new(&file).exists());
 }
 
 /// Source: the brief, "Add roj check, which runs the project's format, lint and test commands
@@ -428,22 +590,6 @@ fn setup_proposes_checks_from_the_project_and_writes_them_only_when_confirmed() 
         serde_json::json!([["test", "make mine"]])
     );
     assert_eq!(out["checks_written"], false);
-}
-
-/// Source: architecture chapter 10: Copilot reads a project's instruction file, so with no
-/// project folder there is no file anyone reads and none is written.
-#[test]
-fn outside_a_project_the_copilot_start_line_is_skipped_and_says_so() {
-    let h = Home::new();
-    let out = ok_json(h.roj().current_dir(h.dir.path()).args([
-        "setup",
-        "--hosts",
-        "copilot-vscode",
-        "--start-line",
-    ]));
-    assert!(!h.dir.path().join(".github").exists());
-    assert_eq!(out["start_line"], "off");
-    assert_eq!(out["start_line_skipped"].as_array().unwrap().len(), 1);
 }
 
 /// Source: tech spec, `roj setup` ("every target is checked before the first write"): a run
@@ -691,7 +837,7 @@ fn setup_finds_vs_code_by_the_folder_its_wsl_extension_creates() {
 }
 
 /// Source: the bug where `--start-line` replaced a linked instruction file with a plain copy: a linked
-/// `~/.claude/CLAUDE.md` stays a link when `--start-line` adds and `--remove-start-line` takes out the line; the real file in the
+/// `~/.copilot/copilot-instructions.md` stays a link when `--start-line` adds and `--remove-start-line` takes out the line; the real file in the
 /// dotfiles folder is the one that changes, and keeps its permissions.
 #[cfg(unix)]
 #[test]
@@ -699,10 +845,10 @@ fn the_start_line_is_written_through_a_linked_instruction_file() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let h = Home::new();
     let mine = "# My rules\n\nUse tabs.\n";
-    write(h.dir.path(), "dotfiles/CLAUDE.md", mine);
-    let real = h.dir.path().join("dotfiles/CLAUDE.md");
+    write(h.dir.path(), "dotfiles/copilot.md", mine);
+    let real = h.dir.path().join("dotfiles/copilot.md");
     std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
-    let link = h.dir.path().join(".claude/CLAUDE.md");
+    let link = h.dir.path().join(COPILOT_PLACE);
     std::fs::create_dir_all(link.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(&real, &link).unwrap();
     let is_link = || {
@@ -712,15 +858,15 @@ fn the_start_line_is_written_through_a_linked_instruction_file() {
             .is_symlink()
     };
 
-    setup(&h, &["--hosts", "claude-code", "--start-line"]);
+    setup(&h, &["--hosts", "copilot-vscode", "--start-line"]);
     assert!(is_link(), "the start line replaced the link with a copy");
-    let text = read(&h, "dotfiles/CLAUDE.md");
+    let text = read(&h, "dotfiles/copilot.md");
     assert!(text.starts_with(mine) && text.contains(START_LINE));
     assert_eq!(std::fs::metadata(&real).unwrap().mode() & 0o777, 0o600);
 
-    setup(&h, &["--hosts", "claude-code", "--remove-start-line"]);
+    setup(&h, &["--hosts", "copilot-vscode", "--remove-start-line"]);
     assert!(is_link());
-    assert_eq!(read(&h, "dotfiles/CLAUDE.md"), mine);
+    assert_eq!(read(&h, "dotfiles/copilot.md"), mine);
 }
 
 /// Source: the same bug: taking the start line out of a linked file that holds nothing else
@@ -729,21 +875,21 @@ fn the_start_line_is_written_through_a_linked_instruction_file() {
 #[test]
 fn removing_the_start_line_from_a_linked_file_with_nothing_else_keeps_the_link() {
     let h = Home::new();
-    write(h.dir.path(), "dotfiles/CLAUDE.md", "");
-    let real = h.dir.path().join("dotfiles/CLAUDE.md");
-    let link = h.dir.path().join(".claude/CLAUDE.md");
+    write(h.dir.path(), "dotfiles/copilot.md", "");
+    let real = h.dir.path().join("dotfiles/copilot.md");
+    let link = h.dir.path().join(COPILOT_PLACE);
     std::fs::create_dir_all(link.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    setup(&h, &["--hosts", "claude-code", "--start-line"]);
-    assert!(read(&h, "dotfiles/CLAUDE.md").contains(START_LINE));
-    setup(&h, &["--hosts", "claude-code", "--remove-start-line"]);
+    setup(&h, &["--hosts", "copilot-vscode", "--start-line"]);
+    assert!(read(&h, "dotfiles/copilot.md").contains(START_LINE));
+    setup(&h, &["--hosts", "copilot-vscode", "--remove-start-line"]);
     assert!(
         std::fs::symlink_metadata(&link)
             .unwrap()
             .file_type()
             .is_symlink()
     );
-    assert_eq!(read(&h, "dotfiles/CLAUDE.md"), "");
+    assert_eq!(read(&h, "dotfiles/copilot.md"), "");
 }
 
 /// Source: the tech spec, "every target is checked before the first write": an instruction

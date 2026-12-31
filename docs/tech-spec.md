@@ -1151,7 +1151,7 @@ profile: work      local, not synced
 `roj setup [--profile <name>] [--memory local|sync|project] [--remote <repository>] [--hosts <list>] [--dir <folder>] [--start-line | --remove-start-line] [--checks] [--yes]`
 
 **Inputs.**
-The profile name for this machine; a host list to limit to; `--start-line` writes one sentence into each host's instruction file; `--checks` proposes `[checks]` for the project.
+The profile name for this machine; a host list to limit to; `--start-line` writes one sentence into the person's own instruction file of each host; `--checks` proposes `[checks]` for the project.
 **Built.**
 `--profile` sets this machine's profile in the machine `roj.toml`; with `--memory` (and `--remote` for `sync`) it records where that profile keeps its journal in `[profiles.<name>]`; other keys of that table stay as they are, and running it again changes nothing.
 `--hosts` limits the hosts (`claude-code`, `copilot-vscode`, `copilot-jetbrains`, `shared-agents`, `claude-desktop-chat`, `claude-duet`); by default it writes where a host is found. `--host` is the same flag.
@@ -1163,7 +1163,10 @@ Each file Roj writes ends with `<!-- written by roj setup -->`, and a file of th
 `known-fix.md`, the instructions of a wiki search, is written beside each `SKILL.md`; the skill reads it only when route printed a `known_fix:` line.
 `wiki.md`, how the agent uses the person's own pages, is written and read in the same way, for a `wiki:` line, and so is `wiki-lines.md`, how the agent writes search lines, when the person asks for them.
 The wiki helper (ADR-0051) is written for Claude Code, as `~/.claude/agents/roj-wiki.md` with the command `~/.claude/skills/roj-wiki/SKILL.md`, and for Copilot in VS Code, as `~/.copilot/agents/roj-wiki.agent.md`; a run without `--hosts` writes that one only when it finds a folder of VS Code or Copilot itself, not `~/.agents` alone, which setup makes for other hosts too; the result lists them as `wiki_files`.
-The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers (Claude Code: the user's `~/.claude/CLAUDE.md`; Copilot: the project's `.github/copilot-instructions.md`; the shared-agents hosts: the project's `AGENTS.md`; none for the chat tab) and `--remove-start-line` takes it out, leaving the rest of the file. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
+The crew agent file is written for Claude Code only. `--start-line` writes one sentence between `<!-- roj:start-line -->` markers in the person's own files (Claude Code: `~/.claude/rules/roj.md`; Copilot in VS Code: `~/.copilot/copilot-instructions.md`; Copilot in JetBrains: `global-copilot-instructions.md` in `~/.config/github-copilot/intellij`, on Windows in `%LOCALAPPDATA%/github-copilot/intellij`), whatever folder it runs in, and never in a project's file (ADR-0059).
+The shared-agents hosts have no such file that Roj knows, so they are left out and named in `start_line_skipped`; without `--hosts`, so is Copilot in VS Code when only `~/.agents` points to it, without a word.
+A line in `~/.claude/CLAUDE.md`, where Roj up to 0.2.1 wrote it, counts as on and is not written a second time.
+`--remove-start-line` takes the line out, leaving the rest of the file; it also looks in that file and, run inside a project, in the project's `.github/copilot-instructions.md` and `AGENTS.md`, where Roj up to 0.2.1 wrote it. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
 The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
 Re-running changes nothing.

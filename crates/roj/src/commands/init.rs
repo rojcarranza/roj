@@ -16,7 +16,7 @@ pub(crate) struct Args {
     /// The hosts to write Roj's skill to (claude-code, copilot-vscode, copilot-jetbrains, shared-agents, claude-desktop-chat); default the ones found
     #[arg(long, visible_alias = "host", value_delimiter = ',')]
     hosts: Vec<String>,
-    /// Write one sentence into each host's instruction file so the agent asks Roj first
+    /// Write one sentence into your own instruction file for each host, never a project's, so the agent asks Roj first
     #[arg(long)]
     start_line: bool,
 }

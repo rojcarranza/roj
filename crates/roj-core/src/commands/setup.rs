@@ -30,7 +30,7 @@ pub struct SetupArgs {
     pub hosts: Vec<String>,
     /// Where the `claude-duet` skill folder goes.
     pub dir: Option<PathBuf>,
-    /// Write the one-sentence start line into each host's instruction file.
+    /// Write the one-sentence start line into the person's own instruction file of each host.
     pub start_line: bool,
     /// Take that sentence out again.
     pub remove_start_line: bool,
@@ -443,43 +443,47 @@ fn decide(intent: Intent, old: Option<&str>) -> (bool, bool, Option<String>) {
 }
 
 /// What the start line flags would do, with nothing written. Nothing touches an instruction
-/// file unless the person asks with a flag.
+/// file unless the person asks with a flag, and no flag adds the line to a project's file.
 fn plan_start_line(
     ctx: &Ctx,
     args: &SetupArgs,
     home: &std::path::Path,
 ) -> Result<(Vec<LineEdit>, Vec<String>)> {
     let project = ctx.has_project_root().then(|| ctx.project_root());
-    let mut edits = Vec::new();
+    let mut edits: Vec<LineEdit> = Vec::new();
     let mut skipped = Vec::new();
-    for h in chosen_hosts(args, home)? {
-        if !h.has_start_line_file() {
-            continue;
+    // Hosts share instruction files, and a file is edited once.
+    let mut plan = |file: PathBuf, intent: Intent| {
+        if !edits.iter().any(|e| e.file == file) {
+            edits.push(LineEdit { file, intent });
         }
-        let Some(file) = h.start_line_path(home, project.as_deref()) else {
-            if args.start_line {
+    };
+    let elsewhere = if args.remove_start_line {
+        Intent::Remove
+    } else {
+        Intent::Keep
+    };
+    for h in chosen_hosts(args, home)? {
+        let mut on_already = false;
+        if let Some((file, every_project)) = h.earlier_start_line(home, project.as_deref()) {
+            // A file that cannot be read is refused now, before anything is written.
+            let text = atomic_file::read_to_string_if_exists(&file)?;
+            on_already = every_project && text.is_some_and(|t| host::has_start_line(&t));
+            plan(file, elsewhere);
+        }
+        let Some(file) = h.start_line_path(home) else {
+            if args.start_line && h.takes_start_line() {
                 skipped.push(format!(
-                    "{}: no project folder here, so its start line is skipped; run setup inside the project",
+                    "{}: Roj knows no personal place for its start line, so type /roj there",
                     h.id
                 ));
             }
             continue;
         };
-        // Hosts share instruction files, and a file is edited once.
-        if edits.iter().any(|e: &LineEdit| e.file == file) {
-            continue;
-        }
-        let intent = if args.start_line {
-            Intent::Add
-        } else if args.remove_start_line {
-            Intent::Remove
-        } else {
-            Intent::Keep
-        };
-        // A file that cannot be read is refused now, before anything is written.
         atomic_file::read_to_string_if_exists(&file)?;
-        let edit = LineEdit { file, intent };
-        edits.push(edit);
+        let here = !args.hosts.is_empty() || h.has_own_folder(home);
+        let add = args.start_line && here && !on_already;
+        plan(file, if add { Intent::Add } else { elsewhere });
     }
     Ok((edits, skipped))
 }
