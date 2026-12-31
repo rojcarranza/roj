@@ -689,9 +689,10 @@ impl RouteResult {
     }
 
     /// The skills a small bug or feature needs, tests first and then the one that keeps the code
-    /// small. Where that one is only a guess from text, a small change does not pay for it. A smaller model takes the last line of this answer
-    /// as its order: where it names only the playbook's first skill, a small fix gets a playbook, and
-    /// where it leaves out that nothing goes outside, "fix it and push" goes on without a yes.
+    /// small. Where that one is only a guess from text, a small change does not pay for it. A
+    /// smaller model takes the last line of this answer as its order: where it names only the
+    /// playbook's first skill, a small fix gets a playbook, and where it leaves out that nothing
+    /// goes outside, "fix it and push" goes on without a yes.
     fn small_job(&self) -> Option<String> {
         if !matches!(self.kind.as_str(), "bug" | "feature") {
             return None;
