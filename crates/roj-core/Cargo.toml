@@ -17,6 +17,7 @@ exclude = [
     "src/commands/lines_follow_pages.rs",
     "src/commands/named_is_the_plan.rs",
     "src/commands/questions_hold_no_lock.rs",
+    "src/commands/route/tests.rs",
     "src/commands/run_words_stay_apart.rs",
     "src/commands/run_words_stay_home.rs",
     "src/commands/wikis_stay_apart.rs",
