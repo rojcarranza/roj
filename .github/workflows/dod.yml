@@ -1,0 +1,176 @@
+# Judges each pull request by the dod standard in AGENTS.md. It is dod's own workflow, changed only
+# where a comment says "Here": https://github.com/rojcarranza/dod/blob/main/standard/gate.yml
+# Here "dod" and not "gate", which is the name of the workflow in gate.yml.
+name: dod
+
+on:
+  pull_request:
+
+# A newer push makes the older run useless, and its comment wrong.
+concurrency:
+  group: dod-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Each job gets only the rights that it names, and no secret.
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: dod on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Here Linux alone. gate.yml and scripts/mac-check.sh run the tests on Windows and a Mac.
+        include:
+          - system: linux
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: read # The issue that the change names, in a private project.
+      actions: read # The run of a layer that waits for the merge.
+    steps:
+      # The newest release, since every project answers to the latest version of the standard.
+      - name: Install dod
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 "https://github.com/rojcarranza/dod/releases/latest/download/dod-$(uname -s)-$(uname -m).tar.gz" |
+            tar -xzC "$RUNNER_TEMP/bin" dod
+
+      # The commit that the author judged, and not GitHub's merge of it with main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # dod installs nothing, so the pinned Rust and its components have to be there.
+      - name: Install the pinned Rust
+        if: hashFiles('rust-toolchain.toml') != ''
+        run: rustup toolchain install
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      # Here for voice/, whose sound library links to it on Linux.
+      - name: Install the ALSA headers
+        run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev
+
+      - name: Judge the change on this system
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise exec -- "$RUNNER_TEMP"/bin/dod check --json "$RUNNER_TEMP/result.json"
+
+      # Also when the change was refused, so that the next job can say why.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.system }}
+          path: ${{ runner.temp }}/result.json
+          overwrite: true
+
+  # The one check that the merge rule requires. It runs none of the change's code.
+  gate:
+    # GitHub counts a skipped job as a success, so this one runs whatever became of the others.
+    if: always()
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # Why a system gave no result.
+    steps:
+      - name: Install dod
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 "https://github.com/rojcarranza/dod/releases/latest/download/dod-$(uname -s)-$(uname -m).tar.gz" |
+            tar -xzC "$RUNNER_TEMP/bin" dod
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          path: ${{ runner.temp }}/results
+
+      - name: Judge the change over every system
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP"/bin/dod join "$RUNNER_TEMP/results"'
+
+      - name: Write the comment, and the whole report on the page of this run
+        if: always()
+        run: |
+          dod=$RUNNER_TEMP/bin/dod
+          "$dod" show comment >"$RUNNER_TEMP/report.md" || cat >"$RUNNER_TEMP/report.md" <<END
+          <!-- dod -->
+          ### ⏳ Not finished: dod could not judge this change
+
+          The gate refuses a change until dod judged it.
+
+          **Next step:** open [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), read the log of its job \`gate\`, and run it again.
+          END
+          {
+            cat "$RUNNER_TEMP/report.md"
+            printf '\n<pre>\n'
+            { "$dod" show all || echo "No report. The log of this job says why."; } |
+              sed 's/&/\&amp;/g; s/</\&lt;/g' |
+              # GitHub shows no summary over 1 MiB.
+              awk '{ size += length($0) + 1 } size <= 250000; size > 250000 && !cut++ { print "..." }'
+            echo "</pre>"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: ${{ runner.temp }}/report.md
+          overwrite: true
+
+  # Keeps one comment on the pull request: it edits the one that is there while the answer stays of one
+  # kind, and puts a new one in its place when that changes. It alone may write, and it checks out nothing.
+  comment:
+    # GitHub lets no run for a fork or for Dependabot write a comment.
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # The comment, and nothing else.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: report
+          path: ${{ runner.temp }}
+
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+          COMMENT: repos/${{ github.repository }}/issues/comments
+        run: |
+          # The kind is the mark of the heading, which stands in the second line.
+          kind=$(sed -n 2p "$RUNNER_TEMP/report.md" | cut -d ' ' -f 2)
+          own=$(gh api --paginate "$COMMENTS" --jq '
+            .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- dod -->"))) |
+            "\(.id) \(.body | split("\n")[1] // "" | split(" ")[1] // "")"')
+          newest=${own##*$'\n'}
+          # GitHub mails a new comment and no edit, so a new one says that the answer changed.
+          if [ -n "$own" ] && [ "${newest#* }" = "$kind" ]; then
+            gh api --silent --method PATCH "$COMMENT/${newest%% *}" --field body=@"$RUNNER_TEMP/report.md"
+            own=$(sed '$d' <<<"$own")
+          else
+            gh api --silent "$COMMENTS" --field body=@"$RUNNER_TEMP/report.md"
+          fi
+          # Only once the new one is there, so that there is always one.
+          while read -r id _; do
+            [ -z "$id" ] || gh api --silent --method DELETE "$COMMENT/$id"
+          done <<<"$own"
