@@ -636,7 +636,7 @@ It is optional because it adds a sentence to every chat and two such rules compe
 | Host | The person's own file | Status |
 |---|---|---|
 | Claude Code | `~/.claude/rules/roj.md` | Seen reaching the model in Claude Code on Linux, 31 December 2026 |
-| Copilot in VS Code | `~/.copilot/copilot-instructions.md` | Documented; Roj writes it on Windows 11, and a chat that reads it is untested |
+| Copilot in VS Code | `~/.copilot/copilot-instructions.md` | A chat in VS Code on Windows 11 ran `/roj` first because of it, 31 December 2026 |
 | Copilot in JetBrains | `~/.config/github-copilot/intellij/global-copilot-instructions.md`; on Windows below `%LOCALAPPDATA%` | Documented for macOS and Windows; untested |
 | Codex, Gemini CLI, OpenCode, Junie | none yet | Each has a place of its own, and Roj has tried none; type the command there |
 
