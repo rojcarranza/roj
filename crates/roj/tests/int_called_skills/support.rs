@@ -1,7 +1,6 @@
 //! Collections of skills in real Git repositories.
-// `clippy.toml` holds the product's own writes to one place; these are fixtures.
-#![allow(clippy::disallowed_methods)]
 
+use std::io::Write as _;
 use std::path::Path;
 use std::process::Command;
 
@@ -26,20 +25,26 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 
+pub(crate) fn put(path: &Path, text: &str) {
+    let folder = path.parent().unwrap();
+    std::fs::create_dir_all(folder).unwrap();
+    let mut file = tempfile::NamedTempFile::new_in(folder).unwrap();
+    file.write_all(text.as_bytes()).unwrap();
+    file.persist(path).unwrap();
+}
+
 /// Commits `pages` to the collection in `dir`, each a path below `skills/` with its text, and
 /// returns the commit. A `SKILL.md` gets the header it needs.
 pub(crate) fn commit(dir: &Path, pages: &[(&str, &str)]) -> String {
     for (page, text) in pages {
-        let path = dir.join("skills").join(page);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let header = match page.strip_suffix("/SKILL.md") {
             Some(name) => format!("---\nname: {name}\ndescription: Use on /{name}\n---\n"),
             None => String::new(),
         };
-        std::fs::write(path, header + text).unwrap();
+        put(&dir.join("skills").join(page), &(header + text));
     }
     if !dir.join(".git").exists() {
-        std::fs::write(dir.join("LICENSE"), "MIT License\n").unwrap();
+        put(&dir.join("LICENSE"), "MIT License\n");
         git(dir, &["init", "-q"]);
     }
     git(dir, &["add", "-A"]);

@@ -3,9 +3,8 @@
 //! misses is a skill that the pack can leave out unseen.
 //! Layer: integration, on Linux, which has the `jq` that the script needs. The real program
 //! registers the collections, which Git fetches from this folder in place of GitHub.
-#![allow(clippy::disallowed_methods)]
 
-use crate::support::{NO_GIT_SETTINGS, commit, git};
+use crate::support::{NO_GIT_SETTINGS, commit, git, put};
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
@@ -84,9 +83,8 @@ fn the_reading_names_each_skill_that_a_pack_skill_s_files_name() {
         {"source": "ponytail", "commit": commits[1], "skills": ["ponytail-task-to-pr"]},
         {"source": "roj", "commit": "newest", "skills": ["*"]},
     ]});
-    std::fs::write(at("pack.json"), pack.to_string()).unwrap();
-    std::fs::create_dir(at("bin")).unwrap();
-    std::fs::write(at("bin/cargo"), CARGO).unwrap();
+    put(&at("pack.json"), &pack.to_string());
+    put(&at("bin/cargo"), CARGO);
     std::fs::set_permissions(at("bin/cargo"), PermissionsExt::from_mode(0o755)).unwrap();
     let path = std::env::var_os("PATH").unwrap();
     let path = std::env::join_paths([at("bin")].into_iter().chain(std::env::split_paths(&path)));
