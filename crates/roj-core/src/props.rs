@@ -50,11 +50,61 @@ fn applied(diff: &[String], old: &str) -> Vec<String> {
     new
 }
 
+/// What follows a date: a time with numbers a little past those of a clock, and with something
+/// put in, taken out or changed at one place. The longest number overflows when it counts hours.
+fn almost_a_time() -> impl Strategy<Value = String> {
+    let time = "[Tt ][0-2][0-9]:[0-6][0-9](:[0-6][0-9](\\.[0-9]{0,3})?)?\
+                (Z|z|[+-][0-2][0-9]:[0-6][0-9])?";
+    let put = prop_oneof![Just(String::new()), "[0-9:.+\\-TZé ]", "[0-9]{14,18}"];
+    let place = any::<prop::sample::Index>();
+    (time, place, 0..=1_usize, put).prop_map(|(mut time, place, taken, put)| {
+        let start = place.index(time.len());
+        time.replace_range(start..start + taken, &put);
+        time
+    })
+}
+
+/// Whether `time` is one that may follow a date: the signs of one of the latest times a clock
+/// shows, and no number past the one in the same place there.
+fn is_a_time(time: &str) -> bool {
+    let digit = |c: char| c.is_ascii_digit();
+    let time = match time.split_once('.') {
+        // One digit stands for a fraction of any length.
+        Some((clock, rest)) if rest.starts_with(digit) => {
+            format!("{clock}.0{}", rest.trim_start_matches(digit))
+        }
+        _ => time.to_string(),
+    };
+    let no_later = |latest: &str| {
+        let mut numbers = time.split(|c| !digit(c)).zip(latest.split(|c| !digit(c)));
+        time.replace(digit, "0") == latest.replace(digit, "0") && numbers.all(|(n, most)| n <= most)
+    };
+    ["T", "t", " "].iter().any(|start| {
+        ["23:59", "23:59:60", "23:59:60.9"].iter().any(|clock| {
+            ["", "Z", "z", "+23:59", "-23:59"]
+                .iter()
+                .any(|zone| no_later(&format!("{start}{clock}{zone}")))
+        })
+    })
+}
+
 /// The same texts on every run, so that no change is refused for a text that main never saw.
 fn config() -> ProptestConfig {
     ProptestConfig {
         rng_seed: RngSeed::Fixed(1),
         ..ProptestConfig::default()
+    }
+}
+
+proptest! {
+    // One fault at one place of a time is rare: of 256 texts, too few hold each kind.
+    #![proptest_config(ProptestConfig { cases: 4_096, ..config() })]
+
+    /// Source: issue #296, for every text after a date and not only for times that exist.
+    #[test]
+    fn a_text_is_read_exactly_when_it_is_a_time(time in almost_a_time()) {
+        let read = clock::parse(&format!("2026-12-14{time}"));
+        prop_assert_eq!(read.is_some(), is_a_time(&time), "{:?} was read as {:?}", time, read);
     }
 }
 

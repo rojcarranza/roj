@@ -35,7 +35,8 @@ pub(crate) fn now() -> String {
 }
 
 /// Seconds since 1970 of an RFC 3339 time with any offset, or of a plain `YYYY-MM-DD`
-/// taken as midnight UTC. `None` for text that is neither.
+/// taken as midnight UTC. The time may leave out its seconds and its offset. `None` for any
+/// other text, and for a date or a time of day that does not exist.
 pub(crate) fn parse(text: &str) -> Option<i64> {
     let (date, time) = match text.split_once(['T', 't', ' ']) {
         Some((date, time)) => (date, Some(time)),
@@ -73,23 +74,41 @@ pub(crate) fn date_secs(date: &str) -> Option<i64> {
     (civil_from_days(days) == (year, month, day)).then_some(days * 86_400)
 }
 
-/// Seconds into the day of `time`, moved to UTC by its offset.
+/// Seconds into the day of a time that a clock shows, `hh:mm`, `hh:mm:ss` or
+/// `hh:mm:ss.fraction`, moved to UTC by the `Z` or the `+hh:mm` after it. One without either is
+/// UTC already.
 fn time_secs(time: &str) -> Option<i64> {
     let split = time.find(['Z', 'z', '+', '-']).unwrap_or(time.len());
     let (clock, zone) = time.split_at(split);
-    let clock = clock.split('.').next()?;
-    let mut parts = clock.splitn(3, ':');
-    let hours: i64 = parts.next()?.parse().ok()?;
-    let minutes: i64 = parts.next()?.parse().ok()?;
-    let seconds: i64 = parts.next().unwrap_or("0").parse().ok()?;
-    let mut secs = hours * 3600 + minutes * 60 + seconds;
-    if let Some(sign) = zone.chars().next().filter(|c| matches!(c, '+' | '-')) {
-        let (zone_hours, zone_minutes) = zone[1..].split_once(':')?;
-        let offset =
-            zone_hours.parse::<i64>().ok()? * 3600 + zone_minutes.parse::<i64>().ok()? * 60;
-        secs -= if sign == '+' { offset } else { -offset };
+    let (minute, second) = match clock.split_at_checked(5)? {
+        (minute, "") => (minute, "00"),
+        (minute, rest) => (minute, rest.strip_prefix(':')?),
+    };
+    let (second, fraction) = second.split_once('.').unwrap_or((second, "0"));
+    if fraction.is_empty() || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
     }
-    Some(secs)
+    let offset = match zone.split_at_checked(1) {
+        None | Some(("Z" | "z", "")) => 0,
+        Some(("+", offset)) => minute_secs(offset)?,
+        Some(("-", offset)) => -minute_secs(offset)?,
+        Some(_) => return None,
+    };
+    // RFC 3339 writes a leap second as second 60.
+    Some(minute_secs(minute)? + two_digits(second, 60)? - offset)
+}
+
+/// The seconds in `hh:mm`, at most `23:59`.
+fn minute_secs(text: &str) -> Option<i64> {
+    let (hours, minutes) = text.split_once(':')?;
+    Some(two_digits(hours, 23)? * 3600 + two_digits(minutes, 59)? * 60)
+}
+
+/// A number written with two digits, at most `most`.
+fn two_digits(text: &str, most: i64) -> Option<i64> {
+    // The number parser takes a sign, which would read `+7` as 7.
+    let shaped = text.len() == 2 && text.bytes().all(|b| b.is_ascii_digit());
+    text.parse().ok().filter(|n| shaped && *n <= most)
 }
 
 /// Days since 1970-01-01 of a civil date (proleptic Gregorian).
@@ -235,6 +254,43 @@ mod tests {
             }
             texts = longer;
         }
+    }
+
+    /// Source: issue #296: `24:60:61` was read as a time of the next day. Every `hh:mm:ss` and
+    /// every offset of two digits each is tried. A day has 24 hours of 60 minutes, and RFC 3339
+    /// writes a leap second as second 60.
+    #[test]
+    fn a_time_of_day_is_read_exactly_when_a_clock_shows_it() {
+        // `date -u -d 2026-12-14 +%s`
+        let midnight = 1_797_206_400;
+        let noon = midnight + 43_200;
+        let mut since_midnight = 0;
+        for hour in 0..=99 {
+            for minute in 0..=99 {
+                let shown = hour <= 23 && minute <= 59;
+                for second in 0..=99 {
+                    let text = format!("2026-12-14T{hour:02}:{minute:02}:{second:02}Z");
+                    let expected =
+                        (shown && second <= 60).then_some(midnight + since_midnight + second);
+                    assert_eq!(parse(&text), expected, "{text}");
+                }
+                for (sign, moment) in [('+', noon - since_midnight), ('-', noon + since_midnight)] {
+                    let text = format!("2026-12-14T12:00:00{sign}{hour:02}:{minute:02}");
+                    assert_eq!(parse(&text), shown.then_some(moment), "{text}");
+                }
+                if shown {
+                    since_midnight += 60;
+                }
+            }
+        }
+    }
+
+    /// Source: issue #296: a time that a clock shows is read as before, in each form it may have.
+    #[test]
+    fn a_time_may_leave_out_its_seconds_and_zone_and_may_hold_a_fraction() {
+        assert_eq!(parse("2026-12-11 09:14"), Some(1_796_980_440));
+        assert_eq!(parse("2026-12-11T10:14+01:00"), Some(1_796_980_440));
+        assert_eq!(parse("2026-12-11t09:14:02.999z"), Some(1_796_980_442));
     }
 
     #[test]
