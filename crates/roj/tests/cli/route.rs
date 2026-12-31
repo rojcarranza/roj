@@ -187,6 +187,7 @@ fn with_only_the_starter_pack_each_step_names_the_packs_skill_for_its_job() {
     let review = ("review", "ponytail/ponytail-review");
     let verify = ("verify", "superpowers/verification-before-completion");
     let land = ("land", "superpowers/finishing-a-development-branch");
+    let receive = ("receive-review", "superpowers/receiving-code-review");
     let playbooks = [
         ("idea", vec![brainstorm, plan]),
         (
@@ -199,6 +200,7 @@ fn with_only_the_starter_pack_each_step_names_the_packs_skill_for_its_job() {
             vec![plan, tdd, execute, simplify, review, verify],
         ),
         ("review", vec![review]),
+        ("feedback", vec![receive, tdd, simplify, verify]),
     ];
     for (kind, want) in playbooks {
         let out = ok_json(roj_in(&h, &dir, "work").args([
@@ -233,6 +235,98 @@ fn a_small_code_change_loads_tests_first_and_then_ponytail() {
         let next = out["next"].as_str().unwrap();
         let load = "roj load superpowers/test-driven-development ponytail/ponytail --kind";
         assert!(next.contains(load), "{kind}: {next}");
+    }
+}
+
+/// Source: issue #299, by which a request to handle the comments someone left on a pull request loads
+/// `receiving-code-review` in every wording. With no kind the words decide, and an agent that knows
+/// more than the words say names the kind.
+#[test]
+fn comments_someone_left_on_a_change_load_the_skill_for_receiving_a_review() {
+    let h = Home::new();
+    register_starter_pack(&h);
+    let dir = project(&h, "app");
+    let needs: [(&[&str], &str); 5] = [
+        (
+            &[],
+            "I got review comments on my pull request, help me address them",
+        ),
+        (
+            &[],
+            "a reviewer left this comment on my change, handle it: 'Order.pay() returns True even when the amount is wrong'",
+        ),
+        (
+            &[],
+            "a review comment says the login test is broken, fix it",
+        ),
+        (&[], "my PR got changes requested, sort it out"),
+        (
+            &["--kind", "feedback"],
+            "Lena says the date format is wrong for people in Brazil, fix it",
+        ),
+    ];
+    for (kind, need) in needs {
+        let out = ok_json(roj_in(&h, &dir, "work").arg("route").args(kind).arg(need));
+        assert_eq!(out["kind"], "feedback", "{need}");
+        assert_eq!(out["playbook"]["name"], "feedback", "{need}");
+        assert_eq!(
+            steps(&out)[0].1.as_deref(),
+            Some("superpowers/receiving-code-review"),
+            "{need}"
+        );
+        assert_eq!(
+            out["next"],
+            "small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/receiving-code-review superpowers/test-driven-development ponytail/ponytail --kind feedback --mode direct; larger: plan the playbook",
+            "{need}"
+        );
+    }
+}
+
+/// Source: issue #299, by which a request to give a review still loads `ponytail-review`, also when
+/// it speaks of comments.
+#[test]
+fn a_request_to_give_a_review_still_loads_the_review_skill() {
+    let h = Home::new();
+    register_starter_pack(&h);
+    let dir = project(&h, "app");
+    for need in [
+        "review my changes before I merge",
+        "review PR 12 and leave comments",
+        "review my PR again, I addressed the comments",
+        "can you give me feedback on my pull request",
+    ] {
+        for kind in [&[][..], &["--kind", "review"]] {
+            let out = ok_json(roj_in(&h, &dir, "work").arg("route").args(kind).arg(need));
+            assert_eq!(out["playbook"]["name"], "review", "{need} {kind:?}");
+            assert_eq!(out["next"], "roj load ponytail/ponytail-review", "{need}");
+        }
+    }
+}
+
+/// Source: issue #299, by which a skill for giving a review never stands in for the missing one for
+/// receiving it. The two share most of their words, so only words of receiving may choose it.
+#[test]
+fn a_skill_that_gives_reviews_never_stands_in_for_receiving_one() {
+    let gives = (
+        "pr-reviewer",
+        "Review a pull request for bugs and post feedback, suggestions and review comments on its lines. Use for \"review this PR\"",
+    );
+    let receives = (
+        "pr-comments",
+        "Address the comments reviewers left on your pull request, one at a time",
+    );
+    for (skill, want) in [(gives, None), (receives, Some("extra/pr-comments"))] {
+        let h = home_with(skill);
+        let dir = project(&h, "app");
+        let out = ok_json(roj_in(&h, &dir, "work").args([
+            "route",
+            "--kind",
+            "feedback",
+            "answer the comments on my pull request",
+        ]));
+        let (job, got) = &steps(&out)[0];
+        assert_eq!(job, "receive-review");
+        assert_eq!(got.as_deref(), want, "{}", skill.0);
     }
 }
 

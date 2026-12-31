@@ -7,7 +7,6 @@ use crate::again;
 use crate::allow::{AllowList, Allowed};
 use crate::atomic_file::{self, Scratch};
 use crate::clock;
-use crate::commands::load::KINDS;
 use crate::error::{Error, Kind, Result};
 use crate::infinitary;
 use crate::journal::{self, Journal, Line, ToolUse};
@@ -602,7 +601,7 @@ pub(crate) fn count(
                 project: journal::project_id(ctx),
                 host: infinitary::resolve_host(host),
                 profile: memory.profile.clone(),
-                kind: KINDS[8].into(),
+                kind: "act".into(),
                 need: String::new(),
                 playbook: None,
                 mode: "direct".into(),

@@ -12,6 +12,7 @@ mod atomic_file;
 mod clock;
 mod commands;
 mod error;
+mod feedback;
 mod fetch;
 mod follow;
 mod forgotten;

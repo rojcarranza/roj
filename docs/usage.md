@@ -576,7 +576,7 @@ Each profile (work, personal, ...) keeps its own journal: on this machine only, 
 A run stays in the profile that planned it: loading a skill, running a tool or ending a search for it in another profile is refused, and the error names the profile to use.
 Where nothing sets a profile, Roj takes the one that planned the run, and the answer says so, such as `profile: work (from run 01JF4Z)`.
 A journal kept in the project takes only the runs that project planned, since everyone who reads the repository reads it; a command for another project's run is refused there, and the error names the folder to use.
-`roj route` lifts the skills you used and finished here, and returns the matching playbook of the five that ship (idea, feature, bug, refactor, review).
+`roj route` lifts the skills you used and finished here, and returns the matching playbook of the six that ship: idea, feature, bug, refactor, review, and feedback for comments someone left on your change.
 
 ## Files
 

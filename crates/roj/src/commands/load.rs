@@ -13,7 +13,7 @@ pub(crate) struct Args {
     /// What the work needs, in words, for the journal
     #[arg(long, value_parser = super::words())]
     need: Option<String>,
-    /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
+    /// The kind of need: idea, feature, bug, refactor, review, feedback, research, docs, other or act
     #[arg(long)]
     kind: Option<String>,
     /// The host agent, such as claude-code or copilot-vscode

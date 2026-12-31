@@ -7,7 +7,7 @@ pub(crate) struct Args {
     /// What you need, in your own words
     #[arg(value_parser = super::words())]
     need: String,
-    /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
+    /// The kind of need: idea, feature, bug, refactor, review, feedback, research, docs, other or act
     #[arg(long)]
     kind: Option<String>,
     /// How many candidates, at most five

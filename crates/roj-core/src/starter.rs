@@ -76,6 +76,7 @@ pub(crate) const PICKS: &[(&str, &str)] = &[
     ("simplify", "ponytail/ponytail"),
     ("debug", "superpowers/systematic-debugging"),
     ("review", "ponytail/ponytail-review"),
+    ("receive-review", "superpowers/receiving-code-review"),
     ("verify", "superpowers/verification-before-completion"),
     ("land", "superpowers/finishing-a-development-branch"),
 ];

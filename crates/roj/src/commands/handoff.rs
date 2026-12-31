@@ -23,7 +23,7 @@ pub(crate) struct BeginArgs {
     /// The user's words, as they will be sent
     #[arg(long, value_parser = super::words())]
     need: String,
-    /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
+    /// The kind of need: idea, feature, bug, refactor, review, feedback, research, docs, other or act
     #[arg(long)]
     kind: Option<String>,
     /// The host agent, such as claude-code or copilot-vscode
@@ -49,7 +49,7 @@ pub(crate) struct RecordArgs {
     /// The user's words, as sent; needed without --run
     #[arg(long, value_parser = super::words())]
     need: Option<String>,
-    /// The kind of need: idea, feature, bug, refactor, review, research, docs, other or act
+    /// The kind of need: idea, feature, bug, refactor, review, feedback, research, docs, other or act
     #[arg(long)]
     kind: Option<String>,
     /// The host agent, such as claude-code or copilot-vscode
