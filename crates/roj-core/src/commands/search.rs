@@ -206,6 +206,10 @@ impl Report for SearchResult {
 
 /// Two decimals, so the same match always prints the same way.
 fn format_score(score: f64) -> String {
+    // A score of four digits is too wide for its column, so it is given in thousands.
+    if score >= 1000.0 {
+        return format!("{:.2}k", score / 100.0);
+    }
     format!("{score:.2}")
 }
 
