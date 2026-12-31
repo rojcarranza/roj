@@ -48,6 +48,16 @@ pub(crate) fn job_skills(
     }
 }
 
+fn source(name: &str, skills: &[&str]) -> Source {
+    Source {
+        name: name.into(),
+        repo: "https://github.com/DietrichGebert/ponytail".into(),
+        git_ref: None,
+        skills: skills.iter().map(|s| (*s).to_string()).collect(),
+        follow: false,
+    }
+}
+
 /// Every ordering of every subset of `items`, the empty one included.
 pub(crate) fn arrangements(items: &[usize]) -> Vec<Vec<usize>> {
     let mut out = vec![Vec::new()];
@@ -301,6 +311,18 @@ fn each_reason_a_skill_is_not_in_its_step_has_its_own_words_and_command() {
             job_skills(vec![lookalike()], &[], vec![prefer("plan", "matt/plans")]),
             "job plan: matt/plans is not registered, so own/lookalike stands in; to get it: roj add matt/plans",
         ),
+        // `roj add` knows a source by its short name from Roj's own list or from a `roj.toml`.
+        (
+            JobSkills {
+                registered: vec![source("mine", &["other"])],
+                ..job_skills(Vec::new(), &[], vec![prefer("plan", "mine/plans")])
+            },
+            "job plan: mine/plans is not registered and nothing stands in; to get it: roj add mine/plans",
+        ),
+        (
+            job_skills(Vec::new(), &[], vec![prefer("plan", "mine/plans")]),
+            "job plan: mine/plans is not registered and nothing stands in; to get it: roj search plan --known",
+        ),
         (
             unread(State::Missing, Some("c".repeat(40))),
             "job plan: superpowers/writing-plans is registered without its files and nothing stands in; to get it: roj doctor --fix",
@@ -336,24 +358,18 @@ fn each_reason_a_skill_is_not_in_its_step_has_its_own_words_and_command() {
 fn a_named_collection_is_said_unless_it_is_here_or_does_the_work() {
     const REVIEW: &[&str] = &["ponytail-review"];
     let need = "use ponytail to add a discount field";
-    let said = |need: &str, source: &str, skills: &[&str], doing: Option<&str>| -> Vec<String> {
+    let said = |need: &str, from: &str, skills: &[&str], doing: Option<&str>| -> Vec<String> {
         let here = skills.iter().filter(|s| **s != "*");
-        let from = JobSkills {
-            registered: vec![Source {
-                name: source.into(),
-                repo: "https://github.com/DietrichGebert/ponytail".into(),
-                git_ref: None,
-                skills: skills.iter().map(|s| (*s).to_string()).collect(),
-                follow: false,
-            }],
+        let all = JobSkills {
+            registered: vec![source(from, skills)],
             ..job_skills(
-                here.map(|s| registered(&format!("{source}/{s}"), ""))
+                here.map(|s| registered(&format!("{from}/{s}"), ""))
                     .collect(),
                 &[],
                 Vec::new(),
             )
         };
-        let missing = from.missing_collections(need, doing.into_iter());
+        let missing = all.missing_collections(need, doing.into_iter());
         missing
             .iter()
             .flat_map(|m| [m.line(), m.before_loading()])
@@ -391,9 +407,9 @@ fn a_named_collection_is_said_unless_it_is_here_or_does_the_work() {
         ("use roj to add a discount field", "ponytail", REVIEW, None),
         ("add a discount field", "ponytail", REVIEW, None),
     ];
-    for (need, source, skills, doing) in quiet {
-        let got = said(need, source, skills, doing);
-        assert_eq!(got, [""; 0], "{need}: {source} {skills:?}, doing {doing:?}");
+    for (need, from, skills, doing) in quiet {
+        let got = said(need, from, skills, doing);
+        assert_eq!(got, [""; 0], "{need}: {from} {skills:?}, doing {doing:?}");
     }
 }
 
