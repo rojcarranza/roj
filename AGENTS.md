@@ -14,7 +14,7 @@ It is written in Rust and calls no model itself.
 - Needs Rust (pinned in `rust-toolchain.toml`), `cargo-nextest`, `cargo-deny`, `shellcheck`, installed Git and, on Linux, `jq`.
 - Run: `cargo run -p roj -- list`.
 - Tests: `cargo nextest run --workspace`.
-- Quick check: `scripts/quick-check.sh`.
+- Quick check: `scripts/quick-check.sh`. Run it on your committed change before asking for a review: it starts with `sh scripts/plan-first.sh guard origin/main`, which judges commits only.
 - TLA+ models of the design (needs Java; about ten minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
 - Before a merge, run `scripts/mac-check.sh <head commit>` on the owner's Mac and post the status it prints; GitHub requires it, and runs its macOS job only on `main`.
   A change that touches only files listed in `scripts/linux-only-change.sh` needs no Mac or Windows run: the gate skips them and posts that status itself.

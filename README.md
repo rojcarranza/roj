@@ -147,11 +147,11 @@ Every command: [docs/usage.md](docs/usage.md).
 
 ## Contributing
 
-Run `scripts/quick-check.sh` for format, lints (also for Windows), shell scripts, tests, licences and advisories; it needs Rust, `cargo-nextest`, `cargo-deny`, `shellcheck` and, on Linux, `jq`.
+Run `scripts/quick-check.sh` for the plan and proof check, format, lints (also for Windows), shell scripts, tests, licences and advisories; it needs Rust, `cargo-nextest`, `cargo-deny`, `shellcheck` and, on Linux, `jq`.
 Turn on the push hook in a clone with `git config core.hooksPath .githooks`; it then also refuses a push while the format, Clippy, intent or `shellcheck` step fails.
 The voice listener is a separate workspace: `cd voice` and run the same four Rust checks (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`, `cargo deny check`); `.github/workflows/voice.yml` runs them on an Intel Mac.
 The gate runs on Linux and Windows for a pull request, and also on an Intel Mac for every push to `main`.
-A pull request that touches only files listed in `scripts/linux-only-change.sh`, such as most documents, runs its tests on Linux alone and needs no Mac check; its two Windows jobs start, see that and stop.
+A pull request that touches only files listed in `scripts/linux-only-change.sh`, such as this README and most documents, runs its tests on Linux alone and needs no Mac check; its two Windows jobs start, see that and stop.
 A newer push to a pull request cancels the gate and voice runs of the version it replaces.
 On those Linux and Windows runners a test fails after two minutes unless `.config/nextest.toml` gives it longer.
 GitHub often has no Apple silicon Mac to give, so before any other merge run `scripts/mac-check.sh <head commit>` on your own Mac; GitHub requires its status.

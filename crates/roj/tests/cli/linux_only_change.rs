@@ -18,6 +18,7 @@ fn on_the_list(file: &str) -> bool {
     [
         "AGENTS.md",
         "CLAUDE.md",
+        "README.md",
         "VISION.md",
         "scripts/plan-first.sh",
         "scripts/proofs.sh",

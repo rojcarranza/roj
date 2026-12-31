@@ -13,7 +13,7 @@ while IFS= read -r file; do
   case $file in
     # install-smoke.sh runs the commands this page gives.
     docs/install.md) ;;
-    AGENTS.md | CLAUDE.md | VISION.md | docs/* | \
+    AGENTS.md | CLAUDE.md | README.md | VISION.md | docs/* | \
       scripts/plan-first.sh | scripts/proofs.sh | .github/workflows/plan-first.yml) continue ;;
   esac
   echo "$file needs the Windows and Mac runs"
