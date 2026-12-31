@@ -4,7 +4,7 @@
 //! input" to the next skill).
 //! Layer: integration, because each claim is about what `roj-core` answers from a home's files.
 
-use crate::home::{Home, TICKETS, ctx_of, error, in_home, json, said};
+use crate::support::{Home, TICKETS, ctx_of, error, in_home, json, said};
 use roj_core::{
     DoctorArgs, Format, Result, RouteArgs, RouteResult, WikiAddArgs, WikiFrom, doctor, route,
     wiki_add,

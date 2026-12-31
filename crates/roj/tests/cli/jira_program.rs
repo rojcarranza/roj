@@ -1,7 +1,7 @@
 //! Intent: the program the ticket tests start in place of `jira`: it gives the answers `jira-cli`
 //! 1.7.0 gave on two public Jiras (`fixtures/tickets/README.md`), and refuses every command line
 //! but the two that only read, so a test cannot pass while Roj asks Jira for anything else.
-//! Layer: not a test; `support::jira_dir` compiles it, and `int_ticket/home.rs` does.
+//! Layer: not a test; `support::jira_dir` compiles it, and `int_ticket/support.rs` does.
 
 use std::io::{Read, Write};
 

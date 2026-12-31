@@ -6,8 +6,8 @@
 #[cfg(test)]
 mod failures;
 #[cfg(test)]
-mod home;
-#[cfg(test)]
 mod plan;
 #[cfg(test)]
 mod read;
+#[cfg(test)]
+mod support;

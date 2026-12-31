@@ -3,7 +3,7 @@
 //! Layer: integration, because each claim is about whether `roj-core` starts the program and what
 //! it makes of the program's failure.
 
-use crate::home::{PLAN, TICKETS, error, in_home, said};
+use crate::support::{PLAN, TICKETS, error, in_home, said};
 use roj_core::{
     CheckArgs, DoctorArgs, Format, Input, LedgerNewArgs, RunArgs, Sink, ToolAllowArgs, check,
     doctor, ledger_new, run, tool_allow,
