@@ -30,6 +30,7 @@ Two more things showed in the same tests: the skill's text, about 3,500 tokens, 
 A small bug or feature takes two skills, tests first and then the `simplify` job's, Ponytail's coding skill in the starter pack (issue #300, [ADR-0033](0033-starter-pack.md)).
 Both load with one command, so the second adds no request, only its text.
 Its text is about 900 tokens, sent again with each request that follows.
+In the job set the four code jobs took 15% more tokens on average than the baseline of 29 December, two runs of each: from 3% less for one to 31% more for another.
 
 ## Alternatives considered
 
