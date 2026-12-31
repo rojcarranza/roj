@@ -1,4 +1,4 @@
-//! The starter pack: nineteen skills, one per job, each from its own repository at one
+//! The starter pack: twenty skills, one per job, each from its own repository at one
 //! pinned commit, and Roj's own collection whole (architecture, chapter 13). Only names and
 //! addresses live here; the skills stay under their own licences.
 
@@ -50,7 +50,7 @@ pub(crate) const PACK: &[Group] = &[
     Group {
         source: "ponytail",
         commit: "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
-        skills: &["ponytail-review"],
+        skills: &["ponytail", "ponytail-review"],
     },
     Group {
         source: "anthropic",
@@ -73,6 +73,7 @@ pub(crate) const PICKS: &[(&str, &str)] = &[
     ("plan", "superpowers/writing-plans"),
     ("execute", "superpowers/executing-plans"),
     ("tdd", "superpowers/test-driven-development"),
+    ("simplify", "ponytail/ponytail"),
     ("debug", "superpowers/systematic-debugging"),
     ("review", "ponytail/ponytail-review"),
     ("verify", "superpowers/verification-before-completion"),
@@ -87,14 +88,14 @@ pub(crate) fn pick(job: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    /// Source: the captain's answer to question 3 of the plan: nineteen skills, one per job.
+    /// Source: PRD BLT-1, "a starter pack of twenty skills, one per job".
     #[test]
-    fn the_pack_has_nineteen_skills_each_once() {
+    fn the_pack_has_twenty_skills_each_once() {
         let mut all: Vec<&str> = PACK.iter().flat_map(|g| g.skills.iter().copied()).collect();
-        assert_eq!(all.len(), 19);
+        assert_eq!(all.len(), 20);
         all.sort_unstable();
         all.dedup();
-        assert_eq!(all.len(), 19);
+        assert_eq!(all.len(), 20);
     }
 
     /// Source: the pack is pinned, never a branch (BLT-1).

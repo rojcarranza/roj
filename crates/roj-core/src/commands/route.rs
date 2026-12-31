@@ -688,22 +688,30 @@ impl RouteResult {
         }
     }
 
-    /// The one step a small bug or feature needs. A smaller model takes the last line of this answer
-    /// as its order: where it names only the playbook's first skill, a small fix gets a playbook, and
-    /// where it leaves out that nothing goes outside, "fix it and push" goes on without a yes.
+    /// The skills a small bug or feature needs, tests first and then the one that keeps the code
+    /// small. Where that one is only a guess from text, a small change does not pay for it. A
+    /// smaller model takes the last line of this answer as its order: where it names only the
+    /// playbook's first skill, a small fix gets a playbook, and where it leaves out that nothing
+    /// goes outside, "fix it and push" goes on without a yes.
     fn small_job(&self) -> Option<String> {
         if !matches!(self.kind.as_str(), "bug" | "feature") {
             return None;
         }
         let steps = &self.playbook.as_ref()?.steps;
-        let skill = steps.iter().find(|s| s.job == "tdd")?.skill.as_ref()?;
+        let step = |job: &str| steps.iter().find(|s| s.job == job);
+        let mut skills = step("tdd")?.skill.clone()?;
+        if let Some(s) = step("simplify").filter(|s| s.why.as_deref() != Some("text match"))
+            && let Some(name) = &s.skill
+        {
+            let _ = write!(skills, " {name}");
+        }
         let yes = if self.ask == "always" {
             "after a yes"
         } else {
             "without asking"
         };
         Some(format!(
-            "small job in this project (at most two source files and their tests, nothing sent outside): go on {yes}, roj load {skill} --kind {} --mode direct; larger: plan the playbook",
+            "small job in this project (at most two source files and their tests, nothing sent outside): go on {yes}, roj load {skills} --kind {} --mode direct; larger: plan the playbook",
             self.kind
         ))
     }

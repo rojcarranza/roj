@@ -11,7 +11,7 @@ Two more things showed in the same tests: the skill's text, about 3,500 tokens, 
 
 ## Decision
 
-- **A small job runs direct**: one skill, a one-line plan, no ledger, the project's checks.
+- **A small job runs direct**: one skill (two for a code change since issue #300, see below), a one-line plan, no ledger, the project's checks.
   Small means at most two source files and their tests, inside the project.
   Every other job keeps the plan, the yes and the ledger.
   `roj route` says so in its `next:` line for a bug or a feature: a smaller model in Copilot took that line as its order, and planned a playbook for a one-file fix while the line named the playbook's first skill.
@@ -24,6 +24,13 @@ Two more things showed in the same tests: the skill's text, about 3,500 tokens, 
   The rules that never bend and the wiki section stay in the main text, because each must hold before an agent has opened any other file.
 - **A push, an upload or a message waits for a yes** also when the user's own words asked for it and in a direct run.
   Words that ask for a job do not show what would go out and where; the question does.
+
+## Update, 31 December 2026
+
+A small bug or feature takes two skills, tests first and then the `simplify` job's, Ponytail's coding skill in the starter pack (issue #300, [ADR-0033](0033-starter-pack.md)).
+Both load with one command, so the second adds no request, only its text.
+Its text is about 900 tokens, sent again with each request that follows.
+In the job set the four code jobs took 15% more tokens on average than the baseline of 29 December, two runs of each: from 3% less for one to 31% more for another.
 
 ## Alternatives considered
 

@@ -141,12 +141,12 @@ fn starter_lists_the_pack_by_source() {
     assert_eq!(
         r.out,
         "\
-✓ Would register 19 starter skills and every skill of roj from 7 sources
+✓ Would register 20 starter skills and every skill of roj from 7 sources
 
   superpowers  522986d  9 new
   matt         61703f8  4 new
   addy         57d90c8  3 new
-  ponytail     c018488  1 new
+  ponytail     c018488  2 new
   anthropic    c82f95b  1 new
   kun          8c21ab6  1 new
   roj          newest   every skill

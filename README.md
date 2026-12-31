@@ -5,11 +5,12 @@ Roj is a command-line companion that finds, loads and keeps track of the skills 
 ```text
 $ roj route "fix the failing login test"
 kind: bug  ask: chains
-playbook: bug (3 steps)
+playbook: bug (4 steps)
   1 debug  superpowers/systematic-debugging
   2 tdd  superpowers/test-driven-development
-  3 verify  superpowers/verification-before-completion  gate: evidence
-next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
+  3 simplify  ponytail/ponytail
+  4 verify  superpowers/verification-before-completion  gate: evidence
+next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development ponytail/ponytail --kind bug --mode direct; larger: plan the playbook
 ```
 
 Skills pile up across collections, machines and projects, so agents load too many, load near-duplicates, or lose your edits when a collection updates.
@@ -28,7 +29,7 @@ Roj keeps one registry of them and one short list per request.
 - **A private copy of your Confluence space.** `roj wiki update` keeps one space in a private repository of yours, without restricted pages, their authors' names or any page in which `gitleaks` finds a secret, and `/roj` searches it before the live wiki ([how](docs/usage.md#a-copy-of-your-confluence-space)).
 - **A memory per profile.**
   Work and personal keep separate journals of what you used and how it ended.
-- **Skills to start with.** Installing Roj brings nineteen skills, one per job, each at a pinned commit, and all of [Roj's own skills](https://github.com/rojcarranza/skills), which stay current.
+- **Skills to start with.** Installing Roj brings twenty skills, one per job, each at a pinned commit, and all of [Roj's own skills](https://github.com/rojcarranza/skills), which stay current.
 
 ## Install
 

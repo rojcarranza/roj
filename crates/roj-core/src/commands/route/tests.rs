@@ -116,6 +116,69 @@ fn a_step_takes_its_skill_in_one_fixed_order_whatever_else_is_registered() {
             }
         }
     }
-    // Nine jobs, the source followed or not, 65 ways to register up to four skills.
-    assert_eq!(cases, 9 * 2 * 65);
+    // Ten jobs, the source followed or not, 65 ways to register up to four skills.
+    assert_eq!(cases, 10 * 2 * 65);
+}
+
+/// Source: issue #300, "tests first, then ponytail, on every code change". Rule: the command for
+/// a small bug or feature loads the tests-first skill first, and after it ponytail's or the
+/// person's own pick whenever one is registered, never a skill guessed from its text. A bounded
+/// check: both kinds, with and without a preference, every mix of the skills in every order.
+#[test]
+fn a_small_code_change_loads_tests_first_then_the_simplify_skill_and_never_a_guess() {
+    let tdd = "superpowers/test-driven-development";
+    let ponytail = "ponytail/ponytail";
+    let own = "own/lean-code";
+    let all = [
+        registered(tdd, "Something else"),
+        registered(ponytail, "Something else"),
+        registered(own, "Something else"),
+        registered("own/lookalike", &playbook::job_words("simplify")),
+    ];
+    let preference = Preference {
+        line: PreferLine {
+            table: "[prefer]".into(),
+            job: "simplify".into(),
+            skill: own.into(),
+        },
+        file: std::path::PathBuf::new(),
+    };
+    let books: Vec<Playbook> = playbook::built_in().unwrap_or_default();
+    let mut cases = 0;
+    for kind in ["bug", "feature"] {
+        let Some(book) = books.iter().find(|b| b.name == kind) else {
+            panic!("no {kind} playbook");
+        };
+        for prefs in [&[][..], std::slice::from_ref(&preference)] {
+            for here in arrangements(&[0, 1, 2, 3]) {
+                if !here.contains(&0) {
+                    continue;
+                }
+                let skills: Vec<SkillInfo> = here.iter().map(|i| all[*i].clone()).collect();
+                let mut result = nothing_fits();
+                result.kind = kind.into();
+                result.playbook = Some(playbook_pick(
+                    book,
+                    &skills,
+                    &BTreeSet::new(),
+                    prefs,
+                    &BTreeMap::new(),
+                ));
+                let second = if !prefs.is_empty() && here.contains(&2) {
+                    format!(" {own}")
+                } else if here.contains(&1) {
+                    format!(" {ponytail}")
+                } else {
+                    String::new()
+                };
+                let want = format!("roj load {tdd}{second} --kind {kind} ");
+                let got = result.small_job().unwrap_or_default();
+                assert!(got.contains(&want), "{here:?}: {got}");
+                cases += 1;
+            }
+        }
+    }
+    // Two kinds, a preference or none, 49 ways to register the tests-first skill and up to
+    // three others.
+    assert_eq!(cases, 2 * 2 * 49);
 }

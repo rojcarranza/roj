@@ -19,7 +19,7 @@ The skill's text stays under 150 lines and 9,000 bytes.
 | 2 | Skill | Restates the need in one line; classifies it as idea, feature, bug, refactor, review, research, docs or other (`act` for a need that drives a tool) | An ambiguous need: the skill asks one question |
 | 3 | Engine | `roj route --refresh` updates followed sources, then returns the skills the need names as the whole plan, or at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:`; a Jira ticket the need names is read before either ([flow 17](#17-a-jira-ticket-as-the-input)) | Engine missing: the skill says Roj is not installed and answers without it |
 | 4 | Skill | Picks the smallest path that does the job well and writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
-| 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a one-skill request that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |
+| 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a small job that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |
 | 6 | Engine | `roj load` prints the chosen skill's path and text and writes one journal line | Skill not registered: refused with the registered neighbours; nothing written |
 | 7 | Skill and subagents | Run the steps in the chat; a step across many files goes to a subagent. Each subagent reads its step and the user's words from the ledger and reads its skill first, then reports what it followed | A subagent ignores its skill: the crew file tells it to report what it followed |
 | 8 | Engine | `roj check` runs `[checks]`, saves output as proof | A check fails: the run stops with the output; nothing is claimed done |
@@ -29,9 +29,10 @@ The skill's text stays under 150 lines and 9,000 bytes.
 
 ```text
 Roj: This is a bug. Plan:
-  1 debug   superpowers/systematic-debugging
-  2 tdd     superpowers/test-driven-development
-  3 verify  checks: test
+  1 debug     superpowers/systematic-debugging
+  2 tdd       superpowers/test-driven-development
+  3 simplify  ponytail/ponytail
+  4 verify    checks: test
   touches: src/auth, tests/auth      acts outside this machine: no
 Go, change a step, or stop?
 ```
@@ -39,10 +40,10 @@ Go, change a step, or stop?
 A step that goes to a subagent has the word `subagent` beside it.
 
 **When Roj waits for the yes.**
-A small job, one skill and at most two source files of the project: the plan is one line and Roj goes on; the project's checks still run.
+A small job, at most two source files of the project, with one skill or, for a code change, tests first and then the `simplify` skill: the plan is one line and Roj goes on; the project's checks still run.
 A chain or crew run: Roj waits.
 A step that signs in, sends, pays or deletes: Roj always waits. A push, an upload or a message is such a step, also when your own words asked for it.
-A handoff to Infinitary: Roj always waits. `ask = "never"` moves the first two to "start"; `ask = "always"` moves the one-skill case to "wait".
+A handoff to Infinitary: Roj always waits. `ask = "never"` moves the first two to "start"; `ask = "always"` moves the small job to "wait".
 The third and fourth never move.
 
 **Sample engine answer, step 3.**
@@ -50,15 +51,16 @@ The third and fourth never move.
 ```text
 $ roj route --kind bug "login test fails only on CI" --agent
 kind: bug  project: acme/web  host: copilot-vscode  profile: work
-playbook: bug (3 steps)
-  1 debug   superpowers/systematic-debugging       used here 3x
-  2 tdd     superpowers/test-driven-development    used here 5x
-  3 verify  superpowers/verification-before-completion
+playbook: bug (4 steps)
+  1 debug     superpowers/systematic-debugging       used here 3x
+  2 tdd       superpowers/test-driven-development    used here 5x
+  3 simplify  ponytail/ponytail
+  4 verify    superpowers/verification-before-completion
 also[2]:
   matt/diagnosing-bugs   text match 0.61, never used here
   own/ci-triage          text match 0.58, used here 1x
 none_fits: false
-next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
+next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development ponytail/ponytail --kind bug --mode direct; larger: plan the playbook
 ```
 
 **A request that needs no skill.**
@@ -417,7 +419,8 @@ Roj: This is a bug. Plan:
   1 known-fix  confluence, space MAVEN                asks first
   2 debug      superpowers/systematic-debugging
   3 tdd        superpowers/test-driven-development
-  4 verify     checks: test
+  4 simplify   ponytail/ponytail
+  5 verify     checks: test
 Go? Step 1 searches Confluence (space MAVEN) for "Java heap space".
 You can also say go without the search, change a step, page, or stop.
 ```

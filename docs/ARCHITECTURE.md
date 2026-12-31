@@ -241,7 +241,7 @@ The agent picks from the list, says why, and may answer with no skill.
 
 ### Jobs and preferences
 
-A **job** is a role such as `brainstorm`, `debug`, `tdd`, `verify` or `review`.
+A **job** is a role such as `brainstorm`, `debug`, `tdd`, `simplify`, `verify` or `review`.
 A playbook names jobs.
 The manifest says which skill does each job:
 
@@ -263,7 +263,7 @@ See ADR-0016.
 
 | Mode | When | Shape |
 |---|---|---|
-| **Direct** | A small job in the project: at most two source files and their tests | One-line plan, the agent follows one skill in the chat and runs the project's checks. No ledger. |
+| **Direct** | A small job in the project: at most two source files and their tests | One-line plan, the agent follows one skill in the chat, or two for a code change (tests first, then `simplify`), and runs the project's checks. No ledger. |
 | **Playbook** | A job that needs a design, touches several parts or has an unclear cause | A plan, a ledger on disk, steps run in the chat in order. |
 | **Crew** | A chain with a step that reads or changes many files | The playbook, with a subagent for each such step that reads it from the ledger first. |
 
@@ -765,7 +765,7 @@ These notes do not cover wake words, naming or voice at work.
 
 ## 13. The built-in set
 
-A starter pack of nineteen skills, one per job, registered by `roj starter`, pinned and loaded only when chosen.
+A starter pack of twenty skills, one per job, registered by `roj starter`, pinned and loaded only when chosen.
 Each is fetched from its own repository.
 Where collections overlap one is picked and the runner-up named.
 The pack is fixed in piece 10, after the review comparison.
@@ -780,18 +780,19 @@ Beside the pack, the same command registers Roj's own collection whole; it is de
 | 5 | Execute | `executing-plans` | `obra/superpowers` | Runs in one chat with a ledger, so it works without subagents |
 | 6 | Execute with a crew | `subagent-driven-development` | `obra/superpowers` | A fresh subagent per task, then a review |
 | 7 | Tests first | `test-driven-development` | `obra/superpowers` | The plan skills call it; Matt Pocock's 37-line `tdd` is the light alternative |
-| 8 | Debug | `systematic-debugging` | `obra/superpowers` | Four-phase root cause; a close call with Matt Pocock's `diagnosing-bugs` |
-| 9 | Review, giving | `ponytail-review` | `DietrichGebert/ponytail` | One pass, no subagents, no finding without a concrete case; runner-up Addy Osmani's `code-review-and-quality`; piece 10 compares the two |
-| 10 | Review, receiving | `receiving-code-review` | `obra/superpowers` | Nothing else covers handling feedback |
-| 11 | Verify | `verification-before-completion` | `obra/superpowers` | Evidence before any claim of done |
-| 12 | Land | `finishing-a-development-branch` | `obra/superpowers` | Merge, pull request, keep or discard |
-| 13 | Commits | `git-workflow-and-versioning` | `addyosmani/agent-skills` | The user's own commit skill wins when registered |
-| 14 | Documents | `documentation-and-adrs` | `addyosmani/agent-skills` | Decision records and docs in one skill |
-| 15 | Research | `research` | `mattpocock/skills` | Ends in a findings file with sources |
-| 16 | Handoff | `handoff` | `mattpocock/skills` | Passes a session to the next one |
-| 17 | Retro | `retro` | `mattpocock/skills` | Turns a session into improvements |
-| 18 | Skill writing | `skill-creator` | `anthropics/skills` | Tunes a description with trigger tests; Apache-2.0 |
-| 19 | Second opinion | `kun` | `kunchenguid/kun` | Has no licence, so Roj only points at it |
+| 8 | Lean code | `ponytail` | `DietrichGebert/ponytail` | The smallest change that fully works, used after tests first on every code change; Addy Osmani's `code-simplification` only cleans up code that exists |
+| 9 | Debug | `systematic-debugging` | `obra/superpowers` | Four-phase root cause; a close call with Matt Pocock's `diagnosing-bugs` |
+| 10 | Review, giving | `ponytail-review` | `DietrichGebert/ponytail` | One pass, no subagents, no finding without a concrete case; runner-up Addy Osmani's `code-review-and-quality`; piece 10 compares the two |
+| 11 | Review, receiving | `receiving-code-review` | `obra/superpowers` | Nothing else covers handling feedback |
+| 12 | Verify | `verification-before-completion` | `obra/superpowers` | Evidence before any claim of done |
+| 13 | Land | `finishing-a-development-branch` | `obra/superpowers` | Merge, pull request, keep or discard |
+| 14 | Commits | `git-workflow-and-versioning` | `addyosmani/agent-skills` | The user's own commit skill wins when registered |
+| 15 | Documents | `documentation-and-adrs` | `addyosmani/agent-skills` | Decision records and docs in one skill |
+| 16 | Research | `research` | `mattpocock/skills` | Ends in a findings file with sources |
+| 17 | Handoff | `handoff` | `mattpocock/skills` | Passes a session to the next one |
+| 18 | Retro | `retro` | `mattpocock/skills` | Turns a session into improvements |
+| 19 | Skill writing | `skill-creator` | `anthropics/skills` | Tunes a description with trigger tests; Apache-2.0 |
+| 20 | Second opinion | `kun` | `kunchenguid/kun` | Has no licence, so Roj only points at it |
 
 Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), comes with every install, whole, at the newest commit of its main branch.
 Roj holds its address only; its skills are listed in that repository's README, so a skill added there needs no change here.
@@ -802,9 +803,10 @@ A computer that already has the repository keeps its name for it and its choice 
 Roj's own files come with every install: the `roj` skill, the crew agent file, and the wiki helper with its `/roj-wiki` command.
 A user's own skills stay in the user's repositories and register as usual.
 
-Ponytail's review skill is registered from source as it is, with nothing adapted.
-Its main skill, hooks and status band are not registered by default because a second always-on rule set would compete with `/roj`.
-Its other skills, audit, debt and the main one among them, come with `roj add ponytail` and are not in the pack; its hooks and status band never come.
+Ponytail's coding and review skills are registered from source as they are, with nothing adapted.
+The coding skill is the pack's pick for the `simplify` job: the feature, bug and refactor playbooks have that step once the code is written tests first, and a small bug or feature loads it right after the tests-first skill.
+Its hooks and status band never come, because a second always-on rule set would compete with `/roj`.
+Its other skills, audit and debt among them, come with `roj add ponytail` and are not in the pack.
 
 ## 14. The field
 

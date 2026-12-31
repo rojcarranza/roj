@@ -1,4 +1,4 @@
-//! `roj starter`: register the starter pack, nineteen skills each at one pinned commit, and
+//! `roj starter`: register the starter pack, twenty skills each at one pinned commit, and
 //! Roj's own collection whole (tech spec, `roj starter`).
 
 use super::add::{AddArgs, AddResult, add};

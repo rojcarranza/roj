@@ -22,7 +22,7 @@ It shows only when standard error is a terminal and the format is text: a pipe, 
 
 ```sh
 roj init [--yes] [--memory local|sync|project] [--remote <repo>] [--hosts <list>] [--start-line]   # set this computer up in one go: starter pack, host skill files, doctor
-roj starter [--dry-run] [--yes]   # register the nineteen starter skills at pinned commits, and Roj's own collection
+roj starter [--dry-run] [--yes]   # register the twenty starter skills at pinned commits, and Roj's own collection
 roj add superpowers               # register a collection by its short name, or owner/repo, a Git address or a folder
 roj add superpowers/brainstorming --adopt <folder>   # register your own copy of a skill, edits kept
 roj try matt/grill-me             # fetch one skill to use once; nothing is registered
@@ -84,6 +84,7 @@ A repository you have already keeps the name it has here, whichever way you type
 | Execute | `executing-plans` | `superpowers` |
 | Execute with a crew | `subagent-driven-development` | `superpowers` |
 | Tests first | `test-driven-development` | `superpowers` |
+| Lean code | `ponytail` | `ponytail` |
 | Debug | `systematic-debugging` | `superpowers` |
 | Review, giving | `ponytail-review` | `ponytail` |
 | Review, receiving | `receiving-code-review` | `superpowers` |
@@ -99,9 +100,12 @@ A repository you have already keeps the name it has here, whichever way you type
 
 A playbook step uses the pack's skill for its job unless a `[prefer]` line names another or a registered skill is named like the job.
 The run is safe to repeat: skills already registered are left as they are, and a source you registered yourself keeps the ref it follows.
-`superpowers`, `anthropic` and `kun` carry scripts or have no licence, so `roj starter` shows each one's trust summary and asks `Register <collection> anyway?`; y to all three registers the nineteen.
-Where no terminal can ask, such as an agent's shell, every answer is no: the other eight and Roj's own collection register, the exit code is 1, and `roj starter --yes` registers the rest.
-Of Ponytail the pack takes only the review skill; `roj add ponytail` brings its other skills, the main one among them, and never its hooks or status band.
+`superpowers`, `anthropic` and `kun` carry scripts or have no licence, so `roj starter` shows each one's trust summary and asks `Register <collection> anyway?`; y to all three registers the twenty.
+Where no terminal can ask, such as an agent's shell, every answer is no: the other nine and Roj's own collection register, the exit code is 1, and `roj starter --yes` registers the rest.
+Every code change uses two of them: tests first, then Ponytail's coding skill, which keeps the change small.
+To have another skill do that, run `roj add --prefer simplify=<source>/<skill>`.
+A computer set up before Ponytail's coding skill joined the pack gets it with `roj starter`.
+`roj add ponytail` brings Ponytail's other skills, and never its hooks or status band.
 The same works for every collection in the table: a plain `roj add <collection>` registers the skills you do not have yet, at the commit you hold, and asks for a yes when they carry scripts or have no licence.
 It also brings back skills of it you removed; to add only one, run `roj add <collection>/<skill>`.
 A newer commit of any collection in the table reaches you only through `roj update`.

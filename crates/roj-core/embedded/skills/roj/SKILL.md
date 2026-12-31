@@ -47,25 +47,26 @@ Read a file beside this one only when its line applies, in the same turn as `roj
 ## 2. Plan
 
 Pick the smallest mode that does the job well:
-- **Direct**: a small job in this project, at most two source files and their tests, also when `roj route` names a playbook. One skill that fits (for a bug or a feature, the playbook's `tdd` skill) and no ledger. Say the plan in one line, such as `Direct: a/b on src/auth, nothing outside, checks: test`, and start in the same turn without asking; only `ask` = `always` waits for a yes. The proof of a code change is a test that failed before it and passes after it. A job that turns out larger becomes a playbook.
-- **Playbook**: it needs a design, touches several parts, or its cause is unclear after one look. Its steps are the plan, in order, in this chat, with a ledger on disk.
+- **Direct**: a small job in this project, at most two source files and their tests, also when `roj route` names a playbook. One skill and no ledger; for a code change the playbook's `tdd` and then `simplify` skill, in one `roj load`. Say the plan in one line, such as `Direct: a/b on src/auth, nothing outside, checks: test`, and start in the same turn without asking; only `ask` = `always` waits for a yes. A code change's proof is a test that failed before and passes after it. A job that turns out larger becomes a playbook.
+- **Playbook**: it needs a design, touches several parts, or its cause is unclear after one look. Its steps are the plan, in order, in this chat, with a ledger.
 - **Crew**: only a playbook step that will read or change many files gets its own subagent, and the plan says `subagent` beside it.
 
 Show a playbook or crew plan like this, then ask "Go, change a step, page, or stop?"
 
 ```text
 This is a bug. Plan:
-  1 debug   superpowers/systematic-debugging
-  2 tdd     superpowers/test-driven-development
-  3 verify  checks: test
+  1 debug  superpowers/systematic-debugging
+  2 tdd  superpowers/test-driven-development
+  3 simplify  ponytail/ponytail
+  4 verify  checks: test
 touches: src/auth    acts outside this machine: no
 ```
 
-Write a chain or crew run as the ledger, in the same command turn as anything else you still need to read:
+Write a chain or crew run as the ledger, in one turn with anything else you still need to read:
 
 `echo '{"mode":"playbook","touches":["src/auth"],"steps":[{"job":"debug","skill":"a/b"},{"job":"verify","checks":["test"]}]}' | roj ledger new --need "<the user's words>" --kind bug`
 
-`checks` takes only names that the project's `[checks]` in `roj.toml` has, such as `test`. Mark `"outside": true` on any step that signs in, sends, pays, deletes or hands work to another system, and `"crew": true` on a subagent step.
+`checks` takes only names in the project's `[checks]` in `roj.toml`, such as `test`. Mark `"outside": true` on any step that signs in, sends, pays, deletes or hands work to another system, and `"crew": true` on a subagent step.
 Leave an optional playbook step out unless the user wants it.
 
 ## 3. Run
@@ -78,7 +79,7 @@ On "go", approve the revision you showed, start the run and load the first skill
 Between two steps, also in one line: `roj ledger step <id> <n> --state done --proof "<what shows it>"`, the next step to `running`, and its `roj load`.
 For a step that acts outside the machine, ask about that step by name first, then `roj ledger approve <id> --rev <n> --step <step>`.
 Give a crew step to the `roj-crew` agent (else the host's task tool) with only the ledger id, the step's number and its skill; load nothing for it here, and use its report as the proof. With no subagents, run the step in this chat.
-Do several commands that do not depend on each other in one turn.
+Do commands that do not depend on each other in one turn.
 
 A step that fails: `roj ledger step <id> <n> --state failed`, say so and ask.
 A changed plan: `roj ledger revise <id>` (same JSON), show the changed steps, wait for a yes, approve the new revision. "Stop": `roj ledger state <id> --to stopped --reason "<why>"`.
@@ -90,4 +91,4 @@ In Windows PowerShell run `roj done` on its own, once the check has passed.
 `roj check` runs the project's `[checks]` and stops at the first failure: show the last lines, fix the cause and plan again, never reword the check. A run that ends unfinished is recorded with `--outcome partial` or `dropped`. With no `[checks]` it fails: say so, run the project's own tests, then `roj done` on its own, and suggest `roj setup --checks`.
 Then report: what was done, the proof, what was not done.
 
-A direct run has no ledger: `roj load <source/skill> --need "<words>" --kind <kind> --mode direct --host <app>` prints the skill and a run id. Do the work, then `roj check && roj done --run <id> --outcome done --note "<a few words>"`; if you changed nothing in the project, `roj done` alone. If the check fails, repair what your change broke and check again; a failure that was there before stays as it is: name it and record `partial`.
+A direct run has no ledger: `roj load <skills> --need "<words>" --kind <kind> --mode direct --host <app>` prints the skill and a run id. Do the work, then `roj check && roj done --run <id> --outcome done --note "<a few words>"`; if you changed nothing in the project, `roj done` alone. If the check fails, repair what your change broke and check again; a failure that was there before stays as it is: name it and record `partial`.

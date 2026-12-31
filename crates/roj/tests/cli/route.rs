@@ -150,10 +150,16 @@ fn register_starter_pack(h: &Home) {
         ),
         DOCS,
     ];
-    let ponytail = [(
-        "ponytail-review",
-        ">\n  Quality review of a change: is the logic right, is it safe, does it hold\n  under real load, is risky code tested, is it fast enough, and is every line\n  needed. Use for \"review this\", \"code review\", \"review my PR\"",
-    )];
+    let ponytail = [
+        (
+            "ponytail",
+            ">\n  Lazy senior dev mode: the smallest change that fully solves the task, and a\n  reply a busy human understands in one read. Use on any coding task (writing,\n  fixing, refactoring, reviewing, choosing dependencies) and when the user says\n  \"ponytail\", \"be lazy\", \"simplest solution\", \"yagni\", or complains about\n  over-engineering or bloat. Levels: lite, full (default), ultra.",
+        ),
+        (
+            "ponytail-review",
+            ">\n  Quality review of a change: is the logic right, is it safe, does it hold\n  under real load, is risky code tested, is it fast enough, and is every line\n  needed. Use for \"review this\", \"code review\", \"review my PR\"",
+        ),
+    ];
     for (source, skills) in [
         ("superpowers", &superpowers[..]),
         ("addy", &addy[..]),
@@ -176,15 +182,22 @@ fn with_only_the_starter_pack_each_step_names_the_packs_skill_for_its_job() {
     let plan = ("plan", "superpowers/writing-plans");
     let execute = ("execute", "superpowers/executing-plans");
     let tdd = ("tdd", "superpowers/test-driven-development");
+    let simplify = ("simplify", "ponytail/ponytail");
     let debug = ("debug", "superpowers/systematic-debugging");
     let review = ("review", "ponytail/ponytail-review");
     let verify = ("verify", "superpowers/verification-before-completion");
     let land = ("land", "superpowers/finishing-a-development-branch");
     let playbooks = [
         ("idea", vec![brainstorm, plan]),
-        ("feature", vec![spec, plan, tdd, review, verify, land]),
-        ("bug", vec![debug, tdd, verify]),
-        ("refactor", vec![plan, tdd, execute, review, verify]),
+        (
+            "feature",
+            vec![spec, plan, tdd, simplify, review, verify, land],
+        ),
+        ("bug", vec![debug, tdd, simplify, verify]),
+        (
+            "refactor",
+            vec![plan, tdd, execute, simplify, review, verify],
+        ),
         ("review", vec![review]),
     ];
     for (kind, want) in playbooks {
@@ -204,6 +217,22 @@ fn with_only_the_starter_pack_each_step_names_the_packs_skill_for_its_job() {
             .map(|(job, skill)| (job.to_string(), skill.to_string()))
             .collect();
         assert_eq!(named, want, "{kind}");
+    }
+}
+
+/// Source: issue #300, "tests first, then ponytail, on every code change": a small bug or feature
+/// has no playbook to bring the second skill, so its one command loads both, tests first.
+#[test]
+fn a_small_code_change_loads_tests_first_and_then_ponytail() {
+    let h = Home::new();
+    register_starter_pack(&h);
+    let dir = project(&h, "app");
+    for kind in ["bug", "feature"] {
+        let args = ["route", "--kind", kind, "work on the login page"];
+        let out = ok_json(roj_in(&h, &dir, "work").args(args));
+        let next = out["next"].as_str().unwrap();
+        let load = "roj load superpowers/test-driven-development ponytail/ponytail --kind";
+        assert!(next.contains(load), "{kind}: {next}");
     }
 }
 

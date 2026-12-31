@@ -34,15 +34,19 @@ const BUILT_IN: [&str; 5] = [
     include_str!("../embedded/playbooks/review.toml"),
 ];
 
-/// Every playbook this command sees, a person's own replacing a built-in of the same name.
-pub(crate) fn all(ctx: &Ctx) -> Result<Vec<Playbook>> {
-    let mut out: Vec<Playbook> = BUILT_IN
+pub(crate) fn built_in() -> Result<Vec<Playbook>> {
+    BUILT_IN
         .iter()
         .map(|text| {
             toml::from_str(text)
                 .map_err(|e| Error::new(Kind::Internal, format!("built-in playbook: {e}")))
         })
-        .collect::<Result<_>>()?;
+        .collect()
+}
+
+/// Every playbook this command sees, a person's own replacing a built-in of the same name.
+pub(crate) fn all(ctx: &Ctx) -> Result<Vec<Playbook>> {
+    let mut out = built_in()?;
     for dir in jobs::playbook_dirs(ctx) {
         let Ok(entries) = atomic_file::read_dir(&dir) else {
             continue;
@@ -75,6 +79,7 @@ pub(crate) fn job_words(job: &str) -> String {
         "plan" => "plan planning writing plans implementation plan",
         "spec" => "spec specification requirements",
         "tdd" => "test driven development tdd tests first",
+        "simplify" => "simplify simplest smallest change yagni over-engineering bloat",
         "debug" => "debug debugging systematic bug root cause",
         "execute" => "execute executing plans implement",
         "review" => "review code review reviewing",

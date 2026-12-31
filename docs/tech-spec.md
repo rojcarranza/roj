@@ -259,7 +259,7 @@ Lines are never rewritten; `roj forget` rewrites a file only by removing whole l
 ### The ledger
 
 One Markdown file per multi-step run.
-A one-skill request writes none.
+A small job writes none.
 
 ```markdown
 ---
@@ -378,6 +378,9 @@ job = "debug"
 job = "tdd"
 
 [[steps]]
+job = "simplify"
+
+[[steps]]
 job = "verify"
 gate = "evidence"      # stop and show proof
 ```
@@ -391,7 +394,7 @@ gate = "evidence"      # stop and show proof
 | `steps[].gate` | string | `evidence`: stop and show proof. Default none |
 | `steps[].optional` | bool | Skippable by the user |
 
-Built in: `idea` (brainstorm, plan), `feature` (spec, plan, execute with tdd, review, verify, land), `bug` (debug, tdd, verify), `refactor` (plan, tdd, execute, review, verify) and `review` (checks first, review second).
+Built in: `idea` (brainstorm, plan), `feature` (spec, plan, tdd, simplify, review, verify, land), `bug` (debug, tdd, simplify, verify), `refactor` (plan, tdd, execute, simplify, review, verify) and `review` (checks first, review second).
 A job with no registered skill and no starter-pack pick is reported by `roj doctor`.
 
 ## 5. Memory stores and sync
@@ -842,7 +845,7 @@ Each counts as the skill's name does, and also as the first words of the need an
 Git Bash can hand words that start with a slash to a Windows program as a path under Git's own folder; every command that takes a need (`route`, `load`, `advise`, `ledger new`, `handoff`) gives the slash back first.
 A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
 **A small job** (ADR-0053).
-For a `bug` or `feature` whose playbook has a skill for its `tdd` step, `next:` first gives the direct run with that skill for a small job that stays in the project, "without asking" or, with `ask` = `always`, "after a yes", and then the playbook for a larger one.
+For a `bug` or `feature` whose playbook has a skill for its `tdd` step, `next:` first gives the direct run with that skill, and after it the `simplify` step's unless that one is a text match, for a small job that stays in the project, "without asking" or, with `ask` = `always`, "after a yes", and then the playbook for a larger one.
 A named skill, a wiki page or a known fix comes before it, with its own `next:`; the text view for a person still names the playbook's first skill.
 **Known fix** (ADR-0046).
 When the profile has a lookup, and the kind is one of its `kinds` or the need [asks for the wiki](#which-words-ask-for-the-wiki), the result's `known_fix` holds step 1 of the plan: `n`, `job`, `tool`, `spaces`, `asks_first`, `ready` and `not_ready` (why the tool cannot search, with the way out).
@@ -897,15 +900,16 @@ Offline without `--refresh`: routing reads local files and one local Git setting
 **Agent output.**
 ```text
 kind: bug  project: acme/web  host: copilot-vscode  profile: work
-playbook: bug (3 steps)
-  1 debug   superpowers/systematic-debugging       used here 3x
-  2 tdd     superpowers/test-driven-development    used here 5x
-  3 verify  superpowers/verification-before-completion
+playbook: bug (4 steps)
+  1 debug     superpowers/systematic-debugging       used here 3x
+  2 tdd       superpowers/test-driven-development    used here 5x
+  3 simplify  ponytail/ponytail
+  4 verify    superpowers/verification-before-completion
 also[1]:
   matt/diagnosing-bugs   text match 0.61, never used here
 tools[0]:
 none_fits: false
-next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development --kind bug --mode direct; larger: plan the playbook
+next: small job in this project (at most two source files and their tests, nothing sent outside): go on without asking, roj load superpowers/test-driven-development ponytail/ponytail --kind bug --mode direct; larger: plan the playbook
 ```
 **Text view.**
 With nothing new upstream the answer is one line and there is no undo line; the undo shows only when something changed.
@@ -1417,11 +1421,11 @@ None for an empty notes place: it reports `silent`.
 
 **Inputs.** `--dry-run` says what would register and fetches nothing; `--yes` accepts every collection's trust summary.
 **Output.**
-Registers the nineteen skills of [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), each of the pack's collections fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
+Registers the twenty skills of [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), each of the pack's collections fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
 A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
 A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
 `superpowers` and `anthropic` carry scripts and `kun` has no licence, so each of the three asks for a yes that names it (`Register kun anyway?`).
-With no terminal every answer is no: a plain run registers the other eight and exits `1`, and `--yes` registers the rest.
+With no terminal every answer is no: a plain run registers the other nine and exits `1`, and `--yes` registers the rest.
 Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), is registered whole and asks nothing, whatever the answers were: at the newest commit of its default branch, as `roj add roj --follow` would (ADR-0033, ADR-0045).
 Its row shows `newest` for the commit in a dry run, which fetches nothing and so names no skill.
 A source the person registered under one of the pack's short names from another repository, such as a fork, counts for that collection.
