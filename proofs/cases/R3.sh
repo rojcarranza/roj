@@ -6,8 +6,16 @@ log="${TMPDIR:-/tmp}/r3.$$"
 trap 'rm -f "$log"' EXIT
 cargo test --quiet --locked -p roj --test cli -- --exact \
   lookup_orders::page_text_a_killed_save_left_is_gone_once_the_search_ends \
-  lookup_orders::ending_a_search_removes_its_own_runs_left_copies_only >"$log" 2>&1 || { cat "$log"; exit 1; }
-grep -q '2 passed' "$log" || { cat "$log"; exit 1; }
+  lookup_orders::ending_a_search_removes_its_own_runs_left_copies_only >"$log" 2>&1 || {
+    cat "$log"; exit 1
+  }
+grep -q '2 passed' "$log" || {
+  cat "$log"; exit 1
+}
 cargo test --quiet --locked -p roj-core --lib -- --exact \
-  commands::known_fix_waits::in_every_order_of_commands_the_search_waits_and_leaves_no_wiki_text >"$log" 2>&1 || { cat "$log"; exit 1; }
-grep -q '1 passed' "$log" || { cat "$log"; exit 1; }
+  commands::known_fix_waits::in_every_order_of_commands_the_search_waits_and_leaves_no_wiki_text >"$log" 2>&1 || {
+    cat "$log"; exit 1
+  }
+grep -q '1 passed' "$log" || {
+  cat "$log"; exit 1
+}

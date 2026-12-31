@@ -16,5 +16,9 @@ cargo test --quiet --locked -p roj --test cli -- --exact \
   run::a_tool_that_acts_outside_runs_only_after_the_plan_and_its_step_have_a_yes \
   run::a_step_the_plan_marks_outside_waits_for_both_yeses_whatever_its_tool_says \
   run::a_step_added_after_the_yes_has_no_yes \
-  mcp::run_refuses_a_step_the_plan_marks_outside_and_starts_nothing >"$log" 2>&1 || { cat "$log"; exit 1; }
-grep -q '12 passed' "$log" || { cat "$log"; exit 1; }
+  mcp::run_refuses_a_step_the_plan_marks_outside_and_starts_nothing >"$log" 2>&1 || {
+    cat "$log"; exit 1
+  }
+grep -q '12 passed' "$log" || {
+  cat "$log"; exit 1
+}

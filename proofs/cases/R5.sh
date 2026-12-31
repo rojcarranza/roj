@@ -19,5 +19,7 @@ cargo test --quiet --locked -p roj --test cli -- --exact \
   follow::while_a_refresh_runs::a_collection_added_meanwhile_stays_registered \
   follow::while_a_refresh_runs::a_source_removed_meanwhile_stays_removed \
   follow::while_a_refresh_runs::a_source_unfollowed_meanwhile_is_not_changed \
-  follow::while_a_refresh_runs::a_second_refresh_at_once_leaves_one_whole_result >"${TMPDIR:-/tmp}/r5.$$" 2>&1 || { cat "${TMPDIR:-/tmp}/r5.$$"; exit 1; }
+  follow::while_a_refresh_runs::a_second_refresh_at_once_leaves_one_whole_result >"${TMPDIR:-/tmp}/r5.$$" 2>&1 || {
+    cat "${TMPDIR:-/tmp}/r5.$$"; exit 1
+  }
 grep -q '17 passed' "${TMPDIR:-/tmp}/r5.$$"

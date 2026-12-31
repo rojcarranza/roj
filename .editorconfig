@@ -1,0 +1,7 @@
+root = true
+
+# How the Shell scripts are laid out. shfmt reads this file, and dod judges by it.
+[{*.sh,pre-push}]
+indent_style = space
+indent_size = 2
+switch_case_indent = true

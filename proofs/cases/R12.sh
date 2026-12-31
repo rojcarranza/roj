@@ -17,12 +17,15 @@ pages="maple river stone"
 echo '{"steps":[{"job":"known-fix","tool":"echo"},{"job":"debug"}]}' >"$work/plan"
 mkdir -p "$work/pack/review" "$work/wiki"
 printf -- '---\nname: review\ndescription: Use when the payroll export is reviewed\n---\n# review\n' >"$work/pack/review/SKILL.md"
-( cd "$work/pack" && git init -q && git add . && git -c user.name=cases -c user.email=cases@example.com commit -qm pack )
+(cd "$work/pack" && git init -q && git add . && git -c user.name=cases -c user.email=cases@example.com commit -qm pack)
 for page in $pages; do printf '# %s\n\nThe %s page says how the export is mended.\n' "$page" "$page" >"$work/wiki/$page.md"; done
 
 # at <arguments>: one command in the case's project. Only `ledger new` reads the plan it is given.
 at() { (cd "$home/app" && ROJ_HOME="$home/roj" "$roj" --profile work "$@" <"$work/plan" 2>>"$out.log"); }
-must() { "$@" >"$out" || { cat "$out" "$out.log" >&2; echo "could not prepare: $*" >&2; exit 1; }; }
+must() { "$@" >"$out" || {
+  cat "$out" "$out.log" >&2
+  echo "could not prepare: $*" >&2; exit 1
+}; }
 
 # prepare <store>: a home with the search of a planned run under way, whose id goes to a file.
 prepare() {
@@ -35,10 +38,12 @@ prepare() {
     project) printf '[memory]\nstore = "project"\n' >"$home/app/roj.toml" ;;
     sync)
       git init -q --bare -b main "$home/remote.git"
-      must at setup --memory sync --remote "file://$home/remote.git" --yes ;;
+      must at setup --memory sync --remote "file://$home/remote.git" --yes
+      ;;
   esac
   must at ledger new --need "$need" --kind bug
-  jq -r .id "$out" >"$home/id"; id=$(cat "$home/id")
+  jq -r .id "$out" >"$home/id"
+  id=$(cat "$home/id")
   must at ledger approve "$id" --rev 1
   must at ledger approve "$id" --rev 1 --step 1
   must at ledger state "$id" --to running
@@ -65,8 +70,12 @@ part() {
   folder=$1 home=$1/home out=$1/out
   while read -r store commands; do
     rm -rf "$home"
-    if [ ! -d "$folder/$store" ]; then prepare "$store"; mv "$home" "$folder/$store"; fi
-    cp -R "$folder/$store" "$home"; id=$(cat "$home/id")
+    if [ ! -d "$folder/$store" ]; then
+      prepare "$store"
+      mv "$home" "$folder/$store"
+    fi
+    cp -R "$folder/$store" "$home"
+    id=$(cat "$home/id")
     taken=""
     for command in $commands; do
       name=${command%%:*} rest=${command#*:}
@@ -79,22 +88,29 @@ part() {
         route) set -- route "$word page" ;;
         load)
           printf '\nThe %s page says how the export is mended.\n' "$word" >>"$(skill)"
-          set -- load pack/review --run "$id" ;;
+          set -- load pack/review --run "$id"
+          ;;
         done)
           set -- "done" --run "$id" --outcome partial --note "$last"
-          [ "$word" = - ] || set -- "$@" --wiki "$word" ;;
+          [ "$word" = - ] || set -- "$@" --wiki "$word"
+          ;;
         sync) set -- sync ;;
-        *) echo "not a command: $command" >&2; exit 1 ;;
+        *)
+          echo "not a command: $command" >&2; exit 1
+          ;;
       esac
       if at "$@" >"$out.printed"; then
         taken="$taken+"
         # Without the text in what it printed, a load would show nothing about where the text goes.
         [ "$name" != load ] || grep -q "The $word page" "$out.printed" ||
-          { echo "roj load did not print the skill's text" >&2; exit 1; }
+          {
+            echo "roj load did not print the skill's text" >&2; exit 1
+          }
       else taken="$taken-"; fi
     done
     machine=$(ls "$home"/roj/data/journal/*.jsonl "$home"/roj/data/sync/work/journal/*.jsonl 2>/dev/null || :)
-    : >"$out.remote"; : >"$out.pushed"
+    : >"$out.remote"
+    : >"$out.pushed"
     if [ "$store" = sync ] && git -C "$home/remote.git" rev-parse -q --verify main >/dev/null; then
       git -C "$home/remote.git" log -p --format=%B main >"$out.pushed"
       git -C "$home/remote.git" grep -h "^" main -- journal >"$out.remote" || :
@@ -102,9 +118,11 @@ part() {
     # Every file but the run's own, the index of the person's own wiki, the pages themselves and
     # the one skill that this script writes them into.
     stored=$(skill)
-    outside=$({ (cd "$home" && find app roj -type f ! -path 'roj/data/ledgers/*' ! -path 'roj/data/wiki/*' \
-      ! -path "${stored#"$home/"}" -exec cat {} +)
-      cat "$out.pushed"; } | tr -d '\0' | named)
+    outside=$({
+      (cd "$home" && find app roj -type f ! -path 'roj/data/ledgers/*' ! -path 'roj/data/wiki/*' \
+        ! -path "${stored#"$home/"}" -exec cat {} +)
+      cat "$out.pushed"
+    } | tr -d '\0' | named)
     echo "$taken$(line journal "$machine")$(line project "$home/app/.roj/journal.jsonl")$(line remote "$out.remote")" \
       "kept=$(find "$home/roj/data/ledgers" -name "*.md" -exec cat {} + | named) outside=$outside"
   done

@@ -11,5 +11,9 @@ cargo test --quiet --locked -p roj --test cli -- --exact \
   run::an_update_while_a_script_starts_does_not_change_the_script_that_runs \
   run::an_update_between_the_early_check_and_the_copy_starts_nothing \
   tools::an_allow_given_with_the_version_read_refuses_a_script_that_has_changed_since \
-  tools::update_undo_puts_the_allows_back_as_they_were_before_the_update >"$log" 2>&1 || { cat "$log"; exit 1; }
-grep -q '7 passed' "$log" || { cat "$log"; exit 1; }
+  tools::update_undo_puts_the_allows_back_as_they_were_before_the_update >"$log" 2>&1 || {
+    cat "$log"; exit 1
+  }
+grep -q '7 passed' "$log" || {
+  cat "$log"; exit 1
+}

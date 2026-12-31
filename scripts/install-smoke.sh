@@ -92,7 +92,9 @@ out=$(roj --version)
 echo "$out"
 case "$out" in
   "roj $version "*"target: $host"*) ;;
-  *) echo "unexpected version output: $out" >&2; exit 1 ;;
+  *)
+    echo "unexpected version output: $out" >&2; exit 1
+    ;;
 esac
 
 # Uninstall: deleting only the program and the folders leaves the start-up lines

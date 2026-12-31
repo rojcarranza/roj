@@ -26,7 +26,9 @@ if [[ ${1:-} == --large ]]; then
 fi
 filter=${1:-}
 
-command -v java >/dev/null || { echo "check-models: java not found" >&2; exit 2; }
+command -v java >/dev/null || {
+  echo "check-models: java not found" >&2; exit 2
+}
 
 jar=${TLA2TOOLS:-}
 if [[ -z $jar ]]; then
@@ -34,8 +36,11 @@ if [[ -z $jar ]]; then
   if [[ ! -f $jar ]]; then
     mkdir -p "$(dirname "$jar")"
     curl -fsSL -o "$jar.part" "$url"
-    echo "$sha256  $jar.part" | sha256sum -c --quiet - \
-      || { rm -f "$jar.part"; echo "check-models: tla2tools.jar hash mismatch" >&2; exit 2; }
+    echo "$sha256  $jar.part" | sha256sum -c --quiet - ||
+      {
+        rm -f "$jar.part"
+        echo "check-models: tla2tools.jar hash mismatch" >&2; exit 2
+      }
     mv "$jar.part" "$jar"
   fi
 fi
@@ -76,6 +81,8 @@ for cfg in "$configs"/*.cfg; do
   fi
 done
 
-[[ $ran -gt 0 ]] || { echo "check-models: no model matches '$filter'" >&2; exit 2; }
+[[ $ran -gt 0 ]] || {
+  echo "check-models: no model matches '$filter'" >&2; exit 2
+}
 echo "$((ran - failed)) of $ran models pass"
 [[ $failed -eq 0 ]]
