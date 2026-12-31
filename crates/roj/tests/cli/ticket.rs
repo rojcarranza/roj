@@ -3,7 +3,6 @@
 //! of a ticket but its key (ADR-0056; the request, "get information about the ticket" and "what
 //! the tasks are that are assigned to me this sprint").
 //! Layer: end to end, because each claim is about what the real program prints, starts and saves.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::lookup::{journal, kept};
 use super::support::*;

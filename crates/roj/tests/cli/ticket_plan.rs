@@ -3,7 +3,6 @@
 //! nothing changes (ADR-0056; the request, "I want the details [...] that I can possibly pass as
 //! input" to the next skill).
 //! Layer: end to end, because each claim is about what the real program prints.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::support::*;
 use super::ticket::{TICKETS, home, roj};

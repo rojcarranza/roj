@@ -141,10 +141,11 @@ fn keys_in(need: &str) -> Vec<Key> {
     keys
 }
 
+const NEXT: &str =
+    "read ticket.md beside the skill, show the plan with its step 1 and wait for a yes";
+
 /// The step that reads tickets, first in the plan, when the need has a word shaped like a key or
 /// the word "sprint". The agent leaves it out where the words mean something else.
-// Each bool is its own field of the answer.
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Serialize)]
 pub struct TicketStep {
     pub n: usize,
@@ -157,9 +158,10 @@ pub struct TicketStep {
     pub ready: bool,
     /// Why it cannot read, with the way out.
     pub not_ready: Option<String>,
-    /// The app can neither record a yes nor read the step's instructions.
+    /// What the agent does with the step; nothing in an app that can neither record a yes nor read
+    /// the step's instructions.
     #[serde(skip)]
-    pub(crate) no_terminal: bool,
+    pub(crate) next: Option<&'static str>,
 }
 
 impl TicketStep {
@@ -193,7 +195,7 @@ impl TicketStep {
             asks_first: true,
             ready: not_ready.is_none(),
             not_ready,
-            no_terminal,
+            next: (!no_terminal).then_some(NEXT),
         }))
     }
 

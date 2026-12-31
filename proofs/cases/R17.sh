@@ -15,8 +15,11 @@ words="maple river stone"
 
 echo '{"steps":[{"job":"ticket","tool":"jira"},{"job":"build"}]}' >"$work/plan"
 mkdir -p "$work/bin" "$work/pack/review"
-# shellcheck disable=SC2016 # The script that is written expands them.
-printf '#!/bin/sh\n[ ! -s "$JIRA_SAYS.error" ] || { cat "$JIRA_SAYS.error" >&2; exit 1; }\ncat "$JIRA_SAYS"\n' >"$work/bin/jira"
+cat >"$work/bin/jira" <<'END'
+#!/bin/sh
+[ ! -s "$JIRA_SAYS.error" ] || { cat "$JIRA_SAYS.error" >&2; exit 1; }
+cat "$JIRA_SAYS"
+END
 chmod +x "$work/bin/jira"
 export PATH="$work/bin:$PATH"
 printf -- '---\nname: review\ndescription: Use when the payroll export is reviewed\n---\n# review\n' >"$work/pack/review/SKILL.md"

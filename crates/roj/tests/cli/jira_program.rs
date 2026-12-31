@@ -2,8 +2,6 @@
 //! 1.7.0 gave on two public Jiras (`fixtures/tickets/README.md`), and refuses every command line
 //! but the two that only read, so a test cannot pass while Roj asks Jira for anything else.
 //! Layer: not a test; `support::jira_dir` compiles it.
-// A command-line program for tests: it is allowed to print.
-#![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use std::io::{Read, Write};
 

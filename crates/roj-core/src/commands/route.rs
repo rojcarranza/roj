@@ -870,11 +870,10 @@ impl Report for RouteResult {
     fn next(&self) -> Option<String> {
         // Whether a page or a search fits is judged by the ticket's text, so its read comes before
         // both; ticket.md says how they go together.
-        if self.ticket.as_ref().is_some_and(|t| !t.no_terminal) && self.ask_which.is_empty() {
-            return Some(
-                "read ticket.md beside the skill, show the plan with its step 1 and wait for a yes"
-                    .into(),
-            );
+        if let Some(next) = self.ticket.as_ref().and_then(|t| t.next)
+            && self.ask_which.is_empty()
+        {
+            return Some(next.into());
         }
         // The pages cost nothing to have been searched, so they come before any other search.
         if self.has_pages() && self.ask_which.is_empty() {

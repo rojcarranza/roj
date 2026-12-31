@@ -13,8 +13,11 @@ export HOME="$work" ROJ_FORMAT=json GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev
 
 echo '{"steps":[{"job":"ticket","tool":"jira"},{"job":"build"}]}' >"$work/plan"
 mkdir "$work/bin"
-# shellcheck disable=SC2016 # The script that is written expands them.
-printf '#!/bin/sh\n[ $# -eq 0 ] && echo "[]" >>"$JIRA_ASKED"\n[ $# -eq 0 ] || { printf "[%%s]" "$@"; echo; } >>"$JIRA_ASKED"\n' >"$work/bin/jira"
+cat >"$work/bin/jira" <<'END'
+#!/bin/sh
+[ $# -eq 0 ] && echo "[]" >>"$JIRA_ASKED"
+[ $# -eq 0 ] || { printf "[%s]" "$@"; echo; } >>"$JIRA_ASKED"
+END
 chmod +x "$work/bin/jira"
 export PATH="$work/bin:$PATH"
 

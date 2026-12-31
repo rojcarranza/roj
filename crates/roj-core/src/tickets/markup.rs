@@ -11,9 +11,9 @@ use std::sync::LazyLock;
 /// Marks inside marks deeper than this stay as typed, so a text cannot use up the stack.
 const DEEPEST: usize = 8;
 
-#[allow(clippy::expect_used, reason = "the patterns are constants")]
+/// The patterns are constants, so one that cannot be read stops the first test that uses it.
 fn pattern(text: &str) -> Regex {
-    Regex::new(text).expect("a pattern")
+    Regex::new(text).unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
 /// `{code:java|title=A.java}`, `{noformat}`, `{quote}`, a panel, or a mark with no words of its own.
