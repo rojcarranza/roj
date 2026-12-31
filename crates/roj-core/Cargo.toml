@@ -14,6 +14,7 @@ exclude = [
     "src/atomic_file/rollback_tests.rs",
     "src/commands/cheap_child.rs",
     "src/commands/known_fix_waits.rs",
+    "src/commands/ledger/tests.rs",
     "src/commands/lines_follow_pages.rs",
     "src/commands/named_is_the_plan.rs",
     "src/commands/questions_hold_no_lock.rs",

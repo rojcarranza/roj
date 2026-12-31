@@ -112,7 +112,7 @@ fn a_step_takes_its_skill_in_one_fixed_order_whatever_else_is_registered() {
                     .filter(|i| here.contains(i))
                     .find(|i| *i != 2 || followed.is_empty())
                     .map(|i| order[i].name.clone());
-                let got = skill_for_job(job, &skills, &followed, &prefs).and_then(|p| p.0);
+                let got = skill_for_job(job, &skills, &followed, &prefs, "").and_then(|p| p.0);
                 let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
                 assert_eq!(got, want, "{job} among {names:?}, followed {followed:?}");
                 cases += 1;
@@ -166,6 +166,7 @@ fn a_small_code_change_loads_tests_first_then_the_simplify_skill_and_never_a_gue
                     &BTreeSet::new(),
                     prefs,
                     &BTreeMap::new(),
+                    "",
                 ));
                 let second = if !prefs.is_empty() && here.contains(&2) {
                     format!(" {own}")
@@ -200,7 +201,7 @@ fn a_few_review_comments_load_no_guess_beside_the_skill_that_judges_them() {
     ];
     let mut result = nothing_fits();
     result.kind = "feedback".into();
-    let pick = playbook_pick(book, &skills, &BTreeSet::new(), &[], &BTreeMap::new());
+    let pick = playbook_pick(book, &skills, &BTreeSet::new(), &[], &BTreeMap::new(), "");
     let guessed: Vec<&str> = pick
         .steps
         .iter()
@@ -278,4 +279,26 @@ fn a_request_to_review_is_never_taken_for_comments_received() {
 #[test]
 fn work_that_only_speaks_of_comments_and_reviews_is_not_taken() {
     assert_eq!(wrongly_routed("other", false), [""; 0]);
+}
+
+/// Source: issue #303, the checks step "names the project's checks and says that it has no skill":
+/// an agent reads the names off the printed line into its plan. No check has nothing to read.
+#[test]
+fn a_checks_step_takes_no_skill_and_its_names_read_back_as_the_projects_checks() {
+    let named_alike = [registered("own/checks", "Run the checks")];
+    for names in [&["test"][..], &["format", "lint", "test"], &[]] {
+        let known: Vec<(String, String)> = names
+            .iter()
+            .map(|n| ((*n).to_string(), "git --version".to_string()))
+            .collect();
+        let printed = checks_step(&known);
+        let (skill, line) =
+            skill_for_job("checks", &named_alike, &BTreeSet::new(), &[], &printed).unwrap();
+        assert_eq!(skill, None);
+        let read = line
+            .strip_prefix("checks: ")
+            .and_then(|l| l.split_once(" ("))
+            .map(|(listed, _)| listed.split(", ").collect::<Vec<_>>());
+        assert_eq!(read.unwrap_or_default(), names, "{line}");
+    }
 }

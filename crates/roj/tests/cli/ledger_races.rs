@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 
 const PLAN: &str = r#"{"steps":[
   {"job":"verify","checks":["hold"]},
-  {"job":"debug","skill":"a/debug"},
-  {"job":"post","skill":"a/post","outside":true}]}"#;
+  {"job":"debug"},
+  {"job":"post","outside":true}]}"#;
 
 fn ledger(h: &Home, dir: &Path, args: &[&str]) -> Value {
     ok_json(roj_in(h, dir, "work").arg("ledger").args(args))
@@ -142,8 +142,8 @@ fn a_plan_revised_while_a_check_runs_keeps_its_revision_and_gets_the_checks_proo
     let t = held(PLAN);
     let revised = r#"{"steps":[
       {"job":"verify","checks":["hold"]},
-      {"job":"debug-ci","skill":"a/debug"},
-      {"job":"post","skill":"a/post","outside":true}]}"#;
+      {"job":"debug-ci"},
+      {"job":"post","outside":true}]}"#;
     t.check_while(|| {
         ok_json(
             roj_in(&t.h, &t.dir, "work")
@@ -216,8 +216,8 @@ fn a_yes_for_an_older_revision_is_refused_and_records_nothing() {
     );
     let revised = r#"{"steps":[
       {"job":"verify","checks":["hold"]},
-      {"job":"debug","skill":"a/debug"},
-      {"job":"delete-branch","skill":"a/post","outside":true}]}"#;
+      {"job":"debug"},
+      {"job":"delete-branch","outside":true}]}"#;
     ok_json(
         roj_in(&h, &dir, "work")
             .args(["ledger", "revise", &id])
@@ -256,7 +256,7 @@ fn a_run_with_a_yes_and_no_step_started_can_be_stopped_or_dropped() {
     let h = Home::new();
     let dir = project_with_checks(&h, "app", &[("hold", "git --version")]);
     register(&h, &real_pack(&h));
-    let plan = r#"{"steps":[{"job":"debug","skill":"a/debug"}]}"#;
+    let plan = r#"{"steps":[{"job":"debug"}]}"#;
     let new = |need: &str| {
         let id = ledger_new(&h, &dir, "bug", need, plan)["id"]
             .as_str()
@@ -289,7 +289,7 @@ fn a_done_that_cannot_write_the_ledger_leaves_the_journal_open() {
     let h = Home::new();
     let dir = project_with_checks(&h, "app", &[("hold", "git --version")]);
     register(&h, &real_pack(&h));
-    let plan = r#"{"steps":[{"job":"debug","skill":"a/debug"}]}"#;
+    let plan = r#"{"steps":[{"job":"debug"}]}"#;
     let id = ledger_new(&h, &dir, "bug", "n", plan)["id"]
         .as_str()
         .unwrap()
@@ -355,8 +355,8 @@ fn a_step_replaced_while_its_check_runs_gets_no_result() {
     let t = held(PLAN);
     let revised = r#"{"steps":[
       {"job":"verify-again","checks":["hold"]},
-      {"job":"debug","skill":"a/debug"},
-      {"job":"post","skill":"a/post","outside":true}]}"#;
+      {"job":"debug"},
+      {"job":"post","outside":true}]}"#;
     // Step 1 is running in `held`, so the revision must keep it; a plan whose first step is
     // still planned is the documented flow, so the test moves it back first.
     ledger(&t.h, &t.dir, &["step", &t.id, "1", "--state", "planned"]);

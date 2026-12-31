@@ -9,7 +9,7 @@ use crate::ask::Ask;
 use crate::atomic_file;
 use crate::clock;
 use crate::commands::check;
-use crate::commands::load::KINDS;
+use crate::commands::load::{self, KINDS};
 use crate::error::{Error, Kind, Result};
 use crate::journal::{self, Journal, Line};
 use crate::ledger::{self, Approval, Event, Ledger, RunState, Step, StepState};
@@ -17,10 +17,10 @@ use crate::lookup::{self, Verdict};
 use crate::manifest::Manifest;
 use crate::paths::display;
 use crate::profile;
-use crate::registry::Ctx;
+use crate::registry::{Ctx, SkillInfo};
 use crate::skill::ensure_clean_name;
 use crate::tickets::{self, TICKET};
-use crate::tool;
+use crate::tool::{self, ToolInfo};
 use serde::Deserialize;
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -133,7 +133,73 @@ pub(crate) fn require_outside_yes(led: &Ledger, n: usize) -> Result<()> {
     Ok(())
 }
 
-fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<String>)> {
+/// Refuses a step whose skill `roj load` would not take. Otherwise the plan fails at that step,
+/// after the person said yes to it.
+fn takes_skill(
+    registered: &[SkillInfo],
+    known: &[(String, String)],
+    (n, step): (usize, &StepIn),
+) -> Result<()> {
+    let Some(skill) = &step.skill else {
+        return Ok(());
+    };
+    load::pick(registered, std::slice::from_ref(skill))
+        .map(|_| ())
+        .map_err(|mut e| {
+            e.message = format!("step {n} ({}): skill {}", step.job, e.message);
+            if step.job == "checks" && e.kind == Kind::NotRegistered {
+                e.next = Some(checks_form(known));
+            }
+            e
+        })
+}
+
+/// How a plan writes its `checks` step in this project.
+fn checks_form(known: &[(String, String)]) -> String {
+    if known.is_empty() {
+        return r#"a checks step has no skill, run the project's own tests: {"job":"checks"}"#
+            .into();
+    }
+    let names: Vec<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
+    format!(
+        "a checks step has no skill, roj check runs it: {}",
+        serde_json::json!({"job": "checks", "checks": names})
+    )
+}
+
+/// Whether one of a step's checks acts outside the machine; refuses a name the project has no
+/// check for.
+fn checks_act_outside(
+    tools: &[ToolInfo],
+    known: &[(String, String)],
+    checks: &[String],
+) -> Result<bool> {
+    let mut outside = false;
+    for c in checks {
+        let Some((_, command)) = known.iter().find(|(name, _)| name == c) else {
+            let names: Vec<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
+            return Err(Error::new(
+                Kind::NotFound,
+                format!("this project has no check named {c}"),
+            )
+            .next(if names.is_empty() {
+                "roj setup --checks".into()
+            } else {
+                format!("the checks are {}", names.join(", "))
+            }));
+        };
+        outside |= check::starts_marked(tools, command).is_some();
+    }
+    Ok(outside)
+}
+
+/// Reads a plan. The skill of a step in `started`, the steps of this plan that have started, is not
+/// looked up: that step stays in the plan whatever became of its skill.
+fn parse_plan(
+    ctx: &Ctx,
+    text: &str,
+    started: &[Step],
+) -> Result<(Vec<Step>, Vec<String>, Option<String>)> {
     let plan: PlanIn = serde_json::from_str(text).map_err(|e| {
         Error::new(Kind::Parse, format!("the plan on standard input: {e}"))
             .next(r#"{"steps":[{"job":"debug","skill":"source/skill"}],"touches":["src"]}"#)
@@ -145,18 +211,18 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
         ));
     }
     let tools = tool::all_tools(ctx)?;
-    let project = ctx.project(false).map(|s| Manifest::load(&s.manifest));
-    let known = match project {
-        Some(m) => m?.checks(),
-        None => Vec::new(),
-    };
+    let known = check::of_project(ctx)?;
+    let registered = load::registered(ctx, None)?;
     let mut steps = Vec::new();
-    for s in plan.steps {
+    for (i, s) in plan.steps.into_iter().enumerate() {
         ensure_clean_name(&s.job)?;
         for text in [&s.skill, &s.tool].into_iter().flatten() {
             if text.is_empty() || text.chars().any(char::is_control) {
                 return Err(Error::new(Kind::Parse, "a skill or tool name is not text"));
             }
+        }
+        if started.get(i).is_none_or(|old| old.skill != s.skill) {
+            takes_skill(&registered, &known, (i + 1, &s))?;
         }
         // The words searched for leave the machine whichever tool carries them, so the search
         // waits for its own yes even when nobody marked the step or the tool.
@@ -194,17 +260,8 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
             // In full: what a short name stands for can change after the person's yes.
             named = Some(info.name.clone());
         }
-        for c in &s.checks {
-            let Some((_, command)) = known.iter().find(|(name, _)| name == c) else {
-                return Err(Error::new(
-                    Kind::NotFound,
-                    format!("this project has no check named {c}"),
-                )
-                .next("roj setup --checks"));
-            };
-            // Such a check is how the step acts, so the step waits as one that names the tool.
-            outside |= check::starts_marked(&tools, command).is_some();
-        }
+        // Such a check is how the step acts, so the step waits as one that names the tool.
+        outside |= checks_act_outside(&tools, &known, &s.checks)?;
         steps.push(Step {
             job: s.job,
             skill: s.skill,
@@ -245,7 +302,7 @@ pub fn ledger_new(ctx: &Ctx, args: &LedgerNewArgs) -> Result<LedgerResult> {
             format!("--kind is one of {}, not {}", KINDS.join(", "), args.kind),
         ));
     }
-    let (steps, touches, mode) = parse_plan(ctx, &args.plan)?;
+    let (steps, touches, mode) = parse_plan(ctx, &args.plan, &[])?;
     let mode = mode.unwrap_or_else(|| "playbook".into());
     if !MODES.contains(&mode.as_str()) {
         return Err(Error::new(
@@ -302,19 +359,26 @@ pub struct LedgerReviseArgs {
     pub plan: String,
 }
 
+/// How many steps, counted from the first, a new plan leaves as they are.
+fn started(led: &Ledger) -> usize {
+    led.steps
+        .iter()
+        .rposition(|s| s.state != StepState::Planned)
+        .map_or(0, |i| i + 1)
+}
+
 /// Replaces the steps that have not started. A step that has started or finished stays as it
 /// was, so the record of what happened is never rewritten by a new plan.
 pub fn ledger_revise(ctx: &Ctx, args: &LedgerReviseArgs) -> Result<LedgerResult> {
-    let (steps, touches, _) = parse_plan(ctx, &args.plan)?;
-    let (led, _, ()) = Ledger::update(&ledger::find(ctx, &args.id)?, |led| {
+    let path = ledger::find(ctx, &args.id)?;
+    let seen = Ledger::load(&path)?;
+    let (steps, touches, _) = parse_plan(ctx, &args.plan, &seen.steps[..started(&seen)])?;
+    let (led, _, ()) = Ledger::update(&path, |led| {
         if led.state.closed() {
             return Err(closed(led));
         }
-        let started = led
-            .steps
-            .iter()
-            .rposition(|s| s.state != StepState::Planned)
-            .map_or(0, |i| i + 1);
+        // Looked at again under the lock: a step can start while the plan is read.
+        let started = started(led);
         let same_plan = |a: &Step, b: &Step| {
             Step {
                 state: b.state,
@@ -864,3 +928,6 @@ fn unfinished_step(led: &Ledger, i: usize) -> Error {
         ),
     )
 }
+
+#[cfg(test)]
+mod tests;

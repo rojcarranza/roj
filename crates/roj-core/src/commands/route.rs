@@ -31,6 +31,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use super::check;
 use super::ledger::{ask_strictness, strictest};
 use super::load::KINDS;
 
@@ -214,7 +215,8 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let is_a_problem = kind == "bug" && !names_a_skill;
     let wiki = wiki::for_plan(ctx, &profile, args, wikis, asked, is_a_problem)?;
     let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
-    let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses));
+    let checks = checks_step(&check::of_project(ctx)?);
+    let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses, &checks));
     let mut playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
     number_steps(ticket.as_ref(), known_fix.as_mut(), playbook.as_mut());
     if let Some(p) = &playbook {
@@ -503,13 +505,14 @@ fn playbook_pick(
     followed: &BTreeSet<String>,
     prefs: &[Preference],
     uses: &BTreeMap<String, Uses>,
+    checks: &str,
 ) -> PlaybookPick {
     let steps = book
         .steps
         .iter()
         .enumerate()
         .map(|(i, step)| {
-            let pick = skill_for_job(&step.job, skills, followed, prefs);
+            let pick = skill_for_job(&step.job, skills, followed, prefs, checks);
             StepPick {
                 n: i + 1,
                 job: step.job.clone(),
@@ -532,6 +535,17 @@ fn playbook_pick(
     }
 }
 
+/// What a `checks` step prints where another step has its skill. An agent copies that text into its
+/// plan, so it has the form of a plan's step, with the only names a plan's `checks` takes, and says
+/// what runs them (issue #303).
+fn checks_step(checks: &[(String, String)]) -> String {
+    if checks.is_empty() {
+        return "no skill and no [checks] in roj.toml: run the project's own tests".into();
+    }
+    let names: Vec<&str> = checks.iter().map(|(name, _)| name.as_str()).collect();
+    format!("checks: {} (no skill: run roj check)", names.join(", "))
+}
+
 /// The skill that does a job: the preference order first (the project's file, the profile,
 /// the general pick), else a registered skill named like the job, else the starter pack's skill
 /// for it when that is registered, else the best text match for what the job is. A followed
@@ -543,6 +557,7 @@ fn skill_for_job(
     skills: &[SkillInfo],
     followed: &BTreeSet<String>,
     prefs: &[Preference],
+    checks: &str,
 ) -> Option<(Option<String>, String)> {
     if let Some(p) = jobs::preferred(prefs, job)
         && skills.iter().any(|s| s.name == p.line.skill)
@@ -552,7 +567,7 @@ fn skill_for_job(
     // ADR-0011: checks are commands, because a skill is advice a model may skip. A skill whose
     // name or text says "check" must not take their place unasked.
     if job == "checks" {
-        return Some((None, "the project's own commands".into()));
+        return Some((None, checks.into()));
     }
     if let Some(s) = skills.iter().find(|s| s.skill == job) {
         return Some((Some(s.name.clone()), "named like the job".into()));

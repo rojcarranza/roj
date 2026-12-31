@@ -344,7 +344,8 @@ fn home_with(extra: (&str, &str)) -> Home {
 }
 
 /// Source: issue #127, a review plan loaded a documentation skill for its `checks` step, and
-/// ADR-0011, "tests, formatting and linting are commands, not skills".
+/// ADR-0011, "tests, formatting and linting are commands, not skills". The words the step prints come
+/// from issue #303: an agent took "the project's own commands" for a skill's name.
 #[test]
 fn the_review_playbook_leaves_its_checks_to_the_projects_own_commands() {
     let named_alike = (
@@ -370,19 +371,32 @@ fn the_review_playbook_leaves_its_checks_to_the_projects_own_commands() {
         );
         assert_eq!(out["next"], "roj load pack/requesting-code-review");
 
-        // "no skill registered" here would read as something missing.
-        for (format, line) in [
-            ("agent", "  1 checks  the project's own commands"),
-            ("text", "  1  checks  the project's own commands"),
+        let commands = [("format", "git --version"), ("test", "git --version")];
+        let with_checks = project_with_checks(&h, "with-checks", &commands);
+        let run_them = "checks: format, test (no skill: run roj check)";
+        let none_set = "no skill and no [checks] in roj.toml: run the project's own tests";
+        for (dir, format, line) in [
+            (
+                &with_checks,
+                "agent",
+                format!("  1 checks  {run_them}  gate: evidence"),
+            ),
+            (&with_checks, "text", format!("  1  checks  {run_them}")),
+            (
+                &dir,
+                "agent",
+                format!("  1 checks  {none_set}  gate: evidence"),
+            ),
+            (&dir, "text", format!("  1  checks  {none_set}")),
         ] {
-            let printed = roj_in(&h, &dir, "work")
+            let printed = roj_in(&h, dir, "work")
                 .env("ROJ_FORMAT", format)
                 .args(args)
                 .output()
                 .unwrap();
             let printed = String::from_utf8(printed.stdout).unwrap();
             assert!(
-                printed.lines().any(|l| l.starts_with(line)),
+                printed.lines().any(|l| l.starts_with(&line)),
                 "{format}: {printed}"
             );
         }

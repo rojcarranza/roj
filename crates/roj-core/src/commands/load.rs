@@ -45,8 +45,18 @@ fn one_of(value: &str, allowed: &[&str], what: &str) -> Result<()> {
     }
 }
 
+/// The skills `roj load` finds, the project's first: inside a project, its pin is the one that loads.
+pub(crate) fn registered(ctx: &Ctx, only: Option<ScopeKind>) -> Result<Vec<SkillInfo>> {
+    let mut all = Vec::new();
+    let wanted = |kind| only.is_none_or(|k| k == kind);
+    for scope in ctx.scopes().iter().filter(|s| wanted(s.kind)) {
+        all.extend(skills_in(ctx, scope)?);
+    }
+    Ok(all)
+}
+
 /// The registered skill behind each name, or the error that says what is wrong with one.
-fn pick<'a>(all: &'a [SkillInfo], names: &[String]) -> Result<Vec<&'a SkillInfo>> {
+pub(crate) fn pick<'a>(all: &'a [SkillInfo], names: &[String]) -> Result<Vec<&'a SkillInfo>> {
     let mut chosen = Vec::new();
     for name in names {
         let hit = all.iter().find(|i| &i.name == name);
@@ -91,15 +101,7 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
     if let Some(m) = &args.mode {
         one_of(m, &MODES, "--mode")?;
     }
-    let mut all: Vec<SkillInfo> = Vec::new();
-    // Project first: inside a project, the project's pin is the one that loads.
-    for scope in ctx.scopes() {
-        if args.scope.is_some_and(|k| k != scope.kind) {
-            continue;
-        }
-        all.extend(skills_in(ctx, &scope)?);
-    }
-
+    let all = registered(ctx, args.scope)?;
     let chosen = pick(&all, &args.names)?;
 
     let mut loaded = Vec::new();

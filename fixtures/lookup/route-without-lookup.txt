@@ -71,7 +71,7 @@ next: roj load pack/writing-plans
 $ agent: route --kind review Maven fails with java.lang.OutOfMemoryError: Java heap space
 kind: review  project: app  host: unknown  profile: work  ask: chains
 playbook: review (2 steps)
-  1 checks  the project's own commands  gate: evidence
+  1 checks  no skill and no [checks] in roj.toml: run the project's own tests  gate: evidence
   2 review  pack/requesting-code-review
 also[0]:
 tools[0]:
@@ -186,7 +186,7 @@ next: roj load pack/writing-plans
 $ agent: route --kind review check the wiki before you fix the login test
 kind: review  project: app  host: unknown  profile: work  ask: chains
 playbook: review (2 steps)
-  1 checks  the project's own commands  gate: evidence
+  1 checks  no skill and no [checks] in roj.toml: run the project's own tests  gate: evidence
   2 review  pack/requesting-code-review
 also[2]:
   pack/systematic-debugging  text match 0.40, never used here
