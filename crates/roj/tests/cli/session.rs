@@ -105,8 +105,10 @@ fn every_command_and_flag_the_skill_names_exists_in_the_program() {
     }
     for words in found {
         let mut help_args: Vec<&str> = vec![words[1].as_str()];
-        if matches!(words[1].as_str(), "ledger" | "tool" | "handoff" | "wiki")
-            && words.len() > 2
+        if matches!(
+            words[1].as_str(),
+            "ledger" | "tool" | "handoff" | "wiki" | "ticket"
+        ) && words.len() > 2
             && !words[2].starts_with('-')
             && !words[2].starts_with('<')
         {

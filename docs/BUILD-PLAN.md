@@ -25,7 +25,7 @@ The pieces of the build itself are in [PRD.md, section 7](PRD.md#7-delivery-piec
 | [x] | 13 | Prove R13 | 1 | R13 | `sh scripts/proofs.sh R13` | independent | the check passes |
 | [x] | 14 | Prove R14 | 1 | R14 | `sh scripts/proofs.sh R14` | independent | the check passes |
 | [ ] | 15 | Prove R15 | 1 | R15 | `sh scripts/proofs.sh R15` | independent | the check passes |
-| [ ] | 16 | Read Jira tickets and the sprint ([TUL-7](PRD.md#tul-7-read-jira-tickets-and-nothing-else), [ADR-0056](adr/0056-jira-tickets-by-two-reads.md)) | 2 | R16, R17 | `sh scripts/proofs.sh R16 R17` | independent | the check passes, and both commands ran in Git Bash and WSL Ubuntu on the Windows VM |
+| [x] | 16 | Read Jira tickets and the sprint ([TUL-7](PRD.md#tul-7-read-jira-tickets-and-nothing-else), [ADR-0056](adr/0056-jira-tickets-by-two-reads.md)) | 2 | R16, R17 | `sh scripts/proofs.sh R16 R17` | independent | the check passes, and both commands ran in Git Bash and WSL Ubuntu on the Windows VM |
 
 ## Order
 

@@ -8,6 +8,7 @@ use crate::lock::safe_address;
 use crate::lookup::Lookup;
 use crate::paths::display;
 use crate::skill::ensure_clean_name;
+use crate::tickets::Tickets;
 use crate::wiki::Wiki;
 use crate::wiki_copy;
 use std::collections::BTreeSet;
@@ -133,8 +134,11 @@ impl Manifest {
                 return Err(format!("profile {name}: remote is not safe"));
             }
         }
-        for (label, item) in self.lookup_items() {
+        for (label, item) in self.items_named("lookup") {
             check_lookup(item).map_err(|m| format!("[{label}]: {m}"))?;
+        }
+        for (label, item) in self.items_named("tickets") {
+            read_tickets(item).map_err(|m| format!("[{label}]: {m}"))?;
         }
         for (profile, name, item) in self.wiki_items() {
             let label = format!("profiles.{profile}.wikis.{name}");
@@ -366,15 +370,16 @@ impl Manifest {
         Ok(())
     }
 
-    /// Every lookup table as written, with its name: `lookup`, then `profiles.<name>.lookup`.
-    fn lookup_items(&self) -> Vec<(String, &Item)> {
+    /// Every table called `key` as written, with its name: `lookup`, then
+    /// `profiles.<name>.lookup`.
+    fn items_named(&self, key: &str) -> Vec<(String, &Item)> {
         let mut out: Vec<(String, &Item)> = Vec::new();
-        out.extend(self.doc.get("lookup").map(|i| ("lookup".to_string(), i)));
+        out.extend(self.doc.get(key).map(|i| (key.to_string(), i)));
         if let Some(profiles) = self.doc.get("profiles").and_then(Item::as_table_like) {
             for (profile, item) in profiles.iter() {
                 out.extend(
-                    item.get("lookup")
-                        .map(|i| (format!("profiles.{profile}.lookup"), i)),
+                    item.get(key)
+                        .map(|i| (format!("profiles.{profile}.{key}"), i)),
                 );
             }
         }
@@ -383,7 +388,7 @@ impl Manifest {
 
     /// Every lookup this file sets, with the name of its table.
     pub(crate) fn lookups(&self) -> Vec<(String, Lookup)> {
-        self.lookup_items()
+        self.items_named("lookup")
             .into_iter()
             .filter_map(|(label, item)| Some((label, read_lookup(item)?)))
             .collect()
@@ -392,13 +397,20 @@ impl Manifest {
     /// The named profile's own lookup, else the file's general one. A profile's table replaces
     /// the general one whole, so a space or a kind of one never mixes with the other's tool.
     pub(crate) fn lookup(&self, profile: &str) -> Option<Lookup> {
-        let own = format!("profiles.{profile}.lookup");
-        let mut all = self.lookups();
-        let at = all
-            .iter()
-            .position(|(label, _)| *label == own)
-            .or_else(|| all.iter().position(|(label, _)| label == "lookup"))?;
-        Some(all.swap_remove(at).1)
+        own_or_general("lookup", profile, self.lookups())
+    }
+
+    /// Every `tickets` table of this file, with its name.
+    pub(crate) fn all_tickets(&self) -> Vec<(String, Tickets)> {
+        self.items_named("tickets")
+            .into_iter()
+            .filter_map(|(label, item)| Some((label, read_tickets(item).ok()?)))
+            .collect()
+    }
+
+    /// The named profile's own tickets table, else the file's general one, each whole.
+    pub(crate) fn tickets(&self, profile: &str) -> Option<Tickets> {
+        own_or_general("tickets", profile, self.all_tickets())
     }
 
     /// Every wiki table as written, with its profile and name.
@@ -574,19 +586,25 @@ impl Manifest {
         Ok(())
     }
 
+    fn unknown_in(&self, key: &str, known: &[&str]) -> Vec<String> {
+        let mut out = Vec::new();
+        for (label, item) in self.items_named(key) {
+            let keys = item.as_table_like().into_iter().flat_map(|t| t.iter());
+            out.extend(
+                keys.filter(|(k, _)| !known.contains(k))
+                    .map(|(k, _)| format!("{label}.{k}")),
+            );
+        }
+        out
+    }
+
     pub(crate) fn unknown_keys(&self) -> Vec<String> {
         self.doc
             .iter()
             .map(|(k, _)| k.to_string())
             .filter(|k| !KNOWN_KEYS.contains(&k.as_str()))
-            .chain(self.lookup_items().into_iter().flat_map(|(label, item)| {
-                item.as_table_like()
-                    .into_iter()
-                    .flat_map(|t| t.iter())
-                    .filter(|(k, _)| !LOOKUP_KEYS.contains(k))
-                    .map(|(k, _)| format!("{label}.{k}"))
-                    .collect::<Vec<_>>()
-            }))
+            .chain(self.unknown_in("lookup", LOOKUP_KEYS))
+            .chain(self.unknown_in("tickets", TICKETS_KEYS))
             .chain(
                 self.wiki_items()
                     .into_iter()
@@ -604,6 +622,7 @@ impl Manifest {
 }
 
 const LOOKUP_KEYS: &[&str] = &["tool", "kinds", "spaces"];
+const TICKETS_KEYS: &[&str] = &["tool", "criteria"];
 const WIKI_KEYS: &[&str] = &[
     "folder",
     "tool",
@@ -613,17 +632,54 @@ const WIKI_KEYS: &[&str] = &[
     "stop_after_days",
 ];
 
+/// The table `[profiles.<profile>.<key>]`, else the general `[<key>]`.
+fn own_or_general<T>(key: &str, profile: &str, mut all: Vec<(String, T)>) -> Option<T> {
+    let own = format!("profiles.{profile}.{key}");
+    let at = all
+        .iter()
+        .position(|(label, _)| *label == own)
+        .or_else(|| all.iter().position(|(label, _)| label == key))?;
+    Some(all.swap_remove(at).1)
+}
+
+/// The name of a registered tool, alone or as `source/tool`.
+fn tool_name(table: &dyn TableLike, does: &str) -> std::result::Result<String, String> {
+    let tool = table
+        .get("tool")
+        .and_then(Item::as_str)
+        .ok_or(format!("tool names the registered tool that {does}"))?;
+    if tool.split('/').count() > 2 || tool.split('/').any(|p| ensure_clean_name(p).is_err()) {
+        return Err(format!("tool name {tool} is not safe"));
+    }
+    Ok(tool.to_string())
+}
+
+/// Refused whole when one value is bad, as a lookup is.
+fn read_tickets(item: &Item) -> std::result::Result<Tickets, String> {
+    const CRITERIA: &str = "criteria is a field's id, such as customfield_10035";
+    let table = item.as_table_like().ok_or("write it as a table")?;
+    let criteria = match table.get("criteria") {
+        None => None,
+        Some(v) => {
+            let id = v.as_str().ok_or(CRITERIA)?;
+            let plain = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            if id.is_empty() || !id.chars().all(plain) {
+                return Err(CRITERIA.into());
+            }
+            Some(id.to_string())
+        }
+    };
+    Ok(Tickets {
+        tool: tool_name(table, "reads tickets")?,
+        criteria,
+    })
+}
+
 /// A lookup table with one bad value is refused whole: read past it, the search would run with
 /// a setting the person did not write.
 fn check_lookup(item: &Item) -> std::result::Result<(), String> {
     let table = item.as_table_like().ok_or("write it as a table")?;
-    let tool = table
-        .get("tool")
-        .and_then(Item::as_str)
-        .ok_or("tool names the registered tool that searches")?;
-    if tool.split('/').count() > 2 || tool.split('/').any(|p| ensure_clean_name(p).is_err()) {
-        return Err(format!("tool name {tool} is not safe"));
-    }
+    tool_name(table, "searches")?;
     for key in ["kinds", "spaces"] {
         let Some(item) = table.get(key) else { continue };
         let words = strings(item).ok_or(format!("{key} is a list of words in quotes"))?;
@@ -766,5 +822,5 @@ fn read_source(t: &Table) -> Option<Source> {
 
 const KNOWN_KEYS: &[&str] = &[
     "version", "ask", "profile", "source", "tool", "prefer", "profiles", "memory", "plan",
-    "checks", "advise", "safety", "lookup",
+    "checks", "advise", "safety", "lookup", "tickets",
 ];

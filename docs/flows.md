@@ -17,7 +17,7 @@ The skill's text stays under 150 lines and 9,000 bytes.
 |---|---|---|---|
 | 1 | You | State the need in words, after `/roj` | Host has no `/roj`: run `roj doctor`; ask mode: Roj says to switch to agent mode |
 | 2 | Skill | Restates the need in one line; classifies it as idea, feature, bug, refactor, review, research, docs or other (`act` for a need that drives a tool) | An ambiguous need: the skill asks one question |
-| 3 | Engine | `roj route --refresh` updates followed sources, then returns the skills the need names as the whole plan, or at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:` | Engine missing: the skill says Roj is not installed and answers without it |
+| 3 | Engine | `roj route --refresh` updates followed sources, then returns the skills the need names as the whole plan, or at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:`; a Jira ticket the need names is read before either ([flow 17](#17-a-jira-ticket-as-the-input)) | Engine missing: the skill says Roj is not installed and answers without it |
 | 4 | Skill | Picks the smallest path that does the job well and writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
 | 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a one-skill request that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |
 | 6 | Engine | `roj load` prints the chosen skill's path and text and writes one journal line | Skill not registered: refused with the registered neighbours; nothing written |
@@ -508,4 +508,32 @@ flowchart TD
     save -- "good" --> kept["Kept; the page is found by those words too"]
     refused --> next
     kept --> next
+```
+
+## 17. A Jira ticket as the input
+
+With jira-cli set up ([usage](usage.md#your-jira-tickets)), a request that names a ticket or the sprint reads it first ([ADR-0056](adr/0056-jira-tickets-by-two-reads.md)).
+
+```mermaid
+flowchart TD
+    need["You name a ticket, or ask what is assigned to you this sprint"] --> route["roj route puts the ticket step first, before any skill you named"]
+    route --> ask{"The plan's question names what is read: go?"}
+    ask -- "go without the ticket" --> skipped["Step skipped, with the reason"]
+    ask -- "go" --> yes["Two yeses recorded: the plan's and the step's"]
+    yes --> read["roj ticket read or roj ticket sprint: one read of Jira each"]
+    read -- "no answer, no such ticket, or no sign-in" --> skipped
+    read --> kept["The step keeps the keys and nothing else"]
+    kept --> next["The next skill works from the ticket's text, in the chat"]
+    skipped --> paste["You paste the text, or go on without it"]
+    paste --> next
+```
+
+**The plan.**
+
+```text
+Roj: Plan:
+  1 ticket  jira, PROJ-1234     asks first
+  2 build   sb
+Go? Step 1 reads PROJ-1234 from Jira with your sign-in, then step 2 gives it to sb.
+You can also change a step, page, or stop.
 ```

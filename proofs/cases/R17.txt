@@ -1,0 +1,311 @@
+machine read:PAY-1:maple
+machine read:pay-2:river
+machine read:12:stone
+machine fail:PAY-9:stone
+machine sprint:PAY-1=maple,OPS-7=river
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine sprint:river=river
+machine sprint:-
+machine finish
+machine finish:maple
+machine load
+machine done:exported
+machine sync
+machine read:PAY-1:maple read:PAY-1:maple
+machine read:PAY-1:maple read:pay-2:river
+machine read:PAY-1:maple read:12:stone
+machine read:PAY-1:maple fail:PAY-9:stone
+machine read:PAY-1:maple sprint:PAY-1=maple,OPS-7=river
+machine read:PAY-1:maple sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine read:PAY-1:maple sprint:river=river
+machine read:PAY-1:maple sprint:-
+machine read:PAY-1:maple finish
+machine read:PAY-1:maple finish:maple
+machine read:PAY-1:maple load
+machine read:PAY-1:maple done:exported
+machine read:PAY-1:maple sync
+machine read:pay-2:river read:PAY-1:maple
+machine read:pay-2:river read:pay-2:river
+machine read:pay-2:river read:12:stone
+machine read:pay-2:river fail:PAY-9:stone
+machine read:pay-2:river sprint:PAY-1=maple,OPS-7=river
+machine read:pay-2:river sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine read:pay-2:river sprint:river=river
+machine read:pay-2:river sprint:-
+machine read:pay-2:river finish
+machine read:pay-2:river finish:maple
+machine read:pay-2:river load
+machine read:pay-2:river done:exported
+machine read:pay-2:river sync
+machine read:12:stone read:PAY-1:maple
+machine read:12:stone read:pay-2:river
+machine read:12:stone read:12:stone
+machine read:12:stone fail:PAY-9:stone
+machine read:12:stone sprint:PAY-1=maple,OPS-7=river
+machine read:12:stone sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine read:12:stone sprint:river=river
+machine read:12:stone sprint:-
+machine read:12:stone finish
+machine read:12:stone finish:maple
+machine read:12:stone load
+machine read:12:stone done:exported
+machine read:12:stone sync
+machine fail:PAY-9:stone read:PAY-1:maple
+machine fail:PAY-9:stone read:pay-2:river
+machine fail:PAY-9:stone read:12:stone
+machine fail:PAY-9:stone fail:PAY-9:stone
+machine fail:PAY-9:stone sprint:PAY-1=maple,OPS-7=river
+machine fail:PAY-9:stone sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine fail:PAY-9:stone sprint:river=river
+machine fail:PAY-9:stone sprint:-
+machine fail:PAY-9:stone finish
+machine fail:PAY-9:stone finish:maple
+machine fail:PAY-9:stone load
+machine fail:PAY-9:stone done:exported
+machine fail:PAY-9:stone sync
+machine sprint:PAY-1=maple,OPS-7=river read:PAY-1:maple
+machine sprint:PAY-1=maple,OPS-7=river read:pay-2:river
+machine sprint:PAY-1=maple,OPS-7=river read:12:stone
+machine sprint:PAY-1=maple,OPS-7=river fail:PAY-9:stone
+machine sprint:PAY-1=maple,OPS-7=river sprint:PAY-1=maple,OPS-7=river
+machine sprint:PAY-1=maple,OPS-7=river sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine sprint:PAY-1=maple,OPS-7=river sprint:river=river
+machine sprint:PAY-1=maple,OPS-7=river sprint:-
+machine sprint:PAY-1=maple,OPS-7=river finish
+machine sprint:PAY-1=maple,OPS-7=river finish:maple
+machine sprint:PAY-1=maple,OPS-7=river load
+machine sprint:PAY-1=maple,OPS-7=river done:exported
+machine sprint:PAY-1=maple,OPS-7=river sync
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river read:PAY-1:maple
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river read:pay-2:river
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river read:12:stone
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river fail:PAY-9:stone
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river sprint:PAY-1=maple,OPS-7=river
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river sprint:river=river
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river sprint:-
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river finish
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river finish:maple
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river load
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river done:exported
+machine sprint:maple=maple,PAY-3=stone,PAY-4/river=river sync
+machine sprint:river=river read:PAY-1:maple
+machine sprint:river=river read:pay-2:river
+machine sprint:river=river read:12:stone
+machine sprint:river=river fail:PAY-9:stone
+machine sprint:river=river sprint:PAY-1=maple,OPS-7=river
+machine sprint:river=river sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine sprint:river=river sprint:river=river
+machine sprint:river=river sprint:-
+machine sprint:river=river finish
+machine sprint:river=river finish:maple
+machine sprint:river=river load
+machine sprint:river=river done:exported
+machine sprint:river=river sync
+machine sprint:- read:PAY-1:maple
+machine sprint:- read:pay-2:river
+machine sprint:- read:12:stone
+machine sprint:- fail:PAY-9:stone
+machine sprint:- sprint:PAY-1=maple,OPS-7=river
+machine sprint:- sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine sprint:- sprint:river=river
+machine sprint:- sprint:-
+machine sprint:- finish
+machine sprint:- finish:maple
+machine sprint:- load
+machine sprint:- done:exported
+machine sprint:- sync
+machine finish read:PAY-1:maple
+machine finish read:pay-2:river
+machine finish read:12:stone
+machine finish fail:PAY-9:stone
+machine finish sprint:PAY-1=maple,OPS-7=river
+machine finish sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine finish sprint:river=river
+machine finish sprint:-
+machine finish finish
+machine finish finish:maple
+machine finish load
+machine finish done:exported
+machine finish sync
+machine finish:maple read:PAY-1:maple
+machine finish:maple read:pay-2:river
+machine finish:maple read:12:stone
+machine finish:maple fail:PAY-9:stone
+machine finish:maple sprint:PAY-1=maple,OPS-7=river
+machine finish:maple sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine finish:maple sprint:river=river
+machine finish:maple sprint:-
+machine finish:maple finish
+machine finish:maple finish:maple
+machine finish:maple load
+machine finish:maple done:exported
+machine finish:maple sync
+machine load read:PAY-1:maple
+machine load read:pay-2:river
+machine load read:12:stone
+machine load fail:PAY-9:stone
+machine load sprint:PAY-1=maple,OPS-7=river
+machine load sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine load sprint:river=river
+machine load sprint:-
+machine load finish
+machine load finish:maple
+machine load load
+machine load done:exported
+machine load sync
+machine done:exported read:PAY-1:maple
+machine done:exported read:pay-2:river
+machine done:exported read:12:stone
+machine done:exported fail:PAY-9:stone
+machine done:exported sprint:PAY-1=maple,OPS-7=river
+machine done:exported sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine done:exported sprint:river=river
+machine done:exported sprint:-
+machine done:exported finish
+machine done:exported finish:maple
+machine done:exported load
+machine done:exported done:exported
+machine done:exported sync
+machine sync read:PAY-1:maple
+machine sync read:pay-2:river
+machine sync read:12:stone
+machine sync fail:PAY-9:stone
+machine sync sprint:PAY-1=maple,OPS-7=river
+machine sync sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+machine sync sprint:river=river
+machine sync sprint:-
+machine sync finish
+machine sync finish:maple
+machine sync load
+machine sync done:exported
+machine sync sync
+machine read:PAY-1:maple sprint:PAY-1=river,OPS-7=stone finish load done:exported sync
+machine fail:PAY-9:stone read:PAY-9:maple done:late read:PAY-1:river sync
+machine sprint:- finish read:PAY-1:maple finish:river done:none
+machine load read:PAY-1:maple sync finish read:PAY-1:stone done:x sync
+machine sync read:PAY-1:maple sync fail:PAY-1:river sync done:y sync
+machine read:PAY-1:maple done:a load finish sync
+sync read:PAY-1:maple
+sync read:pay-2:river
+sync read:12:stone
+sync fail:PAY-9:stone
+sync sprint:PAY-1=maple,OPS-7=river
+sync sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+sync sprint:river=river
+sync sprint:-
+sync finish
+sync finish:maple
+sync load
+sync done:exported
+sync sync
+sync read:PAY-1:maple read:PAY-1:maple
+sync read:PAY-1:maple sprint:PAY-1=maple,OPS-7=river
+sync read:PAY-1:maple finish
+sync read:PAY-1:maple sync
+sync read:pay-2:river read:pay-2:river
+sync read:pay-2:river sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+sync read:pay-2:river finish:maple
+sync read:12:stone read:12:stone
+sync read:12:stone sprint:river=river
+sync read:12:stone load
+sync fail:PAY-9:stone fail:PAY-9:stone
+sync fail:PAY-9:stone sprint:-
+sync fail:PAY-9:stone done:exported
+sync sprint:PAY-1=maple,OPS-7=river read:PAY-1:maple
+sync sprint:PAY-1=maple,OPS-7=river sprint:PAY-1=maple,OPS-7=river
+sync sprint:PAY-1=maple,OPS-7=river finish
+sync sprint:PAY-1=maple,OPS-7=river sync
+sync sprint:maple=maple,PAY-3=stone,PAY-4/river=river read:pay-2:river
+sync sprint:maple=maple,PAY-3=stone,PAY-4/river=river sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+sync sprint:maple=maple,PAY-3=stone,PAY-4/river=river finish:maple
+sync sprint:river=river read:12:stone
+sync sprint:river=river sprint:river=river
+sync sprint:river=river load
+sync sprint:- fail:PAY-9:stone
+sync sprint:- sprint:-
+sync sprint:- done:exported
+sync finish read:PAY-1:maple
+sync finish sprint:PAY-1=maple,OPS-7=river
+sync finish finish
+sync finish sync
+sync finish:maple read:pay-2:river
+sync finish:maple sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+sync finish:maple finish:maple
+sync load read:12:stone
+sync load sprint:river=river
+sync load load
+sync done:exported fail:PAY-9:stone
+sync done:exported sprint:-
+sync done:exported done:exported
+sync sync read:PAY-1:maple
+sync sync sprint:PAY-1=maple,OPS-7=river
+sync sync finish
+sync sync sync
+sync read:PAY-1:maple sprint:PAY-1=river,OPS-7=stone finish load done:exported sync
+sync fail:PAY-9:stone read:PAY-9:maple done:late read:PAY-1:river sync
+sync sprint:- finish read:PAY-1:maple finish:river done:none
+sync load read:PAY-1:maple sync finish read:PAY-1:stone done:x sync
+sync sync read:PAY-1:maple sync fail:PAY-1:river sync done:y sync
+sync read:PAY-1:maple done:a load finish sync
+project read:PAY-1:maple
+project read:pay-2:river
+project read:12:stone
+project fail:PAY-9:stone
+project sprint:PAY-1=maple,OPS-7=river
+project sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+project sprint:river=river
+project sprint:-
+project finish
+project finish:maple
+project load
+project done:exported
+project sync
+project read:PAY-1:maple read:pay-2:river
+project read:PAY-1:maple sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+project read:PAY-1:maple finish:maple
+project read:pay-2:river read:12:stone
+project read:pay-2:river sprint:river=river
+project read:pay-2:river load
+project read:12:stone fail:PAY-9:stone
+project read:12:stone sprint:-
+project read:12:stone done:exported
+project fail:PAY-9:stone read:PAY-1:maple
+project fail:PAY-9:stone sprint:PAY-1=maple,OPS-7=river
+project fail:PAY-9:stone finish
+project fail:PAY-9:stone sync
+project sprint:PAY-1=maple,OPS-7=river read:pay-2:river
+project sprint:PAY-1=maple,OPS-7=river sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+project sprint:PAY-1=maple,OPS-7=river finish:maple
+project sprint:maple=maple,PAY-3=stone,PAY-4/river=river read:12:stone
+project sprint:maple=maple,PAY-3=stone,PAY-4/river=river sprint:river=river
+project sprint:maple=maple,PAY-3=stone,PAY-4/river=river load
+project sprint:river=river fail:PAY-9:stone
+project sprint:river=river sprint:-
+project sprint:river=river done:exported
+project sprint:- read:PAY-1:maple
+project sprint:- sprint:PAY-1=maple,OPS-7=river
+project sprint:- finish
+project sprint:- sync
+project finish read:pay-2:river
+project finish sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+project finish finish:maple
+project finish:maple read:12:stone
+project finish:maple sprint:river=river
+project finish:maple load
+project load fail:PAY-9:stone
+project load sprint:-
+project load done:exported
+project done:exported read:PAY-1:maple
+project done:exported sprint:PAY-1=maple,OPS-7=river
+project done:exported finish
+project done:exported sync
+project sync read:pay-2:river
+project sync sprint:maple=maple,PAY-3=stone,PAY-4/river=river
+project sync finish:maple
+project read:PAY-1:maple sprint:PAY-1=river,OPS-7=stone finish load done:exported sync
+project fail:PAY-9:stone read:PAY-9:maple done:late read:PAY-1:river sync
+project sprint:- finish read:PAY-1:maple finish:river done:none
+project load read:PAY-1:maple sync finish read:PAY-1:stone done:x sync
+project sync read:PAY-1:maple sync fail:PAY-1:river sync done:y sync
+project read:PAY-1:maple done:a load finish sync

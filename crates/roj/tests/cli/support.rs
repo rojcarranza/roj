@@ -753,6 +753,21 @@ pub fn gitleaks_dir() -> &'static Path {
     })
 }
 
+/// The folder to put on the PATH for `jira` (see `jira_program.rs`).
+pub fn jira_dir() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let made_from = [
+            "tests/cli/jira_program.rs",
+            "../../fixtures/tickets/data-center.json",
+            "../../fixtures/tickets/cloud.json",
+            "../../fixtures/tickets/cloud-comment.json",
+            "../../fixtures/tickets/list.json",
+        ];
+        built("jira", "jira", &made_from, |_, _| {})
+    })
+}
+
 /// The program that stands in for a newer roj (see `newer_program.rs`).
 pub fn newer_roj() -> PathBuf {
     let made_from = ["tests/cli/newer_program.rs"];

@@ -218,7 +218,7 @@ It settles four by rule and can only show the fifth.
 It returns at most five candidates, each with a reason, a playbook when one fits and the next command.
 It can answer `none_fits`.
 Skills the need names are the whole plan instead, and `--refresh` first updates the followed sources (ADR-0045).
-Once piece 16 of the build plan is done, a Jira ticket in such a need is read before them (ADR-0056).
+A Jira ticket in such a need is read before them (ADR-0056).
 See ADR-0013.
 
 With a lookup set for the profile, a problem, or any need that asks for the wiki, starts the plan with a `known-fix` step: a search of the person's own wiki through a registered tool (ADR-0046).
@@ -414,7 +414,6 @@ See ADR-0017.
 
 ### Jira tickets: two reads
 
-Not built yet: piece 16 of the [build plan](BUILD-PLAN.md).
 `roj run` passes any arguments on, so a yes to read a ticket would also let the same tool change one.
 `roj ticket read <KEY>` and `roj ticket sprint` start a registered jira-cli with arguments Roj builds: one ticket by its key, or the person's tickets in the open sprints.
 That tool acts outside the machine in every call, however it is registered.
@@ -952,7 +951,7 @@ Each limit is a decision.
     When a tool was registered without `--outside` and no lookup names it, only the plan's mark makes it wait, so a call is not held when it names no run, or a run with no step for that tool.
     Roj cannot check that the agent names the step `known-fix` or keeps wiki text out of `roj done --note`; the skill tells it to.
 20. **Not verified yet:** which folders JetBrains Copilot reads on a paid plan; whether an employer allows MCP (so MCP is never the base path); whether a managed Windows computer runs an unsigned file; fetching one pinned commit through a work proxy with the installed Git (first known at the move in piece 10, since no work computer is used for a test); whether each host follows a link in its skills folder (so Roj copies by default); the Rust parts working together, file size and build time.
-21. **The two `roj ticket` commands only read Jira, and the limit is theirs alone** (not built yet, [ADR-0056](adr/0056-jira-tickets-by-two-reads.md)).
+21. **The two `roj ticket` commands only read Jira, and the limit is theirs alone** ([ADR-0056](adr/0056-jira-tickets-by-two-reads.md)).
     Under a yes to a step that is not a ticket step, `roj run` can still start jira-cli with any arguments, a comment included.
     The token stays with jira-cli, which Roj knows by its registered name only.
     Rules R16 and R17 are about what Roj itself sends and writes: it cannot stop an agent that starts jira-cli by itself, or that writes a ticket's text into a need, a note or a file; the skill tells it not to.
@@ -981,8 +980,7 @@ A change to that code waits for the rule's proof, until a piece in the [build pl
 | R13 | A page with a read restriction, its own or from a page above, is never copied from a Confluence space, and neither is a page in which a secret is found. | Lean | `crates/roj-core/src/wiki_copy.rs`, `crates/roj-core/src/wiki_copy/`, `crates/roj-core/src/secrets.rs` |
 | R14 | Every skill is in exactly one state, and every state has a way out. | Lean | `crates/roj-core/src/state.rs`, `crates/roj-core/src/skill.rs`, `crates/roj-core/src/store.rs` |
 | R15 | Removing a skill keeps your edited copy for undo and never removes a line of the journal. | Lean | `crates/roj-core/src/store.rs`, `crates/roj-core/src/journal.rs`, `crates/roj-core/src/commands/remove.rs` |
-| R16 | A `roj ticket` command sends Jira nothing but one of its two reads: one ticket by its key, or your tickets in the open sprints. | Lean | none |
-| R17 | No title, link or text of a ticket reaches the journal, a shared store or the project. | Lean | none |
+| R16 | A `roj ticket` command sends Jira nothing but one of its two reads: one ticket by its key, or your tickets in the open sprints. | Lean | `crates/roj-core/src/tickets.rs`, `crates/roj-core/src/commands/ticket.rs`, `crates/roj-core/src/commands/run.rs`, `crates/roj-core/src/commands/check.rs`, `crates/roj-core/src/commands/ledger.rs`, `crates/roj-core/src/process.rs`, `crates/roj/src/commands/ticket.rs` |
+| R17 | No title, link or text of a ticket reaches the journal, a shared store or the project. | Lean | `crates/roj-core/src/tickets.rs`, `crates/roj-core/src/tickets/`, `crates/roj-core/src/commands/ticket.rs`, `crates/roj-core/src/commands/run.rs`, `crates/roj-core/src/commands/ledger.rs`, `crates/roj-core/src/commands/route.rs`, `crates/roj-core/src/process.rs` |
 
 Where each rule comes from: R1 PLN-3, flows 2; R2 TUL-2, TUL-4, TUL-5; R3 RTE-5; R4 TUL-3, TUL-6; R5 ADR-0037; R6 REG-4; R7 INF-1; R8 VISION 7, ADV-2, ADV-4, the RojSetup model; R9 MEM-4, chapter 8; R10 chapter 12; R11 MEM-2, chapter 8; R12 RTE-6; R13 RTE-8; R14 REG-12; R15 REG-5; R16 TUL-7; R17 TUL-7.
-R16 and R17 cover no code until piece 16 of the build plan writes it.

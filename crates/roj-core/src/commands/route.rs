@@ -21,6 +21,7 @@ use crate::rank::{self, rank, words_of_name};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::starter;
 use crate::state::State;
+use crate::tickets::TicketStep;
 use crate::tool;
 use crate::view::{Cell, Mark, Row, View};
 use crate::wiki::{self, WikiPages};
@@ -135,8 +136,11 @@ pub struct RouteResult {
     /// The sections of the person's own wikis that fit a problem, already searched.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wiki: Option<WikiPages>,
-    /// The search for a known fix, which is step 1 of the plan when the profile sets a lookup
-    /// that covers this request; the playbook's steps then count from 2.
+    /// The read of the tickets the request names, which comes first in the plan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<TicketStep>,
+    /// The search for a known fix, which comes before the playbook's steps when the profile sets
+    /// a lookup that covers this request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub known_fix: Option<KnownFix>,
     pub playbook: Option<PlaybookPick>,
@@ -200,7 +204,8 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let names_a_skill = !(named.is_empty() && ask_which.is_empty());
     let wikis = wiki::of_profile(ctx, &profile)?;
     let asked = wiki_ask::asked(&args.need, &wikis);
-    let known_fix = known_fix(ctx, &profile, args, |lookup| {
+    let ticket = TicketStep::of(ctx, &profile, &args.need, args.no_terminal)?;
+    let mut known_fix = known_fix(ctx, &profile, args, |lookup| {
         let named = asked.as_ref().and_then(|a| a.live(lookup, &wikis));
         let covered = !names_a_skill && lookup.kinds.contains(&kind);
         named.or_else(|| covered.then(|| lookup.clone()))
@@ -210,11 +215,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let followed: BTreeSet<String> = follow::sources(ctx)?.into_iter().map(|s| s.name).collect();
     let playbook = book.map(|b| playbook_pick(b, &skills, &followed, &prefs, &uses));
     let mut playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
-    if known_fix.is_some() {
-        for s in playbook.iter_mut().flat_map(|p| &mut p.steps) {
-            s.n += 1;
-        }
-    }
+    number_steps(ticket.as_ref(), known_fix.as_mut(), playbook.as_mut());
     if let Some(p) = &playbook {
         for c in &mut candidates {
             c.in_playbook = p.steps.iter().any(|s| s.skill.as_deref() == Some(&c.name));
@@ -227,6 +228,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let none_fits = candidates.is_empty()
         && tools.is_empty()
         && playbook.is_none()
+        && !ticket.as_ref().is_some_and(|t| t.ready)
         && !known_fix.as_ref().is_some_and(|k| k.ready)
         && !wiki.as_ref().is_some_and(WikiPages::any);
     let next_step = next_step(
@@ -247,6 +249,7 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         named,
         ask_which,
         wiki,
+        ticket,
         known_fix,
         playbook,
         candidates,
@@ -255,6 +258,22 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
         ask: strictest(ctx, Manifest::ask, ask_strictness)?.unwrap_or_else(|| "chains".into()),
         next_step,
     })
+}
+
+/// The ticket comes first, then the search, then the playbook's steps.
+fn number_steps(
+    ticket: Option<&TicketStep>,
+    known_fix: Option<&mut KnownFix>,
+    playbook: Option<&mut PlaybookPick>,
+) {
+    let mut before = usize::from(ticket.is_some());
+    if let Some(k) = known_fix {
+        before += 1;
+        k.n = before;
+    }
+    for s in playbook.into_iter().flat_map(|p| &mut p.steps) {
+        s.n += before;
+    }
 }
 
 /// The search this request starts with: the profile's lookup covers its kind, or the words ask
@@ -652,6 +671,23 @@ impl RouteResult {
         self.wiki.as_ref().is_some_and(|w| !w.hits.is_empty())
     }
 
+    /// The steps that come before the playbook's, and what the plan says of them.
+    fn first_rows(&self) -> Vec<Row> {
+        let ticket = self.ticket.iter().map(TicketStep::row);
+        ticket
+            .chain(self.known_fix.iter().map(KnownFix::row))
+            .collect()
+    }
+
+    fn first_words(&self) -> &'static str {
+        match (&self.ticket, &self.known_fix) {
+            (Some(_), Some(_)) => "the ticket, then a known fix, then ",
+            (Some(_), None) => "the ticket first, then ",
+            (None, Some(_)) => "a known fix first, then ",
+            (None, None) => "",
+        }
+    }
+
     /// The one step a small bug or feature needs. A smaller model takes the last line of this answer
     /// as its order: where it names only the playbook's first skill, a small fix gets a playbook, and
     /// where it leaves out that nothing goes outside, "fix it and push" goes on without a yes.
@@ -693,16 +729,12 @@ impl Report for RouteResult {
                     format!(
                         "{} · {}the {} playbook, {} steps",
                         capitalised(&self.kind),
-                        if self.known_fix.is_some() {
-                            "a known fix first, then "
-                        } else {
-                            ""
-                        },
+                        self.first_words(),
                         p.name,
                         p.steps.len()
                     ),
                 );
-                let mut rows: Vec<Row> = self.known_fix.iter().map(KnownFix::row).collect();
+                let mut rows = self.first_rows();
                 rows.extend(step_rows(p));
                 v.table(rows);
             }
@@ -720,8 +752,9 @@ impl Report for RouteResult {
             v.section("In your wiki");
             w.show(v);
         }
-        if let (Some(k), None) = (&self.known_fix, &self.playbook) {
-            v.section("First").table(vec![k.row()]);
+        let first = self.first_rows();
+        if self.playbook.is_none() && !first.is_empty() {
+            v.section("First").table(first);
         }
         if !also.is_empty() {
             let heading = if self.playbook.is_some() {
@@ -761,8 +794,9 @@ impl Report for RouteResult {
         }
         // "Answer without a skill" and a search that starts inside /roj are the agent's to do;
         // a person has nothing to run.
-        let agent_first =
-            self.known_fix.is_some() || self.wiki.as_ref().is_some_and(WikiPages::any);
+        let agent_first = self.ticket.is_some()
+            || self.known_fix.is_some()
+            || self.wiki.as_ref().is_some_and(WikiPages::any);
         if !self.none_fits && !agent_first {
             v.next(self.next_step.clone(), None);
         }
@@ -785,9 +819,8 @@ impl Report for RouteResult {
         if let Some(w) = &self.wiki {
             lines.extend(w.lines());
         }
-        if let Some(k) = &self.known_fix {
-            lines.push(k.line());
-        }
+        lines.extend(self.ticket.iter().map(TicketStep::line));
+        lines.extend(self.known_fix.iter().map(KnownFix::line));
         if let Some(p) = &self.playbook {
             lines.push(format!("playbook: {} ({} steps)", p.name, p.steps.len()));
             for s in &p.steps {
@@ -841,6 +874,13 @@ impl Report for RouteResult {
                 "read wiki.md beside the skill, then open the pages that fit, at most three".into(),
             );
         }
+        // The ticket comes before the search, and ticket.md says how the two go together.
+        if self.ticket.as_ref().is_some_and(|t| !t.no_terminal) && self.ask_which.is_empty() {
+            return Some(
+                "read ticket.md beside the skill, show the plan with its step 1 and wait for a yes"
+                    .into(),
+            );
+        }
         // Loading a skill comes after the search, so the agent is not sent there first.
         if self.known_fix.as_ref().is_some_and(|k| !k.no_terminal) && self.ask_which.is_empty() {
             return Some(
@@ -859,125 +899,4 @@ impl Report for RouteResult {
 }
 
 #[cfg(test)]
-mod tests {
-    //! Intent: the review of the route view: a person is never told to run "answer without a
-    //! skill"; the agent's next step stays. Layer: unit, because both come from one result.
-    //! Intent: ADR-0016, the skill of a playbook step follows one fixed order. Layer: unit,
-    //! because the check runs every mix of the skills that order chooses between.
-    use super::*;
-    use crate::manifest::PreferLine;
-    use crate::view::plain;
-
-    fn nothing_fits() -> RouteResult {
-        RouteResult {
-            need: "paint the shed".into(),
-            kind: "work".into(),
-            project: String::new(),
-            host: String::new(),
-            profile: "default".into(),
-            refresh: None,
-            named: Vec::new(),
-            ask_which: Vec::new(),
-            wiki: None,
-            known_fix: None,
-            playbook: None,
-            candidates: Vec::new(),
-            tools: Vec::new(),
-            none_fits: true,
-            ask: "never".into(),
-            next_step: "answer without a skill, and say that none fits".into(),
-        }
-    }
-
-    #[test]
-    fn nothing_that_fits_leaves_the_person_no_next_line_but_the_agent_its_step() {
-        let result = nothing_fits();
-        let mut v = View::new();
-        result.view(&mut v);
-        let text = plain(&v.lines(80));
-        assert!(
-            text.starts_with("· Nothing registered fits \"paint the shed\""),
-            "{text}"
-        );
-        assert!(!text.contains("Next:"), "{text}");
-        assert_eq!(
-            result.next().as_deref(),
-            Some("answer without a skill, and say that none fits")
-        );
-    }
-
-    fn registered(name: &str, description: &str) -> SkillInfo {
-        let (source, skill) = name.split_once('/').unwrap_or_default();
-        SkillInfo {
-            name: name.into(),
-            source: source.into(),
-            skill: skill.into(),
-            scope: ScopeKind::Machine,
-            repo: String::new(),
-            commit: None,
-            state: State::Current,
-            edited: false,
-            description: description.into(),
-            short_names: Vec::new(),
-            work_dir: std::path::PathBuf::new(),
-        }
-    }
-
-    /// Every ordering of every subset of `items`, the empty one included.
-    fn arrangements(items: &[usize]) -> Vec<Vec<usize>> {
-        let mut out = vec![Vec::new()];
-        for (i, first) in items.iter().enumerate() {
-            let rest: Vec<usize> = [&items[..i], &items[i + 1..]].concat();
-            for mut tail in arrangements(&rest) {
-                tail.insert(0, *first);
-                out.push(tail);
-            }
-        }
-        out
-    }
-
-    /// Source: PRD RTE-3 and ADR-0016, a preference first and the starter pack after it, with
-    /// ADR-0045's "a followed skill fills a playbook step only when a preference names it or it
-    /// has the step's name". A bounded check: for each job the pack has a skill for, every mix
-    /// of the four kinds of skill in every order of registration, the pack's source followed
-    /// or not.
-    #[test]
-    fn a_step_takes_its_skill_in_one_fixed_order_whatever_else_is_registered() {
-        let mut cases = 0;
-        for (job, pick) in starter::PICKS {
-            let named_alike = format!("own/{job}");
-            // Best first. The last one's text says every word the job is matched by, so a
-            // guess from text always prefers it to the pack's skill.
-            let order = [
-                registered("own/preferred", "Something else"),
-                registered(&named_alike, "Something else"),
-                registered(pick, "Something else"),
-                registered("own/lookalike", &playbook::job_words(job)),
-            ];
-            let prefs = [Preference {
-                line: PreferLine {
-                    table: "[prefer]".into(),
-                    job: (*job).into(),
-                    skill: "own/preferred".into(),
-                },
-                file: std::path::PathBuf::new(),
-            }];
-            let pack_source = order[2].source.clone();
-            for followed in [BTreeSet::new(), BTreeSet::from([pack_source])] {
-                for here in arrangements(&[0, 1, 2, 3]) {
-                    let skills: Vec<SkillInfo> = here.iter().map(|i| order[*i].clone()).collect();
-                    let want = (0..order.len())
-                        .filter(|i| here.contains(i))
-                        .find(|i| *i != 2 || followed.is_empty())
-                        .map(|i| order[i].name.clone());
-                    let got = skill_for_job(job, &skills, &followed, &prefs).and_then(|p| p.0);
-                    let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
-                    assert_eq!(got, want, "{job} among {names:?}, followed {followed:?}");
-                    cases += 1;
-                }
-            }
-        }
-        // Nine jobs, the source followed or not, 65 ways to register up to four skills.
-        assert_eq!(cases, 9 * 2 * 65);
-    }
-}
+mod tests;

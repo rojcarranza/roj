@@ -1,0 +1,146 @@
+{
+ "id": "116138",
+ "self": "https://hibernate.atlassian.net/rest/api/3/issue/116138",
+ "key": "HHH-21548",
+ "fields": {
+  "summary": "ArrayJdbcType does not respect setting hibernate.type.java_time_use_direct_jdbc=true",
+  "issuetype": {
+   "name": "Bug"
+  },
+  "status": {
+   "name": "New"
+  },
+  "priority": {
+   "name": "Major"
+  },
+  "description": {
+   "type": "doc",
+   "version": 1,
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "The code in ArrayJdbcType does not respect setting hibernate.type.java_time_use_direct_jdbc=true which leads to bugs in various edge cases caused by using the legacy JDBC data types. This is confirmed when using PostgreSQL:"
+      }
+     ],
+     "attrs": {
+      "localId": "afef5d15d5ea"
+     }
+    },
+    {
+     "type": "orderedList",
+     "attrs": {
+      "order": 1,
+      "localId": "4418d42fceb2"
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "attrs": {
+        "localId": "183651129bdb"
+       },
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Conversion from the database type time[] to the Java type LocalTime[] is done via java.sql.Time, so the precision is lost (only milliseconds remain)."
+          }
+         ],
+         "attrs": {
+          "localId": "3daf0707f642"
+         }
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "attrs": {
+        "localId": "9d306d3d0b41"
+       },
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Conversion from the database type timestamp[] to the Java type LocalDateTime[] goes to and from java.sql.Timestamp using the JVM timezone whch causes that it is possible that the first conversion hits the time gap caused by the DST change and the second conversion does not compensate that. This brings the dependency on the JVM timezone when not expected (because the timestamps both in the database and in Java do not contain any timezone)."
+          }
+         ],
+         "attrs": {
+          "localId": "17fa6d21bcb2"
+         }
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "attrs": {
+        "localId": "e564e8369dc8"
+       },
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Conversion from the database type date[] to the Java type LocalDate[] goes to and from java.sql.Date using the JVM timezone which causes that it is possible that the first conversion hits the date gap caused by the change of the date line and the second conversion does not compensate that. This brings the dependency on the JVM timezone when not expected (because the dates both in the database and in Java do not contain any timezone)."
+          }
+         ],
+         "attrs": {
+          "localId": "7be168a14cc6"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "issuelinks": [],
+  "comment": {
+   "comments": [
+    {
+     "id": "149884",
+     "author": {
+      "displayName": "Ana Reyes"
+     },
+     "body": {
+      "type": "doc",
+      "version": 1,
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "The suggested fix (including the tests) is at "
+         },
+         {
+          "type": "inlineCard",
+          "attrs": {
+           "url": "https://github.com/hibernate/hibernate-orm/pull/14595",
+           "localId": "9c1c3f0e1396"
+          }
+         },
+         {
+          "type": "text",
+          "text": " "
+         }
+        ],
+        "attrs": {
+         "localId": "b227cd4cd0a5"
+        }
+       }
+      ]
+     },
+     "created": "2026-12-26T16:35:11.652-0800"
+    }
+   ],
+   "total": 1
+  }
+ }
+}

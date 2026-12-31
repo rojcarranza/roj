@@ -174,7 +174,7 @@ Sources: G2.
 `roj route` returns at most five candidates, each with a reason, a matching playbook when one fits, and the next command to run.
 Acceptance: a fixed set of real needs returns the expected job; unrelated needs return none.
 A need that names registered skills returns them as the whole plan, with no playbook; a name two sources ship follows the preference, and Roj asks otherwise (ADR-0045).
-A Jira ticket such a need names is read first, once TUL-7 is built.
+A Jira ticket such a need names is read first (TUL-7).
 A skill of Roj's own collection, registered on the computer itself, can declare short names that name it too; no other skill can.
 A followed source is brought up to date by `roj route --refresh` within five seconds, and a failure never stops the route.
 Piece 6.

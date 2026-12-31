@@ -1,7 +1,6 @@
 # ADR-0056: Jira tickets are read through two commands that can only read
 
-Status: written 30 December 2026; in effect once it merges.
-Nothing of it is built yet: piece 16 of the [build plan](../BUILD-PLAN.md) builds it.
+Status: written 30 December 2026; in effect since the change that wrote it merged.
 It adds one limit to [ADR-0017](0017-tools-and-run.md), that `roj run` does not start the tool of a ticket step, and one exception to [ADR-0045](0045-follow-and-run-named-skills.md), that a ticket step can come before the skills a request names.
 
 ## Context
@@ -39,6 +38,7 @@ The two commands.
 - `sprint` prints key, type, status, priority and title of each ticket, from all the person's projects.
   jira-cli hands over at most 100, so at 100 Roj says that there may be more.
   An empty sprint makes jira-cli fail with "No result found", and Roj reports it as no tickets.
+  Jira gives a person it does not know, such as one whose sign-in ended, an empty list too, so Roj says that as well.
 - Roj reads the raw answer, because jira-cli's plain text changed the greater-than sign in five of seven Cloud tickets.
   Cloud answers with a document tree and Data Center with wiki markup; both become Markdown.
   Code is kept letter for letter, and a part Roj does not know keeps its words.
@@ -88,7 +88,8 @@ Two rules follow, R16 and R17 of [ARCHITECTURE.md, chapter 16](../ARCHITECTURE.m
 - On Data Center a personal access token can do all its owner can do.
   A Cloud token can be limited to reading, but jira-cli's support for that was merged on 24 December 2026 and is not in its newest release, 1.7.0.
 - jira-cli's report [789](https://github.com/ankitpokhrel/jira-cli/issues/789) says that basic sign-in fails with a password typed into Windows Credential Manager.
-  Where the token is kept safely on Windows is settled by a test on the Windows test computer before the usage page says it.
+  On Windows the token is therefore kept in the `_netrc` file of the person's own folder, as the [usage page](../usage.md#your-jira-tickets) says.
+  jira-cli 1.7.0 for Windows reads it there for both kinds of sign-in; where Jira's address has a port, the line in the file needs it too.
 - "Assigned to me" needs a sign-in, so it was not tried; reading single tickets and open sprints was, on public Cloud and Data Center sites with jira-cli 1.7.0.
 
 ## Traces to

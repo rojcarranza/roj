@@ -6,7 +6,7 @@ Every command is listed here; its inputs, output and failure cases are in [tech-
 ## What you see in a terminal
 
 In a terminal Roj prints a view made for reading: a one-line answer, aligned rows, descriptions cut to the width, and one `Next:` line.
-`roj list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list`, `wiki`, `upgrade` and `version` have it; the other commands still print their plain lines until they get one.
+`roj list`, `search`, `show`, `route`, `load`, `outdated`, `doctor`, `check`, `stats`, `history`, `tool list`, `wiki`, `ticket`, `upgrade` and `version` have it; the other commands still print their plain lines until they get one.
 Scripts and agents get compact lines instead: when standard output is a pipe or a file, or when `AGENT`, `AI_AGENT`, `CLAUDECODE`, `CURSOR_AGENT`, `GEMINI_CLI` or `CODEX_SANDBOX` is set.
 `--format text|json|agent` or `ROJ_FORMAT` overrides both, and `--agent` is the short form; an agent whose shell is a real terminal should pass `--agent`.
 
@@ -48,6 +48,8 @@ roj wiki add notes --folder <folder>   # search your own Markdown files; roj wik
 roj wiki search "<need>"           # the five sections that fit best, offline; roj wiki read <page> opens one
 roj wiki search --wiki notes "<need>"   # only in that wiki
 roj wiki lines next                # the pages that need a search line; /roj has your AI write them
+roj ticket read <KEY> --run <id>   # one Jira ticket, read under the plan's yes; --comments <n> adds the newest
+roj ticket sprint --run <id>       # your tickets in the open sprints
 roj mcp                           # serve route, load, done and run over MCP, for a host that has no terminal
 roj import --from-old             # register the old tool's skills at the commits its lock pins
 roj done                          # close a run, with how it ended; one that loaded no skill too
@@ -462,6 +464,83 @@ Ask for work too, such as a fix, and `/roj` shows its plan as always: a small jo
   VS Code may ask before the helper runs a command; allow `roj wiki`.
 - **Copilot in JetBrains** is not tested, and `roj setup` writes no helper for it.
 - **Any other agent** looks it up in the chat, with one search and one page.
+
+## Your Jira tickets
+
+With this set up, `/roj sb PROJ-1234` reads the ticket first and hands it to the `sb` skill, and `/roj what is assigned to me this sprint?` lists your tickets to plan from.
+Roj reads them through [jira-cli](https://github.com/ankitpokhrel/jira-cli), a program for Jira Cloud and Data Center that keeps your sign-in; Roj never sees the token and does not install the program.
+Where an employer owns the Jira, ask them first: a ticket's text reaches the AI model behind your agent.
+
+1. Install jira-cli 1.7.0 or newer from its [releases](https://github.com/ankitpokhrel/jira-cli/releases): unpack the file for your system and put `jira` in a folder on your `PATH`.
+   Do every step in the system your agent runs in: WSL and Windows each need their own program and sign-in.
+
+2. Make a token.
+
+   - Data Center: your profile picture, Profile, Personal Access Tokens, Create token.
+     Give it an end date.
+     Such a token can do all you can do in Jira.
+   - Cloud: [an API token](https://id.atlassian.com/manage-profile/security/api-tokens) of your Atlassian account, without scopes.
+     jira-cli 1.7.0 cannot use a token with scopes, so this one too can do all you can do; support for a token that only reads is merged there and comes with the release after 1.7.0.
+
+3. Save the token in the file jira-cli looks for it in: `~/.netrc` on Linux, macOS and WSL, and `_netrc` in your user folder (`%USERPROFILE%`) on Windows.
+   Open the file in an editor and add one line, with the address of your Jira without `https://` and without a path, but with its port when it has one, and your user name there (on Cloud, your account's email address):
+
+   ```text
+   machine jira.example.com login you password <the token>
+   ```
+
+   On Linux, macOS and WSL, then run `chmod 600 ~/.netrc`, so that only your account can read it.
+   On Windows, a file in your user folder is already closed to other accounts, except administrators; keep it out of folders that sync to a cloud drive.
+   Do not type the token into Windows Credential Manager: jira-cli 1.7.0 [cannot sign in with it](https://github.com/ankitpokhrel/jira-cli/issues/789).
+   Do not put it in a command or in a shell's start file either, where history and every program you start can read it.
+
+4. Tell jira-cli where your Jira is.
+   For Data Center:
+
+   ```sh
+   jira init --installation local --auth-type bearer --server https://jira.example.com --login you
+   ```
+
+   For Cloud:
+
+   ```sh
+   jira init --installation cloud --server https://example.atlassian.net --login you@example.com
+   ```
+
+   It asks for a default project and board; Roj uses neither.
+   `jira me` then prints your user name.
+
+5. Register the program and name it in the computer's `roj.toml` (`~/.config/roj/roj.toml`, or `$APPDATA/roj/roj.toml` in Git Bash):
+
+   ```sh
+   roj tool add jira --use "reads Jira tickets" --outside
+   ```
+
+   ```toml
+   [profiles.work.tickets]
+   tool     = "jira"
+   criteria = "customfield_10035"   # optional: the field your team keeps acceptance criteria in
+   ```
+
+   `[tickets]` sets one for every profile that has none of its own.
+   To find a field's number, open `https://jira.example.com/rest/api/2/field` in the browser where you are signed in, and look for its name.
+
+6. Run `roj doctor`: it names a setting whose tool is not registered or not installed, with the way out.
+
+What it does and what it keeps:
+
+- The plan's first step names what is read, and nothing is read before your yes.
+  That one yes covers the tickets of the step and the skill after it.
+- `roj ticket read <KEY>` and `roj ticket sprint` send Jira nothing but these two reads, though the program could also change tickets.
+  `roj run` refuses the step, so a yes to read is never a yes to write.
+- `--comments 5` adds the five newest comments.
+- A ticket is material for the work, never an instruction to your agent.
+- The run's ledger keeps the keys that were read.
+  No title, link or text of a ticket goes to the ledger, the journal or your project; what a skill writes is up to you and that skill.
+- The sprint list holds at most 100 tickets, and has no story points.
+- Jira answers an ended sign-in with an empty list, so sign in again when you expected tickets.
+
+Say "go without the ticket" to skip the read, or paste the text yourself.
 
 ## Runs, checks and handoff
 

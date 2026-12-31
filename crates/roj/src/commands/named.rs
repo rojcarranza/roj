@@ -17,6 +17,7 @@ fn named(command: &Cmd) -> Option<Named<'_>> {
     match command {
         Cmd::Load(l) => Some(Named::Run(l.run.as_deref()?, RunCommand::Load)),
         Cmd::Run(r) => Some(Named::Run(r.run.as_deref()?, RunCommand::Run)),
+        Cmd::Ticket(t) => Some(Named::Run(t.command.run()?, RunCommand::Run)),
         Cmd::Done(d) => Some(Named::Run(&d.run, RunCommand::Done)),
         Cmd::Ledger(l) => match &l.command {
             LedgerCmd::Step(s) => Some(Named::Run(&s.id, RunCommand::Step)),

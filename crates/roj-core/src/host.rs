@@ -17,6 +17,7 @@ const ADVICE: &str = include_str!("../embedded/skills/roj/advice.md");
 const HANDOFF: &str = include_str!("../embedded/skills/roj/handoff.md");
 const IDEA: &str = include_str!("../embedded/skills/roj/idea.md");
 const KNOWN_FIX: &str = include_str!("../embedded/skills/roj/known-fix.md");
+const TICKET: &str = include_str!("../embedded/skills/roj/ticket.md");
 const PAGE: &str = include_str!("../embedded/skills/roj/page.md");
 const TOOLS: &str = include_str!("../embedded/skills/roj/tools.md");
 const WIKI: &str = include_str!("../embedded/skills/roj/wiki.md");
@@ -345,6 +346,7 @@ pub(crate) fn files_beside(skill_file: &Path) -> Vec<(PathBuf, String)> {
         ("idea.md", IDEA),
         ("known-fix.md", KNOWN_FIX),
         ("page.md", PAGE),
+        ("ticket.md", TICKET),
         ("tools.md", TOOLS),
         ("wiki.md", WIKI),
         ("wiki-lines.md", WIKI_LINES),

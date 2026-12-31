@@ -19,6 +19,7 @@ use crate::paths::display;
 use crate::profile;
 use crate::registry::Ctx;
 use crate::skill::ensure_clean_name;
+use crate::tickets::TICKET;
 use crate::tool;
 use serde::Deserialize;
 use std::fmt::Write as _;
@@ -176,7 +177,15 @@ fn parse_plan(ctx: &Ctx, text: &str) -> Result<(Vec<Step>, Vec<String>, Option<S
                 ),
             ));
         }
-        let mut outside = s.outside || search;
+        // A read signs in, whoever marked the step or the tool.
+        let ticket = s.job == TICKET;
+        if ticket && !s.checks.is_empty() {
+            return Err(Error::new(
+                Kind::Parse,
+                format!("a {TICKET} step lists no checks: it only reads tickets"),
+            ));
+        }
+        let mut outside = s.outside || search || ticket;
         let mut named = None;
         if let Some(name) = &s.tool {
             // A tool Roj has not been told about cannot be judged safe, so the plan stops.
@@ -465,6 +474,7 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
                 ),
             ));
         } else if let Some(p) = &args.proof {
+            takes_proof(led, n, to)?;
             led.set_proof(n, p);
         }
         let word = word_for(ctx, led, verdict)?;
@@ -476,6 +486,22 @@ pub fn ledger_step(ctx: &Ctx, args: &LedgerStepArgs) -> Result<LedgerResult> {
         journal.record_lookup(first, v)?;
     }
     Ok(LedgerResult::of(&led, true, false))
+}
+
+/// What was read stays with the agent: a ticket step that ran keeps the keys Roj wrote there.
+fn takes_proof(led: &Ledger, n: usize, to: StepState) -> Result<()> {
+    if led.steps[n - 1].job != TICKET || matches!(to, StepState::Skipped | StepState::Failed) {
+        return Ok(());
+    }
+    Err(Error::new(
+        Kind::Usage,
+        format!("a {TICKET} step keeps the keys it read, so it takes no --proof"),
+    )
+    .next(format!(
+        "roj ledger step {} {n} --state {}",
+        led.id,
+        to.name()
+    )))
 }
 
 /// The journal a search's word goes to and the run's first line there, found before the step is

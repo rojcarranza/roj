@@ -90,6 +90,7 @@ Runs
   check     Run the project's format, lint and test
   done      Close a run with how it ended
   run       Start a registered tool
+  ticket    Read a Jira ticket, or your sprint
   handoff   Hand big work to Infinitary
 
 Tools
