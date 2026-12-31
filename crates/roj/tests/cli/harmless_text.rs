@@ -179,7 +179,7 @@ fn a_skill_folder_named_with_an_escape_is_shown_as_text() {
 fn text_with_lines_of_its_own_keeps_them() {
     let h = Home::new();
     let dir = project(&h, "app");
-    let plan = r#"{"steps":[{"job":"fix","skill":"pack/debug"}]}"#;
+    let plan = r#"{"steps":[{"job":"fix"}]}"#;
     let need = "fix the login\nand keep the session";
     let id = ledger_new(&h, &dir, "bug", need, plan)["id"]
         .as_str()
