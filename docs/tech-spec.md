@@ -955,6 +955,9 @@ A text over 24,000 characters is left out whole, and a line in its place gives i
 `next` tells the agent to follow the text, or to read `SKILL.md` at the path where none is printed.
 Its other files are read by path.
 `--format json` carries it as `text`, `null` when it is left out.
+A text of one line that calls the app's Skill tool, such as `Call the Skill tool with "grilling".`, brings the skills it names from the same source, each once: their rows say `called by`, their texts follow, and the journal line has them too.
+One that is not registered, or whose copy cannot be read, is a warning line with the way out, and `calls_without` in the JSON.
+A longer text brings no other skill: `next` ends with the `roj load` command for the registered ones it calls so, which the JSON has as `calls`.
 Writes one journal line to the store of the profile it works in, which is the current one or [the run's](#a-name-picks-the-profile-when-none-is-set), with `outcome: "started"`.
 A `behind`, `edited-behind`, `drifted` skill is loaded with a warning line.
 **Failures.** `not-registered` (names registered neighbours; nothing written); `state` (a `missing`, `unmanaged` skill: names the fix); `refused` (the run was forgotten and cannot continue, or [another profile](#a-run-stays-in-its-profile) planned it, or [another project](#a-run-stays-out-of-another-projects-shared-journal) did and this one shares its journal); `not-found` (no journal and no plan has the run `--run` names); `conflict` ([several profiles have the run](#a-name-picks-the-profile-when-none-is-set) and none is set); `io`.
@@ -1441,11 +1444,11 @@ None for an empty notes place: it reports `silent`.
 
 **Inputs.** `--dry-run` says what would register and fetches nothing; `--yes` accepts every collection's trust summary.
 **Output.**
-Registers the twenty skills of [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), each of the pack's collections fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
+Registers the twenty-four skills of [ARCHITECTURE.md, chapter 13](ARCHITECTURE.md#13-the-built-in-set), each of the pack's collections fetched at the commit the program carries and recorded with no ref, so `roj update` moves it on, as the machine's sources, by the steps of `roj add <source> --skill <name>`.
 A skill already registered is counted and left alone; a source the person registered already keeps the ref it follows.
 A collection that cannot register (no network, a refused trust summary) is left out with the reason, the others still register, and the exit code is `1`.
 `superpowers` and `anthropic` carry scripts and `kun` has no licence, so each of the three asks for a yes that names it (`Register kun anyway?`).
-With no terminal every answer is no: a plain run registers the other nine and exits `1`, and `--yes` registers the rest.
+With no terminal every answer is no: a plain run registers the other eleven and exits `1`, and `--yes` registers the rest.
 Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), is registered whole and asks nothing, whatever the answers were: at the newest commit of its default branch, as `roj add roj --follow` would (ADR-0033, ADR-0045).
 Its row shows `newest` for the commit in a dry run, which fetches nothing and so names no skill.
 A source the person registered under one of the pack's short names from another repository, such as a fork, counts for that collection.
@@ -1456,7 +1459,7 @@ None as a whole; each collection's `git`, `refused` or `conflict` is reported on
 **Agent output.**
 ```text
 starter pack: registered <n> skills
-  superpowers  522986d  9 new, 0 already  brainstorming executing-plans ...
+  superpowers  522986d  11 new, 0 already  brainstorming executing-plans ...
   (a source registered before keeps its own commit and is marked not the pack's)
   roj  <commit>  <m> new, 0 already  <every skill of the collection>
 roj's own collection: rojcarranza/skills  registered as: roj  licence: MIT  scripts: <s>  tools: <t>  size: <k> KiB
@@ -1534,8 +1537,8 @@ next: roj setup
 ```text
 ✓ Registered <n> starter skills from 7 sources
 
-  superpowers  522986d   9 new
-  matt         61703f8   4 new
+  superpowers  522986d  11 new
+  matt         61703f8   6 new
   (a row per source)
   roj          <commit>  <m> new
 

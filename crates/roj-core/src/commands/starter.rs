@@ -1,5 +1,5 @@
-//! `roj starter`: register the starter pack, twenty skills each at one pinned commit, and
-//! Roj's own collection whole (tech spec, `roj starter`).
+//! `roj starter`: register the starter pack, each skill at one pinned commit, and Roj's own
+//! collection whole (tech spec, `roj starter`).
 
 use super::add::{AddArgs, AddResult, add};
 use crate::ask::Ask;

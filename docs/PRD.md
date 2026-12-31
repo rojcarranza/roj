@@ -157,7 +157,7 @@ Sources: G4, G5.
 ### REG-11 Load by path
 A chosen skill is read from Roj's store, and `roj load` prints its text, so no request goes only to opening the file.
 Nothing is added to a host's skill folders except Roj's own files, the `roj` skill and in Claude Code the `/roj-wiki` command (RTE-9), and no editor restart is needed.
-Acceptance: after `roj add`, host skill folders are unchanged; `roj load` prints the files' paths and then what `SKILL.md` says below its header, up to 24,000 characters; for a longer skill it prints the path and says that the text is left out.
+Acceptance: after `roj add`, host skill folders are unchanged; `roj load` prints the files' paths and then what `SKILL.md` says below its header, up to 24,000 characters; for a longer skill it prints the path and says that the text is left out; for a skill whose text only calls another one, it prints that one's text too.
 Piece 3.
 Sources: G1, G2.
 
@@ -616,7 +616,8 @@ Piece 2.
 Sources: G2.
 
 ### BLT-1 The built-in set
-`roj starter` registers a starter pack of twenty skills, one per job, loaded on demand, each fetched from its own repository at a pinned commit.
+`roj starter` registers a starter pack of twenty skills, one per job, and the four that those call, loaded on demand, each fetched from its own repository at a pinned commit.
+No skill of the pack calls one that the pack leaves out.
 It also registers the whole of Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), at its newest commit and followed, with no question, so that installing Roj is all a person does to have those skills.
 That repository is the only place they are listed and versioned: Roj holds its address and nothing else of it.
 Roj's own files come with every install: the `roj` skill, the crew agent file, and the wiki helper with its `/roj-wiki` command.
@@ -703,7 +704,7 @@ Each is paraphrased.
 | N30 | One command that checks whether there is a newer version of Roj and upgrades to it, instead of a workaround. |
 | N31 | Get the description and context of a Jira ticket as input for a skill, and list the tasks assigned to the author in the current sprint to plan from. |
 | D1 | Decision 1, how much `/roj` does before asking: ask before chains only. |
-| D3 | Decision 3, what is built in: a starter pack of nineteen, twenty since issue #300, and since issue #224 Roj's own collection. |
+| D3 | Decision 3, what is built in: a starter pack of nineteen, twenty since issue #300, with the four that those call since issue #307, and since issue #224 Roj's own collection. |
 | D4 | Decision 4, how far voice goes: design now, build after the first release. |
 
 Decision 2, where memory lives, was answered by N19.

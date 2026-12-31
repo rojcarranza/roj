@@ -40,7 +40,7 @@ All take effect when they merge.
 | [ADR-0030](0030-independent-open-source.md) | Roj is open source and independent of anyone’s setup |
 | [ADR-0031](0031-optional-start-line.md) | The start line is optional and off by default |
 | [ADR-0032](0032-hosts-first-set.md) | Hosts are entries; the first set is documented, the rest are untested |
-| [ADR-0033](0033-starter-pack.md) | A starter pack of twenty skills, one per job, and Roj's own collection |
+| [ADR-0033](0033-starter-pack.md) | A starter pack of twenty skills, one per job, the four that those call, and Roj's own collection |
 | [ADR-0034](0034-engine-core-dependencies.md) | The engine core keeps its dependencies few |
 | [ADR-0035](0035-merge-with-git-merge-file.md) | Updates merge with the installed `git merge-file` |
 | [ADR-0036](0036-strict-lints.md) | Strict lints are set once for the workspace; only the program prints |

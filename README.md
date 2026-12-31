@@ -29,7 +29,7 @@ Roj keeps one registry of them and one short list per request.
 - **A private copy of your Confluence space.** `roj wiki update` keeps one space in a private repository of yours, without restricted pages, their authors' names or any page in which `gitleaks` finds a secret, and `/roj` searches it before the live wiki ([how](docs/usage.md#a-copy-of-your-confluence-space)).
 - **A memory per profile.**
   Work and personal keep separate journals of what you used and how it ended.
-- **Skills to start with.** Installing Roj brings twenty skills, one per job, each at a pinned commit, and all of [Roj's own skills](https://github.com/rojcarranza/skills), which stay current.
+- **Skills to start with.** Installing Roj brings twenty skills, one per job, and the four that those call, each at a pinned commit, and all of [Roj's own skills](https://github.com/rojcarranza/skills), which stay current.
 
 ## Install
 

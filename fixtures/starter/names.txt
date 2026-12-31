@@ -1,0 +1,24 @@
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 brainstorming: writing-plans
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 writing-plans: brainstorming executing-plans subagent-driven-development using-git-worktrees
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 executing-plans: finishing-a-development-branch requesting-code-review subagent-driven-development systematic-debugging test-driven-development using-git-worktrees using-superpowers verification-before-completion writing-plans
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 subagent-driven-development: executing-plans finishing-a-development-branch requesting-code-review using-git-worktrees writing-plans
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 test-driven-development: writing-skills
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 systematic-debugging: test-driven-development verification-before-completion
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 receiving-code-review:
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 verification-before-completion:
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 finishing-a-development-branch:
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 using-git-worktrees:
+superpowers 522986dabe61efd8bee711a6ffe30df679cf6195 requesting-code-review: executing-plans subagent-driven-development
+matt 61703f8f71d668e40369940cc95e0d758d02e67b grill-me: grilling
+matt 61703f8f71d668e40369940cc95e0d758d02e67b research:
+matt 61703f8f71d668e40369940cc95e0d758d02e67b handoff:
+matt 61703f8f71d668e40369940cc95e0d758d02e67b retro: writing-for-agents
+matt 61703f8f71d668e40369940cc95e0d758d02e67b grilling:
+matt 61703f8f71d668e40369940cc95e0d758d02e67b writing-for-agents:
+addy 57d90c8b288b6d87787e6451f24af6e095ef4488 spec-driven-development: api-and-interface-design context-engineering incremental-implementation planning-and-task-breakdown test-driven-development
+addy 57d90c8b288b6d87787e6451f24af6e095ef4488 git-workflow-and-versioning: api-and-interface-design code-review-and-quality deprecation-and-migration shipping-and-launch
+addy 57d90c8b288b6d87787e6451f24af6e095ef4488 documentation-and-adrs:
+ponytail c01848810e995f356b91dfcf5d1d24fa8c5dda67 ponytail:
+ponytail c01848810e995f356b91dfcf5d1d24fa8c5dda67 ponytail-review: ponytail
+anthropic c82f95bc9d46711013adb11f692bcd915f559ce0 skill-creator: docx pdf pptx xlsx
+kun 8c21ab66018124b3f95fe56ed6ff6fff06439298 kun:

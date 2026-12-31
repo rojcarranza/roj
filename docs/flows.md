@@ -211,7 +211,7 @@ note: 1 name also exists in superpowers
 Scope: `roj add` registers on this machine; `roj add --project` writes the project's own `roj.toml`.
 Add from a chat in words ("add the superpowers skills") runs the same command and shows the trust summary first.
 
-**Try once.** `roj try matt/grill-me` fetches into a folder under the data folder's `try/`, prints the path to read, and records nothing; the folder goes 24 hours later.
+**Try once.** `roj try matt/grilling` fetches into a folder under the data folder's `try/`, prints the path to read, and records nothing; the folder goes 24 hours later.
 
 ## 7. Update and undo
 

@@ -1,6 +1,6 @@
-//! The starter pack: twenty skills, one per job, each from its own repository at one
-//! pinned commit, and Roj's own collection whole (architecture, chapter 13). Only names and
-//! addresses live here; the skills stay under their own licences.
+//! The starter pack: twenty skills, one per job, and the four that those call, each from its own
+//! repository at one pinned commit, and Roj's own collection whole (architecture, chapter 13).
+//! Only names and addresses live here; the skills stay under their own licences.
 
 /// The short name of Roj's own collection, `rojcarranza/skills`, which every install brings
 /// whole at its newest commit and follows. It is kept out of `PACK` so that no commit, skill name
@@ -31,12 +31,23 @@ pub(crate) const PACK: &[Group] = &[
             "receiving-code-review",
             "verification-before-completion",
             "finishing-a-development-branch",
+            // No job of their own: the two execute skills call them.
+            "using-git-worktrees",
+            "requesting-code-review",
         ],
     },
     Group {
         source: "matt",
         commit: "61703f8f71d668e40369940cc95e0d758d02e67b",
-        skills: &["grill-me", "research", "handoff", "retro"],
+        skills: &[
+            "grill-me",
+            "research",
+            "handoff",
+            "retro",
+            // No job of their own: `grill-me` calls the first and `retro` the second.
+            "grilling",
+            "writing-for-agents",
+        ],
     },
     Group {
         source: "addy",
@@ -89,14 +100,78 @@ pub(crate) fn pick(job: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    /// Source: PRD BLT-1, "a starter pack of twenty skills, one per job".
+    /// Source: PRD BLT-1, "twenty skills, one per job, and the four that those call".
     #[test]
-    fn the_pack_has_twenty_skills_each_once() {
+    fn the_pack_has_a_skill_for_each_of_twenty_jobs_and_the_four_those_call() {
         let mut all: Vec<&str> = PACK.iter().flat_map(|g| g.skills.iter().copied()).collect();
-        assert_eq!(all.len(), 20);
+        assert_eq!(all.len(), 24);
         all.sort_unstable();
         all.dedup();
-        assert_eq!(all.len(), 20);
+        assert_eq!(all.len(), 24);
+    }
+
+    /// What the text of each pack skill names of its own collection, read at the pack's commits
+    /// by `scripts/starter-names.sh`.
+    const NAMES: &str = include_str!("../../../fixtures/starter/names.txt");
+
+    /// Named by a pack skill and left out on purpose, by collection and with the reason: the
+    /// skill that names it does its job without it.
+    const LEFT_OUT: &[(&str, &[&str])] = &[
+        // A list of what each app calls its tools, under a rule to look for a skill before every
+        // answer, which would compete with `/roj`; and a further page on texts that agents read.
+        ("superpowers", &["using-superpowers", "writing-skills"]),
+        // Where the collection goes deeper. The pack's two skills say the short form themselves,
+        // and planning, tests and review are jobs that other skills of the pack have.
+        (
+            "addy",
+            &[
+                "api-and-interface-design",
+                "code-review-and-quality",
+                "context-engineering",
+                "deprecation-and-migration",
+                "incremental-implementation",
+                "planning-and-task-breakdown",
+                "shipping-and-launch",
+                "test-driven-development",
+            ],
+        ),
+        // Kinds of file in its examples, not skills.
+        ("anthropic", &["docx", "pdf", "pptx", "xlsx"]),
+    ];
+
+    /// Source: issue #307, "no pack skill calls one that the pack leaves out": `grill-me` was
+    /// registered without the skill that holds its whole interview.
+    #[test]
+    fn no_pack_skill_calls_one_that_the_pack_leaves_out() {
+        let mut read = Vec::new();
+        let mut left_out = std::collections::BTreeSet::new();
+        for line in NAMES.lines() {
+            let (skill, named) = line.split_once(':').expect(line);
+            read.push(skill.to_string());
+            let source = skill.split(' ').next().expect(line);
+            let group = PACK.iter().find(|g| g.source == source).expect(line);
+            let known = LEFT_OUT.iter().find(|(s, _)| *s == source);
+            for name in named.split_whitespace() {
+                if group.skills.contains(&name) {
+                    continue;
+                }
+                let reason = known.is_some_and(|(_, names)| names.contains(&name));
+                assert!(reason, "{skill} names {name}, which the pack leaves out");
+                left_out.insert((source, name));
+            }
+        }
+        let pack: Vec<String> = PACK
+            .iter()
+            .flat_map(|g| {
+                let of = |s: &&str| format!("{} {} {s}", g.source, g.commit);
+                g.skills.iter().map(of)
+            })
+            .collect();
+        assert_eq!(read, pack, "run scripts/starter-names.sh again");
+        let listed = LEFT_OUT
+            .iter()
+            .flat_map(|(s, names)| names.iter().map(|n| (*s, *n)));
+        assert_eq!(left_out, listed.collect(), "a reason that nothing needs");
     }
 
     /// Source: the pack is pinned, never a branch (BLT-1).

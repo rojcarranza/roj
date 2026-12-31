@@ -1,4 +1,4 @@
-# ADR-0033: A starter pack of twenty skills, one per job
+# ADR-0033: A starter pack of twenty skills, one per job, and the four that those call
 
 Status: written 11 December 2026 with the first documents; in effect once they merge.
 
@@ -50,6 +50,20 @@ In eight real sessions that changed code nobody got it, though the owner expects
 
 Considered and not taken: only when the user names it, and only for reviews and cleanups, because both leave new code as it is.
 The cost is one more skill's text on each code change.
+
+## Update, 31 December 2026, the skills that the pack's skills call
+
+The pack also takes four skills because others in it call them: `matt/grilling`, `matt/writing-for-agents`, `superpowers/using-git-worktrees` and `superpowers/requesting-code-review` (issue #307).
+`grill-me` was picked when its text was the interview.
+At the pack's commit that text is one line that calls `grilling`, so an agent got no interview and made one up.
+
+- They have no job of their own: no playbook names them, and the list stays one skill per job.
+- `roj load` prints the called skill's text with that of a skill that says nothing else ([ADR-0052](0052-load-prints-the-skills-text.md)).
+- The test of the pack reads a record of what each text names at the pack's commits, so a new commit cannot bring such a gap back unseen.
+- A skill that a text only points to for more depth stays out, with its reason in that test.
+
+Considered and not taken: `grilling` in the place of `grill-me`, because people ask for `grill-me` by name; and every skill that a text names, because Addy Osmani's skills name each other so often that 22 more would come, second skills for tests, debugging and review among them.
+The cost is four more skills to choose from in a search by text.
 
 ## Alternatives considered
 

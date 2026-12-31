@@ -27,7 +27,7 @@ pub fn try_skill(ctx: &Ctx, args: &TryArgs) -> Result<TryResult> {
     let Some(skill_name) = target.skill.clone() else {
         return Err(
             Error::new(Kind::Usage, format!("{} names no skill", args.target))
-                .next("name one skill, such as roj try matt/grill-me"),
+                .next("name one skill, such as roj try matt/grilling"),
         );
     };
     if !crate::lock::safe_address(&target.repo) {

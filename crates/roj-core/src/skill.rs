@@ -205,6 +205,18 @@ pub(crate) fn text(dir: &Path) -> std::result::Result<String, String> {
     Ok(body.to_string())
 }
 
+/// The skills that `text` calls by the app's own Skill tool, in its order, such as `grilling` in
+/// Matt Pocock's `Call the Skill tool with "grilling".`. That tool does not know a skill that only
+/// Roj holds, so an agent that is left with these words gets no skill.
+pub(crate) fn calls(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|line| line.split_once("Skill tool"))
+        // Every second piece stood between two quotes.
+        .flat_map(|(_, named)| named.split(['"', '`']).skip(1).step_by(2))
+        .filter(|name| ensure_clean_name(name).is_ok() && !name.contains(' '))
+        .collect()
+}
+
 /// The YAML header of a `SKILL.md`, if it has one, and the rest. Line ends are LF.
 fn header_and_body(page: &str) -> (Option<&str>, &str) {
     let Some(rest) = page.strip_prefix("---\n") else {

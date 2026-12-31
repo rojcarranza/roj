@@ -109,7 +109,7 @@ History and notes
 Setting up
   init      Set this computer up in one go
   setup     Write /roj into your agents
-  starter   Register the 20 starter skills
+  starter   Register the 24 starter skills
   doctor    Problems and their fixes
   import    Move the old tool's skills in
   mcp       Serve hosts with no terminal
