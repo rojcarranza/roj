@@ -3,7 +3,6 @@
 //! and name the command that adds it, so nobody takes a stand-in for the real skill.
 //! Layer: end to end, because the promise is what the agent and the person are shown and that
 //! the command shown works. GitHub is a local folder.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::route::starter_pack;
 use super::support::*;
@@ -80,8 +79,8 @@ impl Computer {
 
     /// Runs a command as Roj printed it.
     fn run(&self, line: &str) -> Value {
-        let words = line.strip_prefix("roj ").unwrap().split(' ');
-        ok_json(self.roj().args(words))
+        assert!(line.starts_with("roj "), "{line}");
+        ok_json(self.roj().args(line.split(' ').skip(1)))
     }
 
     fn route(&self, kind: &str, need: &str) -> Value {
@@ -89,13 +88,8 @@ impl Computer {
     }
 
     fn lines(&self, format: &str, args: &[&str]) -> Vec<String> {
-        let out = self
-            .roj()
-            .env("ROJ_FORMAT", format)
-            .args(args)
-            .output()
-            .unwrap();
-        let text = String::from_utf8(out.stdout).unwrap();
+        let ran = self.roj().env("ROJ_FORMAT", format).args(args).assert();
+        let text = String::from_utf8_lossy(&ran.get_output().stdout);
         text.lines().map(str::to_string).collect()
     }
 }
@@ -105,8 +99,12 @@ fn has(lines: &[String], line: &str) {
 }
 
 fn jobs(missing: &Value) -> Vec<&str> {
-    let all = missing.as_array().unwrap().iter();
-    all.map(|m| m["job"].as_str().unwrap()).collect()
+    let Value::Array(all) = missing else {
+        panic!("not a list: {missing}");
+    };
+    all.iter()
+        .map(|m| m["job"].as_str().unwrap_or("a job with no name"))
+        .collect()
 }
 
 /// Source: issue #301, "says which skill is missing, what stands in, if anything, and the command

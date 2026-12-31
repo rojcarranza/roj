@@ -22,6 +22,7 @@ exclude = [
     "src/commands/run_words_stay_apart.rs",
     "src/commands/run_words_stay_home.rs",
     "src/commands/wikis_stay_apart.rs",
+    "src/job_skills/tests.rs",
     "src/props.rs",
     "src/wiki_copy/rules.rs",
 ]

@@ -1,7 +1,6 @@
 //! Intent: ADR-0016, the skill of a playbook step follows one fixed order, and issue #301, a job
 //! is said to miss its skill exactly when no registered skill of its own does it. Layer: unit,
 //! because the checks run every mix of the skills that order chooses between.
-#![allow(clippy::unwrap_used)]
 
 use super::*;
 use crate::manifest::PreferLine;
