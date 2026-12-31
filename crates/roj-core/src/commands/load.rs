@@ -14,6 +14,7 @@ use crate::skill;
 use crate::state::State;
 use crate::view::{Cell, Mark, Row, View, friendly_path, plural};
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 pub struct LoadArgs {
     pub names: Vec<String>,
@@ -94,6 +95,40 @@ pub(crate) fn pick<'a>(all: &'a [SkillInfo], names: &[String]) -> Result<Vec<&'a
     Ok(chosen)
 }
 
+/// The skills asked for, then each one that a text among them only calls (ADR-0052), once. A longer
+/// text keeps the skills it calls to itself: the agent hears how to load one when it gets there.
+fn with_called(all: &[SkillInfo], asked: Vec<&SkillInfo>) -> Result<Vec<LoadedSkill>> {
+    let mut loaded = asked
+        .into_iter()
+        .map(|info| LoadedSkill::read(info, None))
+        .collect::<Result<Vec<_>>>()?;
+    let mut at = 0;
+    while at < loaded.len() {
+        let by = loaded[at].name.clone();
+        let source = by.split_once('/').map_or("", |(source, _)| source);
+        let text = loaded[at].text.clone().unwrap_or_default();
+        let says_more = text.trim().contains('\n');
+        for called in skill::calls(&text) {
+            let name = format!("{source}/{called}");
+            if loaded.iter().any(|l| l.name == name) {
+                continue;
+            }
+            let here = all.iter().find(|i| i.name == name);
+            match here.filter(|i| i.state.loadable()) {
+                Some(_) if says_more => {
+                    loaded[at].calls.insert(name);
+                }
+                Some(info) => loaded.push(LoadedSkill::read(info, Some(by.clone()))?),
+                // Among other words a quoted name may be no skill at all.
+                None if says_more => {}
+                None => loaded[at].calls_without.push(AbsentSkill::new(name, here)),
+            }
+        }
+        at += 1;
+    }
+    Ok(loaded)
+}
+
 pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
     if let Some(k) = &args.kind {
         one_of(k, &KINDS, "--kind")?;
@@ -102,26 +137,7 @@ pub fn load(ctx: &Ctx, args: &LoadArgs) -> Result<LoadResult> {
         one_of(m, &MODES, "--mode")?;
     }
     let all = registered(ctx, args.scope)?;
-    let chosen = pick(&all, &args.names)?;
-
-    let mut loaded = Vec::new();
-    for info in &chosen {
-        let (text, text_left_out) = match skill::text(&info.work_dir) {
-            Ok(text) => (Some(text), None),
-            Err(why) => (None, Some(why)),
-        };
-        loaded.push(LoadedSkill {
-            name: info.name.clone(),
-            state: info.state,
-            scope: info.scope,
-            commit: info.commit.clone(),
-            description: info.description.clone(),
-            path: display(&info.work_dir),
-            files: skill::file_list(&info.work_dir)?,
-            text,
-            text_left_out,
-        });
-    }
+    let loaded = with_called(&all, pick(&all, &args.names)?)?;
     let memory = profile::memory(ctx, &profile::current(ctx)?)?;
     let journal = Journal::open(ctx, &memory)?;
     let names: Vec<String> = loaded.iter().map(|l| l.name.clone()).collect();
@@ -192,7 +208,8 @@ fn started(ctx: &Ctx, args: &LoadArgs, profile: &str, names: &[String]) -> Line 
         need: args.need.clone().unwrap_or_default(),
         playbook: args.playbook.clone(),
         mode: args.mode.clone().unwrap_or_else(|| {
-            if args.playbook.is_some() || names.len() > 1 {
+            // The names asked for: a skill that one of them calls makes no playbook.
+            if args.playbook.is_some() || args.names.len() > 1 {
                 "playbook"
             } else {
                 "direct"
@@ -232,9 +249,76 @@ pub struct LoadedSkill {
     /// own, beside which a reason would be untrue.
     #[serde(skip)]
     pub text_left_out: Option<String>,
+    /// The skill whose text only calls this one, which nobody asked for by name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub called_by: Option<String>,
+    /// The registered skills this one's text calls at a step of its own.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub calls: BTreeSet<String>,
+    /// The skills this one's text only calls that could not be loaded with it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub calls_without: Vec<AbsentSkill>,
+}
+
+/// A called skill that is not here to load.
+#[derive(Debug, Serialize)]
+pub struct AbsentSkill {
+    pub name: String,
+    /// `not registered`, or the state of its working copy.
+    pub is: String,
+    pub way_out: String,
+}
+
+impl AbsentSkill {
+    fn new(name: String, here: Option<&SkillInfo>) -> AbsentSkill {
+        let (is, way_out) = match here {
+            Some(info) => (info.state.name(), info.state.way_out().to_string()),
+            None => ("not registered", format!("roj add {name}")),
+        };
+        AbsentSkill {
+            is: is.into(),
+            name,
+            way_out,
+        }
+    }
 }
 
 impl LoadedSkill {
+    fn read(info: &SkillInfo, called_by: Option<String>) -> Result<LoadedSkill> {
+        let (text, text_left_out) = match skill::text(&info.work_dir) {
+            Ok(text) => (Some(text), None),
+            Err(why) => (None, Some(why)),
+        };
+        Ok(LoadedSkill {
+            name: info.name.clone(),
+            state: info.state,
+            scope: info.scope,
+            commit: info.commit.clone(),
+            description: info.description.clone(),
+            path: display(&info.work_dir),
+            files: skill::file_list(&info.work_dir)?,
+            text,
+            text_left_out,
+            called_by,
+            calls: BTreeSet::new(),
+            calls_without: Vec::new(),
+        })
+    }
+
+    /// What the agent has to know before it follows the skill, each with its way out.
+    fn warnings(&self) -> Vec<(String, String)> {
+        let odd = !matches!(self.state, State::Current | State::Edited);
+        let own = odd.then(|| {
+            let what = format!("{} is {}", self.name, self.state.name());
+            (what, self.state.way_out().to_string())
+        });
+        let absent = self.calls_without.iter().map(|a| {
+            let what = format!("{} calls {}, which is {}", self.name, a.name, a.is);
+            (what, a.way_out.clone())
+        });
+        own.into_iter().chain(absent).collect()
+    }
+
     /// The line above the skill's text, or the one in its place, and the text's own lines.
     fn text_lines(&self) -> (String, Vec<String>) {
         let Some(text) = &self.text else {
@@ -243,7 +327,11 @@ impl LoadedSkill {
         };
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
         // The count says where the skill's words end, whatever they look like.
-        let head = format!("text of {} [{} lines]:", self.name, lines.len());
+        let why = match &self.called_by {
+            Some(by) => format!(", which {by} calls"),
+            None => String::new(),
+        };
+        let head = format!("text of {}{why} [{} lines]:", self.name, lines.len());
         (head, lines)
     }
 }
@@ -264,12 +352,12 @@ impl Report for LoadResult {
         let warnings: Vec<Row> = self
             .loaded
             .iter()
-            .filter(|s| !matches!(s.state, State::Current | State::Edited))
-            .map(|s| {
+            .flat_map(LoadedSkill::warnings)
+            .map(|(what, way_out)| {
                 Row::new(vec![
                     Cell::Mark(Mark::Attention),
-                    Cell::name(format!("{} is {}", s.name, s.state.name())),
-                    Cell::dim(format!("way out: {}", s.state.way_out())),
+                    Cell::name(what),
+                    Cell::dim(format!("way out: {way_out}")),
                 ])
             })
             .collect();
@@ -303,19 +391,18 @@ impl Report for LoadResult {
     fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for s in &self.loaded {
+            let called_by = match &s.called_by {
+                Some(by) => format!("  called by: {by}"),
+                None => String::new(),
+            };
             lines.push(format!(
-                "loaded: {}  state: {}  scope: {}",
+                "loaded: {}  state: {}  scope: {}{called_by}",
                 s.name,
                 s.state.name(),
                 s.scope.name()
             ));
-            if !matches!(s.state, State::Current | State::Edited) {
-                lines.push(format!(
-                    "warning: {} is {}; way out: {}",
-                    s.name,
-                    s.state.name(),
-                    s.state.way_out()
-                ));
+            for (what, way_out) in s.warnings() {
+                lines.push(format!("warning: {what}; way out: {way_out}"));
             }
             lines.push(format!("path: {}", s.path));
             lines.push(format!("files[{}]: {}", s.files.len(), s.files.join(", ")));
@@ -332,15 +419,26 @@ impl Report for LoadResult {
 
     fn next(&self) -> Option<String> {
         let printed = self.loaded.iter().filter(|s| s.text.is_some()).count();
-        Some(
-            if printed == self.loaded.len() {
-                "follow the text; open another file at path only when it names one"
-            } else if printed == 0 {
-                "read SKILL.md at path"
-            } else {
-                "follow each text; read SKILL.md at path for a skill whose text is left out"
-            }
-            .into(),
-        )
+        let next = if printed == self.loaded.len() {
+            "follow the text; open another file at path only when it names one"
+        } else if printed == 0 {
+            "read SKILL.md at path"
+        } else {
+            "follow each text; read SKILL.md at path for a skill whose text is left out"
+        };
+        let calls: BTreeSet<&str> = self
+            .loaded
+            .iter()
+            .flat_map(|s| s.calls.iter().map(String::as_str))
+            .collect();
+        if calls.is_empty() {
+            return Some(next.into());
+        }
+        let calls: Vec<&str> = calls.into_iter().collect();
+        Some(format!(
+            "{next}; where it calls the Skill tool, run roj load {} --run {}",
+            calls.join(" "),
+            self.run
+        ))
     }
 }

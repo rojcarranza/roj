@@ -120,7 +120,7 @@ Each command has a file of the same name in both crates.
 | Copying a Confluence space: its requests, which pages may be copied, its text as Markdown, the search for secrets and the repository | `crates/roj-core/src/wiki_copy.rs`, with one file for each beside it |
 | The proofs of the rules in chapter 16, run on each pull request | `proofs/`, `scripts/proofs.sh` |
 | End-to-end tests of the real program | `crates/roj/tests/cli/`, one test binary: `main.rs` lists the files, `support.rs` holds the shared fixtures |
-| Integration tests: the wiki library with real folders and pages, `roj-core` with the program that reads Jira tickets, and what the project itself runs, such as its plan check | `int_*.rs` in the `tests/` folder of `crates/roj-wiki` and `crates/roj`, one test binary each |
+| Integration tests: the wiki library with real folders and pages, `roj-core` with real collections in Git and with the program that reads Jira tickets, and what the project itself runs, such as its plan check | `int_*.rs` in the `tests/` folder of `crates/roj-wiki` and `crates/roj`, one test binary each |
 | Property tests, which hold a promise for generated input | the modules `props`: `crates/roj-core/src/props.rs`, and `crates/roj/tests/cli/props.rs` for the program |
 | Fuzz tests, which hand a reader what random bytes make | `crates/roj-wiki/tests/fuzz_page.rs` |
 
@@ -778,7 +778,7 @@ These notes do not cover wake words, naming or voice at work.
 
 ## 13. The built-in set
 
-A starter pack of twenty skills, one per job, registered by `roj starter`, pinned and loaded only when chosen.
+A starter pack of twenty skills, one per job, and the four that those call, registered by `roj starter`, pinned and loaded only when chosen.
 Each is fetched from its own repository.
 Where collections overlap one is picked and the runner-up named.
 The pack is fixed in piece 10, after the review comparison.
@@ -786,7 +786,7 @@ Beside the pack, the same command registers Roj's own collection whole; it is de
 
 | # | Job | Skill | From | Why this one |
 |---|---|---|---|---|
-| 1 | Interview | `grill-me` | `mattpocock/skills` | One question at a time, in 29 lines |
+| 1 | Interview | `grill-me` | `mattpocock/skills` | Asks in rounds until every decision is settled, each question with a recommended answer |
 | 2 | Brainstorm | `brainstorming` | `obra/superpowers` | One question at a time, you pick an approach, ends in a written design the plan step reads |
 | 3 | Spec | `spec-driven-development` | `addyosmani/agent-skills` | Writes the spec as a file; Matt Pocock's `to-spec` needs an issue tracker |
 | 4 | Plan | `writing-plans` | `obra/superpowers` | Has an explicit handoff to execution |
@@ -806,6 +806,20 @@ Beside the pack, the same command registers Roj's own collection whole; it is de
 | 18 | Retro | `retro` | `mattpocock/skills` | Turns a session into improvements |
 | 19 | Skill writing | `skill-creator` | `anthropics/skills` | Tunes a description with trigger tests; Apache-2.0 |
 | 20 | Second opinion | `kun` | `kunchenguid/kun` | Has no licence, so Roj only points at it |
+
+Four more skills come from the same repositories because the ones above call them.
+They have no job of their own, and no playbook names them.
+
+| Skill | From | Called by |
+|---|---|---|
+| `grilling` | `mattpocock/skills` | `grill-me`, whose own text is one line; `roj load` prints both |
+| `writing-for-agents` | `mattpocock/skills` | `retro`, as its first step |
+| `using-git-worktrees` | `obra/superpowers` | `executing-plans` and `subagent-driven-development`, to set up |
+| `requesting-code-review` | `obra/superpowers` | The same two, for the reviewer's page of their last review |
+
+No skill of the pack calls one that the pack leaves out.
+`scripts/starter-names.sh` reads what each text names at the pack's commits, and a test holds the pack to that reading.
+Some texts also name a skill they do their job without, and those stay out, each with its reason in that test: two of Addy Osmani's point to eight others for more depth, `executing-plans` to a list of what each app calls its tools, and `test-driven-development` to a page on testing texts for agents.
 
 Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), comes with every install, whole, at the newest commit of its main branch.
 Roj holds its address only; its skills are listed in that repository's README, so a skill added there needs no change here.

@@ -22,6 +22,18 @@ In one recorded Copilot fix, replayed to count tokens, 4 of 27 requests only ope
 - A skill's other files stay behind the path, and `next` says to open one only when the text names it.
 - `roj mcp` keeps its own form: the whole file, cut at 32 KiB, because a chat there cannot open the path.
 
+## Update, 31 December 2026: a text that calls another skill
+
+Matt Pocock's skills call each other in words, and `grill-me` is nothing else: `Call the Skill tool with "grilling".` (issue #307).
+The app's own Skill tool does not know a skill that only Roj holds, so an agent that got that line had nothing to follow.
+
+- With a text of one line, `roj load` prints the called skills too, those of the same source that are registered, each once and named as called. One that is not registered is named, with the command that adds it.
+- A longer text, such as that of `retro`, brings no other skill: it calls them at a step that may not come, and their texts would cost tokens on every load. The last line gives the command that loads them. In a real session without it, the agent left that step out.
+- `roj try` fetches one skill, so its last line gives the `roj try` command for each one that skill calls.
+- Only a call of the Skill tool counts. The `superpowers:<skill>` form needs no help: in two real sessions the agent turned it into `roj load superpowers/<skill>`.
+
+Considered and not taken: a fixed table of such pairs in the program, because a newer commit of a collection can change them.
+
 ## Alternatives considered
 
 - Cut a long text and print its start: an agent may follow it without noticing what is missing.

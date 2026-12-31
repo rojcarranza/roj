@@ -43,8 +43,8 @@ fn loaded(h: &Home, format: &str, args: &[&str]) -> String {
     let store = path_arg(&h.data().join("store/work/machine"));
     let out = out.replace(&store, "<store>");
     for label in ["run: ", "run "] {
-        if let Some((before, rest)) = out.split_once(label) {
-            return format!("{before}{label}<run>{}", &rest[26..]);
+        if let Some((_, rest)) = out.split_once(label) {
+            return out.replace(&rest[..26], "<run>");
         }
     }
     out
@@ -165,5 +165,46 @@ fn a_skill_file_that_is_gone_is_named_in_place_of_the_text() {
     assert!(
         out.contains("text of pack/debug left out: SKILL.md cannot be read: "),
         "{out}"
+    );
+}
+
+/// Fixture: Matt Pocock's `grill-me` as it is at the starter pack's commit, and the first line of
+/// the skill it calls (MIT, Copyright (c) 2026 Matt Pocock).
+const GRILL_ME: &str = "\nCall the Skill tool with \"grilling\".\n";
+const GRILLING: &str =
+    "\nInterview the user relentlessly until you reach a shared understanding.\n";
+
+/// Source: the goal of the fix, "loading matt/grill-me gives the agent the full interview
+/// instructions": an agent was given one line that names a skill, found no such skill and made up
+/// an interview of its own. The run stays the direct one it was: one skill was asked for.
+#[test]
+fn a_skill_that_only_calls_another_brings_that_ones_text() {
+    let h = Home::new();
+    with_skill(&h, &[("grill-me", GRILL_ME), ("grilling", GRILLING)]);
+    assert_eq!(
+        loaded(&h, "agent", &["pack/grill-me"]),
+        "\
+loaded: pack/grill-me  state: current  scope: machine
+path: <store>/pack/grill-me
+files[1]: SKILL.md
+loaded: pack/grilling  state: current  scope: machine  called by: pack/grill-me
+path: <store>/pack/grilling
+files[1]: SKILL.md
+run: <run>  journal: default
+text of pack/grill-me [2 lines]:
+
+Call the Skill tool with \"grilling\".
+text of pack/grilling, which pack/grill-me calls [2 lines]:
+
+Interview the user relentlessly until you reach a shared understanding.
+next: follow the text; open another file at path only when it names one
+"
+    );
+    let run = &journal_lines(&h.data().join("journal/default.jsonl"))[0];
+    assert_eq!(run["mode"], "direct", "{run}");
+    assert_eq!(
+        run["skills"],
+        serde_json::json!(["pack/grill-me", "pack/grilling"]),
+        "{run}"
     );
 }

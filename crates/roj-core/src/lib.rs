@@ -92,7 +92,7 @@ pub use commands::ledger::{
     ledger_step,
 };
 pub use commands::list::{ListArgs, ListResult, SkillRow, list};
-pub use commands::load::{LoadArgs, LoadResult, LoadedSkill, load};
+pub use commands::load::{AbsentSkill, LoadArgs, LoadResult, LoadedSkill, load};
 pub use commands::mcp::mcp;
 pub use commands::note::{NoteArgs, NoteResult, note};
 pub use commands::outdated::{FailedSource, OutdatedArgs, OutdatedResult, OutdatedRow, outdated};
