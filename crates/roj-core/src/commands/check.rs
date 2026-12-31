@@ -32,10 +32,7 @@ pub struct CheckArgs {
 }
 
 pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
-    let Some(scope) = ctx.project(false) else {
-        return Err(no_checks());
-    };
-    let all = Manifest::load(&scope.manifest)?.checks();
+    let all = of_project(ctx)?;
     if all.is_empty() {
         return Err(no_checks());
     }
@@ -139,6 +136,14 @@ pub fn check(ctx: &Ctx, args: &CheckArgs) -> Result<CheckResult> {
         stopped_run: recorded.stopped_run,
         not_recorded: recorded.not_recorded,
     })
+}
+
+/// The names and commands under `[checks]` of the project this command runs in.
+pub(crate) fn of_project(ctx: &Ctx) -> Result<Vec<(String, String)>> {
+    match ctx.project(false) {
+        Some(scope) => Ok(Manifest::load(&scope.manifest)?.checks()),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// The marked tool a check starts by itself. One it reaches through a script, a shell or another

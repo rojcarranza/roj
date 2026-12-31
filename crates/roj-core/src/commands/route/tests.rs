@@ -112,7 +112,7 @@ fn a_step_takes_its_skill_in_one_fixed_order_whatever_else_is_registered() {
                     .filter(|i| here.contains(i))
                     .find(|i| *i != 2 || followed.is_empty())
                     .map(|i| order[i].name.clone());
-                let got = skill_for_job(job, &skills, &followed, &prefs).and_then(|p| p.0);
+                let got = skill_for_job(job, &skills, &followed, &prefs, "").and_then(|p| p.0);
                 let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
                 assert_eq!(got, want, "{job} among {names:?}, followed {followed:?}");
                 cases += 1;
@@ -166,6 +166,7 @@ fn a_small_code_change_loads_tests_first_then_the_simplify_skill_and_never_a_gue
                     &BTreeSet::new(),
                     prefs,
                     &BTreeMap::new(),
+                    "",
                 ));
                 let second = if !prefs.is_empty() && here.contains(&2) {
                     format!(" {own}")
@@ -200,7 +201,7 @@ fn a_few_review_comments_load_no_guess_beside_the_skill_that_judges_them() {
     ];
     let mut result = nothing_fits();
     result.kind = "feedback".into();
-    let pick = playbook_pick(book, &skills, &BTreeSet::new(), &[], &BTreeMap::new());
+    let pick = playbook_pick(book, &skills, &BTreeSet::new(), &[], &BTreeMap::new(), "");
     let guessed: Vec<&str> = pick
         .steps
         .iter()

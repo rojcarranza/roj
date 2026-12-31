@@ -13,7 +13,7 @@ const GOOD: &str = "git --version";
 const BAD: &str = "git rev-parse --verify no-such-ref";
 
 fn running_ledger(h: &Home, dir: &std::path::Path) -> String {
-    let plan = r#"{"steps":[{"job":"build","skill":"a/b"},{"job":"verify","checks":["format","lint","test"]}]}"#;
+    let plan = r#"{"steps":[{"job":"build"},{"job":"verify","checks":["format","lint","test"]}]}"#;
     let id = ledger_new(h, dir, "bug", "n", plan)["id"]
         .as_str()
         .unwrap()
@@ -323,10 +323,10 @@ fn with_a_ledger_the_steps_own_checks_run_and_a_subset_never_marks_it_done() {
     assert_eq!(shown["steps"][1]["state"], "done");
 }
 
-/// A running ledger whose step 1 lists `lint` and whose step 2, a skill's step, lists no checks;
+/// A running ledger whose step 1 lists `lint` and whose step 2 lists no checks;
 /// neither step has started.
 fn ledger_with_a_step_without_checks(h: &Home, dir: &std::path::Path) -> String {
-    let plan = r#"{"steps":[{"job":"verify","checks":["lint"]},{"job":"debug","skill":"a/b"}]}"#;
+    let plan = r#"{"steps":[{"job":"verify","checks":["lint"]},{"job":"debug"}]}"#;
     let id = ledger_new(h, dir, "bug", "n", plan)["id"]
         .as_str()
         .unwrap()

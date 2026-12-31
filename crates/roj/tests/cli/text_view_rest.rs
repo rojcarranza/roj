@@ -212,10 +212,11 @@ fn ran_in(h: &Home, gh: &std::path::Path) -> Ran {
 #[test]
 fn ledger_new_reads_as_a_numbered_plan_that_waits_for_a_yes() {
     let h = Home::new();
+    register(&h, &pack(&h));
     let dir = project_with_checks(&h, "app", &[("hold", "git --version")]);
     let mut cmd = h.roj();
     let plan =
-        r#"{"steps":[{"job":"verify","checks":["hold"]},{"job":"debug","skill":"a/debug"}]}"#;
+        r#"{"steps":[{"job":"verify","checks":["hold"]},{"job":"debug","skill":"pack/alpha"}]}"#;
     let r = super::text_view::ran(
         cmd.current_dir(&dir)
             .env("ROJ_FORMAT", "text")
@@ -249,7 +250,7 @@ fn ledger_new_reads_as_a_numbered_plan_that_waits_for_a_yes() {
 ✓ Plan saved: feature \"add a login page\" · revision 1 · waits for a yes
 
   1  verify  checks: hold
-  2  debug   a/debug
+  2  debug   pack/alpha
 
   Ledger   {id}
   Profile  default

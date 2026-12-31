@@ -498,7 +498,7 @@ fn a_tool_that_acts_outside_runs_only_after_the_plan_and_its_step_have_a_yes() {
     register_probe(&h, &["--outside"]);
     let dir = project(&h, "app");
     let mark = h.dir.path().join("mark");
-    let plan = r#"{"steps":[{"job":"open","skill":"a/b"},{"job":"sign in","tool":"probe"}]}"#;
+    let plan = r#"{"steps":[{"job":"open"},{"job":"sign in","tool":"probe"}]}"#;
     let id = ledger_new(&h, &dir, "act", "sign in", plan)["id"]
         .as_str()
         .unwrap()
@@ -602,13 +602,13 @@ fn a_step_added_after_the_yes_has_no_yes() {
     register_probe(&h, &["--outside"]);
     let dir = project(&h, "app");
     let mark = h.dir.path().join("mark");
-    let one = r#"{"steps":[{"job":"open","skill":"a/b"}]}"#;
+    let one = r#"{"steps":[{"job":"open"}]}"#;
     let id = ledger_new(&h, &dir, "act", "n", one)["id"]
         .as_str()
         .unwrap()
         .to_string();
     approve(&h, &dir, &[&id]);
-    let two = r#"{"steps":[{"job":"open","skill":"a/b"},{"job":"sign in","tool":"probe"}]}"#;
+    let two = r#"{"steps":[{"job":"open"},{"job":"sign in","tool":"probe"}]}"#;
     roj_in(&h, &dir, "work")
         .args(["ledger", "revise", &id])
         .write_stdin(two)

@@ -11,14 +11,22 @@ use super::support::*;
 use serde_json::Value;
 
 const PLAN: &str = r#"{"mode":"playbook","touches":["src/auth","tests/auth"],"steps":[
-  {"job":"debug","skill":"superpowers/systematic-debugging"},
-  {"job":"tdd","skill":"superpowers/test-driven-development","crew":true},
+  {"job":"debug","skill":"pack/systematic-debugging"},
+  {"job":"tdd","skill":"pack/test-driven-development","crew":true},
   {"job":"verify","checks":["test"]}]}"#;
 
 fn setup() -> (Home, std::path::PathBuf) {
     let h = Home::new();
+    register(&h, &real_pack(&h));
     let dir = project_with_checks(&h, "app", &[("test", "git --version")]);
     (h, dir)
+}
+
+/// Sets `ask` for the machine. It goes above the registered sources, because below them it would be
+/// a key of the last one.
+fn ask(h: &Home, value: &str) {
+    let to = format!("version = 1\nask = \"{value}\"\n");
+    replace(&h.config().join("roj.toml"), "version = 1\n", &to);
 }
 
 fn ledger(h: &Home, dir: &std::path::Path, args: &[&str]) -> Value {
@@ -45,14 +53,14 @@ fn a_new_ledger_lists_every_job_skill_and_check_and_waits_as_planned() {
     assert_eq!(
         jobs,
         [
-            ("debug", "superpowers/systematic-debugging"),
-            ("tdd", "superpowers/test-driven-development"),
+            ("debug", "pack/systematic-debugging"),
+            ("tdd", "pack/test-driven-development"),
             ("verify", "checks: test"),
         ]
     );
     let text = std::fs::read_to_string(ledger_file(&h, out["id"].as_str().unwrap())).unwrap();
     assert!(text.contains("the login test fails only on CI"));
-    assert!(text.contains("1. debug   superpowers/systematic-debugging   state: planned"));
+    assert!(text.contains("1. debug   pack/systematic-debugging   state: planned"));
     assert!(text.contains("touches: src/auth, tests/auth"));
     assert!(text.contains("- planned "));
 }
@@ -81,6 +89,98 @@ fn a_malformed_plan_or_an_unknown_check_writes_no_ledger() {
         assert_eq!(err["error"]["kind"], kind, "{plan}");
     }
     assert!(!h.data().join("ledgers").exists());
+}
+
+/// Source: issue #303, "`roj ledger new` refuses a step whose skill is not registered, naming the
+/// right form". The first plan is one Copilot Chat wrote from what `roj route` printed; its step
+/// failed only at `roj load`, after the person's yes.
+#[test]
+fn a_plan_with_a_skill_nobody_registered_is_refused_and_told_the_right_form() {
+    let (h, dir) = setup();
+    let bare = project(&h, "bare");
+    let new = |dir: &std::path::Path, plan: &str| {
+        let mut cmd = roj_in(&h, dir, "work");
+        cmd.args(["ledger", "new", "--need", "n", "--kind", "review"])
+            .write_stdin(plan);
+        cmd
+    };
+    let copied = r#"{"steps":[
+      {"job":"checks","skill":"project own commands","checks":["project-configured checks"]},
+      {"job":"review","skill":"pack/requesting-code-review"}]}"#;
+    let short = r#"{"steps":[{"job":"checks","checks":["test"]},{"job":"review","skill":"requesting-code-review"}]}"#;
+    let copied_says = "step 1 (checks): skill project own commands is not registered";
+    let short_says = "step 2 (review): skill requesting-code-review is not registered";
+    for (dir, plan, message, next) in [
+        (
+            &dir,
+            copied,
+            copied_says,
+            r#"a checks step has no skill, roj check runs it: {"job":"checks","checks":["test"]}"#,
+        ),
+        (
+            &bare,
+            copied,
+            copied_says,
+            r#"a checks step has no skill, run the project's own tests: {"job":"checks"}"#,
+        ),
+        (
+            &dir,
+            short,
+            short_says,
+            "registered: pack/requesting-code-review",
+        ),
+    ] {
+        let (code, err) = fails(&mut new(dir, plan));
+        assert_eq!(code, 3, "{err}");
+        assert_eq!(err["error"]["kind"], "not-registered");
+        assert_eq!(err["error"]["message"], message);
+        assert_eq!(err["error"]["next"], next);
+        assert!(!h.data().join("ledgers").exists());
+        // The form it was told is one that `roj ledger new` takes.
+        if let Some((_, form)) = next.split_once(": {") {
+            ok_json(&mut new(dir, &format!(r#"{{"steps":[{{{form}]}}"#)));
+            std::fs::remove_dir_all(h.data().join("ledgers")).unwrap();
+        }
+    }
+    let (_, err) = fails(&mut new(
+        &dir,
+        r#"{"steps":[{"job":"checks","checks":["project-configured checks"]}]}"#,
+    ));
+    assert_eq!(err["error"]["next"], "the checks are test");
+}
+
+/// Source: the same issue, for a changed plan; and the tech spec's `revise`, "steps that have
+/// started stay as they were": such a step stays in the plan after its skill was removed.
+#[test]
+fn a_changed_plan_takes_no_unregistered_skill_and_keeps_a_started_step_whose_skill_is_gone() {
+    let (h, dir) = setup();
+    let id = ledger_new(&h, &dir, "bug", "n", PLAN)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ledger(&h, &dir, &["approve", &id]);
+    ledger(&h, &dir, &["state", &id, "--to", "running"]);
+    ledger(&h, &dir, &["step", &id, "1", "--state", "running"]);
+    ok_json(h.roj().args(["remove", "pack/systematic-debugging"]));
+    let revise = |second: &str| {
+        let mut cmd = roj_in(&h, &dir, "work");
+        cmd.args(["ledger", "revise", &id]).write_stdin(format!(
+            r#"{{"steps":[{{"job":"debug","skill":"pack/systematic-debugging"}},{{"job":"tdd","skill":"{second}"}}]}}"#
+        ));
+        cmd
+    };
+    let before = std::fs::read(ledger_file(&h, &id)).unwrap();
+    let (code, err) = fails(&mut revise("test-driven-development"));
+    assert_eq!(code, 3);
+    assert_eq!(
+        err["error"]["message"],
+        "step 2 (tdd): skill test-driven-development is not registered"
+    );
+    assert_eq!(std::fs::read(ledger_file(&h, &id)).unwrap(), before);
+
+    let out = ok_json(&mut revise("pack/test-driven-development"));
+    assert_eq!(out["steps"][0]["state"], "running");
+    assert_eq!(out["steps"][1]["target"], "pack/test-driven-development");
 }
 
 /// Source: the brief, "waits for the captain's yes"; flows.md run states: planned must be
@@ -134,7 +234,7 @@ fn a_step_that_acts_outside_the_machine_waits_for_its_own_yes_even_after_the_pla
         "sign in to a page",
         "--outside",
     ]));
-    let plan = r#"{"steps":[{"job":"open","skill":"a/b"},{"job":"signin","tool":"git"}]}"#;
+    let plan = r#"{"steps":[{"job":"open"},{"job":"signin","tool":"git"}]}"#;
     let out = ledger_new(&h, &dir, "act", "sign in to staging", plan);
     assert_eq!(
         out["steps"][1]["outside"], true,
@@ -178,7 +278,8 @@ fn a_step_that_acts_outside_the_machine_waits_for_its_own_yes_even_after_the_pla
 #[test]
 fn the_setting_stands_in_for_a_yes_only_for_a_plan_that_stays_on_the_machine() {
     let (h, dir) = setup();
-    let one = r#"{"mode":"playbook","steps":[{"job":"review","skill":"a/b"}]}"#;
+    let one =
+        r#"{"mode":"playbook","steps":[{"job":"review","skill":"pack/requesting-code-review"}]}"#;
     let id = ledger_new(&h, &dir, "review", "n", one)["id"]
         .as_str()
         .unwrap()
@@ -191,7 +292,7 @@ fn the_setting_stands_in_for_a_yes_only_for_a_plan_that_stays_on_the_machine() {
     assert!(text.contains(r#""by":"setting""#));
 
     // A chain needs the user's yes while `ask` is the default, and none once it is never.
-    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"}]}"#;
+    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"pack/systematic-debugging"},{"job":"tdd","skill":"pack/test-driven-development"}]}"#;
     let chain = ledger_new(&h, &dir, "bug", "n", two)["id"]
         .as_str()
         .unwrap()
@@ -206,7 +307,7 @@ fn the_setting_stands_in_for_a_yes_only_for_a_plan_that_stays_on_the_machine() {
         err["error"]["message"],
         "a chain waits for a yes unless ask is never"
     );
-    append_machine_config(&h, "ask = \"never\"\n");
+    ask(&h, "never");
     assert_eq!(
         ledger(&h, &dir, &["approve", &chain, "--by-setting"])["state"],
         "approved"
@@ -221,7 +322,7 @@ fn the_setting_stands_in_for_a_yes_only_for_a_plan_that_stays_on_the_machine() {
         err["error"]["message"],
         "a crew or handoff plan waits for the user's own yes"
     );
-    let handoff = r#"{"mode":"handoff","steps":[{"job":"send","skill":"a/b"}]}"#;
+    let handoff = r#"{"mode":"handoff","steps":[{"job":"send"}]}"#;
     let handoff = ledger_new(&h, &dir, "act", "n", handoff)["id"]
         .as_str()
         .unwrap()
@@ -236,8 +337,8 @@ fn the_setting_stands_in_for_a_yes_only_for_a_plan_that_stays_on_the_machine() {
 #[test]
 fn a_handoff_starts_only_after_the_persons_own_yes_whatever_the_setting() {
     let (h, dir) = setup();
-    append_machine_config(&h, "ask = \"never\"\n");
-    let plan = r#"{"mode":"handoff","steps":[{"job":"send","skill":"a/b"}]}"#;
+    ask(&h, "never");
+    let plan = r#"{"mode":"handoff","steps":[{"job":"send"}]}"#;
     let id = ledger_new(&h, &dir, "act", "ask the first mate", plan)["id"]
         .as_str()
         .unwrap()
@@ -327,13 +428,15 @@ fn an_outside_step_can_be_skipped_without_its_yes() {
 #[test]
 fn a_project_file_cannot_loosen_a_safety_setting_of_the_machine() {
     let (h, dir) = setup();
-    append_machine_config(&h, "ask = \"always\"\n[safety]\napprove = \"tty\"\n");
+    ask(&h, "always");
+    append_machine_config(&h, "[safety]\napprove = \"tty\"\n");
     write(
         &dir,
         "roj.toml",
         "version = 1\nask = \"never\"\n[safety]\napprove = \"record\"\n[checks]\ntest = \"git --version\"\n",
     );
-    let one = r#"{"mode":"playbook","steps":[{"job":"review","skill":"a/b"}]}"#;
+    let one =
+        r#"{"mode":"playbook","steps":[{"job":"review","skill":"pack/requesting-code-review"}]}"#;
     let id = ledger_new(&h, &dir, "review", "n", one)["id"]
         .as_str()
         .unwrap()
@@ -397,7 +500,7 @@ fn a_run_cannot_be_done_or_checked_with_steps_still_open() {
 #[test]
 fn a_saved_design_comes_back_from_show_with_its_own_headings_intact() {
     let (h, dir) = setup();
-    let idea = r#"{"mode":"playbook","steps":[{"job":"brainstorm","skill":"a/brainstorming"},{"job":"plan","skill":"a/writing-plans"}]}"#;
+    let idea = r#"{"mode":"playbook","steps":[{"job":"brainstorm","skill":"pack/brainstorming"},{"job":"plan","skill":"pack/writing-plans"}]}"#;
     let id = ledger_new(&h, &dir, "idea", "a weekly digest of what we shipped", idea)["id"]
         .as_str()
         .unwrap()
@@ -424,9 +527,9 @@ fn revising_changes_unstarted_steps_and_refuses_to_rewrite_a_started_one() {
         .unwrap()
         .to_string();
     let revised = r#"{"mode":"playbook","touches":["src/auth"],"steps":[
-      {"job":"debug","skill":"superpowers/systematic-debugging"},
-      {"job":"tdd","skill":"superpowers/test-driven-development"},
-      {"job":"review","skill":"a/review"},
+      {"job":"debug","skill":"pack/systematic-debugging"},
+      {"job":"tdd","skill":"pack/test-driven-development"},
+      {"job":"review","skill":"pack/requesting-code-review"},
       {"job":"verify","checks":["test"]}]}"#;
     let out = ok_json(
         roj_in(&h, &dir, "work")
@@ -445,7 +548,7 @@ fn revising_changes_unstarted_steps_and_refuses_to_rewrite_a_started_one() {
     ledger(&h, &dir, &["approve", &id]);
     ledger(&h, &dir, &["state", &id, "--to", "running"]);
     ledger(&h, &dir, &["step", &id, "1", "--state", "running"]);
-    let other = r#"{"steps":[{"job":"other","skill":"a/b"}]}"#;
+    let other = r#"{"steps":[{"job":"other","skill":"pack/refactoring"}]}"#;
     let (code, err) = fails(
         roj_in(&h, &dir, "work")
             .args(["ledger", "revise", &id])
@@ -505,7 +608,6 @@ fn a_design_or_proof_that_shows_ledger_markers_comes_back_whole() {
 #[test]
 fn done_ends_the_ledger_that_shares_its_id_and_refuses_a_stopped_one() {
     let (h, dir) = setup();
-    register(&h, &real_pack(&h));
     let one =
         r#"{"mode":"playbook","steps":[{"job":"review","skill":"pack/systematic-debugging"}]}"#;
     let id = ledger_new(&h, &dir, "review", "look it over", one)["id"]
@@ -595,7 +697,7 @@ fn done_records_a_run_that_loaded_no_skill_and_ends_its_ledger() {
 #[test]
 fn the_page_is_one_escaped_html_file_and_names_a_review_tool_only_when_it_is_there() {
     let (h, dir) = setup();
-    let plan = r#"{"steps":[{"job":"debug","skill":"a/<script>alert(1)</script>"}]}"#;
+    let plan = r#"{"touches":["a/<script>alert(1)</script>"],"steps":[{"job":"debug"}]}"#;
     let id = ledger_new(&h, &dir, "bug", "make <b>bold</b> & more", plan)["id"]
         .as_str()
         .unwrap()
@@ -647,14 +749,14 @@ fn the_page_is_one_escaped_html_file_and_names_a_review_tool_only_when_it_is_the
 #[test]
 fn a_step_added_after_the_yes_waits_for_a_yes_to_the_new_plan() {
     let (h, dir) = setup();
-    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"}]}"#;
+    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"pack/systematic-debugging"},{"job":"tdd","skill":"pack/test-driven-development"}]}"#;
     let id = ledger_new(&h, &dir, "bug", "n", two)["id"]
         .as_str()
         .unwrap()
         .to_string();
     ledger(&h, &dir, &["approve", &id]);
     ledger(&h, &dir, &["state", &id, "--to", "running"]);
-    let longer = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"},{"job":"land","skill":"a/d"}]}"#;
+    let longer = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"pack/systematic-debugging"},{"job":"tdd","skill":"pack/test-driven-development"},{"job":"land","skill":"pack/refactoring"}]}"#;
     ok_json(
         roj_in(&h, &dir, "work")
             .args(["ledger", "revise", &id])
@@ -683,13 +785,14 @@ fn a_step_added_after_the_yes_waits_for_a_yes_to_the_new_plan() {
 #[test]
 fn a_plan_revised_before_the_run_starts_renews_its_yes_at_approve() {
     let (h, dir) = setup();
-    let one = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"}]}"#;
+    let one =
+        r#"{"mode":"playbook","steps":[{"job":"debug","skill":"pack/systematic-debugging"}]}"#;
     let id = ledger_new(&h, &dir, "bug", "n", one)["id"]
         .as_str()
         .unwrap()
         .to_string();
     ledger(&h, &dir, &["approve", &id]);
-    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"}]}"#;
+    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"pack/systematic-debugging"},{"job":"tdd","skill":"pack/test-driven-development"}]}"#;
     ok_json(
         roj_in(&h, &dir, "work")
             .args(["ledger", "revise", &id])
@@ -712,7 +815,8 @@ fn a_plan_revised_before_the_run_starts_renews_its_yes_at_approve() {
 #[test]
 fn with_approve_tty_a_changed_plan_cannot_get_its_new_yes_without_a_terminal() {
     let (h, dir) = setup();
-    let one = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"}]}"#;
+    let one =
+        r#"{"mode":"playbook","steps":[{"job":"debug","skill":"pack/systematic-debugging"}]}"#;
     let id = ledger_new(&h, &dir, "bug", "n", one)["id"]
         .as_str()
         .unwrap()
@@ -720,7 +824,7 @@ fn with_approve_tty_a_changed_plan_cannot_get_its_new_yes_without_a_terminal() {
     ledger(&h, &dir, &["approve", &id]);
     ledger(&h, &dir, &["state", &id, "--to", "running"]);
     append_machine_config(&h, "[safety]\napprove = \"tty\"\n");
-    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"a/b"},{"job":"tdd","skill":"a/c"}]}"#;
+    let two = r#"{"mode":"playbook","steps":[{"job":"debug","skill":"pack/systematic-debugging"},{"job":"tdd","skill":"pack/test-driven-development"}]}"#;
     ok_json(
         roj_in(&h, &dir, "work")
             .args(["ledger", "revise", &id])

@@ -311,6 +311,42 @@ fn a_playbook_session_routes_plans_loads_runs_checks_and_records() {
     );
 }
 
+/// Source: issue #303, "a review request goes from the plan to the review skill with no failed
+/// step". An agent plans from the printed lines, so this plan takes its checks from them, in the
+/// form the skill's step 2 shows: `verify  checks: test` is `{"job":"verify","checks":["test"]}`.
+#[test]
+fn a_review_goes_from_the_printed_plan_through_roj_check_to_the_review_skill() {
+    let s = session();
+    let need = "review my uncommitted changes before I merge";
+    let printed = roj_in(&s.h, &s.dir, "work")
+        .env("ROJ_FORMAT", "agent")
+        .args(["route", "--kind", "review", need])
+        .output()
+        .unwrap();
+    let printed = String::from_utf8(printed.stdout).unwrap();
+    let step = printed
+        .lines()
+        .find_map(|l| l.strip_prefix("  1 checks  checks: "))
+        .unwrap_or_else(|| panic!("the checks step names no checks: {printed}"));
+    let (names, how) = step.split_once(" (").unwrap();
+    assert!(how.contains("roj check"), "{step}");
+    let names: Vec<&str> = names.split(", ").collect();
+    let plan = serde_json::json!({"steps": [
+        {"job": "checks", "checks": names},
+        {"job": "review", "skill": "pack/requesting-code-review"}]});
+    let made = ledger_new(&s.h, &s.dir, "review", need, &plan.to_string());
+    let id = made["id"].as_str().unwrap();
+
+    s.ledger(&["approve", id, "--rev", "1"]);
+    s.ledger(&["state", id, "--to", "running"]);
+    s.ledger(&["step", id, "1", "--state", "running"]);
+    assert_eq!(s.roj(&["check", "--run", id])["result"], "passed");
+    let at_review = s.ledger(&["step", id, "2", "--state", "running"]);
+    assert_eq!(at_review["steps"][0]["state"], "done");
+    let loaded = s.roj(&["load", "pack/requesting-code-review", "--run", id]);
+    assert_eq!(loaded["run"], id);
+}
+
 /// Source: the same brief line, crew mode: a subagent reads its step and the words from the ledger.
 #[test]
 fn a_crew_session_hands_each_step_to_a_subagent_that_reads_the_ledger_first() {

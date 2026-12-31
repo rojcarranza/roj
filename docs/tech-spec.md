@@ -895,7 +895,7 @@ Ranking is the `bm25` crate with its English tokenizer over each skill's name, d
 The playbook is the one `--kind` names; without it, `feedback` when the words say that someone's review comments are to be dealt with and do not ask for a review, else the one whose `when` text ranks first, `feedback` left out (ADR-0057).
 A person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
 A step names the skill that its job's preference gives, else the registered skill named like the job, else the starter pack's skill for the job when it is registered, else the best text match.
-A `checks` step names no skill and reads `the project's own commands` (ADR-0011), unless a preference names one for it.
+A `checks` step names no skill (ADR-0011), unless a preference names one for it: it reads `checks: format, test (no skill: run roj check)` with the names under `[checks]`, or `no skill and no [checks] in roj.toml: run the project's own tests` when the project has none.
 A followed skill fills a step only by preference or by the step's name.
 Offline without `--refresh`: routing reads local files and one local Git setting (the project's `origin`), and starts no fetch.
 
@@ -1013,6 +1013,7 @@ next: after the user's yes: roj handoff begin --need "<their words>", then /Appl
 
 **Inputs.** `new`: the user's words, the kind and the plan (jobs, skills or tools, touches, outside flag) as JSON on standard input; optionally a design file. `show`, `page`: a ledger id. `step`: a step number and one of `planned`, `running`, `done`, `failed`, `skipped`. `state`: a target run state. `revise`: the whole plan again; steps that have started stay as they were and later ones are replaced. `design`: the saved design for the plan step. `approve`: the user's yes for a ledger, or for one step that acts outside the machine; `--by-setting` stands in for the yes only for a one-step playbook that stays on the machine with no crew step, and for a chain without crew steps only when `ask = never`; a crew or handoff plan, a plan with an outside step and `ask = always` always wait for the user's own yes.
 A step moves to `running` or `done` only with the yes it needs; skipping or failing a step needs none.
+A step's skill is one that `roj load` would load here, so a wrong name is refused before the user's yes and not at its step; `revise` looks up the skills of new and changed steps only.
 A step's tool is kept by its full name (`source/tool` for a collection's), so its yes stays with that tool when a short name later means another one.
 A step whose job is `known-fix` always acts outside the machine, whatever the plan or the tool's entry says; it lists no checks, and a plan has one at most.
 It moves to `done` only with `--lookup hit` (the proof names the page) or `--lookup miss`; `skipped` records `skipped`; the verdict goes to the ledger first and then to the journal.
@@ -1023,7 +1024,7 @@ A step that would record a verdict is refused, with nothing saved, when [another
 A step added or changed in a later revision (`revise`) cannot start until `approve` is run again for it, and with `approve = "tty"` that asks on the terminal too.
 The `ask` and `[safety] approve` settings take the strictest value found in the project's and the machine's `roj.toml`, so a project never loosens what the machine asks for.
 Every state change appends to the state history.
-**Failures.** `state` (an illegal move: lists the legal ones); `not-found`; `refused` (`approve` with `approve = "tty"` and no terminal; `--by-setting` where the setting may not stand in; a step moved to `running` or `done` without the yes it needs, including one added or changed after the run's yes); `parse` (a malformed plan).
+**Failures.** `state` (an illegal move: lists the legal ones); `not-found` (no such ledger; `new` or `revise` with a check the project does not have: says which it has); `refused` (`approve` with `approve = "tty"` and no terminal; `--by-setting` where the setting may not stand in; a step moved to `running` or `done` without the yes it needs, including one added or changed after the run's yes); `parse` (a malformed plan); `not-registered` (`new` or `revise` with a skill nobody registered; for a `checks` step it shows how that step is written, with the project's checks).
 **Agent output.**
 ```text
 ledger: 01JF4Z  profile: work  state: running  revision: 1  path: ~/.local/share/roj/ledgers/acme-web/01JF4Z.md
