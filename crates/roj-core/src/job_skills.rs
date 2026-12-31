@@ -53,8 +53,8 @@ pub(crate) struct JobSkills {
     /// The sources this computer follows.
     pub followed: BTreeSet<String>,
     pub prefs: Vec<Preference>,
-    /// The sources `roj add <source>/<skill>` finds; any other is read as `owner/repo`.
-    pub sources: Vec<String>,
+    /// The sources that the `roj.toml` files of every scope register.
+    pub registered: Vec<Source>,
 }
 
 /// A job of a playbook that no registered skill of its own does.
@@ -103,12 +103,16 @@ impl JobSkills {
                 skills.push(info);
             }
         }
+        let mut sources = Vec::new();
+        for scope in ctx.scopes() {
+            sources.extend(Manifest::load(&scope.manifest)?.sources());
+        }
         Ok(JobSkills {
             skills,
             unread,
             followed: follow::sources(ctx)?.into_iter().map(|s| s.name).collect(),
             prefs: jobs::preferences(ctx)?,
-            sources: index::known_names(ctx),
+            registered: sources,
         })
     }
 
@@ -191,9 +195,12 @@ impl JobSkills {
             (Some(s.name.as_str()), why, prefer_command(job, &s.name))
         } else {
             let own = wanted.or(from_pack);
+            // `roj add` reads any other source as the `owner/repo` of a repository on GitHub.
             let known = |name: &&str| {
-                let source = name.split_once('/').map(|(source, _)| source);
-                source.is_some_and(|source| self.sources.iter().any(|s| s == source))
+                name.split_once('/').is_some_and(|(source, _)| {
+                    index::INDEX.iter().any(|k| k.name == source)
+                        || self.registered.iter().any(|s| s.name == source)
+                })
             };
             let add = own.filter(known).map_or_else(search, add_command);
             (own, "not registered", add)
@@ -231,22 +238,17 @@ impl JobSkills {
     /// does the work, because it ships a skill in `doing`.
     pub(crate) fn missing_collections<'a>(
         &self,
-        ctx: &Ctx,
         need: &str,
         doing: impl Iterator<Item = &'a str>,
-    ) -> Result<Vec<MissingCollection>> {
+    ) -> Vec<MissingCollection> {
         let doing: Vec<&str> = doing.collect();
-        let mut sources: Vec<Source> = Vec::new();
-        for scope in ctx.scopes() {
-            sources.extend(Manifest::load(&scope.manifest)?.sources());
-        }
         let mut out = Vec::new();
         for known in index::INDEX {
             // "Use roj to ..." asks for this program, not for the collection of that name.
             if known.name == starter::OWN || !naming::names_collection(need, known.name) {
                 continue;
             }
-            let here: Vec<&Source> = sources.iter().filter(|s| known.is(s)).collect();
+            let here: Vec<&Source> = self.registered.iter().filter(|s| known.is(s)).collect();
             let ships = |skill: &str| {
                 let source = skill.split_once('/').map(|(source, _)| source);
                 here.iter().any(|s| Some(s.name.as_str()) == source)
@@ -269,7 +271,7 @@ impl JobSkills {
                 add: add_command(known.name),
             });
         }
-        Ok(out)
+        out
     }
 }
 

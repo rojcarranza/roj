@@ -44,7 +44,7 @@ pub(crate) fn job_skills(
         unread: Vec::new(),
         followed: followed.iter().map(|s| (*s).to_string()).collect(),
         prefs,
-        sources: index::INDEX.iter().map(|k| k.name.to_string()).collect(),
+        registered: Vec::new(),
     }
 }
 
@@ -327,6 +327,74 @@ fn each_reason_a_skill_is_not_in_its_step_has_its_own_words_and_command() {
         said.unwrap().before_loading().unwrap(),
         "own/ship stands in, because no skill is known for deploy (to get one: roj search deploy --known)"
     );
+}
+
+/// Source: issue #301, "a collection the request names, of which nothing or only a part is
+/// registered, is said with the command that adds it", and ADR-0058: "unless its skill of the same
+/// name is here or a skill of it does the work already".
+#[test]
+fn a_named_collection_is_said_unless_it_is_here_or_does_the_work() {
+    const REVIEW: &[&str] = &["ponytail-review"];
+    let need = "use ponytail to add a discount field";
+    let said = |need: &str, source: &str, skills: &[&str], doing: Option<&str>| -> Vec<String> {
+        let here = skills.iter().filter(|s| **s != "*");
+        let from = JobSkills {
+            registered: vec![Source {
+                name: source.into(),
+                repo: "https://github.com/DietrichGebert/ponytail".into(),
+                git_ref: None,
+                skills: skills.iter().map(|s| (*s).to_string()).collect(),
+                follow: false,
+            }],
+            ..job_skills(
+                here.map(|s| registered(&format!("{source}/{s}"), ""))
+                    .collect(),
+                &[],
+                Vec::new(),
+            )
+        };
+        let missing = from.missing_collections(need, doing.into_iter());
+        missing
+            .iter()
+            .flat_map(|m| [m.line(), m.before_loading()])
+            .collect()
+    };
+    let part = [
+        "collection ponytail: the request names it, and only this of it is registered: ponytail-review; to get it: roj add ponytail",
+        "the request names ponytail, and only this of it is registered: ponytail-review (to get it: roj add ponytail)",
+    ];
+    assert_eq!(said(need, "ponytail", REVIEW, None), part);
+    // The same collection under a name of the person's own.
+    assert_eq!(said(need, "lean", REVIEW, None), part);
+    assert_eq!(
+        said(need, "lean", REVIEW, Some("addy/ponytail-review")),
+        part
+    );
+    assert_eq!(
+        said(
+            "use superpowers to add a discount field",
+            "ponytail",
+            REVIEW,
+            None
+        ),
+        [
+            "collection superpowers: the request names it, and nothing of it is registered; to get it: roj add superpowers",
+            "the request names superpowers, and nothing of it is registered (to get it: roj add superpowers)",
+        ]
+    );
+
+    let quiet = [
+        (need, "ponytail", &["*"][..], None),
+        (need, "lean", &["ponytail", "ponytail-review"], None),
+        (need, "lean", REVIEW, Some("lean/ponytail-review")),
+        // This program, and not Roj's own collection.
+        ("use roj to add a discount field", "ponytail", REVIEW, None),
+        ("add a discount field", "ponytail", REVIEW, None),
+    ];
+    for (need, source, skills, doing) in quiet {
+        let got = said(need, source, skills, doing);
+        assert_eq!(got, [""; 0], "{need}: {source} {skills:?}, doing {doing:?}");
+    }
 }
 
 /// Source: `again::word`'s reason: a name in a cloned project's `roj.toml` must not become a

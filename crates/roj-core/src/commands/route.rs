@@ -235,11 +235,8 @@ pub fn route(ctx: &Ctx, args: &RouteArgs) -> Result<RouteResult> {
     let playbook = book.map(|b| playbook_pick(b, &job_skills, &uses, &checks));
     let mut playbook = playbook.filter(|p| p.steps.iter().any(|s| s.skill.is_some()));
     let doing = doing_the_work(&kind, playbook.as_ref(), &missing);
-    let missing_collections = job_skills.missing_collections(
-        ctx,
-        &args.need,
-        named.iter().map(String::as_str).chain(doing),
-    )?;
+    let missing_collections =
+        job_skills.missing_collections(&args.need, named.iter().map(String::as_str).chain(doing));
     number_steps(ticket.as_ref(), known_fix.as_mut(), playbook.as_mut());
     if let Some(p) = &playbook {
         for c in &mut candidates {
