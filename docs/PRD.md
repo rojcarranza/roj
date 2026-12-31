@@ -321,7 +321,7 @@ The starter pack's pick for `simplify` is Ponytail's coding skill, registered fr
 The feature, bug, refactor and feedback playbooks have the step once the code is written; a small bug or feature loads both skills with one command, and a few review comments load the skill that judges them before the two.
 A skill the user names is still the whole plan (ADR-0045).
 Where no skill for `simplify` is registered, a small change loads no guess in its place.
-Acceptance: with the starter pack, each of the three playbooks names Ponytail's skill after `tdd`, and the command for a small bug or feature loads both in that order.
+Acceptance: with the starter pack, each of the four playbooks names Ponytail's skill after `tdd`, and the command for a small bug or feature loads both in that order.
 Sources: N11, issue #300.
 
 ### 4.5 Tools
