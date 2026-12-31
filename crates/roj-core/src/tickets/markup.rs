@@ -501,4 +501,59 @@ mod tests {
             assert_eq!(joined(&blocks(typed)), wanted, "{typed}");
         }
     }
+
+    /// Source: ADR-0056, the description as Markdown and no word of it lost. The marks are those of
+    /// Atlassian's page "Text formatting notation help", in words a ticket would have.
+    #[test]
+    fn each_mark_of_jiras_notation_becomes_markdown() {
+        for (typed, wanted) in [
+            (
+                "see !screenshot-1.png|thumbnail! and !https://example.com/a.png!",
+                "see [picture: screenshot-1.png] and [picture: https://example.com/a.png]\n",
+            ),
+            (
+                "[the docs|https://example.com/docs], [https://example.com] or [mail us|mailto:help@example.com]",
+                "[the docs](https://example.com/docs), https://example.com or [mail us](mailto:help@example.com)\n",
+            ),
+            (
+                "[~ana.reyes] and [~accountid:5a01] added [^fix.patch], see arr[0]",
+                "@ana.reyes and @5a01 added [attachment: fix.patch], see arr[0]\n",
+            ),
+            (
+                "_new_ and -old- and *_both_*, not a-b-c or 2 * 3",
+                "*new* and ~~old~~ and ***both***, not a-b-c or 2 * 3\n",
+            ),
+            (r"\*plain\* and \{code\}", "*plain* and {code}\n"),
+            (
+                "first line\\\\ second line at \\\\server\\share",
+                "first line\nsecond line at \\\\server\\share\n",
+            ),
+            (
+                r"run {{rm \*.tmp}} in {{C:\\tmp}}",
+                "run `rm *.tmp` in `C:\\\\tmp`\n",
+            ),
+            ("an empty {{ }} mark", "an empty {{ }} mark\n"),
+            ("bq. It hangs\n----\nWhy?", "> It hangs\n\n---\n\nWhy?\n"),
+            (
+                "# Stop it\nand wait\n#* on Linux\n#* on Windows\n- Start it",
+                "1. Stop it\n   and wait\n   - on Linux\n   - on Windows\n- Start it\n",
+            ),
+            (
+                "||Name||Value||\n|[a|https://example.com/a]|{{x|y}}|\n|!a.png|width=10!|1 \\| 2|\n|two\nlines|end|",
+                "| Name | Value |\n| --- | --- |\n| [a](https://example.com/a) | `x\\|y` |\n| [picture: a.png] | 1 \\| 2 |\n| two<br>lines | end |\n",
+            ),
+            (
+                "{color:red}Stop{color} {quote}and it was never closed",
+                "Stop\n\nand it was never closed\n",
+            ),
+            ("{code}\nnever closed", "{code}\nnever closed\n"),
+            (
+                "{expand:The log}\nline 1\n{expand}\nend",
+                "**The log**\n\nline 1\n\nend\n",
+            ),
+            (r"\{code} is a mark", "{code} is a mark\n"),
+        ] {
+            assert_eq!(joined(&blocks(typed)), wanted, "{typed}");
+        }
+    }
 }

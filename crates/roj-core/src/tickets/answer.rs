@@ -182,3 +182,32 @@ fn rich(value: &Value, cloud: bool) -> String {
     };
     joined(&blocks).trim_end().to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ticket;
+    use serde_json::{Value, json};
+
+    /// Source: the goal of the change, "acceptance criteria", and ADR-0056: a team names its own
+    /// field for them. The kinds of field are those Jira's REST API lists for custom fields.
+    #[test]
+    fn criteria_are_read_from_each_kind_of_field() {
+        for (field, wanted) in [
+            (
+                json!("* it saves\n* it loads"),
+                Some("- it saves\n- it loads"),
+            ),
+            (json!({"id": "1", "value": "Reviewed"}), Some("Reviewed")),
+            (
+                json!([{"id": "1", "value": "Reviewed"}, {"id": "2", "name": "Tested"}, "Shown"]),
+                Some("- Reviewed\n- Tested\n- Shown"),
+            ),
+            (json!(3), Some("3")),
+            (Value::Null, Some("")),
+        ] {
+            let answer = json!({"key": "PAY-1", "fields": {"customfield_1": field}});
+            let read = ticket(&answer.to_string(), Some("customfield_1"), 0).unwrap();
+            assert_eq!(read.acceptance_criteria.as_deref(), wanted, "{field}");
+        }
+    }
+}

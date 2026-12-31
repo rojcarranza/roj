@@ -251,6 +251,26 @@ mod tests {
                 "**Log**\n\nline\n",
             ),
             (
+                r#"{"type":"mediaSingle","content":[{"type":"media","attrs":{"type":"file","id":"1","alt":"error.png"}}]}"#,
+                "[attachment: error.png]\n",
+            ),
+            (
+                r#"{"type":"paragraph","content":[{"type":"emoji","attrs":{"shortName":":warning:"}},{"type":"text","text":" see "},{"type":"inlineCard","attrs":{"url":"https://example.com/a"}}]}"#,
+                ":warning: see https://example.com/a\n",
+            ),
+            (
+                r#"{"type":"blockCard","attrs":{"data":{"url":"https://example.com/b"}}}"#,
+                "https://example.com/b\n",
+            ),
+            (
+                r#"{"type":"paragraph","content":[{"type":"text","text":"old ","marks":[{"type":"strike"}]},{"type":"text","text":"the docs","marks":[{"type":"em"},{"type":"link","attrs":{"href":"https://example.com/c"}}]}]}"#,
+                "~~old~~ [*the docs*](https://example.com/c)\n",
+            ),
+            (
+                r#"{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"Run"}]}]},{"type":"tableCell","content":[{"type":"codeBlock","attrs":{"language":"sh"},"content":[{"type":"text","text":"make\nmake test"}]}]}]}]}"#,
+                "Run\n\n```sh\nmake\nmake test\n```\n",
+            ),
+            (
                 r#"{"type":"mediaGroup","content":[{"type":"media","attrs":{"type":"file","id":"038e38ea","collection":""}}]}"#,
                 "[attachment]\n",
             ),

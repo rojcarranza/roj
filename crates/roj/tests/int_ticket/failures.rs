@@ -3,8 +3,11 @@
 //! Layer: integration, because each claim is about whether `roj-core` starts the program and what
 //! it makes of the program's failure.
 
-use crate::home::{PLAN, TICKETS, error, in_home};
-use roj_core::{CheckArgs, Input, RunArgs, Sink, ToolAllowArgs, check, run, tool_allow};
+use crate::home::{PLAN, TICKETS, error, in_home, said};
+use roj_core::{
+    CheckArgs, DoctorArgs, Format, Input, LedgerNewArgs, RunArgs, Sink, ToolAllowArgs, check,
+    doctor, ledger_new, run, tool_allow,
+};
 use serde_json::json;
 
 struct Unheard;
@@ -90,6 +93,16 @@ fn a_yes_to_read_lets_nothing_else_through() {
                 keep_going: false,
             };
             error(check(&h.ctx(), &args));
+            let plan = LedgerNewArgs {
+                need: "do the ticket".into(),
+                kind: "feature".into(),
+                design: None,
+                plan: r#"{"steps":[{"job":"ticket","tool":"jira","checks":["test"]}]}"#.into(),
+            };
+            assert_eq!(
+                error(ledger_new(&h.ctx(), &plan))["message"],
+                "a ticket step lists no checks: it only reads tickets"
+            );
             error(h.step(&id, 1, "done", Some("overflows")));
             assert!(!h.kept().contains("overflows"));
             assert_eq!(h.asked(), "");
@@ -245,6 +258,10 @@ fn a_projects_file_and_a_script_cannot_read_tickets() {
                 error(h.read("FLINK-24847", 0, Some("x")))["message"],
                 "program mine is not registered on this computer"
             );
+            let doctor = doctor(&h.ctx(), &DoctorArgs { fix: false }).unwrap();
+            let doctor = said(&doctor, Format::Agent);
+            let wanted = "tool mine is a script, and tickets are read with jira-cli";
+            assert!(doctor.contains(wanted), "{doctor}");
         },
     );
 }
