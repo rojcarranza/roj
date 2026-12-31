@@ -280,3 +280,25 @@ fn a_request_to_review_is_never_taken_for_comments_received() {
 fn work_that_only_speaks_of_comments_and_reviews_is_not_taken() {
     assert_eq!(wrongly_routed("other", false), [""; 0]);
 }
+
+/// Source: issue #303, the checks step "names the project's checks and says that it has no skill":
+/// an agent reads the names off the printed line into its plan. No check has nothing to read.
+#[test]
+fn a_checks_step_takes_no_skill_and_its_names_read_back_as_the_projects_checks() {
+    let named_alike = [registered("own/checks", "Run the checks")];
+    for names in [&["test"][..], &["format", "lint", "test"], &[]] {
+        let known: Vec<(String, String)> = names
+            .iter()
+            .map(|n| ((*n).to_string(), "git --version".to_string()))
+            .collect();
+        let printed = checks_step(&known);
+        let (skill, line) =
+            skill_for_job("checks", &named_alike, &BTreeSet::new(), &[], &printed).unwrap();
+        assert_eq!(skill, None);
+        let read = line
+            .strip_prefix("checks: ")
+            .and_then(|l| l.split_once(" ("))
+            .map(|(listed, _)| listed.split(", ").collect::<Vec<_>>());
+        assert_eq!(read.unwrap_or_default(), names, "{line}");
+    }
+}

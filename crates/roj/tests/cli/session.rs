@@ -326,8 +326,9 @@ fn a_review_goes_from_the_printed_plan_through_roj_check_to_the_review_skill() {
     let printed = String::from_utf8(printed.stdout).unwrap();
     let step = printed
         .lines()
-        .find_map(|l| l.strip_prefix("  1 checks  checks: "))
-        .unwrap_or_else(|| panic!("the checks step names no checks: {printed}"));
+        .find_map(|l| l.strip_prefix("  1 checks  checks: "));
+    assert!(step.is_some(), "it names no checks: {printed}");
+    let step = step.unwrap();
     let (names, how) = step.split_once(" (").unwrap();
     assert!(how.contains("roj check"), "{step}");
     let names: Vec<&str> = names.split(", ").collect();

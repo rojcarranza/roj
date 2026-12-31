@@ -928,3 +928,6 @@ fn unfinished_step(led: &Ledger, i: usize) -> Error {
         ),
     )
 }
+
+#[cfg(test)]
+mod tests;

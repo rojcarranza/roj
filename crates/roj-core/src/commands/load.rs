@@ -48,10 +48,9 @@ fn one_of(value: &str, allowed: &[&str], what: &str) -> Result<()> {
 /// The skills `roj load` finds, the project's first: inside a project, its pin is the one that loads.
 pub(crate) fn registered(ctx: &Ctx, only: Option<ScopeKind>) -> Result<Vec<SkillInfo>> {
     let mut all = Vec::new();
-    for scope in ctx.scopes() {
-        if only.is_none_or(|k| k == scope.kind) {
-            all.extend(skills_in(ctx, &scope)?);
-        }
+    let wanted = |kind| only.is_none_or(|k| k == kind);
+    for scope in ctx.scopes().iter().filter(|s| wanted(s.kind)) {
+        all.extend(skills_in(ctx, scope)?);
     }
     Ok(all)
 }

@@ -92,61 +92,31 @@ fn a_malformed_plan_or_an_unknown_check_writes_no_ledger() {
 }
 
 /// Source: issue #303, "`roj ledger new` refuses a step whose skill is not registered, naming the
-/// right form". The first plan is one Copilot Chat wrote from what `roj route` printed; its step
-/// failed only at `roj load`, after the person's yes.
+/// right form": nothing is written, and the form it names is one it takes. The plan is one Copilot
+/// Chat wrote from what `roj route` printed. The unit test of the same name owns the texts.
 #[test]
 fn a_plan_with_a_skill_nobody_registered_is_refused_and_told_the_right_form() {
-    let (h, dir) = setup();
-    let bare = project(&h, "bare");
-    let new = |dir: &std::path::Path, plan: &str| {
-        let mut cmd = roj_in(&h, dir, "work");
-        cmd.args(["ledger", "new", "--need", "n", "--kind", "review"])
-            .write_stdin(plan);
-        cmd
-    };
+    let (h, with_checks) = setup();
+    let without = project(&h, "bare");
     let copied = r#"{"steps":[
       {"job":"checks","skill":"project own commands","checks":["project-configured checks"]},
       {"job":"review","skill":"pack/requesting-code-review"}]}"#;
-    let short = r#"{"steps":[{"job":"checks","checks":["test"]},{"job":"review","skill":"requesting-code-review"}]}"#;
-    let copied_says = "step 1 (checks): skill project own commands is not registered";
-    let short_says = "step 2 (review): skill requesting-code-review is not registered";
-    for (dir, plan, message, next) in [
-        (
-            &dir,
-            copied,
-            copied_says,
-            r#"a checks step has no skill, roj check runs it: {"job":"checks","checks":["test"]}"#,
-        ),
-        (
-            &bare,
-            copied,
-            copied_says,
-            r#"a checks step has no skill, run the project's own tests: {"job":"checks"}"#,
-        ),
-        (
-            &dir,
-            short,
-            short_says,
-            "registered: pack/requesting-code-review",
-        ),
-    ] {
-        let (code, err) = fails(&mut new(dir, plan));
+    for dir in [with_checks, without] {
+        let new = |plan: &str| {
+            let mut cmd = roj_in(&h, &dir, "work");
+            cmd.args(["ledger", "new", "--need", "n", "--kind", "review"])
+                .write_stdin(plan);
+            cmd
+        };
+        let (code, err) = fails(&mut new(copied));
         assert_eq!(code, 3, "{err}");
         assert_eq!(err["error"]["kind"], "not-registered");
-        assert_eq!(err["error"]["message"], message);
-        assert_eq!(err["error"]["next"], next);
         assert!(!h.data().join("ledgers").exists());
-        // The form it was told is one that `roj ledger new` takes.
-        if let Some((_, form)) = next.split_once(": {") {
-            ok_json(&mut new(dir, &format!(r#"{{"steps":[{{{form}]}}"#)));
-            std::fs::remove_dir_all(h.data().join("ledgers")).unwrap();
-        }
+        let next = err["error"]["next"].as_str().unwrap();
+        let (_, form) = next.split_once(": {").unwrap();
+        ok_json(&mut new(&format!(r#"{{"steps":[{{{form}]}}"#)));
+        std::fs::remove_dir_all(h.data().join("ledgers")).unwrap();
     }
-    let (_, err) = fails(&mut new(
-        &dir,
-        r#"{"steps":[{"job":"checks","checks":["project-configured checks"]}]}"#,
-    ));
-    assert_eq!(err["error"]["next"], "the checks are test");
 }
 
 /// Source: the same issue, for a changed plan; and the tech spec's `revise`, "steps that have
