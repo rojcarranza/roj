@@ -341,8 +341,13 @@ fn a_tried_skill_comes_with_the_way_to_try_the_ones_it_calls() {
         ],
     );
     let next = |name: &str| {
-        let out = h.roj().env("ROJ_FORMAT", "agent").args(["try", name]);
-        let out = String::from_utf8(out.output().unwrap().stdout).unwrap();
+        let out = h
+            .roj()
+            .env("ROJ_FORMAT", "agent")
+            .args(["try", name])
+            .output()
+            .unwrap();
+        let out = String::from_utf8(out.stdout).unwrap();
         out.lines().last().unwrap_or_default().to_string()
     };
     assert_eq!(

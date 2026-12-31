@@ -138,15 +138,19 @@ impl Report for TryResult {
     }
 
     fn next(&self) -> Option<String> {
-        let mut next = "read the files at path; ".to_string();
-        if !self.calls.is_empty() {
-            let each: Vec<String> = self.calls.iter().map(|c| format!("roj try {c}")).collect();
-            next += &format!(
+        let each: Vec<String> = self.calls.iter().map(|c| format!("roj try {c}")).collect();
+        let calls = if each.is_empty() {
+            String::new()
+        } else {
+            format!(
                 "where it calls the Skill tool, run {}; ",
                 each.join(" and ")
-            );
-        }
-        Some(format!("{next}roj add {} keeps it", self.name))
+            )
+        };
+        Some(format!(
+            "read the files at path; {calls}roj add {} keeps it",
+            self.name
+        ))
     }
 }
 

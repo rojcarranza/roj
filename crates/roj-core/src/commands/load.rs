@@ -419,22 +419,26 @@ impl Report for LoadResult {
 
     fn next(&self) -> Option<String> {
         let printed = self.loaded.iter().filter(|s| s.text.is_some()).count();
-        let mut next = if printed == self.loaded.len() {
+        let next = if printed == self.loaded.len() {
             "follow the text; open another file at path only when it names one"
         } else if printed == 0 {
             "read SKILL.md at path"
         } else {
             "follow each text; read SKILL.md at path for a skill whose text is left out"
+        };
+        let calls: BTreeSet<&str> = self
+            .loaded
+            .iter()
+            .flat_map(|s| s.calls.iter().map(String::as_str))
+            .collect();
+        if calls.is_empty() {
+            return Some(next.into());
         }
-        .to_string();
-        let calls: BTreeSet<&String> = self.loaded.iter().flat_map(|s| &s.calls).collect();
-        if !calls.is_empty() {
-            next += "; where it calls the Skill tool, run roj load ";
-            for name in calls {
-                next += &format!("{name} ");
-            }
-            next += &format!("--run {}", self.run);
-        }
-        Some(next)
+        let calls: Vec<&str> = calls.into_iter().collect();
+        Some(format!(
+            "{next}; where it calls the Skill tool, run roj load {} --run {}",
+            calls.join(" "),
+            self.run
+        ))
     }
 }
