@@ -61,11 +61,7 @@ mod support;
 mod sync_forget;
 mod text_view;
 mod text_view_rest;
-// `clippy.toml` lets tests unwrap; by this mark clippy knows the helpers in a file as tests too.
-#[cfg(test)]
 mod ticket;
-#[cfg(test)]
-mod ticket_plan;
 mod tools;
 mod unshown_question;
 mod update;

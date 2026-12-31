@@ -120,7 +120,7 @@ Each command has a file of the same name in both crates.
 | Copying a Confluence space: its requests, which pages may be copied, its text as Markdown, the search for secrets and the repository | `crates/roj-core/src/wiki_copy.rs`, with one file for each beside it |
 | The proofs of the rules in chapter 16, run on each pull request | `proofs/`, `scripts/proofs.sh` |
 | End-to-end tests of the real program | `crates/roj/tests/cli/`, one test binary: `main.rs` lists the files, `support.rs` holds the shared fixtures |
-| Integration tests: the wiki library with real folders and pages, and what the project itself runs, such as its plan check | `int_*.rs` in the `tests/` folder of `crates/roj-wiki` and `crates/roj`, one test binary each |
+| Integration tests: the wiki library with real folders and pages, `roj-core` with the program that reads Jira tickets, and what the project itself runs, such as its plan check | `int_*.rs` in the `tests/` folder of `crates/roj-wiki` and `crates/roj`, one test binary each |
 | Property tests, which hold a promise for generated input | the modules `props`: `crates/roj-core/src/props.rs`, and `crates/roj/tests/cli/props.rs` for the program |
 | Fuzz tests, which hand a reader what random bytes make | `crates/roj-wiki/tests/fuzz_page.rs` |
 

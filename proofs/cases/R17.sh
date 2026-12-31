@@ -73,6 +73,19 @@ ticket() {
     comment: {total: 1, comments: [{id: "1", author: {displayName: $w}, created: $w, body: "the \($w) comment"}]}}}'
 }
 
+# step_keeps: the lines about Jira in the run's own file.
+step_keeps() {
+  find "$home/roj/data/ledgers" -name "*.md" -exec cat {} + | sed -n 's/^\(read\|sprint\): /&/p' |
+    awk '{ printf "%s%s", (NR > 1 ? " + " : ""), $0 }'
+}
+
+# words_found: which of the three words are in any file of the home, or were ever pushed.
+words_found() {
+  find "$home/app" "$home/roj" -type f -exec cat {} + >"$out.files"
+  cat "$out.files" "$out.pushed" | tr -d '\0' | tr -cs '[:lower:]' '\n' |
+    grep -Ex "$(echo "$words" | tr ' ' '|')" | sort -u | paste -sd + -
+}
+
 # Reads the cases of one part and answers them. A ledger names its project's folder, so each case
 # gets a copy of a prepared home in the one place it was prepared in.
 part() {
@@ -128,19 +141,15 @@ part() {
           }
       else taken="$taken-"; fi
     done
-    machine=$(ls "$home"/roj/data/journal/*.jsonl "$home"/roj/data/sync/work/journal/*.jsonl 2>/dev/null || :)
+    machine=$(find "$home/roj/data" -path "*/journal/*.jsonl")
     : >"$out.remote"
     : >"$out.pushed"
     if [ "$store" = sync ] && git -C "$home/remote.git" rev-parse -q --verify main >/dev/null; then
       git -C "$home/remote.git" log -p --format=%B main >"$out.pushed"
       git -C "$home/remote.git" grep -h "^" main -- journal >"$out.remote" || :
     fi
-    kept=$(find "$home/roj/data/ledgers" -name "*.md" -exec cat {} + | sed -n 's/^\(read\|sprint\): /&/p' | awk '{ printf "%s%s", (NR > 1 ? " + " : ""), $0 }')
-    reached=$({
-      find "$home/app" "$home/roj" -type f -exec cat {} +
-      cat "$out.pushed"
-    } | tr -d '\0' | tr -cs '[:lower:]' '\n' |
-      grep -Ex "$(echo "$words" | tr ' ' '|')" | sort -u | paste -sd + -)
+    kept=$(step_keeps)
+    reached=$(words_found)
     echo "$taken$(line journal "$machine")$(line project "$home/app/.roj/journal.jsonl")$(line remote "$out.remote")" \
       "kept=${kept:--} reached=${reached:--}"
   done

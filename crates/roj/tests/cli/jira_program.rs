@@ -1,7 +1,7 @@
 //! Intent: the program the ticket tests start in place of `jira`: it gives the answers `jira-cli`
 //! 1.7.0 gave on two public Jiras (`fixtures/tickets/README.md`), and refuses every command line
 //! but the two that only read, so a test cannot pass while Roj asks Jira for anything else.
-//! Layer: not a test; `support::jira_dir` compiles it.
+//! Layer: not a test; `support::jira_dir` compiles it, and `int_ticket/home.rs` does.
 
 use std::io::{Read, Write};
 
@@ -15,19 +15,19 @@ const MY_SPRINT: &str =
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(log) = std::env::var_os("JIRA_LOG") {
-        let mut log = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(log)
-            .unwrap();
-        writeln!(log, "{args:?}").unwrap();
-    }
+    // The test's own folder: every command line goes to a file in it, and another one names a fault.
+    let told = std::path::PathBuf::from(std::env::var_os("JIRA_STAND_IN").unwrap());
+    let mut log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(told.join("asked"))
+        .unwrap();
+    writeln!(log, "{args:?}").unwrap();
     // A question on the terminal would hang a read, so nothing may be left to answer one.
     let mut typed = String::new();
     std::io::stdin().read_to_string(&mut typed).unwrap();
     assert!(typed.is_empty(), "Roj passed on its input");
-    match std::env::var("JIRA_FAULT").as_deref() {
+    match std::fs::read_to_string(told.join("fault")).as_deref() {
         Ok("stall") => stall(),
         Ok("signed-out") => failed(SIGNED_OUT),
         Ok("forbidden") => failed(&SIGNED_OUT.replace("401 Unauthorized", "403 Forbidden")),

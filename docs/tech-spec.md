@@ -49,7 +49,7 @@ crates/roj-core/embedded/  the files the program carries and `roj setup` writes,
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
 plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj
 crates/roj/tests/cli/      end-to-end tests that run the real program, one test binary
-crates/roj/tests/int_*.rs  integration tests of what the project itself runs, one test binary each
+crates/roj/tests/int_*     integration tests of what the project itself runs, and of the core with the program that reads tickets, one test binary each
 crates/roj-wiki/tests/     the library's integration tests (`int_*.rs`) and fuzz tests (`fuzz_*.rs`)
 proofs/                    the proofs of the rules in ARCHITECTURE.md, chapter 16
 fixtures/                  real skill edits the merge is checked on; later, more old-tool cases
@@ -1787,7 +1787,7 @@ Each layer has a command of its own, in the table of `AGENTS.md`, so that a repo
 | Layer | What it holds | Where |
 |---|---|---|
 | Unit | One rule at a time, and every order of a few commands | beside the code |
-| Integration | The wiki library with real folders and pages, and the scripts the project runs | `int_*.rs` |
+| Integration | The wiki library with real folders and pages, `roj-core` with the program that reads tickets, and the scripts the project runs | `int_*.rs`, `int_ticket/` |
 | Property | A promise of the code or the documents, for 256 generated inputs, the same ones on every run | the modules `props` |
 | End-to-end | The real program in a scratch home | `crates/roj/tests/cli/` |
 | Model | The design in TLA+. A line `Verdict:` in each config says what TLC must answer, and each rule has one config that must break it | `proofs/tla/R*.cfg` |
