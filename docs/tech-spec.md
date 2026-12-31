@@ -1677,6 +1677,11 @@ Its first install is use, at the move from the old tool.
 9. `scripts/package-check.sh`, on Linux: `cargo package --workspace --locked` for the three crates, and the program built from those packages
 10. `scripts/publish-crates.sh`, on Linux: the rehearsal of the publish to crates.io, which uploads nothing
 
+**The dod check** (`.github/workflows/dod.yml`) judges every pull request by the standard in `AGENTS.md`, on Linux, with the newest release of [dod](https://github.com/rojcarranza/dod).
+It runs each test layer below by its own command and asks, among other things, that tests ran at least 95% of the changed lines, that a commit names its issue, and that each acceptance line of that issue names a test that passed.
+GitHub requires its last job, `gate`, on `main`, and a branch that holds all of `main`.
+It leaves the systems other than Linux to the gate and to the Mac check, and the tests in `voice/` to that workspace's own workflow: dod builds and lints that code too, but a layer's command runs the tests of one workspace.
+
 **The plan and proof check** (`.github/workflows/plan-first.yml`) runs on every pull request beside the gate, on Linux.
 `scripts/plan-first.sh guard` refuses a change to code whose rule in [ARCHITECTURE.md, chapter 16](ARCHITECTURE.md#16-rules-to-prove) has no proof yet, and needs only a shell, awk and Git.
 `scripts/proofs.sh` runs every proof in `proofs/`; the TLA+ ones need Java 11 or newer.
@@ -1699,7 +1704,7 @@ A pull request into `main` that touches only listed files runs no Windows test, 
 Its two Windows jobs still start, read the base branch's copy of the list, and skip their other steps, so no test job waits for another job first.
 Any other change runs everything, as does a change to the list, a pull request from a fork, and every push to `main`.
 
-**Replaced versions.** A newer push to a pull request cancels the gate and voice runs of the version it replaces.
+**Replaced versions.** A newer push to a pull request cancels the gate, dod and voice runs of the version it replaces.
 A run on `main` is never cancelled.
 
 Probes that can fail without a code change (the network fetch from real GitHub, the Windows VM runs) run when their coverage changes and before a release.

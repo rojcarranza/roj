@@ -151,8 +151,9 @@ Run `scripts/quick-check.sh` for the plan and proof check, format, lints (also f
 Turn on the push hook in a clone with `git config core.hooksPath .githooks`; it then also refuses a push while the format, Clippy, intent or `shellcheck` step fails.
 The voice listener is a separate workspace: `cd voice` and run the same four Rust checks (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`, `cargo deny check`); `.github/workflows/voice.yml` runs them on an Intel Mac.
 The gate runs on Linux and Windows for a pull request, and also on an Intel Mac for every push to `main`.
+[dod](https://github.com/rojcarranza/dod) also judges each pull request on Linux, by the standard in [AGENTS.md](AGENTS.md), and GitHub requires its check `gate`; `mise install && mise exec -- dod check` runs the same on your computer once [dod is installed](https://github.com/rojcarranza/dod#install).
 A pull request that touches only files listed in `scripts/linux-only-change.sh`, such as this README and most documents, runs its tests on Linux alone and needs no Mac check; its two Windows jobs start, see that and stop.
-A newer push to a pull request cancels the gate and voice runs of the version it replaces.
+A newer push to a pull request cancels the gate, dod and voice runs of the version it replaces.
 On those Linux and Windows runners a test fails after two minutes unless `.config/nextest.toml` gives it longer.
 GitHub often has no Apple silicon Mac to give, so before any other merge run `scripts/mac-check.sh <head commit>` on your own Mac; GitHub requires its status.
 It runs the job's steps on the commit merged into `main`, installs nothing, and prints the commit status that records the result; post it with the line it prints.

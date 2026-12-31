@@ -14,6 +14,8 @@ It is written in Rust and calls no model itself.
 - Needs Rust (pinned in `rust-toolchain.toml`), `cargo-nextest`, `cargo-deny`, `shellcheck`, installed Git and, on Linux, `jq`.
 - Run: `cargo run -p roj -- list`.
 - Tests: `cargo nextest run --workspace`; one layer at a time by the table below.
+- Setup: `mise install`
+- Single file: `rustfmt --check --edition 2024 <file>`
 - Quick check: `scripts/quick-check.sh`. Run it on your committed change before asking for a review: it starts with `sh scripts/plan-first.sh guard origin/main`, which judges commits only.
 - TLA+ models of the design (needs Java; about ten minutes): `scripts/check-models.sh`; see `docs/models/README.md`.
 - Before a merge, run `scripts/mac-check.sh <head commit>` on the owner's Mac and post the status it prints; GitHub requires it, and runs its macOS job only on `main`.
@@ -29,9 +31,45 @@ It is written in Rust and calls no model itself.
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.
 - Run `scripts/quick-check.sh`, then `git push origin <branch>`.
 - Secrets live in Infisical. Never commit one or put one on a command line.
-- No code file over 1,000 lines.
 - Keep the README and documents current in the same pull request.
 - Read VISION.md before judging what is worth building.
+<!-- dod:standard start -->
+## The dod standard
+
+This block is dod's own text, and `dod block` prints it.
+Work is done when the gate passes, and never because someone says so.
+
+- Gate: `dod check`
+
+What the gate asks:
+
+- **Rule file.** This is the one rule file, and it has at most 8,192 bytes. It names the setup command, the gate and a check for a single file, as the lines `- Setup:`, `- Gate:` and `- Single file:`. It names no path that is gone, and no line number of a file.
+- **Tests run.** The table under `## Test layers`, with the columns Layer, Command and Runs, names one command for each of static, unit, integration, property, end-to-end, model and fuzz. A program, a script or a package for a registry also needs smoke and contract. In each layer a test ran and passed.
+- **Honest tests.** No test is focused or retried. A skip or an expected failure names its reason, an issue and an end date.
+- **Fixes bring tests.** A change to code changes a test.
+- **Coverage.** Tests run at least 95% of the changed lines, and no mark takes a line out of the count.
+- **Format.** The formatter would change nothing.
+- **Lint.** The change adds no finding, and no function is over 100 lines.
+- **Types.** The code builds with no type error.
+- **Files.** No change takes a code file over 1,000 lines or adds a built binary.
+- **Secrets.** No change holds a secret.
+- **Proven merge.** The branch holds all of main, and each check ran and passed.
+- **Exceptions.** The line above a skip or a silenced check is a comment such as `dod: #123 until 2027-03-01`.
+- **What was asked for.** A commit names its issue, as in `Closes #123`. Each acceptance line there ends with `Test: <name>`, and that test passed.
+- **Release.** A new version has a changelog entry, release notes and a written way to roll back.
+
+No program checks these, and they hold all the same:
+
+- A failing test comes before the code.
+- Evidence comes before a claim.
+- The cause comes before a fix.
+- A lesson becomes a lint step or a test before a written rule.
+- Secrets live in a named store, never in the project.
+- A project that needs crash reports has them.
+
+Never lower a setting, delete or empty a test, change this block or skip the gate.
+<!-- dod:standard end -->
+
 ## Test layers
 What each layer holds is in `docs/tech-spec.md`, chapter 9.
 
