@@ -11,12 +11,12 @@ use super::support::*;
 use std::path::Path;
 use tempfile::TempDir;
 
-/// Bounded: every file Git tracks under `proofs/`, written with `core.autocrlf` on, as Git for
+/// Bounded: every file under `proofs/`, written with `core.autocrlf` on, as Git for
 /// Windows sets it. Git converts line ends the same way on every system.
 #[test]
 fn git_writes_each_proof_file_as_committed_where_it_writes_windows_line_ends() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let listed = git(&root, &["ls-files", "--stage", "proofs"]);
+    let roj = own_repository();
+    let listed = git(roj.path(), &["ls-files", "--stage", "proofs"]);
     let committed: Vec<(&str, &str)> = listed
         .lines()
         .map(|line| {
@@ -31,7 +31,7 @@ fn git_writes_each_proof_file_as_committed_where_it_writes_windows_line_ends() {
     let prefix = format!("--prefix={}/", clone.path().display());
     let write = ["-c", "core.autocrlf=true", "checkout-index", &prefix, "--"];
     git(
-        &root,
+        roj.path(),
         &write.into_iter().chain(files.clone()).collect::<Vec<_>>(),
     );
 

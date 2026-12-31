@@ -160,6 +160,21 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+/// A new repository of roj's own files as they are on disk, for a test of what Git says of them.
+/// A copy of roj may have no repository around it, as in a gate that judges one.
+pub fn own_repository() -> TempDir {
+    let repository = TempDir::new().unwrap();
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let root = path_arg(crates.parent().unwrap());
+    let git = |args: &[&str]| git(repository.path(), args);
+    git(&["init", "--quiet"]);
+    git(&["config", "core.worktree", &root]);
+    // Git for Windows sets this. Without it a file that a Windows checkout turned into CRLF would
+    // count as committed that way.
+    git(&["-c", "core.autocrlf=true", "add", "--all"]);
+    repository
+}
+
 pub fn write(dir: &Path, rel: &str, text: &str) {
     let path = dir.join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

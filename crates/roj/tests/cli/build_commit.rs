@@ -163,10 +163,14 @@ fn checkout(root: &Path) -> PathBuf {
 /// Builds the package in `repo`: whether cargo reused the build before it, and the commit the
 /// program names.
 fn build(repo: &Path) -> (bool, String) {
+    let target = repo.with_extension("target");
     let out = Command::new("cargo")
         .args(["build", "--offline", "--message-format", "json"])
         .arg("--target-dir")
-        .arg(repo.with_extension("target"))
+        .arg(&target)
+        // Set for the run of the tests, it would hold what both of these tests build, under one
+        // name, and cargo would take the one's program for the other's.
+        .env("CARGO_BUILD_BUILD_DIR", &target)
         .current_dir(repo.join("crates/roj"))
         .output()
         .unwrap();
