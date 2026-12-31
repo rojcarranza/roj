@@ -8,6 +8,10 @@ use std::collections::BTreeMap;
 /// The verbs that, written just before a skill's name, ask for it.
 const RUN_VERBS: [&str; 5] = ["run", "use", "call", "execute", "load"];
 
+/// The words that ask for a collection besides `RUN_VERBS`: a request names one for the way it
+/// works, as in "add a filter with ponytail", where a skill is named to be run.
+const BY_WAY_OF: [&str; 2] = ["using", "with"];
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Named {
     /// The skills the ask names, in the order it names them.
@@ -132,31 +136,67 @@ impl Ask {
         let slash = format!("/{skill}");
         let name: Vec<&str> = skill.split('-').filter(|w| !w.is_empty()).collect();
         let len = name.len();
-        let word = |i: usize| self.words.get(i).map(String::as_str);
         let written = self
             .tokens
             .iter()
             .filter(|(t, _)| *t == slash || (skill.contains('-') && *t == skill))
             .map(|t| t.1);
         let alone = (self.words == name).then_some(Span { start: 0, len });
+        let asked_for = self.asked_for(&name, &RUN_VERBS, &["skill"]);
+        written.chain(alone).chain(asked_for).collect()
+    }
+
+    /// The places where one of `verbs` stands before `name`, or `the` before it and one of
+    /// `nouns` after it.
+    fn asked_for(&self, name: &[&str], verbs: &[&str], nouns: &[&str]) -> Vec<Span> {
+        let len = name.len();
+        let word = |i: usize| self.words.get(i).map(String::as_str);
         // `before` is where the verb or `the` stands.
-        let asked_for = (0..self.words.len())
+        (0..self.words.len())
             .filter(|&before| {
                 let at = before + 1;
                 let asked = |len| self.whole(Span { start: before, len });
-                self.holds(&name, at)
+                self.holds(name, at)
                     && match word(before) {
-                        Some("the") => word(at + len) == Some("skill") && asked(len + 2),
-                        Some(verb) => RUN_VERBS.contains(&verb) && asked(len + 1),
+                        Some("the") => {
+                            word(at + len).is_some_and(|w| nouns.contains(&w)) && asked(len + 2)
+                        }
+                        Some(verb) => verbs.contains(&verb) && asked(len + 1),
                         None => false,
                     }
             })
             .map(|before| Span {
                 start: before + 1,
                 len,
-            });
-        written.chain(alone).chain(asked_for).collect()
+            })
+            .collect()
     }
+
+    /// Whether the ask starts with `name` and a mark that ends the clause, as in "ponytail: add
+    /// a filter".
+    fn opens_with(&self, name: &[&str]) -> bool {
+        self.holds(name, 0) && self.words.get(name.len()).is_some_and(String::is_empty)
+    }
+}
+
+/// Whether `need` names the collection `name`, in lower case: in a form that names a skill, by
+/// the words for its way of working, as the opening of the ask, or as the source of a skill.
+pub(crate) fn names_collection(need: &str, name: &str) -> bool {
+    let ask = Ask::read(need);
+    let words: Vec<&str> = name.split('-').collect();
+    // Letters, digits and hyphens only, so that a path such as `addy/notes.md` names nothing.
+    let of_it = |token: &str| {
+        let skill = token.strip_prefix(name).and_then(|t| t.strip_prefix('/'));
+        skill.is_some_and(|s| {
+            !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        })
+    };
+    !ask.short(name).is_empty()
+        || !ask
+            .asked_for(&words, &BY_WAY_OF, &["skills", "collection"])
+            .is_empty()
+        || ask.opens_with(&words)
+        || ask.tokens.iter().any(|(t, _)| of_it(t))
 }
 
 /// A place where the ask names a skill, and the name it uses there.
@@ -266,5 +306,42 @@ fn preferred(same: &[&SkillInfo], name: &str, prefs: &[Preference]) -> Option<St
     match lines.as_slice() {
         [one] => Some((*one).clone()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Intent: issue #301, "a collection the request names" is told from a sentence that only
+    //! holds its name. Layer: unit, because the forms are words and nothing else decides.
+    use super::names_collection;
+
+    #[test]
+    fn a_collection_is_named_by_a_way_of_working_and_not_by_a_word() {
+        for need in [
+            "use ponytail to add a discount field",
+            "add a discount field with Ponytail",
+            "add a discount field using ponytail, please",
+            "Ponytail: add a discount field",
+            "/ponytail add a discount field",
+            "ponytail",
+            "plan it with the ponytail skills",
+            "take the ponytail collection for this",
+            "run ponytail/ponytail-audit",
+        ] {
+            assert!(names_collection(need, "ponytail"), "{need}");
+        }
+        assert!(names_collection(
+            "use awesome-copilot for the docs",
+            "awesome-copilot"
+        ));
+        for need in [
+            "add a ponytail picture to the hair page",
+            "the ponytail test fails",
+            "use ponytail-review on this change",
+            "with ponytails in the list the page breaks",
+            "read ponytail/notes.md and ponytail/src/main.rs",
+        ] {
+            assert!(!names_collection(need, "ponytail"), "{need}");
+        }
     }
 }

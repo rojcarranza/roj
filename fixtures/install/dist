@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Stands in for dist, which takes minutes to build a release: its installer copies the program the
+# tests built, named in ROJ_BUILT, and leaves the start-up lines that dist's own installer leaves.
+# Text in ROJ_SETTINGS is there as roj.toml before `roj init` runs.
+set -euo pipefail
+mkdir -p target/distrib
+cat >target/distrib/roj-installer.sh <<'END'
+mkdir -p "$HOME/.local/bin" "$HOME/.config/roj"
+cp "$ROJ_BUILT" "$HOME/.local/bin/roj"
+echo 'export PATH="$HOME/.local/bin:$PATH"' >"$HOME/.config/roj/env.sh"
+printf '\n. "$HOME/.config/roj/env.sh"\n' >>"$HOME/.profile"
+[ -z "$ROJ_SETTINGS" ] || echo "$ROJ_SETTINGS" >"$HOME/.config/roj/roj.toml"
+END

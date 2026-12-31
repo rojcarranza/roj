@@ -190,6 +190,7 @@ Sources: G3, G5.
 The manifest names the skill for each job.
 A profile can replace the pick for a job.
 Order: the project's own file, the profile, the general pick, the starter pack. `roj doctor` names a preferred skill that is not registered on this machine.
+A job left without a skill of its own is said to be so, by `roj route` and by `roj doctor`, with what stands in and the command that adds the skill ([ADR-0058](adr/0058-a-stand-in-is-said.md)).
 Acceptance: with a work profile and a general pick that differ, the work profile loads its own for that job and the general pick for other jobs.
 Piece 6.
 Sources: N23, G5.

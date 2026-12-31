@@ -159,6 +159,25 @@ fn doctor_prints_every_field_for_a_clean_machine_a_problem_a_fix_and_an_error() 
     let c = pack(&h, "pack", &["debug", "tdd"]);
     let c1 = head(&c);
     let commits = [("c1", c1.as_str())];
+    // Nothing of the starter pack is registered. Issue #301: each job's own skill is named.
+    let row = |job: &str, own: &str| {
+        json!({"job": job, "own": own, "why": "not registered", "stand_in": null,
+            "add": format!("roj add {own}")})
+    };
+    let missing = [
+        row("brainstorm", "superpowers/brainstorming"),
+        row("plan", "superpowers/writing-plans"),
+        row("spec", "addy/spec-driven-development"),
+        row("tdd", "superpowers/test-driven-development"),
+        row("simplify", "ponytail/ponytail"),
+        row("review", "ponytail/ponytail-review"),
+        row("verify", "superpowers/verification-before-completion"),
+        row("land", "superpowers/finishing-a-development-branch"),
+        row("debug", "superpowers/systematic-debugging"),
+        row("execute", "superpowers/executing-plans"),
+        row("receive-review", "superpowers/receiving-code-review"),
+    ];
+    let add_all = "roj add superpowers --skill brainstorming --skill executing-plans --skill finishing-a-development-branch --skill receiving-code-review --skill systematic-debugging --skill test-driven-development --skill verification-before-completion --skill writing-plans";
     let base = |errors: Value, warnings: Value, fixed: Value| {
         json!({
             "hosts": [], "config": "<home>/roj-home/config", "data": "<home>/roj-home/data",
@@ -169,8 +188,18 @@ fn doctor_prints_every_field_for_a_clean_machine_a_problem_a_fix_and_an_error() 
 
     let (code, mut out) = run(&h, &["doctor"], &commits);
     without_machine_facts(&mut out);
-    assert_eq!((code, out), (0, base(json!([]), json!([]), json!([]))));
+    let mut want = base(json!([]), json!([]), json!([]));
+    want["missing"] = json!(missing);
+    want["next"] = json!(add_all);
+    assert_eq!((code, out), (0, want));
 
+    // `debug` and `tdd` are named like their jobs, so those two rows go. Without its files `tdd`
+    // is still the job's own, and the repair is its way out.
+    let but = |here: &[&str]| -> Vec<Value> {
+        let left = missing.iter().cloned();
+        left.filter(|m| !here.contains(&m["job"].as_str().unwrap()))
+            .collect()
+    };
     add(&h, &c);
     std::fs::remove_dir_all(h.work_copy("pack", "tdd")).unwrap();
     let (code, mut out) = run(&h, &["doctor"], &commits);
@@ -180,22 +209,28 @@ fn doctor_prints_every_field_for_a_clean_machine_a_problem_a_fix_and_an_error() 
         json!(["pack/tdd is missing; way out: roj doctor --fix refetches the locked version"]),
         json!([]),
     );
+    let mut without_files = but(&["debug"]);
+    without_files[3] = json!({"job": "tdd", "own": "pack/tdd",
+        "why": "registered without its files", "stand_in": "pack/debug",
+        "add": "roj doctor --fix", "keep": "roj add --prefer tdd=pack/debug"});
+    want["missing"] = json!(without_files);
     want["next"] = json!("roj doctor --fix");
     assert_eq!((code, out), (0, want));
 
     let (code, mut out) = run(&h, &["doctor", "--fix"], &commits);
     without_machine_facts(&mut out);
-    assert_eq!(
-        (code, out),
-        (
-            0,
-            base(
-                json!([]),
-                json!([]),
-                json!(["pack/tdd restored at <c1:short>"])
-            )
-        )
+    let mut want = base(
+        json!([]),
+        json!([]),
+        json!(["pack/tdd restored at <c1:short>"]),
     );
+    want["missing"] = json!(but(&["debug", "tdd"]));
+    want["next"] = json!(
+        add_all
+            .replace(" --skill systematic-debugging", "")
+            .replace(" --skill test-driven-development", "")
+    );
+    assert_eq!((code, out), (0, want));
 
     std::fs::write(h.config().join("roj.toml"), "not [ toml").unwrap();
     let (code, mut out) = run(&h, &["doctor"], &commits);

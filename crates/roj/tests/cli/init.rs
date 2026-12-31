@@ -53,7 +53,8 @@ fn read(h: &Home, rel: &str) -> String {
 /// Source: the brief, "in one run it registers the starter pack, writes the /roj skill and
 /// crew file for the hosts found exactly as roj setup does, runs doctor, and prints one
 /// summary"; "a collection that fails to fetch does not stop setup or doctor; the exit code is
-/// then 1".
+/// then 1". And issue #301: the skills the jobs miss come with the collections left out, so the
+/// summary gives the person that one command and not doctor's as well.
 #[test]
 fn an_unreachable_collection_does_not_stop_setup_or_doctor_and_the_exit_code_is_1() {
     let h = Home::new();
@@ -69,6 +70,9 @@ fn an_unreachable_collection_does_not_stop_setup_or_doctor_and_the_exit_code_is_
     assert!(read(&h, ".claude/agents/roj-crew.md").contains(MARKER));
     assert!(v["doctor"]["git"].is_string(), "doctor ran: {v}");
     assert_eq!(v["next"], "roj starter --yes");
+    assert_eq!(v["doctor"]["missing"].as_array().unwrap().len(), 11, "{v}");
+    let left = v["left_for_you"].to_string();
+    assert!(!left.contains("doctor found"), "{left}");
 }
 
 /// Source: the brief, "prints one summary ending with what only the person can do (the Claude

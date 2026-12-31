@@ -306,7 +306,7 @@ $ roj stats --unused
 3. It writes the crew agent file where the host supports one.
 4. It asks the profile name (`--profile work`), and proposes `[checks]` for the project from its files; the user confirms.
 5. With `--start-line` it writes one sentence into your own instruction file for each host, never a project's; off by default.
-6. `roj doctor` reports hosts found, folders written, tools missing with their install hint, jobs with several candidates and no preference, preferred skills not registered on this machine and the memory store's state.
+6. `roj doctor` reports hosts found, folders written, tools missing with their install hint, jobs with several candidates and no preference, jobs with no skill of their own, preferred skills not registered on this machine and the memory store's state.
 
 ## 11. Infinitary, both ways
 

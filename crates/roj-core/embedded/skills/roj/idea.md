@@ -1,7 +1,7 @@
 # Brainstorm first
 
 For an idea with no clear approach, or `/roj brainstorm: ...`, the playbook is brainstorm then plan, and nothing changes in the project.
-Load the brainstorm skill (Superpowers' brainstorming unless a profile prefers another) and:
+Load the skill `roj route` names for brainstorm (Superpowers' brainstorming unless a profile prefers another; a `missing:` line says when another stands in) and:
 
 1. Read the project first.
 2. Ask one question at a time. The first: who has this problem, and what do they do today?

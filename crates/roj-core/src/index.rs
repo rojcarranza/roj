@@ -21,6 +21,13 @@ pub(crate) struct Known {
     pub about: &'static str,
 }
 
+impl Known {
+    /// Whether a registered source is this collection, under this name or another.
+    pub(crate) fn is(&self, source: &Source) -> bool {
+        source.name == self.name || same_repo(&source.repo, self.repo)
+    }
+}
+
 pub(crate) const INDEX: &[Known] = &[
     Known {
         name: "superpowers",

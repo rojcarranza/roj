@@ -99,6 +99,10 @@ A repository you have already keeps the name it has here, whichever way you type
 | Second opinion | `kun` | `kun` |
 
 A playbook step uses the pack's skill for its job unless a `[prefer]` line names another or a registered skill is named like the job.
+Where none of these is registered, a skill whose text has the job's words stands in, or the step has none.
+`/roj` then tells you which skill is missing and the command that adds it, such as `roj add superpowers/test-driven-development`, and `roj doctor` lists all of them.
+To keep a stand-in, make it your pick: `roj add --prefer tdd=addy/spec-driven-development`.
+The same goes for a collection you name, as in `/roj use superpowers to add a filter`, while none or only a part of it is registered.
 The run is safe to repeat: skills already registered are left as they are, and a source you registered yourself keeps the ref it follows.
 `superpowers`, `anthropic` and `kun` carry scripts or have no licence, so `roj starter` shows each one's trust summary and asks `Register <collection> anyway?`; y to all three registers the twenty.
 Where no terminal can ask, such as an agent's shell, every answer is no: the other nine and Roj's own collection register, the exit code is 1, and `roj starter --yes` registers the rest.

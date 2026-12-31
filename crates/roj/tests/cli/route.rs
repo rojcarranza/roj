@@ -100,8 +100,8 @@ fn the_next_line_offers_a_small_bug_or_feature_its_one_skill() {
 
 /// Fixture: the starter pack's skills for a playbook's steps and those beside them in the same
 /// three collections, with the descriptions they have at the pack's commits.
-fn register_starter_pack(h: &Home) {
-    let superpowers = [
+pub(super) fn starter_pack() -> [(&'static str, Vec<(&'static str, &'static str)>); 3] {
+    let superpowers = vec![
         (
             "brainstorming",
             "\"You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation).\"",
@@ -139,7 +139,7 @@ fn register_starter_pack(h: &Home) {
             "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work",
         ),
     ];
-    let addy = [
+    let addy = vec![
         (
             "spec-driven-development",
             "Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when drafting a PRD or requirements document with objectives and scope, or when requirements are unclear, ambiguous, or only exist as a vague idea.",
@@ -150,7 +150,7 @@ fn register_starter_pack(h: &Home) {
         ),
         DOCS,
     ];
-    let ponytail = [
+    let ponytail = vec![
         (
             "ponytail",
             ">\n  Lazy senior dev mode: the smallest change that fully solves the task, and a\n  reply a busy human understands in one read. Use on any coding task (writing,\n  fixing, refactoring, reviewing, choosing dependencies) and when the user says\n  \"ponytail\", \"be lazy\", \"simplest solution\", \"yagni\", or complains about\n  over-engineering or bloat. Levels: lite, full (default), ultra.",
@@ -160,12 +160,16 @@ fn register_starter_pack(h: &Home) {
             ">\n  Quality review of a change: is the logic right, is it safe, does it hold\n  under real load, is risky code tested, is it fast enough, and is every line\n  needed. Use for \"review this\", \"code review\", \"review my PR\"",
         ),
     ];
-    for (source, skills) in [
-        ("superpowers", &superpowers[..]),
-        ("addy", &addy[..]),
-        ("ponytail", &ponytail[..]),
-    ] {
-        register(h, &collection(h.dir.path(), source, skills));
+    [
+        ("superpowers", superpowers),
+        ("addy", addy),
+        ("ponytail", ponytail),
+    ]
+}
+
+fn register_starter_pack(h: &Home) {
+    for (source, skills) in starter_pack() {
+        register(h, &collection(h.dir.path(), source, &skills));
     }
 }
 
@@ -369,7 +373,11 @@ fn the_review_playbook_leaves_its_checks_to_the_projects_own_commands() {
             "beside {}",
             extra.0
         );
-        assert_eq!(out["next"], "roj load pack/requesting-code-review");
+        let next = out["next"].as_str().unwrap();
+        assert!(
+            next.ends_with("then roj load pack/requesting-code-review"),
+            "{next}"
+        );
 
         let commands = [("format", "git --version"), ("test", "git --version")];
         let with_checks = project_with_checks(&h, "with-checks", &commands);

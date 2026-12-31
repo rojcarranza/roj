@@ -20,6 +20,7 @@ mod harmless;
 mod host;
 mod index;
 mod infinitary;
+mod job_skills;
 mod jobs;
 mod journal;
 mod ledger;
@@ -138,6 +139,7 @@ pub use commands::wiki_lines::{
 };
 pub use error::{Error, Kind, Result};
 pub use harmless::{harmless, harmless_lines};
+pub use job_skills::{MissingCollection, MissingJob};
 pub use lookup::KnownFix;
 pub use merge::Resolve;
 pub use output::{DEFAULT_WIDTH, Format, Output, Report, render_error};

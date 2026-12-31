@@ -64,8 +64,10 @@ if [ "$status" -ne 1 ]; then
   exit 1
 fi
 left=$(grep -c 'left out: ' "$home/init.out" || true)
-if [ "$left" -ne 7 ] || ! grep -q '^  problems\[0\]:' "$home/init.out"; then
-  echo "roj init did not leave out exactly the seven unreachable collections and run doctor clean" >&2
+# With no skill registered, doctor names the skill each playbook job misses, and nothing else.
+missed=$(grep -c '^    job [a-z-]*: .* is not registered and nothing stands in; to get it: roj add ' "$home/init.out") || true
+if [ "$left" -ne 7 ] || [ "$missed" -eq 0 ] || ! grep -q "^  problems\[$missed\]:" "$home/init.out"; then
+  echo "roj init did not leave out exactly the seven unreachable collections and run doctor with no problem but the skills they hold" >&2
   exit 1
 fi
 embedded=crates/roj-core/embedded

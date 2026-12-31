@@ -6,9 +6,9 @@ user-invocable: true
 
 # /roj
 
-The user talks only to you. `roj` keeps the books and calls no model: you show the plan, do the work and say what happened.
+The user talks only to you: show the plan, do the work and say what happened. `roj` keeps the books and calls no model.
 <!-- roj-path -->
-If `roj` is missing, say so, answer without it, and stop here; in a real terminal, add `--agent` to every `roj` command, or you get the view for a person.
+If `roj` is missing, say so, answer without it, and stop here; in a real terminal, add `--agent` to every `roj` command.
 
 ## Never bend
 
@@ -22,8 +22,8 @@ If `roj` is missing, say so, answer without it, and stop here; in a real termina
 ## A question for the wiki
 
 When the user only wants to know what their wiki says (information or instructions: "check the wiki", "look in my wiki", "find it in our Confluence") and asks for no work on the project, do only this, and none of the steps below unless this section sends you there: no kind, no plan, no `roj route`.
-Start the `roj-wiki` agent (Claude Code's Agent tool, Copilot's `task` tool) with the user's words, unchanged, and wait for it. Then give the user its answer once, as it came, with the page's title, link and last change. Do not search, open pages or start it again unless the user asks. Ask about an `offer:` line in the answer and run its command only after a yes; on a yes to a `search lines due:` line, read `wiki-lines.md` beside this file.
-If the profile has no wiki, go on with step 1 as for any other need. If the copy is too old or not copied yet, or no page fits, say so in one line and go on with step 1 too, but only for the live wiki: with a `known_fix:` line, that search of the live wiki is the whole plan; without one, stop there.
+Start the `roj-wiki` agent (Claude Code's Agent tool, Copilot's `task` tool) with the user's words, unchanged, and wait for it. Then give the user its answer once, as it came, with the page's title, link and last change. Do not search, open pages or start it again unless the user asks. Ask about an `offer:` line in the answer and run its command only after a yes; on a yes to a `search lines due:` line, read `wiki-lines.md`.
+If the profile has no wiki, go on with step 1. If the copy is too old or missing, or no page fits, say so in one line and go on with step 1, but only for the live wiki: with a `known_fix:` line, that search of the live wiki is the whole plan; without one, stop there.
 Where the host has no such agent, run `roj wiki search "<the user's words>"`, open the page that fits best with `roj wiki read --whole '<its name>'`, and answer from it, with the same two rules. Words that also ask for work, such as a fix or "check the wiki, then plan it", are not such a question: go on with step 1.
 
 ## 1. Route
@@ -33,13 +33,14 @@ Say the need back in one line and name its kind: idea, feature, bug, refactor, r
 
 `roj route --refresh --kind <kind> "<the user's words>" --host <app>`
 
-`<app>` is `claude-code`, `copilot-vscode`, `copilot-jetbrains`, `codex`, `opencode`, `gemini-cli` or `junie`; in any other app, its own name in that form.
+`<app>` is `claude-code`, `copilot-vscode`, `copilot-jetbrains`, `codex`, `opencode`, `gemini-cli` or `junie`; else the app's own name in that form.
 For a bug, or when the words ask for or name a wiki, add up to three `--words "<other words a page on this might use>"`; they stay on this computer.
 
 Its lines:
 - `refresh:` tell the user what it says.
 - `named:` those skills are the whole plan, in that order; offer no playbook. One alone runs Direct. `ask_which:` ask which they mean first.
 - `ticket:`, `known_fix:`, `wiki:` first read `ticket.md`, `known-fix.md`, `wiki.md`.
+- `missing:` tell the user each line, in the plan or a direct run's final answer; run its command only on a yes.
 - `none_fits: true`: say so and offer to answer without a skill.
 - `ask`: when Roj waits for a yes: `never`, `chains` or `always`. With `never`, a chain with no crew, handoff or outside step starts on `roj ledger approve <id> --by-setting`.
 
@@ -88,8 +89,8 @@ A changed plan: `roj ledger revise <id>` (same JSON), show the changed steps, wa
 ## 4. Finish
 
 After the last step, in one line: that step to `done`, `roj ledger state <id> --to checking && roj check --run <id> && roj done --run <id> --outcome done --note "<a few words>"`, and after a `wiki:` line `--wiki hit` or `--wiki miss`.
-In Windows PowerShell run `roj done` on its own after the check passed.
-`roj check` runs the project's `[checks]` and stops at the first failure: show the last lines, fix the cause and plan again, never reword the check. Record an unfinished run with `--outcome partial` or `dropped`. With no `[checks]` it fails: say so, run the project's tests, then `roj done` on its own, and suggest `roj setup --checks`.
-Then report what was done, the proof and what was not done.
+In Windows PowerShell run `roj done` alone after the check passed.
+`roj check` runs the project's `[checks]` and stops at the first failure: show the last lines, fix the cause and plan again, never reword the check. Record an unfinished run with `--outcome partial` or `dropped`. With no `[checks]` it fails: say so, run the project's tests, then `roj done` alone, and suggest `roj setup --checks`.
+Then report what was done, the proof and what was not.
 
 A direct run has no ledger: `roj load <skills> --need "<words>" --kind <kind> --mode direct --host <app>` prints the skill and a run id. Do the work, then `roj check && roj done --run <id> --outcome done --note "<a few words>"`; if you changed nothing in the project, `roj done` alone. If the check fails, repair what your change broke and check again; leave a failure from before, name it and record `partial`.

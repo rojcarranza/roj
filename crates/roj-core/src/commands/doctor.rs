@@ -7,12 +7,14 @@ use crate::clock;
 use crate::error::Result;
 use crate::fetch::{self, Rev};
 use crate::follow;
+use crate::job_skills::{self, JobSkills, MissingJob};
 use crate::jobs;
 use crate::lock::Lock;
 use crate::lookup;
 use crate::manifest::Manifest;
 use crate::output::Report;
 use crate::paths::{Scope, ScopeKind, display};
+use crate::playbook;
 use crate::profile::{self, StoreKind};
 use crate::registry::{Ctx, SkillInfo, skills_in};
 use crate::skill;
@@ -98,6 +100,11 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         (Vec::new(), None)
     };
     warnings.extend(more);
+    let missing = if all_read {
+        missing_jobs(ctx, all_skills, !fixed.is_empty(), &mut errors)?
+    } else {
+        Vec::new()
+    };
     let memory = if all_read {
         memory_rows(ctx, &mut warnings)?
     } else {
@@ -124,9 +131,33 @@ pub fn doctor(ctx: &Ctx, args: &DoctorArgs) -> Result<DoctorResult> {
         next_step: if fixable && !args.fix {
             Some("roj doctor --fix".into())
         } else {
-            next_step
+            next_step.or_else(|| job_skills::first_command(&missing))
         },
+        missing,
     })
+}
+
+/// The jobs of every playbook that no registered skill of their own does. A playbook that cannot
+/// be read is an error, since `roj route` stops at it.
+fn missing_jobs(
+    ctx: &Ctx,
+    mut skills: Vec<SkillInfo>,
+    repaired: bool,
+    errors: &mut Vec<String>,
+) -> Result<Vec<MissingJob>> {
+    if repaired {
+        skills.clear();
+        for scope in ctx.scopes() {
+            skills.extend(skills_in(ctx, &scope)?);
+        }
+    }
+    match playbook::all(ctx) {
+        Ok(books) => Ok(JobSkills::of(ctx, skills)?.missing_in(&books)),
+        Err(e) => {
+            errors.push(e.message);
+            Ok(Vec::new())
+        }
+    }
 }
 
 /// The followed sources, and a warning for a `follow` line that does nothing.
@@ -344,6 +375,10 @@ pub struct DoctorResult {
     pub data: String,
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
+    /// The jobs of the playbooks that no registered skill of their own does; both views list them
+    /// among the problems.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<MissingJob>,
     pub fixed: Vec<String>,
     /// The sources `roj route --refresh` keeps current.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -393,9 +428,23 @@ fn memory_rows(ctx: &Ctx, warnings: &mut Vec<String>) -> Result<Vec<MemoryRow>> 
     Ok(rows)
 }
 
+impl DoctorResult {
+    /// Nothing is wrong but that some jobs have no skill of their own.
+    pub(crate) fn only_misses_skills(&self) -> bool {
+        self.errors.is_empty() && self.warnings.is_empty() && !self.missing.is_empty()
+    }
+
+    /// The warnings as both views list them, a missing skill among them.
+    fn all_warnings(&self) -> Vec<String> {
+        let missing = self.missing.iter().map(MissingJob::line);
+        self.warnings.iter().cloned().chain(missing).collect()
+    }
+}
+
 impl Report for DoctorResult {
     fn view(&self, v: &mut View) {
-        let problems = self.errors.len() + self.warnings.len();
+        let warnings = self.all_warnings();
+        let problems = self.errors.len() + warnings.len();
         if !self.errors.is_empty() {
             v.answer(
                 Mark::Fail,
@@ -429,7 +478,7 @@ impl Report for DoctorResult {
                 .collect()
         };
         let mut found = rows(&self.errors, Mark::Fail);
-        found.extend(rows(&self.warnings, Mark::Attention));
+        found.extend(rows(&warnings, Mark::Attention));
         if !found.is_empty() {
             v.section("Problems").table(found);
         }
@@ -512,7 +561,7 @@ impl Report for DoctorResult {
             .errors
             .iter()
             .map(|e| format!("error: {e}"))
-            .chain(self.warnings.iter().cloned())
+            .chain(self.all_warnings())
             .collect();
         lines.push(format!("problems[{}]:", problems.len()));
         for p in &problems {
