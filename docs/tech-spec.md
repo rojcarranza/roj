@@ -1683,13 +1683,14 @@ The cases that compare the program with a Lean proof need `jq`.
 The two scripts and `proofs/.gitattributes` are the `new-project` skill's, unchanged.
 That file has Git write each proof file as committed on Windows too, where `proofs.sh` would refuse one with other line ends.
 
+The quick check starts with `scripts/plan-first.sh guard origin/main`, so a refusal shows before review.
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check, the file size check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 
 Before a merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result; GitHub requires that status on `main`.
 It runs only a commit on a branch of the project at its GitHub address, never by what the clone's `origin` holds, because the code runs without a sandbox.
 It builds and tests on 4 processors, or on the number in `MAC_CHECK_PROCESSORS`.
 
-**Changes that need no Windows or Mac run.** `scripts/linux-only-change.sh` holds the one list of files that no Windows or Mac test reads: the agent instructions, the vision, `docs/` except `docs/install.md`, and the plan and proof check.
+**Changes that need no Windows or Mac run.** `scripts/linux-only-change.sh` holds the one list of files that no Windows or Mac test reads: the agent instructions, the README at the root, the vision, `docs/` except `docs/install.md`, and the plan and proof check.
 A pull request into `main` that touches only listed files runs no Windows test, and the gate posts the Mac status for it.
 Its two Windows jobs still start, read the base branch's copy of the list, and skip their other steps, so no test job waits for another job first.
 Any other change runs everything, as does a change to the list, a pull request from a fork, and every push to `main`.
