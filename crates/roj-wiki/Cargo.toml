@@ -19,6 +19,7 @@ rust-stemmers.workspace = true
 regex-lite.workspace = true
 
 [dev-dependencies]
+bolero.workspace = true
 tempfile.workspace = true
 
 [package.metadata.dist]

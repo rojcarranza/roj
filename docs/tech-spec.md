@@ -49,7 +49,8 @@ crates/roj-core/embedded/  the files the program carries and `roj setup` writes,
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
 plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj
 crates/roj/tests/cli/      end-to-end tests that run the real program, one test binary
-crates/roj/tests/int_*.rs  integration tests that start no roj, one test binary each
+crates/roj/tests/int_*.rs  integration tests of what the project itself runs, one test binary each
+crates/roj-wiki/tests/     the library's integration tests (`int_*.rs`) and fuzz tests (`fuzz_*.rs`)
 proofs/                    the proofs of the rules in ARCHITECTURE.md, chapter 16
 fixtures/                  real skill edits the merge is checked on; later, more old-tool cases
 docs/                      these documents
@@ -1666,7 +1667,7 @@ Its first install is use, at the move from the old tool.
 **The gate** runs on every change, with no AI step: on Linux and Windows runners for a pull request, and also on an Intel macOS runner for a push to `main`:
 
 1. `cargo fmt --check`, `cargo clippy -- -D warnings`
-2. `cargo nextest run` (unit, integration and end-to-end), and `cargo test --doc -p roj-wiki` for the example in the library's README
+2. `cargo nextest run` (every test layer below), and `cargo test --doc -p roj-wiki` for the example in the library's README
 3. `cargo deny check` (licences, advisories, bans; a ban on speech libraries in the `roj` binary)
 4. One job builds with the oldest supported Rust (`rust-version`)
 5. A size check that the skill is under 150 lines and 9,000 bytes
@@ -1687,6 +1688,7 @@ It has Git write each proof file as committed on Windows too, where `proofs.sh` 
 
 The quick check starts with `scripts/plan-first.sh guard origin/main`, so a refusal shows before review.
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check, the file size check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
+`.editorconfig` says how the Shell scripts are laid out, for `shfmt`.
 
 Before a merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result; GitHub requires that status on `main`.
 It runs only a commit on a branch of the project at its GitHub address, never by what the clone's `origin` holds, because the code runs without a sandbox.
@@ -1715,6 +1717,23 @@ GitHub addresses are sent to local repositories with Git's `url.<base>.insteadOf
 One test owns each fact.
 A test of what a person sees while a command fetches gives standard error a real pseudo-terminal (the `rustix` dev-dependency, on Unix), so the program's own terminal check decides.
 A test that needs a command held at a known point uses named pipes (`crates/roj/tests/cli/held.rs`); on Windows the `tokio` dev-dependency makes them.
+
+**Test layers.**
+Each layer has a command of its own, in the table of `AGENTS.md`, so that a report says which kind of test ran:
+
+| Layer | What it holds | Where |
+|---|---|---|
+| Unit | One rule at a time, and every order of a few commands | beside the code |
+| Integration | The wiki library with real folders and pages, and the scripts the project runs | `int_*.rs` |
+| Property | A promise of the code or the documents, for 256 generated inputs, the same ones on every run | the modules `props` |
+| End-to-end | The real program in a scratch home | `crates/roj/tests/cli/` |
+| Model | The design in TLA+. A line `Verdict:` in each config says what TLC must answer, and each rule has one config that must break it | `proofs/tla/R*.cfg` |
+| Fuzz | Pages and damaged indexes made of random bytes, which the wiki library has to read | `fuzz_*.rs` |
+| Smoke | The program starts and says its version | `crates/roj/tests/cli/smoke.rs` |
+| Contract | What scripts and agents read: every field of the JSON, and the agent lines | `crates/roj/tests/cli/results.rs`, `agent_lines.rs` |
+| Contract of the library | What `roj-wiki` offers, compared with main's. `roj-core` promises no API and is hidden from it | `cargo semver-checks` |
+
+`mise.toml` and `rust-toolchain.toml` pin the tools that run them.
 
 **Old-tool fixtures** (from the old tool's tests): an edited skill survives an update; a conflict leaves every file as it was; Windows line endings pass; two homes with the lock moved without the folder; an unmanaged folder is adopted.
 **Merge oracle:** a test runs `git merge-file` itself on real skill edits in `fixtures/merge/real` and compares the file `roj update` writes; a Git conflict must leave the file as it was.

@@ -1,0 +1,16 @@
+# The tools that dod judges Roj with, each at one exact release. rust-toolchain.toml pins Rust.
+[tools]
+betterleaks = "2.0.3"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+java = "temurin-21.0.12.1+1.0.LTS"
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.136"
+"aqua:taiki-e/cargo-llvm-cov" = "0.8.7"
+"github:obi1kenobi/cargo-semver-checks" = "0.52.0"
+ruby = "3.4.7"
+"gem:bashcov" = "4.0.3"
+
+[tools."http:tla2tools"]
+version = "1.7.4"
+url = "https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar"
+checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"

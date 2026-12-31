@@ -25,6 +25,8 @@ toml_edit = "0.25"
 serde-saphyr = "3"
 dunce = "1"
 tempfile = "3"
+proptest = "1"
+bolero = "0.13.2"
 assert_cmd = "2"
 signal-hook = "0.3"
 rustix = { version = "1", default-features = false, features = ["std", "pty", "fs"] }

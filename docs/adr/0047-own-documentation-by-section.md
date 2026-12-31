@@ -87,4 +87,4 @@ The first reading of those 5,000 pages takes several seconds, once.
 - A question answered with no run records no word.
 - Roj cannot see an agent that writes a page's text into `roj done --note`; the skill's text forbids it.
 
-The rules are checked on the code: `crates/roj-wiki/tests/cut.rs` (sections give back the page, no cut in code, front matter moves no cut) and `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles and a project's file).
+The rules are checked on the code: `crates/roj-wiki/tests/int_cut.rs` (sections give back the page, no cut in code, front matter moves no cut) and `crates/roj-core/src/commands/wikis_stay_apart.rs` (profiles and a project's file).
