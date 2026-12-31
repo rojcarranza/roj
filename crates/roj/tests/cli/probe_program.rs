@@ -32,7 +32,10 @@ fn main() {
         writeln!(out, "arg:{}", a.to_string_lossy()).unwrap();
     }
     out.write_all(b"\xff\x00raw\r\n").unwrap();
-    if let Some(n) = std::env::var("PROBE_BIG").ok().and_then(|n| n.parse::<usize>().ok()) {
+    if let Some(n) = std::env::var("PROBE_BIG")
+        .ok()
+        .and_then(|n| n.parse::<usize>().ok())
+    {
         for i in 0..n {
             writeln!(out, "line {i}").unwrap();
         }

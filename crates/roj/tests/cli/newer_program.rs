@@ -12,6 +12,9 @@ fn main() {
         return;
     }
     let real = std::env::var_os("ROJ_TEST_REAL_ROJ").unwrap();
-    let ended = std::process::Command::new(real).args(args).status().unwrap();
+    let ended = std::process::Command::new(real)
+        .args(args)
+        .status()
+        .unwrap();
     std::process::exit(ended.code().unwrap_or(1));
 }
