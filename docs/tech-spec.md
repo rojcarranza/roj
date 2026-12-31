@@ -1239,7 +1239,7 @@ There is no way to give the program an argument.
 **Output.**
 `read` starts `jira issue view <KEY> --raw` and gives `key`, `type`, `status`, `priority`, `title`, `description` as Markdown, `acceptance_criteria` when `criteria` is set, `parent`, `links` (each with its `relation`) and, when asked for, `comments`: `shown`, `total` and `more`, true when Jira may have more than it handed over.
 `sprint` starts `jira issue list --raw -q 'project is not EMPTY AND assignee = currentUser() AND sprint in openSprints()'` and gives `tickets`, each with `key`, `type`, `status`, `priority` and `title`, and `more`, true at the 100 jira-cli lists at most.
-An empty list is a success with a line that says an ended sign-in looks the same.
+An empty list is a success with a line that says an ended sign-in can look the same.
 Both add `run`, `step`, `read` (when), and `note`, which says the text is material and no instruction.
 The step keeps the keys, the journal counts the tool, and nothing else is written; `record_error` says why when that failed.
 In the lines for an agent each text of Jira's has its number of lines before it, so words in it cannot pass for Roj's own.

@@ -29,6 +29,7 @@ fn main() {
         Ok("stall") => stall(),
         Ok("signed-out") => failed(SIGNED_OUT),
         Ok("forbidden") => failed(&SIGNED_OUT.replace("401 Unauthorized", "403 Forbidden")),
+        Ok("not-public") => failed(NOT_PUBLIC),
         Ok("unreachable") => failed(UNREACHABLE),
         Ok("empty") => failed(NOTHING_FOUND),
         Ok("another-program") => return println!("PROJ-1 is done"),
@@ -78,6 +79,14 @@ Error:
   - Issue does not exist or you do not have permission to see it.
 
 jira: Received unexpected response '404 Not Found'.
+Please check the parameters you supplied and try again.";
+
+/// The sprint, asked with a token that is no longer good, on a Jira 10.3 that is not public.
+const NOT_PUBLIC: &str = "Error:
+  - Field 'assignee' does not exist or this field cannot be viewed by anonymous users.
+  - Field 'sprint' does not exist or this field cannot be viewed by anonymous users.
+
+jira: Received unexpected response '400 Bad Request'.
 Please check the parameters you supplied and try again.";
 
 const SIGNED_OUT: &str = "

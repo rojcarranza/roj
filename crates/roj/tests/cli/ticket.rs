@@ -487,11 +487,20 @@ fn a_read_that_fails_says_why() {
             "{fault}"
         );
     }
-    let signed_out = read("signed-out", "FLINK-24847")["next"].to_string();
-    assert!(
-        signed_out.contains("usage.md#your-jira-tickets"),
-        "{signed_out}"
-    );
+    let sprint = |fault: &str| {
+        let mut cmd = roj(&h, &dir);
+        cmd.env("JIRA_FAULT", fault);
+        fails(cmd.args(["ticket", "sprint", "--run", &id])).1["error"].clone()
+    };
+    for error in [
+        read("signed-out", "FLINK-24847"),
+        sprint("signed-out"),
+        sprint("not-public"),
+    ] {
+        assert_eq!(error["message"], "Jira refused the sign-in", "{error}");
+        let next = error["next"].to_string();
+        assert!(next.contains("usage.md#your-jira-tickets"), "{next}");
+    }
     let file = std::fs::read_to_string(ledger_file(&h, &id)).unwrap();
     assert!(!file.contains("read: "), "{file}");
     assert!(!kept(&h).contains("connection refused"));

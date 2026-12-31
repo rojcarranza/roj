@@ -38,7 +38,8 @@ The two commands.
 - `sprint` prints key, type, status, priority and title of each ticket, from all the person's projects.
   jira-cli hands over at most 100, so at 100 Roj says that there may be more.
   An empty sprint makes jira-cli fail with "No result found", and Roj reports it as no tickets.
-  Jira gives a person it does not know, such as one whose sign-in ended, an empty list too, so Roj says that as well.
+  A public Jira gives a person it does not know, such as one whose sign-in ended, an empty list too, so Roj says that as well.
+  A Jira that is not public refuses the list instead, and Roj says that the sign-in was refused.
 - Roj reads the raw answer, because jira-cli's plain text changed the greater-than sign in five of seven Cloud tickets.
   Cloud answers with a document tree and Data Center with wiki markup; both become Markdown.
   Code is kept letter for letter, and a part Roj does not know keeps its words.

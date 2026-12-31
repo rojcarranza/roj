@@ -538,7 +538,7 @@ What it does and what it keeps:
 - The run's ledger keeps the keys that were read.
   No title, link or text of a ticket goes to the ledger, the journal or your project; what a skill writes is up to you and that skill.
 - The sprint list holds at most 100 tickets, and has no story points.
-- Jira answers an ended sign-in with an empty list, so sign in again when you expected tickets.
+- A Jira that shows tickets to everyone answers an ended sign-in with an empty list, so sign in again when you expected tickets.
 
 Say "go without the ticket" to skip the read, or paste the text yourself.
 

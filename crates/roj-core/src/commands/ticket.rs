@@ -261,7 +261,9 @@ impl Answered {
                 ),
             )
             .next("check the key"),
-            _ if answered("401") || answered("403") => {
+            // A Jira that is not public takes a list asked with an ended sign-in for a stranger's, and
+            // refuses the fields in it with status 400.
+            _ if answered("401") || answered("403") || said.contains("by anonymous users") => {
                 Error::new(Kind::Io, "Jira refused the sign-in")
                     .next(format!("sign in again as in {CONNECT}, then run it again"))
             }
