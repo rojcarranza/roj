@@ -507,8 +507,8 @@ Where an employer owns the Jira, ask them first: a ticket's text reaches the AI 
    jira init --installation cloud --server https://example.atlassian.net --login you@example.com
    ```
 
-   It asks for a default project and board; Roj uses neither.
-   `jira me` then prints your user name.
+   It checks your sign-in, then asks for a default project and board.
+   Roj uses neither: take any project, and `None` for the board.
 
 5. Register the program and name it in the computer's `roj.toml` (`~/.config/roj/roj.toml`, or `$APPDATA/roj/roj.toml` in Git Bash):
 

@@ -89,9 +89,11 @@ Two rules follow, R16 and R17 of [ARCHITECTURE.md, chapter 16](../ARCHITECTURE.m
 - On Data Center a personal access token can do all its owner can do.
   A Cloud token can be limited to reading, but jira-cli's support for that was merged on 24 December 2026 and is not in its newest release, 1.7.0.
 - jira-cli's report [789](https://github.com/ankitpokhrel/jira-cli/issues/789) says that basic sign-in fails with a password typed into Windows Credential Manager.
+  A personal access token kept there failed too when it was tried.
   On Windows the token is therefore kept in the `_netrc` file of the person's own folder, as the [usage page](../usage.md#your-jira-tickets) says.
   jira-cli 1.7.0 for Windows reads it there for both kinds of sign-in; where Jira's address has a port, the line in the file needs it too.
-- "Assigned to me" needs a sign-in, so it was not tried; reading single tickets and open sprints was, on public Cloud and Data Center sites with jira-cli 1.7.0.
+- Both reads were tried with jira-cli 1.7.0, signed in to a Jira Data Center 10.3.24 of our own, on Linux, in Git Bash and in WSL.
+  On Jira Cloud only public tickets were read; a signed-in Cloud account, and so "assigned to me" there, was not tried.
 
 ## Traces to
 

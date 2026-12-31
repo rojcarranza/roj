@@ -1249,7 +1249,7 @@ In the lines for an agent each text of Jira's has its number of lines before it,
 `not-registered`: no `[tickets]` for the profile, or its tool is not a program registered on this computer.
 `not-found`, exit `5`: Jira has no such ticket or does not show it to this person.
 `network`: no answer within two minutes; the program is stopped.
-`io`: Jira refused the sign-in, or what the program said, cut to 200 characters. `parse`: the answer is not Jira's.
+`io`: Jira refused the sign-in, the program is not signed in, or what the program said, cut to 200 characters. `parse`: the answer is not Jira's.
 **Agent output.**
 ```text
 ticket: PROJ-1234  Export the list as CSV
