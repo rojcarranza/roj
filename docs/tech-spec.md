@@ -49,6 +49,7 @@ crates/roj-core/embedded/  the files the program carries and `roj setup` writes,
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
 plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj
 crates/roj/tests/cli/      end-to-end tests that run the real program, one test binary
+crates/roj/tests/int_*.rs  integration tests that start no roj, one test binary each
 proofs/                    the proofs of the rules in ARCHITECTURE.md, chapter 16
 fixtures/                  real skill edits the merge is checked on; later, more old-tool cases
 docs/                      these documents
@@ -1665,7 +1666,7 @@ Its first install is use, at the move from the old tool.
 **The gate** runs on every change, with no AI step: on Linux and Windows runners for a pull request, and also on an Intel macOS runner for a push to `main`:
 
 1. `cargo fmt --check`, `cargo clippy -- -D warnings`
-2. `cargo nextest run` (unit and end-to-end), and `cargo test --doc -p roj-wiki` for the example in the library's README
+2. `cargo nextest run` (unit, integration and end-to-end), and `cargo test --doc -p roj-wiki` for the example in the library's README
 3. `cargo deny check` (licences, advisories, bans; a ban on speech libraries in the `roj` binary)
 4. One job builds with the oldest supported Rust (`rust-version`)
 5. A size check that the skill is under 150 lines and 9,000 bytes
@@ -1680,8 +1681,9 @@ Its first install is use, at the move from the old tool.
 `scripts/proofs.sh` runs every proof in `proofs/`; the TLA+ ones need Java 11 or newer.
 A Lean rule also has cases in `proofs/cases/`, which the proof's own definitions and the program must answer alike; the tests run those of R13 without Lean too.
 The cases that compare the program with a Lean proof need `jq`.
-The two scripts and `proofs/.gitattributes` are the `new-project` skill's, unchanged.
-That file has Git write each proof file as committed on Windows too, where `proofs.sh` would refuse one with other line ends.
+The two scripts are the `new-project` skill's, as a copy or fetched at one named commit, and `crates/roj/tests/int_plan_check.rs` holds them to what Roj needs.
+`proofs/.gitattributes` is the skill's too, unchanged.
+It has Git write each proof file as committed on Windows too, where `proofs.sh` would refuse one with other line ends.
 
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check, the file size check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 
