@@ -205,13 +205,13 @@ fn a_syncing_profile_without_its_repository_is_refused_before_anything_changes()
     assert_unchanged(&before, &snapshot(h.dir.path()));
 }
 
-/// Source: the brief, "--start-line": the optional sentence goes into the host's instruction
-/// file only when asked.
+/// Source: the brief, "--start-line", and ADR-0059: the optional sentence goes into the person's
+/// own instructions only when asked.
 #[test]
 fn the_start_line_is_written_only_when_asked() {
     let h = Home::new();
     init(&h, &["--yes"]);
-    assert!(!h.dir.path().join(".claude/CLAUDE.md").exists());
+    assert!(!h.dir.path().join(".claude/rules/roj.md").exists());
     init(&h, &["--yes", "--start-line"]);
-    assert!(read(&h, ".claude/CLAUDE.md").contains("run /roj first"));
+    assert!(read(&h, ".claude/rules/roj.md").contains("run /roj first"));
 }

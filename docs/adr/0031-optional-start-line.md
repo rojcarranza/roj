@@ -1,6 +1,7 @@
 # ADR-0031: The start line is optional and off by default
 
 Status: written 11 December 2026 with the first documents; in effect once they merge.
+[ADR-0059](0059-the-start-line-is-personal.md) says which files it goes to.
 
 ## Context
 

@@ -556,6 +556,20 @@ It is safe to run again and refreshes the `roj` skill, crew file and wiki helper
 With no terminal every answer is no unless `--yes` is given.
 `roj setup` writes the `roj` skill to the fewest folders the hosts it finds read, adds the MCP entry for Claude Desktop's chat tab, and writes the crew agent file for Claude Code and the [wiki helper](#ask-your-wiki-a-question) for Claude Code and Copilot in VS Code.
 
+### Without typing `/roj`
+
+`roj setup --start-line` writes one sentence into your own instruction files, so the agent runs `/roj` first in every project without you typing it.
+It is off by default, and no file of a project changes.
+
+- **Claude Code** reads it from `~/.claude/rules/roj.md`.
+- **Copilot in VS Code** reads it from `~/.copilot/copilot-instructions.md`.
+- **Copilot in JetBrains** reads it from `global-copilot-instructions.md` in its own folder; this one is not tested.
+- **Codex, Gemini CLI, OpenCode and Junie** get no line, and setup says so: type `/roj` there.
+
+Start a new chat afterwards.
+`roj setup --remove-start-line` takes the sentence out again and leaves your own text alone.
+Run it inside a project to also take out a line that Roj 0.2.1 or older wrote there.
+
 ## Calling Roj from Claude Duet
 
 Claude Duet can call Roj through a Claude Code session on the computer where Infinitary's first mate lives.

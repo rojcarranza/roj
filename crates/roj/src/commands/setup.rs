@@ -18,7 +18,7 @@ pub(crate) struct Args {
     /// The folder to write the call-roj skill into, for claude-duet
     #[arg(long)]
     dir: Option<PathBuf>,
-    /// Write one sentence into each host's instruction file so the agent asks Roj first
+    /// Write one sentence into your own instruction file for each host, never a project's, so the agent asks Roj first
     #[arg(long)]
     start_line: bool,
     /// Take that sentence out again

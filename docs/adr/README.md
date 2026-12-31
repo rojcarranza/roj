@@ -65,6 +65,7 @@ All take effect when they merge.
 | [ADR-0055](0055-roj-upgrades-itself.md) | `roj upgrade` puts the newest release in place of the installed one, only when the person runs it |
 | [ADR-0056](0056-jira-tickets-by-two-reads.md) | Jira tickets are read through two commands that can only read |
 | [ADR-0057](0057-comments-received-are-a-kind-of-their-own.md) | Comments received in a review are a kind of their own, `feedback`, which the agent names |
+| [ADR-0059](0059-the-start-line-is-personal.md) | The start line goes into a person's own files, never a project's |
 
 The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0042 (voice listener).
 

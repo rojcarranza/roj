@@ -77,12 +77,28 @@ pub(crate) struct Host {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StartLine {
-    /// A file in the home folder.
+struct StartLine {
+    /// Where the host reads a person's own instructions for every project, below the home folder;
+    /// none where Roj has tried no such place.
+    personal: Option<&'static str>,
+    /// Where Roj up to 0.2.1 wrote the line. It is still found and removed there, never written.
+    earlier: Earlier,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Earlier {
+    /// Below the home folder.
     Home(&'static str),
-    /// A file of the project, which the host reads for that project only.
+    /// Below the project.
     Project(&'static str),
 }
+
+/// The plugin keeps its files in another folder on Windows.
+const JETBRAINS_INSTRUCTIONS: &str = if cfg!(windows) {
+    "AppData/Local/github-copilot/intellij/global-copilot-instructions.md"
+} else {
+    ".config/github-copilot/intellij/global-copilot-instructions.md"
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WikiFile {
@@ -108,7 +124,11 @@ pub(crate) const HOSTS: [Host; 6] = [
                 (WikiFile::ClaudeCommand, ".claude/skills/roj-wiki/SKILL.md"),
             ],
         },
-        start_line: Some(StartLine::Home(".claude/CLAUDE.md")),
+        // A rules file and not `CLAUDE.md`, which a dotfiles tool often links to a read-only copy.
+        start_line: Some(StartLine {
+            personal: Some(".claude/rules/roj.md"),
+            earlier: Earlier::Home(".claude/CLAUDE.md"),
+        }),
     },
     // Copilot in VS Code (agent mode and Copilot Chat) reads `~/.copilot/skills` and the shared
     // folder alike; the shared folder is written because it reaches the hosts below too.
@@ -130,7 +150,12 @@ pub(crate) const HOSTS: [Host; 6] = [
             crew_file: None,
             wiki_files: &[(WikiFile::CopilotAgent, ".copilot/agents/roj-wiki.agent.md")],
         },
-        start_line: Some(StartLine::Project(".github/copilot-instructions.md")),
+        // Copilot reads this whole file in every chat; one in `~/.copilot/instructions` needs a
+        // file pattern, and applies only to files that match it.
+        start_line: Some(StartLine {
+            personal: Some(".copilot/copilot-instructions.md"),
+            earlier: Earlier::Project(".github/copilot-instructions.md"),
+        }),
     },
     Host {
         id: "copilot-jetbrains",
@@ -145,7 +170,10 @@ pub(crate) const HOSTS: [Host; 6] = [
             crew_file: None,
             wiki_files: &[],
         },
-        start_line: Some(StartLine::Project(".github/copilot-instructions.md")),
+        start_line: Some(StartLine {
+            personal: Some(JETBRAINS_INSTRUCTIONS),
+            earlier: Earlier::Project(".github/copilot-instructions.md"),
+        }),
     },
     // Codex, Gemini CLI, OpenCode and Junie.
     Host {
@@ -156,7 +184,12 @@ pub(crate) const HOSTS: [Host; 6] = [
             crew_file: None,
             wiki_files: &[],
         },
-        start_line: Some(StartLine::Project("AGENTS.md")),
+        // Each app here has a place of its own, and a new file can hide another: OpenCode stops
+        // reading `~/.claude/CLAUDE.md` once it has a global `AGENTS.md`.
+        start_line: Some(StartLine {
+            personal: None,
+            earlier: Earlier::Project("AGENTS.md"),
+        }),
     },
     // Claude Desktop's chat tab runs skills in a sandbox with no terminal, so it reaches Roj
     // only through the MCP mode. It has no instruction file of its own to hold a start line.
@@ -235,7 +268,7 @@ impl Host {
 
     /// Found by a folder of its own. Setup makes the shared folder for every host but Claude, so
     /// that one alone does not say this host is here.
-    fn has_own_folder(&self, home: &Path) -> bool {
+    pub(crate) fn has_own_folder(&self, home: &Path) -> bool {
         self.detect
             .iter()
             .any(|d| *d != SHARED_FOLDER && home.join(d).is_dir())
@@ -295,16 +328,25 @@ impl Host {
             .or_else(|| config.get(platform).map(|c| home.join(c)))
     }
 
-    /// Where the host reads its start line; none when that is a project file and there is
-    /// no project, because a file in a stray folder is read by nobody.
-    pub(crate) fn start_line_path(&self, home: &Path, project: Option<&Path>) -> Option<PathBuf> {
-        match self.start_line? {
-            StartLine::Home(f) => Some(home.join(f)),
-            StartLine::Project(f) => project.map(|p| p.join(f)),
+    /// The person's own file the start line goes to; none for a host with no such place.
+    pub(crate) fn start_line_path(&self, home: &Path) -> Option<PathBuf> {
+        self.start_line?.personal.map(|f| home.join(f))
+    }
+
+    /// The file an earlier Roj wrote the start line to, and whether the host reads it in every
+    /// project; none when it is a project's file and there is no project here.
+    pub(crate) fn earlier_start_line(
+        &self,
+        home: &Path,
+        project: Option<&Path>,
+    ) -> Option<(PathBuf, bool)> {
+        match self.start_line?.earlier {
+            Earlier::Home(f) => Some((home.join(f), true)),
+            Earlier::Project(f) => project.map(|p| (p.join(f), false)),
         }
     }
 
-    pub(crate) fn has_start_line_file(&self) -> bool {
+    pub(crate) fn takes_start_line(&self) -> bool {
         self.start_line.is_some()
     }
 }

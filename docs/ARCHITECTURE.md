@@ -622,8 +622,8 @@ A company policy named `ChatStrictPluginOnlyCustomization` blocks personal skill
 
 ### The optional start line
 
-Every agent reads one instruction file at the start of each chat: `CLAUDE.md` for Claude, `copilot-instructions.md` for Copilot, `AGENTS.md` for most others.
-The start line is one sentence Roj can write into that file:
+Every agent reads instruction files at the start of each chat, some from the project and some that are the person's own, for every project.
+The start line is one sentence Roj can write into the person's own file:
 
 ```text
 For any task a skill or tool could help with, run /roj first.
@@ -632,6 +632,16 @@ For any task a skill or tool could help with, run /roj first.
 Without it, Roj starts when the user types `/roj`, or when the agent matches the words to the skill's description, which is not reliable.
 With it, the agent asks Roj unprompted in every chat.
 It is optional because it adds a sentence to every chat and two such rules compete: it replaces any other always-on start rule. `roj setup --start-line` writes it; it is off by default.
+
+| Host | The person's own file | Status |
+|---|---|---|
+| Claude Code | `~/.claude/rules/roj.md` | Seen reaching the model in Claude Code on Linux, 31 December 2026 |
+| Copilot in VS Code | `~/.copilot/copilot-instructions.md` | A chat in VS Code on Windows 11 ran `/roj` first because of it, 31 December 2026 |
+| Copilot in JetBrains | `~/.config/github-copilot/intellij/global-copilot-instructions.md`; on Windows below `%LOCALAPPDATA%` | Documented for macOS and Windows; untested |
+| Codex, Gemini CLI, OpenCode, Junie | none yet | Each has a place of its own, and Roj has tried none; type the command there |
+
+Roj never adds the line to a project's file, because everyone who works on the project would get it.
+See [ADR-0059](adr/0059-the-start-line-is-personal.md).
 
 ### Windows
 

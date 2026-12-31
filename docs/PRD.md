@@ -456,9 +456,9 @@ Piece 11, built.
 Sources: N10, N22.
 
 ### ADV-4 The optional start line
-`roj setup --start-line` can write one sentence into a host's instruction file so the agent asks Roj unprompted.
+`roj setup --start-line` can write one sentence into the person's own instruction file of a host, never a project's, so the agent asks Roj unprompted.
 It is off by default, because it adds a sentence to every chat and competes with other always-on rules.
-Acceptance: default setup writes no line; the option writes exactly one and `roj setup --remove-start-line` removes it.
+Acceptance: default setup writes no line; the option writes exactly one for each host with a personal place, changes no project file and names each host it leaves out; `roj setup --remove-start-line` removes it, also where an earlier version wrote it.
 Piece 9.
 Sources: N12.
 
