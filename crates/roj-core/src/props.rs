@@ -224,6 +224,7 @@ proptest! {
         let plans = merge(&base, &mine, &theirs, Some(side), scratch.path()).unwrap();
         prop_assert!(plans[0].result.is_some());
     }
+
     /// Source: issue #299, "with no kind named, a request to review a change is never taken for
     /// comments received", whatever else the person says of comments around it.
     #[test]

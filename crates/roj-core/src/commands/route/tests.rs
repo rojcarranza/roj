@@ -186,6 +186,36 @@ fn a_small_code_change_loads_tests_first_then_the_simplify_skill_and_never_a_gue
     assert_eq!(cases, 2 * 2 * 49);
 }
 
+/// Source: issue #299 with PRD PLN-9, "where no skill for `simplify` is registered, a small change
+/// loads no guess in its place": beside the skill that judges review comments, a guess from text is
+/// loaded for neither of the two that follow it.
+#[test]
+fn a_few_review_comments_load_no_guess_beside_the_skill_that_judges_them() {
+    let books = playbook::built_in().unwrap();
+    let book = books.iter().find(|b| b.name == "feedback").unwrap();
+    let skills = [
+        registered("superpowers/receiving-code-review", "Something else"),
+        registered("own/like-tdd", &playbook::job_words("tdd")),
+        registered("own/like-simplify", &playbook::job_words("simplify")),
+    ];
+    let mut result = nothing_fits();
+    result.kind = "feedback".into();
+    let pick = playbook_pick(book, &skills, &BTreeSet::new(), &[], &BTreeMap::new());
+    let guessed: Vec<&str> = pick
+        .steps
+        .iter()
+        .filter(|s| s.why.as_deref() == Some("text match"))
+        .filter_map(|s| s.skill.as_deref())
+        .collect();
+    assert_eq!(guessed, ["own/like-tdd", "own/like-simplify"]);
+    result.playbook = Some(pick);
+    let got = result.small_job().unwrap_or_default();
+    assert!(
+        got.contains("roj load superpowers/receiving-code-review --kind feedback "),
+        "{got}"
+    );
+}
+
 /// Source: issue #299, "the kind that an agent names decides the playbook, whatever the words say":
 /// the agent reads what a request means, and Roj only its words. A bounded check: every kind with
 /// every wording of the fixture.
