@@ -1,7 +1,6 @@
 //! Intent: issue #303, a plan names only what this project can run, and a refusal names the right
 //! form. Layer: unit, because each refusal is worked out from the plan's step, the registered
 //! skills and the project's checks alone.
-#![allow(clippy::unwrap_used)]
 
 use super::*;
 use crate::paths::ScopeKind;
