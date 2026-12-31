@@ -167,7 +167,10 @@ mod tests {
                 g.skills.iter().map(of)
             })
             .collect();
-        assert_eq!(read, pack, "run scripts/starter-names.sh again");
+        assert_eq!(
+            read, pack,
+            "run sh scripts/starter-names.sh >fixtures/starter/names.txt"
+        );
         let listed = LEFT_OUT
             .iter()
             .flat_map(|(s, names)| names.iter().map(|n| (*s, *n)));

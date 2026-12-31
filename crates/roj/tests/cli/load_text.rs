@@ -168,14 +168,11 @@ fn a_skill_file_that_is_gone_is_named_in_place_of_the_text() {
     );
 }
 
-/// Fixture: Matt Pocock's `grill-me` and `grill-with-docs` as they are at the starter pack's
-/// commit, and the first line of each skill they call (MIT, Copyright (c) 2026 Matt Pocock).
+/// Fixture: Matt Pocock's `grill-me` as it is at the starter pack's commit, and the first line of
+/// the skill it calls (MIT, Copyright (c) 2026 Matt Pocock).
 const GRILL_ME: &str = "\nCall the Skill tool with \"grilling\".\n";
-const GRILL_WITH_DOCS: &str =
-    "\nCall the Skill tool twice, for \"grilling\" and \"domain-modeling\".\n";
 const GRILLING: &str =
     "\nInterview the user relentlessly until you reach a shared understanding.\n";
-const DOMAIN: &str = "\n# Domain Modeling\n";
 
 /// Source: the goal of the fix, "loading matt/grill-me gives the agent the full interview
 /// instructions": an agent was given one line that names a skill, found no such skill and made up
@@ -209,153 +206,5 @@ next: follow the text; open another file at path only when it names one
         run["skills"],
         serde_json::json!(["pack/grill-me", "pack/grilling"]),
         "{run}"
-    );
-}
-
-/// Source: the same goal, for the collection's other skill of that form. A skill asked for by name
-/// beside the one that calls it comes once.
-#[test]
-fn every_skill_such_a_text_calls_comes_once() {
-    let h = Home::new();
-    with_skill(
-        &h,
-        &[
-            ("domain-modeling", DOMAIN),
-            ("grill-with-docs", GRILL_WITH_DOCS),
-            ("grilling", GRILLING),
-        ],
-    );
-    let names = |args: &[&str]| {
-        let out = json(loaded(&h, "json", args).as_bytes());
-        let rows = out["loaded"].as_array().unwrap().iter();
-        rows.map(|r| {
-            let by = r["called_by"].as_str().unwrap_or("-");
-            format!("{} {by}", r["name"].as_str().unwrap())
-        })
-        .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        names(&["pack/grill-with-docs"]),
-        [
-            "pack/grill-with-docs -",
-            "pack/grilling pack/grill-with-docs",
-            "pack/domain-modeling pack/grill-with-docs",
-        ]
-    );
-    assert_eq!(
-        names(&["pack/grilling", "pack/grill-with-docs"]),
-        [
-            "pack/grilling -",
-            "pack/grill-with-docs -",
-            "pack/domain-modeling pack/grill-with-docs",
-        ]
-    );
-}
-
-/// Source: the same goal, on a computer set up before the pack had the second skill: the agent
-/// hears which skill is missing and the command that adds it, before it makes one up.
-#[test]
-fn a_called_skill_that_is_not_registered_is_named_with_the_command_that_adds_it() {
-    let h = Home::new();
-    with_skill(&h, &[("grill-me", GRILL_ME), ("grilling", GRILLING)]);
-    ok_json(h.roj().args(["remove", "pack/grilling"]));
-    let out = loaded(&h, "agent", &["pack/grill-me"]);
-    assert!(
-        out.contains(
-            "warning: pack/grill-me calls pack/grilling, which is not registered; way out: roj add pack/grilling\n"
-        ),
-        "{out}"
-    );
-    let out = json(loaded(&h, "json", &["pack/grill-me"]).as_bytes());
-    assert_eq!(
-        out["loaded"][0]["calls_without"],
-        serde_json::json!([{
-            "name": "pack/grilling", "is": "not registered", "way_out": "roj add pack/grilling",
-        }])
-    );
-    ok_json(h.roj().args(["add", "pack/grilling", "--yes"]));
-    let out = loaded(&h, "agent", &["pack/grill-me"]);
-    assert!(out.contains("Interview the user relentlessly"), "{out}");
-}
-
-/// Fixture: the first step of Matt Pocock's `retro`, and of `wayfinder` the lines on tickets that
-/// call a skill, both at the starter pack's commit (MIT, Copyright (c) 2026 Matt Pocock).
-const RETRO: &str = "\n## Steps\n\n1. Call the Skill tool with `writing-for-agents` for the style guide to steering files.\n";
-const WAYFINDER: &str = "
-- **Prototype** (HITL): Call the Skill tool with \"prototype\". Links the prototype as an asset. Use when \"how should it look\" or \"how should it behave\" is the key question.
-- **Grilling** (HITL): Conversation. The default case. Always call the Skill tool twice, for \"grilling\" and \"domain-modeling\".
-
-1. **Name the destination.** Call the Skill tool twice, for \"grilling\" and \"domain-modeling\", to pin down what this map is finding its way to.
-";
-
-/// Source: the same defect in `retro`: a real session loaded it, had no skill of that name in its
-/// Skill tool and left the first step out without a word. ADR-0052 keeps a load to the skill that
-/// was chosen, so a longer text brings the way to load the others and not their texts.
-#[test]
-fn a_longer_text_comes_with_the_way_to_load_the_skills_it_calls() {
-    let h = Home::new();
-    with_skill(
-        &h,
-        &[
-            ("domain-modeling", DOMAIN),
-            ("grilling", GRILLING),
-            ("retro", RETRO),
-            ("wayfinder", WAYFINDER),
-            ("writing-for-agents", "\n# Writing for agents\n"),
-        ],
-    );
-    let next = |args: &[&str]| {
-        let out = loaded(&h, "agent", args);
-        assert_eq!(out.matches("loaded: ").count(), args.len(), "{out}");
-        assert!(!out.contains("warning: "), "{out}");
-        let (_, next) = out.trim_end().rsplit_once("; ").unwrap();
-        next.to_string()
-    };
-    assert_eq!(
-        next(&["pack/retro"]),
-        "where it calls the Skill tool, run roj load pack/writing-for-agents --run <run>"
-    );
-    // Each once, and not `prototype`, which this collection does not have.
-    assert_eq!(
-        next(&["pack/wayfinder"]),
-        "where it calls the Skill tool, run roj load pack/domain-modeling pack/grilling --run <run>"
-    );
-    assert_eq!(
-        next(&["pack/wayfinder", "pack/grilling"]),
-        "where it calls the Skill tool, run roj load pack/domain-modeling --run <run>"
-    );
-}
-
-/// Source: the same defect where nothing is registered: `roj try` fetches one skill, and for
-/// `grill-me` that was the one line alone.
-#[test]
-fn a_tried_skill_comes_with_the_way_to_try_the_ones_it_calls() {
-    let h = Home::new();
-    with_skill(
-        &h,
-        &[
-            ("domain-modeling", DOMAIN),
-            ("grill-me", GRILL_ME),
-            ("grilling", GRILLING),
-            ("wayfinder", WAYFINDER),
-        ],
-    );
-    let next = |name: &str| {
-        let out = h
-            .roj()
-            .env("ROJ_FORMAT", "agent")
-            .args(["try", name])
-            .output()
-            .unwrap();
-        let out = String::from_utf8(out.stdout).unwrap();
-        out.lines().last().unwrap_or_default().to_string()
-    };
-    assert_eq!(
-        next("pack/grill-me"),
-        "next: read the files at path; where it calls the Skill tool, run roj try pack/grilling; roj add pack/grill-me keeps it"
-    );
-    assert_eq!(
-        next("pack/wayfinder"),
-        "next: read the files at path; where it calls the Skill tool, run roj try pack/domain-modeling and roj try pack/grilling; roj add pack/wayfinder keeps it"
     );
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Records which other skills of its collection the text of each starter skill names, read at the
+# Prints which other skills of its collection the text of each starter skill names, read at the
 # pack's own commits. Run it after a change to PACK in crates/roj-core/src/starter.rs:
-#   sh scripts/starter-names.sh
+#   sh scripts/starter-names.sh >fixtures/starter/names.txt
 # It needs jq and the network, and registers the collections in a scratch ROJ_HOME.
 set -eu
 cd "$(dirname "$0")/.."
@@ -27,6 +27,4 @@ while read -r source commit skill; do
     if grep -rqE "(^|[^[:alnum:]_-])$name(\$|[^[:alnum:]_-])" "$collection/$skill"; then printf ' %s' "$name"; fi
   done
   echo
-done <"$home/pack" >"$home/names"
-# Only now, so that a run cut short leaves the last reading as it was.
-cp "$home/names" fixtures/starter/names.txt
+done <"$home/pack"

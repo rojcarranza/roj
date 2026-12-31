@@ -120,7 +120,7 @@ Each command has a file of the same name in both crates.
 | Copying a Confluence space: its requests, which pages may be copied, its text as Markdown, the search for secrets and the repository | `crates/roj-core/src/wiki_copy.rs`, with one file for each beside it |
 | The proofs of the rules in chapter 16, run on each pull request | `proofs/`, `scripts/proofs.sh` |
 | End-to-end tests of the real program | `crates/roj/tests/cli/`, one test binary: `main.rs` lists the files, `support.rs` holds the shared fixtures |
-| Integration tests: the wiki library with real folders and pages, `roj-core` with the program that reads Jira tickets, and what the project itself runs, such as its plan check | `int_*.rs` in the `tests/` folder of `crates/roj-wiki` and `crates/roj`, one test binary each |
+| Integration tests: the wiki library with real folders and pages, `roj-core` with real collections in Git and with the program that reads Jira tickets, and what the project itself runs, such as its plan check | `int_*.rs` in the `tests/` folder of `crates/roj-wiki` and `crates/roj`, one test binary each |
 | Property tests, which hold a promise for generated input | the modules `props`: `crates/roj-core/src/props.rs`, and `crates/roj/tests/cli/props.rs` for the program |
 | Fuzz tests, which hand a reader what random bytes make | `crates/roj-wiki/tests/fuzz_page.rs` |
 
@@ -818,7 +818,7 @@ They have no job of their own, and no playbook names them.
 | `requesting-code-review` | `obra/superpowers` | The same two, for the reviewer's page of their last review |
 
 No skill of the pack calls one that the pack leaves out.
-`scripts/starter-names.sh` records what each text names at the pack's commits, and a test holds the pack to that reading.
+`scripts/starter-names.sh` reads what each text names at the pack's commits, and a test holds the pack to that reading.
 Some texts also name a skill they do their job without, and those stay out, each with its reason in that test: two of Addy Osmani's point to eight others for more depth, `executing-plans` to a list of what each app calls its tools, and `test-driven-development` to a page on testing texts for agents.
 
 Roj's own collection, [rojcarranza/skills](https://github.com/rojcarranza/skills), comes with every install, whole, at the newest commit of its main branch.
