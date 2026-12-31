@@ -1,0 +1,15 @@
+name = "feedback"
+when = "answer, judge or fix what someone said in a review of your change"
+
+[[steps]]
+job = "receive-review"
+
+[[steps]]
+job = "tdd"
+
+[[steps]]
+job = "simplify"
+
+[[steps]]
+job = "verify"
+gate = "evidence"

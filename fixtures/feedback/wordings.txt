@@ -1,0 +1,291 @@
+[received]
+I got review comments on my pull request, help me address them
+a reviewer left this comment on my change, handle it: 'Order.pay() returns True even when the amount is wrong'
+address the PR feedback
+address the review comments on PR 12
+respond to the code review
+reply to the reviewer
+fix the comments on my PR
+resolve the review threads
+the reviewer asked me to rename Order to PurchaseOrder
+my PR got changes requested, sort it out
+handle the feedback from Copilot's review
+CodeRabbit left comments on my PR, go through them
+go through the comments my colleague left on my merge request
+Anna reviewed my PR and wants smaller functions
+implement the reviewer's suggestions
+what should I do with this review comment: 'this loop is O(n^2)'
+here is the feedback I got on my code: too many globals
+apply the review suggestions
+work through the code review findings
+the comments on my pull request need answers
+there are unresolved conversations on my pull request
+the review came back, fix what it says
+is the reviewer right that this can be null?
+push back on this review comment
+a review comment says the login test is broken, fix it
+someone commented on my PR that the total is wrong
+coderabbit left like 14 comments on my PR, go through them and fix the ones that actually matter
+Priya requested changes on #482, can you address them please
+reviewer says: "this will throw if user.address is null". fix it
+Copilot commented "Consider using a Map here instead of an object for O(1) lookups". That's nonsense imo, write a polite reply saying why we keep the object
+changes requested on PR 1193. sort it out
+There are 6 unresolved threads on !733, please work through them one by one and commit each fix separately
+From the PR: "When the cart is empty the checkout button is still clickable, I could submit a zero euro order." Please take care of this
+the reviewer wants tests for the expired coupon case, add them
+Got this on my MR from Yuki: "could we also support CSV here, not only JSON? Finance always asks for it". Go ahead and add it
+Address PR feedback on #87
+what do you make of coderabbit's suggestion to wrap everything in Promise.all? seems risky to me given the rate limit
+Someone on the open source repo reviewed my contribution and asks for a changelog fragment plus docs. Can you add both following their contributing guide?
+the review on JIRA-5528 came back with one blocker: "migration is not reversible". Write the down migration.
+copilot suggested changing == to === on line 41 but the value can be a string or a number, am I right to reject it?
+Need to get this merged today. Whatever is still open in the review conversations, close it out: fix, answer or explain.
+from the thread: "the dropdown closes when I scroll inside it on Firefox". reproduce that and fix
+reviewer asked: "Can we call this `isArchived` instead of `archived`?" yes we can, do it, including the db mapping
+I pushed fixes for the first round but Pavel requested changes again. See what's new since tuesday and handle it.
+review feedback from Wei: the settings page should remember the last open tab. it's small so just add it to this branch
+This is what I got back on the merge request: "timeout of 30s is too long for the mobile app, make it configurable". Do it with an env var, default 10.
+pick up the coderabbit comments on #1450, validate each one against the code, fix the valid ones and tell me why you skipped the others
+ok coderabbit flagged the retry loop, it says 'unbounded retry, add a max attempts'. just do it, cap at 3
+reviewer Dana on my MR: 'why is this a global? please scope it'. fix pls
+got changes requested on the auth PR. Sam wants the token refresh moved out of the middleware. thoughts before i start?
+Can you reply to the thread on #588 saying we'll do the rename in a follow up, not this PR
+nit from Priya: 'nit: rename tmp to pendingInvoices'. do that and resolve the thread
+Bitbucket comment on the migration file: 'Should this be idempotent? Running twice on prod would double insert.' look into it
+gitlab MR thread from Tom: 'can we add a test for the timezone edge case, the 23:59 one'. add it
+review: 'this rename is inconsistent, getUserById vs fetchUser elsewhere'. can you fix the rename across the file
+changes requested by Jon on the dark mode PR. he says the colors are hardcoded in 4 places. go fix them
+Sam's comment: 'Why do we swallow this error silently?' Give me the honest answer first, then decide if it should be logged
+one of the review comments says 'add a CHANGELOG entry'. do we need that, I'm not sure
+reviewer wants me to split this PR into three. I think it's fine as one. draft a polite reply that says no and explains why
+Copilot flagged 'if (user.role == admin)' saying to use strict equality. its a string compare on a typed enum. respond on the thread
+got a comment on the pagination PR: 'off by one: last page is skipped when total % pageSize == 0'. I think they're right, fix it and add a test
+reviewer wants the feature flag removed before merge. the ticket says keep it until rollout is done. which one do i follow? write the reply
+comment from Hugo: 'small thing, the error message says Failed to save but its actually a network error. make it say that'
+Review on #77: 'I'd rather this be a stream than loading the whole file in memory'. assess whether that matters for files under 50MB and reply
+please address the review on the dashboards PR. 6 comments. fix the easy ones and leave a reply on the rest explaining why
+codecov bot says coverage dropped 2% on this PR and a reviewer asked why. figure out whats uncovered and reply on the thread
+Jordan wrote on my pull request 'nit: trailing whitespace in the yaml' - fix it
+PR thread: 'is there a reason you didnt use the existing retry util?' Good question. look and answer honestly
+CodeRabbit comment: 'This function mutates the input array'. check and fix it if so
+feedback from Ana: 'Could you add a link to the design doc in the PR description'. update the description on PR 934
+review comment says 'Rename isOk to isValid for consistency with the rest of the validators'. do the rename in the whole module
+a reviewer commented 'is this package still maintained? last publish 2019' on my package.json change. look into it and reply with options
+review on the email template: 'the unsubscribe link is missing for marketing emails, legal will flag this'. add it
+Copilot says 'This regex may be vulnerable to ReDoS'. check it, if its real fix it
+Reviewer: 'the retry should back off exponentially, not linear'. fix that
+gitlab thread on the migration: 'is this reversible?' answer on the thread after you look at it
+feature request in review: 'would be nice to have a --dry-run flag here'. ok add one
+Priya on MR 1190: 'this test is flaky, the sleep(500) is a smell'. replace it with a proper wait
+comment: 'does this handle the case where the webhook arrives before the order is saved?' look and answer, dont change anything unless its broken
+reviewer asked for a screenshot in the PR description for the new modal. I cant take one from the terminal, so what can you do for that?
+PR 1450: 'missing error boundary around the chart component'. add one
+review comment: 'why is this test using real timers?' i cant remember why. look and fix it
+[give]
+review my changes before I merge
+review this pull request for over-engineering
+review PR 12 and leave comments
+give feedback on this diff
+code review please
+review my PR like a strict reviewer would
+look over my changes and comment on them
+leave review comments on Anna's pull request
+Anna asked me to review her PR
+write a review of this change
+be the reviewer for my change
+review my last commit and fix what you find
+review the code comments in this file
+can you give me feedback on my pull request
+review my PR again, I addressed the comments
+do a code review of the login branch
+is this over-engineered? review it
+comment on this pull request
+check my diff before I push
+review my changes before I push
+can you review PR #611 from Nadia, focus on the auth part
+Look over this diff and tell me what you'd flag
+do a code review of the current branch against main and fix whatever you find
+Please review !902 and leave your comments inline on GitLab
+I'm the reviewer on Stefan's pull request and I have no idea about Terraform, can you go through it and tell me if anything looks dangerous
+quick sanity check on my staged changes pls
+Be my harshest reviewer. Tear apart what I did in src/scheduler.
+hey so I just finished the export thing and before I open the PR I want you to read all of it and see if I missed any edge cases
+Is PR 2045 safe to merge?
+Kwame asked me for feedback on his merge request, help me write some useful comments
+review the last three commits, only correctness, no style nits
+Could you check my branch for security problems? It touches file uploads and I am a bit nervous.
+go through #778 and approve it if its fine, otherwise request changes
+I would like that you examine my modifications and say me if the tests are enough
+second opinion wanted on this migration before it hits prod, see db/migrate/20261104_split_accounts.rb
+Review this like CodeRabbit would, but with less noise
+Whats wrong with this PR? feels off but I cant put my finger on it. #1322
+Compare feature/search-v2 with develop and give me a list of risks sorted by severity
+pre-review my MR so that Helga has nothing left to complain about
+Take a look at the dependabot PR bumping webpack to the new major and tell me what could break
+review uncommited changes
+Run a full review on PROJ-418's branch, then apply the fixes for anything high severity and leave the rest as a summary
+I have to review Diego's PR by noon and it's 2,000 lines. Where should I spend my attention?
+does my implementation actually do what ticket OPS-77 asks for? check the diff against the description
+can you give me feedback on this commit, I'm new to Go and want to know if it's idiomatic
+please look at the pull request of Miriam and check the SQL performance, she joined four big tables
+one more pass over the whole diff please, I changed a lot since you last looked
+Critique the API design in my open PR. Naming, error shapes, versioning, all of it.
+ok I think im done, check my work
+review https://github.com/acme/ledger/pull/319 and post the findings as a single comment
+Before this goes to a human reviewer, find the dumb mistakes: leftover console.logs, dead code, missing tests
+Someone from the community opened a PR adding Redis support. Evaluate the quality and tell me whether we should take it
+Copilot wrote most of this branch and I don't trust it. Go line by line.
+could you double check the concurrency in worker.rs that I just changed, I'm worried about deadlocks
+Check Bitbucket pull request 64 for breaking changes in the public interface
+review + fix loop on my branch until there's nothing left worth fixing
+Would this diff pass your review? Be honest.
+I want draft review comments for Anton's MR, kind in tone because it is his first week
+Have a look at the frontend half of #540, Beatriz is already covering the backend
+audit what changed between v3.2.0 and HEAD for regressions
+tell me if the refactor in this branch really keeps behaviour the same, I moved a lot of stuff around in the pricing code
+Verify that my hotfix for INC-1187 doesn't introduce anything new, it's going out in an hour
+reveiw the changes in packages/ui only
+Which parts of my pull request will reviewers most likely push back on?
+please inspect the CI config changes on this branch, especially the secrets handling
+I need a thumbs up or thumbs down on Farid's PR and one paragraph why
+can you go over what the other agent did in this worktree and see if it cut corners
+Do a review of my MR for readability. Correctness is already covered by Jonas.
+so theres this change from the infra team in our repo that nobody has looked at yet number 4410 can you read it and tell me if we should be worried
+review my branch before i open the PR
+can you review the diff on feature/checkout-v2 for anything dumb
+please review Tomas's PR 3321, he's new so be thorough
+go over my changes, focus on the concurrency stuff in the worker pool
+review this like a strict reviewer on our team. only list things that would block merge
+pr review pls: check error handling and the new SQL queries
+look at the last 3 commits on this branch and tell me what a reviewer would complain about
+Could you do a code review of the auth refactor, especially token expiry edge cases
+review the MR from Priya, I want a second opinion before I approve
+audit my change for security issues, it touches the upload endpoint
+give the diff a once over for perf regressions, we have a big table in there
+my colleague said this is ready. is it? review and be honest
+Take a look at PR 877 from Kenji and leave comments I can paste into GitHub
+review staged changes before I commit
+can u check whether my tests actually test anything in this diff
+review the migration in db/migrate/20261201 for locking issues on a big table
+Do a review pass on the react components changed in this PR, focus on hook dependencies and re-renders
+quick review of the shell script. ill merge if you find nothing major
+pls review and rank findings by severity, not all of them need fixing
+Second pair of eyes on Ana's GraphQL resolver changes please, mostly N+1 queries
+Is this PR ok to merge? Review it and look at tests and naming
+review my changes against the style guide in docs/contributing.md
+review the pull request and write up the findings as review comments with file and line
+I need a review of the API versioning change before Thursday's release
+check the diff for accessibility problems in the form changes
+review the changes in the payments module. we had an incident last month so be extra careful
+give this a review the way the CodeRabbit bot would, same tone and format
+Gitlab MR 88 from Marcos needs a review, it's the caching layer. look hard at invalidation
+Please review my PR and also check whether the feedback from Dana last week was handled
+review the new CLI flags I added and tell me if the help text is clear
+Review the terraform changes in infra/ for anything that would destroy resources
+look at the feature flag removal PR and make sure nothing still references the old flag
+review the diff only for logging: are we leaking PII anywhere
+ok review this. the bot gave a warning on line 40 and i want to know if the warning is real
+review what's on this branch for dead code, I think I left stuff behind
+Can you check Jamal's change to the retry logic and see if it's safe under concurrent writes
+review and fix the nits, i'll handle the rest myself
+code review on the new onboarding flow, focus on what breaks for existing users
+pr is up, please do a review and put your comments in a file I can send to the team
+review my python changes, the type hints look weird to me
+review the deps bump in package.json and the lockfile, what could break
+check my PR for anything the reviewers will flag before they see it
+review the test changes in this PR. I suspect some tests were weakened to make CI pass
+review the caching change from Ravi and tell me if you'd approve it with comments only
+look over the open PR on the mobile app repo, nothing fancy, just find bugs
+Give a review of the i18n PR from Sofia, are there hardcoded strings it missed
+review my diff. reviewer said the design is wrong and i want to know if they're right before i change it
+Can you review the PR description and the code for consistency? description says it does X, i think the code does Y
+do a last review before I hit merge on the billing webhook handler, be picky
+[other]
+add a comments section to the review page
+fix the bug in the review comments widget
+the feedback form is broken
+build a feedback button for the app
+clean up the comments in the parser
+let users reply to a review of a product
+the login test fails with a bug
+customers left feedback that the export crashes, fix the bug
+add a review section to the product page where customers can leave 1 to 5 stars and some text
+Build a feedback form with a text area and an optional screenshot upload, submissions go to the support inbox
+comment threads collapse on their own whenever a new reply arrives, please find out why
+open a pull request for this branch, link it to issue 212
+add doc comments to all exported functions in pkg/storage
+remove the commented out code in legacy/ and the useless comments that only repeat the function name
+The average review score shows NaN on products with zero reviews
+we need search suggestions under the input like google does, debounce it at 200ms, max 8 results
+worker thread crashes with a segfault when the pool is resized, stack trace is in crash.log
+Let users edit their own comments for 15 minutes after posting
+write a pull request template with sections for summary, testing and rollout
+how many threads does the image pipeline use by default and where is that configured?
+can you add a reviewer dropdown to the document approval screen, it should list only people with the manager role
+suggestion chips in the chat overlap the send button on small iphones
+Move the review moderation logic out of ReviewController into its own service
+squash my last 4 commits and write a decent commit message
+send a slack message to #releases every time a pull request is merged to main, use a github action
+Users in Safari cannot submit the feedback modal, the button does nothing and there is no error in console
+The README still says node 16. Update it to 22 and fix the install steps.
+please make possible to sort the comments by newest or by most liked
+convert the class components in src/dashboard to hooks
+rebase my PR branch on main and solve the conflicts in package-lock
+email notifications for new comments are sent twice since the deploy on monday
+so I want a page where teachers can leave feedback on an essay like highlighting a sentence and typing a note next to it just start with the data model
+login redirects to a blank page if the session is expired, see BUG-903
+rename the Reviewer entity to Assessor across the backend, the business changed the term
+Leave a comment above the regex in slugify.ts explaining what it matches, nobody understands it
+dark mode toggle in the header, remember the choice
+set up a CODEOWNERS file so the platform team is automatically added as reviewer for anything in infra/
+why does the test suite hang forever on CI but pass on my laptop
+Import google reviews for each restaurant once a day and cache them in postgres
+This function has 9 parameters, turn them into an options object
+explain me how the event loop thread and the render thread talk to each other in this project
+spam filter flags every comment containing a link, even from admins. Ticket SUP-3310
+document the /reviews endpoints in the openapi file, including the pagination params
+Add rate limiting to the public API, 100 requests per minute per key
+delete all my local branches whose pull request is already merged
+the feedback widget and the contact form share like 80% of their code, pull that into one component
+csv export drops the last row when the file has more than 10k lines
+performance review module: HR should be able to start a review cycle and assign a reviewer to each employee
+add a star rating review form to the product page, reviews get stored in the db
+product review page shows the average rating as 0 when there are no reviews, it should say no reviews yet
+add a section to the README on how to write good code comments for the team
+comment thread on each order line item so support can leave notes for each other
+feedback form drops the email field when the user submits after hitting the back button
+the comments in utils/date.ts are out of date after the timezone change, update them to match
+open a pull request from docs/api-examples to main in the docs repo with the new API examples
+add suggestion chips under the search box when there are no results
+the comment count badge on posts doesnt update after you delete a comment
+move the feedback widget code out of App.tsx into its own component
+add JSDoc to the exported functions in src/api/client.ts
+create a github issue template for bug reports, the feedback section should ask for the browser version
+let customers leave a review on a completed rental, 1 to 5 stars plus text
+reviews sorted by newest show the oldest first on mobile
+find all the TODO comments in the codebase and list them grouped by module
+the review checklist in docs is missing the accessibility item, add it
+thread view for support tickets, replies nested up to 3 levels deep
+the pull request template has a broken markdown link in the checkbox list
+write a script that exports all product reviews to CSV for the marketing team
+feedback button in the app footer that opens the form in a modal
+the Comment model in the backend clashes with the new review feature, rename it to Remark
+suggestion dropdown in the address form stays open after you select an item
+open a PR from my branch export-button to main, title is Add export button
+write a wiki page explaining how to request a code review from the bot
+add thumbs up and thumbs down feedback on each AI answer and store the votes
+the review carousel on the homepage gets stuck on the third slide in Safari
+pull the last 50 customer feedback entries from the support table and group them by topic
+extract the comment parsing logic from the markdown renderer into its own file
+the comments in the auth middleware still mention the old session store, fix them
+let project managers assign a reviewer to a task in the project tool
+pressing enter in the comment box submits an empty comment
+write a PR template for the mobile repo with sections for screenshots and testing steps
+let admins mute a comment thread so new replies dont notify anyone
+feedback emails get sent twice when the survey closes at midnight
+write a guide for opening a pull request from a fork, the team keeps asking the same questions
+the suggestions service has three copies of the same ranking function, merge them into one
+check the survey results for the last quarter and summarize the open-ended feedback
+a review summary at the top of the product page showing the count for each star
+the comment thread collapses when the window is resized below 600px
+find out why only the feedback form test fails in the e2e suite

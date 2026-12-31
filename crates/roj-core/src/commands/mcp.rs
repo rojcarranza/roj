@@ -74,7 +74,7 @@ fn tools() -> Vec<Tool> {
                 "type": "object",
                 "properties": {
                     "need": {"type": "string", "description": "What you need, in your own words"},
-                    "kind": {"type": "string", "description": "idea, feature, bug, refactor, review, research, docs, other or act"},
+                    "kind": {"type": "string", "description": "idea, feature, bug, refactor, review (you give one), feedback (answer, judge or fix what someone said in a review of the user's change, also when it reads like a bug), research, docs, other or act"},
                     "limit": {"type": "integer", "description": "How many candidates, at most five"}
                 },
                 "required": ["need"]

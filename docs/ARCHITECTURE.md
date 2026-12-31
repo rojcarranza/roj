@@ -71,7 +71,7 @@ Work that needs separate sessions, worktrees and pull requests stays Infinitary'
 
 ### What the skill does
 
-1. Restates the need in one line and classifies it (idea, feature, bug, refactor, review, research, docs, or other; `act` is also accepted for a need that drives a tool).
+1. Restates the need in one line and classifies it (idea, feature, bug, refactor, review, feedback, research, docs, or other; `act` is also accepted for a need that drives a tool).
 2. Asks the engine once: `roj route --refresh`.
 3. Writes a plan, and waits for a yes when chapter 6 says so.
 4. Loads each chosen skill with `roj load` and runs the steps: direct, as a playbook or with a crew.
@@ -274,7 +274,7 @@ Where a host has no subagents, the same playbook runs in the chat.
 
 A playbook is a TOML file: a name, when it applies, and steps.
 A step names a job, may be run by a crew subagent, and may end with a gate that stops and shows proof.
-Five are built in: `idea`, `feature`, `bug`, `refactor`, `review`.
+Six are built in: `idea`, `feature`, `bug`, `refactor`, `review`, and `feedback` for comments someone left on the person's change ([ADR-0057](adr/0057-comments-received-are-a-kind-of-their-own.md)).
 A user can add or change playbooks in a `playbooks` folder.
 See [tech-spec.md, chapter 4](tech-spec.md#4-playbooks).
 
@@ -804,7 +804,7 @@ Roj's own files come with every install: the `roj` skill, the crew agent file, a
 A user's own skills stay in the user's repositories and register as usual.
 
 Ponytail's coding and review skills are registered from source as they are, with nothing adapted.
-The coding skill is the pack's pick for the `simplify` job: the feature, bug and refactor playbooks have that step once the code is written tests first, and a small bug or feature loads it right after the tests-first skill.
+The coding skill is the pack's pick for the `simplify` job: the feature, bug, refactor and feedback playbooks have that step once the code is written tests first, and a small bug or feature loads it right after the tests-first skill.
 Its hooks and status band never come, because a second always-on rule set would compete with `/roj`.
 Its other skills, audit and debt among them, come with `roj add ponytail` and are not in the pack.
 

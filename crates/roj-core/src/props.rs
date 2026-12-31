@@ -2,6 +2,7 @@
 //! code or its documents, named above it, and holds for whatever texts are generated.
 //! Source: dod's trial of its layers on roj, where no other test noticed 16 planted faults.
 
+use crate::feedback;
 use crate::harmless::harmless;
 use crate::merge::{File, Resolve, Tree, merge, result_tree};
 use crate::{clock, notes, textdiff, view};
@@ -96,6 +97,48 @@ fn config() -> ProptestConfig {
     }
 }
 
+/// What a person says around a request: the words that speak of comments someone left, in any mix.
+fn talk_of_comments() -> impl Strategy<Value = String> {
+    let words = prop::sample::select(vec![
+        "the reviewer said it is wrong,",
+        "address the review comments",
+        "changes requested",
+        "and the comments on my PR",
+        "Copilot suggested a map",
+        "resolve the threads,",
+        "nit from Priya: 'rename tmp'",
+        "Anna reviewed my PR",
+        "reply to the reviewer",
+        "please",
+        "fix",
+        "then",
+    ]);
+    prop::collection::vec(words, 0..4).prop_map(|words| words.join(" "))
+}
+
+/// The ways a person asks for a review of a change.
+fn asks_for_a_review() -> impl Strategy<Value = String> {
+    let ask = prop::sample::select(vec![
+        "review",
+        "code review, please review",
+        "give me feedback on",
+        "leave comments on",
+        "write a review of",
+    ]);
+    let whose = prop::sample::select(vec!["my", "this", "the", "Anna's", "my last", "all the"]);
+    let change = prop::sample::select(vec![
+        "PR",
+        "MR",
+        "pull request",
+        "merge request",
+        "changes",
+        "commit",
+        "branch",
+        "diff",
+    ]);
+    (ask, whose, change).prop_map(|(ask, whose, change)| format!("{ask} {whose} {change}"))
+}
+
 proptest! {
     // One fault at one place of a time is rare: of 256 texts, too few hold each kind.
     #![proptest_config(ProptestConfig { cases: 4_096, ..config() })]
@@ -180,5 +223,15 @@ proptest! {
         let (base, mine, theirs) = (skill(&base), skill(&mine), skill(&theirs));
         let plans = merge(&base, &mine, &theirs, Some(side), scratch.path()).unwrap();
         prop_assert!(plans[0].result.is_some());
+    }
+    /// Source: issue #299, "with no kind named, a request to review a change is never taken for
+    /// comments received", whatever else the person says of comments around it.
+    #[test]
+    fn a_request_to_review_stays_one_whatever_it_says_of_comments(
+        before in talk_of_comments(), ask in asks_for_a_review(), after in talk_of_comments(),
+        break_ in prop::sample::select(vec![" ", ", ", ". ", "\n"]),
+    ) {
+        let need = format!("{before}{break_}{ask}{break_}{after}");
+        prop_assert!(!feedback::received(&need), "{need}");
     }
 }

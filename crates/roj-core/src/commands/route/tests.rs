@@ -2,6 +2,9 @@
 //! skill"; the agent's next step stays. Layer: unit, because both come from one result.
 //! Intent: ADR-0016, the skill of a playbook step follows one fixed order. Layer: unit,
 //! because the check runs every mix of the skills that order chooses between.
+//! Intent: issue #299, the kind an agent names decides the playbook, and with none named a request
+//! to deal with comments someone left on a change gets the playbook for it, and one to give a review
+//! does not. Layer: unit, because the wordings are many and the answer is one name.
 use super::*;
 use crate::manifest::PreferLine;
 use crate::view::plain;
@@ -116,8 +119,8 @@ fn a_step_takes_its_skill_in_one_fixed_order_whatever_else_is_registered() {
             }
         }
     }
-    // Ten jobs, the source followed or not, 65 ways to register up to four skills.
-    assert_eq!(cases, 10 * 2 * 65);
+    // Eleven jobs, the source followed or not, 65 ways to register up to four skills.
+    assert_eq!(cases, 11 * 2 * 65);
 }
 
 /// Source: issue #300, "tests first, then ponytail, on every code change". Rule: the command for
@@ -181,4 +184,68 @@ fn a_small_code_change_loads_tests_first_then_the_simplify_skill_and_never_a_gue
     // Two kinds, a preference or none, 49 ways to register the tests-first skill and up to
     // three others.
     assert_eq!(cases, 2 * 2 * 49);
+}
+
+/// Source: issue #299, "the kind that an agent names decides the playbook, whatever the words say":
+/// the agent reads what a request means, and Roj only its words. A bounded check: every kind with
+/// every wording of the fixture.
+#[test]
+fn the_kind_an_agent_names_decides_the_playbook_whatever_the_words_say() {
+    let books = playbook::built_in().unwrap();
+    let mut cases = 0;
+    for need in WORDINGS.lines().filter(|l| !l.starts_with('[')) {
+        for (kind, want) in [
+            ("idea", Some("idea")),
+            ("feature", Some("feature")),
+            ("bug", Some("bug")),
+            ("refactor", Some("refactor")),
+            ("review", Some("review")),
+            ("feedback", Some("feedback")),
+            ("research", None),
+            ("docs", None),
+            ("other", None),
+            ("act", None),
+        ] {
+            let got = pick_playbook(&books, Some(kind), need).map(|b| b.name.as_str());
+            assert_eq!(got, want, "--kind {kind} {need}");
+            cases += 1;
+        }
+    }
+    assert!(cases >= 2_000, "{cases}");
+}
+
+const WORDINGS: &str = include_str!("../../../../../fixtures/feedback/wordings.txt");
+
+/// The wordings under `[name]` for which `feedback` being the playbook, with no kind named, is not
+/// what `want` says.
+fn wrongly_routed(name: &str, want: bool) -> Vec<&'static str> {
+    let books = playbook::built_in().unwrap();
+    let wordings: Vec<&str> = WORDINGS
+        .lines()
+        .skip_while(|l| *l != format!("[{name}]"))
+        .skip(1)
+        .take_while(|l| !l.starts_with('['))
+        .collect();
+    assert!(wordings.len() >= 40, "{name}: {}", wordings.len());
+    wordings
+        .into_iter()
+        .filter(|need| {
+            pick_playbook(&books, None, need).is_some_and(|b| b.name == "feedback") != want
+        })
+        .collect()
+}
+
+#[test]
+fn comments_someone_left_are_known_by_their_words() {
+    assert_eq!(wrongly_routed("received", true), [""; 0]);
+}
+
+#[test]
+fn a_request_to_review_is_never_taken_for_comments_received() {
+    assert_eq!(wrongly_routed("give", false), [""; 0]);
+}
+
+#[test]
+fn work_that_only_speaks_of_comments_and_reviews_is_not_taken() {
+    assert_eq!(wrongly_routed("other", false), [""; 0]);
 }

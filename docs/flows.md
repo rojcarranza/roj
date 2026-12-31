@@ -16,7 +16,7 @@ The skill's text stays under 150 lines and 9,000 bytes.
 | Step | Who | What happens | Fails how |
 |---|---|---|---|
 | 1 | You | State the need in words, after `/roj` | Host has no `/roj`: run `roj doctor`; ask mode: Roj says to switch to agent mode |
-| 2 | Skill | Restates the need in one line; classifies it as idea, feature, bug, refactor, review, research, docs or other (`act` for a need that drives a tool) | An ambiguous need: the skill asks one question |
+| 2 | Skill | Restates the need in one line; classifies it as idea, feature, bug, refactor, review, feedback, research, docs or other (`act` for a need that drives a tool) | An ambiguous need: the skill asks one question |
 | 3 | Engine | `roj route --refresh` updates followed sources, then returns the skills the need names as the whole plan, or at most five candidates with reasons, a playbook if one fits, `none_fits`, and `next:`; a Jira ticket the need names is read before either ([flow 17](#17-a-jira-ticket-as-the-input)) | Engine missing: the skill says Roj is not installed and answers without it |
 | 4 | Skill | Picks the smallest path that does the job well and writes the plan; for a playbook the plan becomes the ledger with every step `planned` | n/a |
 | 5 | You | Say go, change a step, ask for a page, or stop. Not asked for a small job that stays in the project, unless `ask = "always"` | A "stop" moves the run to `stopped` |

@@ -6,6 +6,7 @@
 //! profile, and by the preferences that apply. A skill the ask names is the whole plan.
 
 use crate::error::{Error, Kind, Result};
+use crate::feedback;
 use crate::follow;
 use crate::infinitary;
 use crate::jobs::{self, Preference};
@@ -477,20 +478,23 @@ fn candidate(
     }
 }
 
-/// The playbook named by `--kind`, else the one whose `when` text fits the need best.
+/// The playbook named by `--kind`, else the one for comments received when the words say so, else
+/// the one whose `when` text fits the need best. That text cannot choose the one for comments: its
+/// words stand as often in a request to give a review.
 fn pick_playbook<'a>(
     books: &'a [Playbook],
     kind: Option<&str>,
     need: &str,
 ) -> Option<&'a Playbook> {
-    if let Some(k) = kind {
+    if let Some(k) = kind.or_else(|| feedback::received(need).then_some(feedback::KIND)) {
         return books.iter().find(|b| b.name == k);
     }
+    let books: Vec<&Playbook> = books.iter().filter(|b| b.name != feedback::KIND).collect();
     let texts: Vec<String> = books
         .iter()
         .map(|b| format!("{} {}", b.name, b.when))
         .collect();
-    rank(&texts, need).first().map(|r| &books[r.index])
+    rank(&texts, need).first().map(|r| books[r.index])
 }
 
 fn playbook_pick(
@@ -688,22 +692,27 @@ impl RouteResult {
         }
     }
 
-    /// The skills a small bug or feature needs, tests first and then the one that keeps the code
-    /// small. Where that one is only a guess from text, a small change does not pay for it. A
-    /// smaller model takes the last line of this answer as its order: where it names only the
-    /// playbook's first skill, a small fix gets a playbook, and where it leaves out that nothing
-    /// goes outside, "fix it and push" goes on without a yes.
+    /// The skills a small job needs: for a bug or a feature tests first and then the one that keeps
+    /// the code small, and for review comments first the one that judges them. Where one that follows
+    /// is only a guess from text, a small change does not pay for it. A smaller model takes the last
+    /// line of this answer as its order: where it names only the playbook's first skill, a small fix
+    /// gets a playbook, and where it leaves out that nothing goes outside, "fix it and push" goes on
+    /// without a yes.
     fn small_job(&self) -> Option<String> {
-        if !matches!(self.kind.as_str(), "bug" | "feature") {
-            return None;
-        }
+        let (first, then): (&str, &[&str]) = match self.kind.as_str() {
+            "bug" | "feature" => ("tdd", &["simplify"]),
+            feedback::KIND => ("receive-review", &["tdd", "simplify"]),
+            _ => return None,
+        };
         let steps = &self.playbook.as_ref()?.steps;
         let step = |job: &str| steps.iter().find(|s| s.job == job);
-        let mut skills = step("tdd")?.skill.clone()?;
-        if let Some(s) = step("simplify").filter(|s| s.why.as_deref() != Some("text match"))
-            && let Some(name) = &s.skill
-        {
-            let _ = write!(skills, " {name}");
+        let mut skills = step(first)?.skill.clone()?;
+        for job in then {
+            if let Some(s) = step(job).filter(|s| s.why.as_deref() != Some("text match"))
+                && let Some(name) = &s.skill
+            {
+                let _ = write!(skills, " {name}");
+            }
         }
         let yes = if self.ask == "always" {
             "after a yes"

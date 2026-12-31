@@ -196,9 +196,9 @@ Sources: N23, G5.
 
 ### RTE-4 Playbooks are files
 A playbook is a TOML chain of jobs, with optional crew and evidence gates per step.
-Five are built in: idea, feature, bug, refactor and review.
+Six are built in: idea, feature, bug, refactor, review, and feedback for comments someone left on the person's change.
 Swapping the skill for a job is one line and every playbook follows.
-Acceptance: the five parse; changing `[prefer]` changes the skill each step loads.
+Acceptance: the six parse; changing `[prefer]` changes the skill each step loads; a request to deal with review comments loads the skill for receiving a review, and a request to give a review loads the one for giving it.
 Piece 7.
 Sources: G1, G3, N16.
 
@@ -318,7 +318,7 @@ Sources: N11, T6.
 ### PLN-9 Tests first, then lean code, on every code change
 A change to code uses two skills in this order: the tests-first skill, then the `simplify` job's skill, which keeps the change as small as the need allows.
 The starter pack's pick for `simplify` is Ponytail's coding skill, registered from source as it is.
-The feature, bug and refactor playbooks have the step once the code is written; a small bug or feature loads both skills with one command.
+The feature, bug, refactor and feedback playbooks have the step once the code is written; a small bug or feature loads both skills with one command, and a few review comments load the skill that judges them before the two.
 A skill the user names is still the whole plan (ADR-0045).
 Where no skill for `simplify` is registered, a small change loads no guess in its place.
 Acceptance: with the starter pack, each of the three playbooks names Ponytail's skill after `tdd`, and the command for a small bug or feature loads both in that order.

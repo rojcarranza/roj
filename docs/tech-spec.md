@@ -44,7 +44,7 @@ crates/roj-core/embedded/  the files the program carries and `roj setup` writes,
   skills/roj-wiki/SKILL.md the `/roj-wiki` command, which asks the wiki helper directly
   agents/roj-crew.md       the crew agent file
   agents/roj-wiki.md       the wiki helper; setup puts other settings above the same text for Copilot
-  playbooks/*.toml         the five built-in playbooks
+  playbooks/*.toml         the six built-in playbooks
   call-roj.md              a copy of the plugin's `call-roj` skill; a test fails when the two differ
 .claude-plugin/marketplace.json   the Claude plugin marketplace `roj`, one plugin `call-roj`
 plugins/call-roj/          the plugin: `.claude-plugin/plugin.json` and `skills/call-roj/SKILL.md`, the account skill that lets Claude Duet call Roj
@@ -239,7 +239,7 @@ Reading a run's latest snapshot and appending the next `seq` happen under the sa
 | `project` | string | `owner/repo` from the repository's `origin`, else the project folder's name; `no-project` for a run through `roj mcp` started outside any project |
 | `host` | string | The app the run was asked from: `claude-code`, `copilot-vscode`, `copilot-jetbrains`, `codex`, `opencode`, `gemini-cli`, `junie`, `claude-desktop-chat`, `voice`, `infinitary`, or another app's own name |
 | `profile` | string | The current profile |
-| `kind` | string | `idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, or `act` for a need that drives a tool |
+| `kind` | string | `idea`, `feature`, `bug`, `refactor`, `review`, `feedback`, `research`, `docs`, `other`, or `act` for a need that drives a tool |
 | `need` | string | The user's words, as given |
 | `playbook` | string or null | The playbook, if any |
 | `mode` | string | `direct`, `playbook`, `crew` or `handoff` |
@@ -394,7 +394,7 @@ gate = "evidence"      # stop and show proof
 | `steps[].gate` | string | `evidence`: stop and show proof. Default none |
 | `steps[].optional` | bool | Skippable by the user |
 
-Built in: `idea` (brainstorm, plan), `feature` (spec, plan, tdd, simplify, review, verify, land), `bug` (debug, tdd, simplify, verify), `refactor` (plan, tdd, execute, simplify, review, verify) and `review` (checks first, review second).
+Built in: `idea` (brainstorm, plan), `feature` (spec, plan, tdd, simplify, review, verify, land), `bug` (debug, tdd, simplify, verify), `refactor` (plan, tdd, execute, simplify, review, verify), `review` (checks first, review second) and `feedback` (receive-review, tdd, simplify, verify).
 A job with no registered skill and no starter-pack pick is reported by `roj doctor`.
 
 ## 5. Memory stores and sync
@@ -831,7 +831,7 @@ next: roj list
 `roj route "<need>" [--kind <kind>] [--limit <n>] [--refresh] [--words "<text>"]...`
 
 **Inputs.**
-The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
+The need in words; an optional kind (`idea`, `feature`, `bug`, `refactor`, `review`, `feedback`, `research`, `docs`, `other`, `act`); a limit up to 5 (default 5).
 **Output.**
 Ranks every registered skill and tool by BM25 over name, description and job, then lifts skills used in this project in the current profile, weighing the outcome (a run that ended `done` lifts most, `partial` less, `dropped` lowers the skill), and skills named by the current preference order.
 Returns the profile, project and host, the matching playbook with its steps, up to five candidates each with a reason and a use count, tools with whether each asks first, `none_fits`, `ask` (the effective setting for when Roj waits for a yes, the strictest of the project's and the machine's), and `next:`.
@@ -846,6 +846,7 @@ Git Bash can hand words that start with a slash to a Windows program as a path u
 A name two sources ship goes to the one a preference line names; otherwise both are in `ask_which` and `next:` asks which to run.
 **A small job** (ADR-0053).
 For a `bug` or `feature` whose playbook has a skill for its `tdd` step, `next:` first gives the direct run with that skill, and after it the `simplify` step's unless that one is a text match, for a small job that stays in the project, "without asking" or, with `ask` = `always`, "after a yes", and then the playbook for a larger one.
+For `feedback` that run starts with the skill of the `receive-review` step, which judges the comments, and the other two follow it, each unless it is a text match.
 A named skill, a wiki page or a known fix comes before it, with its own `next:`; the text view for a person still names the playbook's first skill.
 **Known fix** (ADR-0046).
 When the profile has a lookup, and the kind is one of its `kinds` or the need [asks for the wiki](#which-words-ask-for-the-wiki), the result's `known_fix` holds step 1 of the plan: `n`, `job`, `tool`, `spaces`, `asks_first`, `ready` and `not_ready` (why the tool cannot search, with the way out).
@@ -891,7 +892,8 @@ In a shell that OpenCode (`OPENCODE`), Codex (`CODEX_THREAD_ID`) or Gemini CLI (
 Where two apps left their variable, or Claude Code's `CLAUDECODE` is set, `--host` stands: one app was started from the other's shell, or the voice listener runs Claude Code and names itself `voice`.
 `load`, `handoff` and a `run` that starts its own journal line name the host the same way.
 Ranking is the `bm25` crate with its English tokenizer over each skill's name, description and job; an item that shares no word with the need is left out, so an unrelated need answers `none_fits: true`.
-The playbook is the one whose `when` text ranks first, unless `--kind` names one; a person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
+The playbook is the one `--kind` names; without it, `feedback` when the words say that someone's review comments are to be dealt with and do not ask for a review, else the one whose `when` text ranks first, `feedback` left out (ADR-0057).
+A person's own `playbooks/<name>.toml`, in the config folder or the project, replaces the built-in of that name.
 A step names the skill that its job's preference gives, else the registered skill named like the job, else the starter pack's skill for the job when it is registered, else the best text match.
 A `checks` step names no skill and reads `the project's own commands` (ADR-0011), unless a preference names one for it.
 A followed skill fills a step only by preference or by the step's name.

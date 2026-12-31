@@ -39,7 +39,7 @@ pub(crate) struct New {
     /// The user's words, as they said them
     #[arg(long, value_parser = super::words())]
     need: String,
-    /// idea, feature, bug, refactor, review, research, docs, other or act
+    /// idea, feature, bug, refactor, review, feedback, research, docs, other or act
     #[arg(long)]
     kind: String,
     /// A file holding the design a brainstorm wrote

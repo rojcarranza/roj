@@ -1,4 +1,4 @@
-//! Playbooks: named chains of jobs (tech spec, chapter 4). Five are built in and a person's
+//! Playbooks: named chains of jobs (tech spec, chapter 4). Six are built in and a person's
 //! own, in a `playbooks` folder of the config folder or a project, replace one of the same name.
 
 use crate::atomic_file;
@@ -26,12 +26,13 @@ pub(crate) struct Playbook {
     pub steps: Vec<Step>,
 }
 
-const BUILT_IN: [&str; 5] = [
+const BUILT_IN: [&str; 6] = [
     include_str!("../embedded/playbooks/idea.toml"),
     include_str!("../embedded/playbooks/feature.toml"),
     include_str!("../embedded/playbooks/bug.toml"),
     include_str!("../embedded/playbooks/refactor.toml"),
     include_str!("../embedded/playbooks/review.toml"),
+    include_str!("../embedded/playbooks/feedback.toml"),
 ];
 
 pub(crate) fn built_in() -> Result<Vec<Playbook>> {
@@ -83,6 +84,8 @@ pub(crate) fn job_words(job: &str) -> String {
         "debug" => "debug debugging systematic bug root cause",
         "execute" => "execute executing plans implement",
         "review" => "review code review reviewing",
+        // Without "review", "feedback" and "comments": a skill that gives a review says them too.
+        "receive-review" => "receive receiving respond responding address addressing",
         "verify" => "verification verify before completion evidence",
         "land" => "finish finishing branch merge land",
         other => other,

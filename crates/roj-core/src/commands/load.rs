@@ -29,8 +29,8 @@ pub struct LoadArgs {
 }
 
 /// The kinds of need a journal line may carry (tech spec, the journal).
-pub(crate) const KINDS: [&str; 9] = [
-    "idea", "feature", "bug", "refactor", "review", "research", "docs", "other", "act",
+pub(crate) const KINDS: [&str; 10] = [
+    "idea", "feature", "bug", "refactor", "review", "feedback", "research", "docs", "other", "act",
 ];
 const MODES: [&str; 4] = ["direct", "playbook", "crew", "handoff"];
 
