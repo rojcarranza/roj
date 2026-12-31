@@ -536,11 +536,7 @@ fn the_shared_folder_alone_gets_no_copilot_start_line() {
 fn for_copilot_in_jetbrains_the_start_line_goes_in_its_global_file() {
     let h = Home::new();
     setup(&h, &["--hosts", "copilot-jetbrains", "--start-line"]);
-    let folder = if cfg!(windows) {
-        "AppData/Local"
-    } else {
-        ".config"
-    };
+    let folder = [".config", "AppData/Local"][usize::from(cfg!(windows))];
     assert_eq!(
         read(
             &h,

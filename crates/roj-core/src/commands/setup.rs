@@ -824,6 +824,118 @@ mod tests {
         }
     }
 
+    /// Source: the owner's choice, "through my personal settings, never a project's files"
+    /// (ADR-0059): for every set of hosts and each place that can hold an earlier Roj's line, the
+    /// flag adds the line to each host's personal file and nowhere else. The run on real files is
+    /// in the end-to-end tests.
+    #[test]
+    fn every_set_of_hosts_adds_the_start_line_to_personal_files_alone() {
+        let jetbrains = [".config", "AppData/Local"][usize::from(cfg!(windows))];
+        let jetbrains =
+            format!("{jetbrains}/github-copilot/intellij/global-copilot-instructions.md");
+        let places = [
+            ("claude-code", Some(".claude/rules/roj.md")),
+            ("copilot-vscode", Some(".copilot/copilot-instructions.md")),
+            ("copilot-jetbrains", Some(jetbrains.as_str())),
+            ("shared-agents", None),
+            ("claude-desktop-chat", None),
+        ];
+        let line = host::with_start_line("");
+        let earlier = [
+            "home/.claude/CLAUDE.md",
+            "project/.github/copilot-instructions.md",
+            "project/AGENTS.md",
+        ];
+        for (set, held) in (1..1_u32 << places.len()).flat_map(|s| (0..8_u32).map(move |h| (s, h)))
+        {
+            let base = tempfile::tempdir().unwrap();
+            let home = base.path().join("home");
+            for (_, file) in earlier
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| held >> i & 1 == 1)
+            {
+                let file = base.path().join(file);
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, &line).unwrap();
+            }
+            let on_in_claude = held & 1 == 1;
+            let chosen: Vec<_> = places
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| set >> i & 1 == 1)
+                .map(|(_, place)| *place)
+                .collect();
+            let args = start_line_args(chosen.iter().map(|(id, _)| (*id).into()).collect());
+            let (edits, skipped) =
+                plan_start_line(&project_ctx(base.path()), &args, &home).unwrap();
+            let added: Vec<_> = edits
+                .iter()
+                .filter(|e| matches!(e.intent, Intent::Add))
+                .map(|e| e.file.clone())
+                .collect();
+            let expected: Vec<_> = chosen
+                .iter()
+                .filter(|(id, _)| !(on_in_claude && *id == "claude-code"))
+                .filter_map(|(_, file)| file.map(|f| home.join(f)))
+                .collect();
+            assert_eq!(added, expected, "{chosen:?}, earlier lines {held:03b}");
+            let named = chosen.iter().any(|(id, _)| *id == "shared-agents");
+            assert_eq!(skipped.len(), usize::from(named), "{skipped:?}");
+        }
+    }
+
+    /// Source: `Host::has_own_folder`, "that one alone does not say this host is here": with no
+    /// host named, the shared folder brings no line for Copilot, and Copilot's own folder does.
+    #[test]
+    fn with_no_host_named_only_a_hosts_own_folder_brings_the_line() {
+        let base = tempfile::tempdir().unwrap();
+        let home = base.path().join("home");
+        let adds = || {
+            let (edits, _) =
+                plan_start_line(&project_ctx(base.path()), &start_line_args(vec![]), &home)
+                    .unwrap();
+            edits
+                .iter()
+                .filter(|e| matches!(e.intent, Intent::Add))
+                .count()
+        };
+        std::fs::create_dir_all(home.join(".agents")).unwrap();
+        assert_eq!(adds(), 0);
+        std::fs::create_dir_all(home.join(".copilot")).unwrap();
+        assert_eq!(adds(), 1);
+    }
+
+    fn start_line_args(hosts: Vec<String>) -> SetupArgs {
+        SetupArgs {
+            profile: None,
+            memory: None,
+            remote: None,
+            hosts,
+            dir: None,
+            start_line: true,
+            remove_start_line: false,
+            checks: false,
+            yes: false,
+        }
+    }
+
+    fn project_ctx(base: &std::path::Path) -> Ctx {
+        let project = base.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        Ctx {
+            dirs: crate::paths::Dirs {
+                config: base.join("config"),
+                data: base.join("data"),
+            },
+            cwd: project.clone(),
+            root_override: Some(project),
+            profile_override: None,
+            folder_names_project: false,
+            progress: crate::progress::FetchProgress::default(),
+        }
+    }
+
     fn files_below(root: &std::path::Path) -> Vec<std::path::PathBuf> {
         let mut found = Vec::new();
         let mut folders = vec![root.to_path_buf()];
