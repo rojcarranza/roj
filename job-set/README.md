@@ -13,6 +13,11 @@ python3 job-set/run.py --save-baseline   # a full run that also replaces baselin
 
 It needs macOS or Linux, Python 3.10 or newer with `venv`, Git, Rust, the network, and for a run a signed-in `claude` on the `PATH`.
 
+`run.py` runs and judges the sessions; `bench.py` prepares what they run on.
+After a change to either, `.venv/bin/pytest job-set/tests` runs them whole, `--check` included, with no network and no Claude Code: scripts in `tests/stand_ins.py` play both, with a small project in place of python-humanize.
+`mise run setup` makes that `.venv`.
+The tests import only Python's own library, so mypy can judge them where there is no `.venv`.
+
 ## The jobs
 
 Each job starts from a past commit of [python-humanize](https://github.com/python-humanize/humanize) (MIT), fetched at run time.

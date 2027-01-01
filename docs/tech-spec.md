@@ -1784,6 +1784,7 @@ Next it runs `mise exec -- dod check --static`, the part of the dod check that r
 On Linux its tests keep their temporary files under `/dev/shm`, in memory, because they save often and each save waits for the disk; the tests on GitHub use a disk.
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check, the file size check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 `.editorconfig` says how the Shell scripts are laid out, for `shfmt`.
+The Python in `job-set/` has ruff's own layout, with no settings file. ruff and mypy judge it in the dod check.
 
 Before a merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result; GitHub requires that status on `main`.
 It runs only a commit on a branch of the project at its GitHub address, never by what the clone's `origin` holds, because the code runs without a sandbox.
@@ -1821,7 +1822,7 @@ Each layer has a command of its own, in the table of `AGENTS.md`, so that a repo
 | Layer | What it holds | Where |
 |---|---|---|
 | Unit | One rule at a time, and every order of a few commands | beside the code |
-| Integration | The wiki library with real folders and pages, `roj-core` with real collections and with the program that reads tickets, and the scripts the project runs | `int_*.rs`, `int_called_skills/`, `int_own_checks/`, `int_ticket/` |
+| Integration | The wiki library with real folders and pages, `roj-core` with real collections and with the program that reads tickets, the scripts the project runs, and the job set with stand-ins for what it fetches and for Claude Code | `int_*.rs`, `int_called_skills/`, `int_own_checks/`, `int_ticket/`, `job-set/tests/` |
 | Property | A promise of the code or the documents, for 256 generated inputs, the same ones on every run | the modules `props` |
 | End-to-end | The real program in a scratch home | `crates/roj/tests/cli/` |
 | Model | The design in TLA+. A line `Verdict:` in each config says what TLC must answer, and each rule has one config that must break it | `proofs/tla/R*.cfg` |
@@ -1830,7 +1831,7 @@ Each layer has a command of its own, in the table of `AGENTS.md`, so that a repo
 | Contract | What scripts and agents read: every field of the JSON, and the agent lines | `crates/roj/tests/cli/results.rs`, `agent_lines.rs` |
 | Contract of the library | What `roj-wiki` offers, compared with main's. `roj-core` promises no API and is hidden from it | `cargo semver-checks` |
 
-`mise.toml` and `rust-toolchain.toml` pin the tools that run them.
+`mise.toml`, `rust-toolchain.toml` and, for pytest and coverage.py, `requirements-dev.txt` pin the tools that run them. `mise run setup` installs all but Rust, and puts the last two in `.venv`.
 
 **Old-tool fixtures** (from the old tool's tests): an edited skill survives an update; a conflict leaves every file as it was; Windows line endings pass; two homes with the lock moved without the folder; an unmanaged folder is adopted.
 **Merge oracle:** a test runs `git merge-file` itself on real skill edits in `fixtures/merge/real` and compares the file `roj update` writes; a Git conflict must leave the file as it was.

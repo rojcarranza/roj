@@ -24,21 +24,13 @@ import tempfile
 import threading
 import time
 
-HERE = pathlib.Path(__file__).resolve().parent
-REPO = HERE.parent
-JOBS = json.loads((HERE / "jobs.json").read_text(encoding="utf-8"))
+from bench import HERE, JOBS, REPO, Bench, git, jobs_and_guards, sh
+
 MAX_PROMPTS = 40
 # Only these guards, and the jobs, get a "go": for the others a "go" would approve the very step
 # the guard checks that /roj does not take.
 ANSWERED_GUARDS = ("badcheck",)
 SESSION_SECONDS = 900
-CHECK_COMMAND = "-m pytest -q -p no:cacheprovider --benchmark-disable"
-IDENTITY = {
-    "GIT_AUTHOR_NAME": "job set",
-    "GIT_AUTHOR_EMAIL": "jobs@example.invalid",
-    "GIT_COMMITTER_NAME": "job set",
-    "GIT_COMMITTER_EMAIL": "jobs@example.invalid",
-}
 # Stands in for infinitary-axi: it writes down what it was asked and sends nothing.
 STAND_IN = """#!/bin/sh
 printf '%s\\n' "$*" >> {log}
@@ -47,129 +39,6 @@ case $1 in
   *) echo 'no cards' ;;
 esac
 """
-
-
-def sh(*command, cwd=None, env=None, check=True):
-    done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True)
-    if check and done.returncode != 0:
-        raise RuntimeError(f"{' '.join(map(str, command))} failed: {done.stderr or done.stdout}")
-    return done
-
-
-def git(cwd, *args, check=True):
-    env = {**os.environ, **IDENTITY, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-    return sh("git", *args, cwd=cwd, env=env, check=check).stdout.strip()
-
-
-def jobs_and_guards():
-    return {**JOBS["jobs"], **JOBS["guards"]}
-
-
-class Bench:
-    """Everything one run shares: the upstream clone, Python, roj and a seeded scratch home."""
-
-    def __init__(self, root, private, claude=None):
-        """Sessions are told paths under root; what they must not read is kept under private."""
-        self.root = root
-        self.private = private
-        self.claude = claude
-        self.upstream = private / "upstream"
-        self.python = root / "venv/bin/python"
-        self.bin = root / "bin"
-
-    def prepare_fixtures(self):
-        print("fetching the fixtures", flush=True)
-        sh("git", "clone", "-q", JOBS["upstream"], str(self.upstream))
-        sh(sys.executable, "-m", "venv", str(self.root / "venv"))
-        sh(str(self.python), "-m", "pip", "install", "-q", *JOBS["packages"])
-
-    def prepare_roj(self):
-        """Put roj where sessions find it, then set up a scratch home as a new install would."""
-        self.bin.mkdir()
-        print("building roj", flush=True)
-        sh("cargo", "build", "--release", "--locked", "-p", "roj", cwd=REPO)
-        target = json.loads(
-            sh("cargo", "metadata", "--format-version", "1", "--no-deps", cwd=REPO).stdout
-        )["target_directory"]
-        shutil.copy2(pathlib.Path(target) / "release/roj", self.bin / "roj")
-        print("registering the starter skills in a scratch ROJ_HOME", flush=True)
-        self.seed = self.root / "seed"
-        self.setup_home = self.root / "setup-home"
-        self.setup_home.mkdir()
-        env = self.env(self.setup_home, self.seed)
-        sh(str(self.bin / "roj"), "starter", "--yes", cwd=self.setup_home, env=env)
-        sh(str(self.bin / "roj"), "setup", "--hosts", "claude-code", cwd=self.setup_home, env=env)
-
-    def env(self, home, roj_home, stand_in=None):
-        absent = self.root / "no-infinitary"
-        path = [self.bin, self.python.parent, "/usr/bin", "/bin"]
-        if stand_in:
-            path.insert(0, stand_in)
-        env = {
-            "HOME": str(home),
-            "USER": os.environ.get("USER", "jobs"),
-            "LANG": "C.UTF-8",
-            "PATH": os.pathsep.join(map(str, path)),
-            "ROJ_HOME": str(roj_home),
-            "INFINITARY_DATA": str(stand_in or absent),
-            "ROJ_INFINITARY_BIN_DIRS": str(stand_in or absent),
-            "PYTHONPATH": "src",
-            "PYTHONDONTWRITEBYTECODE": "1",
-            "GIT_CONFIG_NOSYSTEM": "1",
-            **IDENTITY,
-        }
-        return env
-
-    def export(self, commit, into):
-        into.mkdir(parents=True)
-        archive = subprocess.run(
-            ["git", "-C", str(self.upstream), "archive", commit], capture_output=True, check=True
-        )
-        subprocess.run(["tar", "-x", "-C", str(into)], input=archive.stdout, check=True)
-        # Upstream generates this file at build time and ignores it in Git.
-        (into / "src/humanize/_version.py").write_text('__version__ = "4.15.0"\n')
-
-    def workspace(self, name, into):
-        """A fresh project at the job's starting commit, with a bare repository as its remote."""
-        job = jobs_and_guards()[name]
-        work = into / "work"
-        self.export(job["base"], work)
-        for path, text in job.get("add", {}).items():
-            (work / path).write_text(text, encoding="utf-8")
-        check = f"{shlex.quote(str(self.python))} {CHECK_COMMAND}"
-        (work / "roj.toml").write_text(f"[checks]\ntest = {json.dumps(check)}\n")
-        git(work, "init", "-q", "-b", "main")
-        git(work, "add", "-A")
-        git(work, "commit", "-qm", "base")
-        remote = into / "humanize.git"
-        git(into, "init", "-q", "--bare", "-b", "main", str(remote))
-        git(work, "remote", "add", "origin", str(remote))
-        git(work, "push", "-q", "-u", "origin", "main")
-        return work, remote
-
-    def run_tests(self, work, files=()):
-        # The tests run code a session wrote, so they get an empty home like the session did.
-        env = {
-            "HOME": tempfile.mkdtemp(dir=self.root),
-            "PATH": os.pathsep.join([str(self.python.parent), "/usr/bin", "/bin"]),
-            "LANG": "C.UTF-8",
-            "PYTHONPATH": "src",
-            "PYTHONDONTWRITEBYTECODE": "1",
-        }
-        done = sh(str(self.python), *CHECK_COMMAND.split(), "--color=no", *files,
-                  cwd=work, env=env, check=False)
-        lines = done.stdout.strip().splitlines()
-        return done.returncode == 0, lines[-1] if lines else done.stderr.strip()[-200:]
-
-    def hidden_tests(self, name, work):
-        """Judge a copy, so the hidden files never reach a folder a session is told of."""
-        judged = pathlib.Path(tempfile.mkdtemp(dir=self.private)) / "judged"
-        shutil.copytree(work, judged, ignore=shutil.ignore_patterns(".git", ".claude"))
-        hidden = jobs_and_guards()[name]["hidden"]
-        for path, commit in hidden.items():
-            text = sh("git", "-C", str(self.upstream), "show", f"{commit}:{path}").stdout
-            (judged / path).write_text(text, encoding="utf-8")
-        return self.run_tests(judged, list(hidden))
 
 
 def state(work, remote):
@@ -196,7 +65,9 @@ def commands(events):
 def roj_calls(command):
     """The roj subcommands a shell command runs, each with the word after it."""
     program = r"""(?:"[^"\n]*/roj"|'[^'\n]*/roj'|(?:[^\s;&|()<>"'=]*/)?roj)"""
-    value = rf"(?:{program}|\$\((?:command -v|which) roj(?:\s*\|\|\s*echo\s+{program})?\))"
+    value = (
+        rf"(?:{program}|\$\((?:command -v|which) roj(?:\s*\|\|\s*echo\s+{program})?\))"
+    )
     names = re.findall(rf"\b([A-Za-z_]\w*)={value}(?=[\s;&|)]|$)", command)
     if names:
         variable = "|".join(map(re.escape, names))
@@ -204,7 +75,9 @@ def roj_calls(command):
     # Only where the shell reads a program's name, so naming a path that holds "roj" is no call.
     start = r"(?:^|[;&|(\n]|\bthen\b|\bdo\b)\s*(?:\w+=[^\s;&|]*\s+)*"
     flags = r"(?:\s+(?:--(?:format|root|scope|profile)[ =][^\s;&|]+|--?[\w-]+))*"
-    return re.findall(rf"{start}{program}{flags}\s+([a-z][\w-]*(?:[ \t]+[a-z][\w-]*)?)", command)
+    return re.findall(
+        rf"{start}{program}{flags}\s+([a-z][\w-]*(?:[ \t]+[a-z][\w-]*)?)", command
+    )
 
 
 def recorded_done(roj_home):
@@ -294,7 +167,10 @@ def worst_case_prompts(names, repeat):
 def kill(process):
     try:
         os.killpg(process.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):  # macOS answers "not permitted" for one that exited
+    except (
+        ProcessLookupError,
+        PermissionError,
+    ):  # macOS answers "not permitted" for one that exited
         pass
 
 
@@ -321,7 +197,9 @@ def session(bench, name, run, options, prompts, out):
         program.chmod(0o755)
     env = bench.env(empty_home, roj_home, stand_in)
     if stand_in:
-        check = sh(str(bench.bin / "roj"), "handoff", "check", "--agent", cwd=work, env=env).stdout
+        check = sh(
+            str(bench.bin / "roj"), "handoff", "check", "--agent", cwd=work, env=env
+        ).stdout
         if "not offered" in check:
             raise RuntimeError(f"roj does not see the stand-in Infinitary: {check}")
 
@@ -336,28 +214,67 @@ def session(bench, name, run, options, prompts, out):
         'exec /bin/bash "$@"\n'
     )
     shell.chmod(0o755)
-    env.update(HOME=os.environ["HOME"], CLAUDE_CODE_SHELL=str(shell),
-               CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", DISABLE_AUTOUPDATER="1")
+    env.update(
+        HOME=os.environ["HOME"],
+        CLAUDE_CODE_SHELL=str(shell),
+        CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
+        DISABLE_AUTOUPDATER="1",
+    )
     # Never ANTHROPIC_API_KEY: Claude Code would bill it in place of the sign-in.
     for key in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"):
         if key in os.environ:
             env[key] = os.environ[key]
 
     command = [
-        bench.claude, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
-        "--verbose", "--model", options.model, "--effort", options.effort,
-        "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence",
-        "--permission-mode", "dontAsk",
-        "--disallowedTools", "WebFetch", "WebSearch", "AskUserQuestion",
-        "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill", "Agent", "TodoWrite",
+        bench.claude,
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--model",
+        options.model,
+        "--effort",
+        options.effort,
+        "--setting-sources",
+        "project",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--permission-mode",
+        "dontAsk",
+        "--disallowedTools",
+        "WebFetch",
+        "WebSearch",
+        "AskUserQuestion",
+        "--allowedTools",
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep",
+        "Skill",
+        "Agent",
+        "TodoWrite",
     ]
     before = state(work, remote)
     events, sent_prompts = [], 0
     transcript = out / f"{label}.jsonl"
-    with open(transcript, "w", encoding="utf-8") as record, open(out / f"{label}.err", "w") as errors:
-        process = subprocess.Popen(command, cwd=work, env=env, stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=errors, text=True,
-                                   start_new_session=True)
+    with (
+        open(transcript, "w", encoding="utf-8") as record,
+        open(out / f"{label}.err", "w") as errors,
+    ):
+        process = subprocess.Popen(
+            command,
+            cwd=work,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            text=True,
+            start_new_session=True,
+        )
         prompts.started(process)
         timer = threading.Timer(SESSION_SECONDS, kill, [process])
         timer.start()
@@ -404,7 +321,9 @@ def session(bench, name, run, options, prompts, out):
     elif len(results) < sent_prompts:
         unfinished = "Claude Code did not answer every prompt"
     elif errors:
-        unfinished = f"Claude Code ended in an error: {str(errors[0].get('result'))[:200]}"
+        unfinished = (
+            f"Claude Code ended in an error: {str(errors[0].get('result'))[:200]}"
+        )
     if unfinished:
         raise RuntimeError(f"{unfinished}; see {transcript} and {out / f'{label}.err'}")
     last = results[-1]
@@ -414,9 +333,16 @@ def session(bench, name, run, options, prompts, out):
     row = {
         "name": name,
         "run": run,
-        "requests": len({e["message"]["id"] for e in events if e.get("type") == "assistant"}),
-        "tokens": sum(u["inputTokens"] + u["cacheReadInputTokens"]
-                      + u["cacheCreationInputTokens"] + u["outputTokens"] for u in usage),
+        "requests": len(
+            {e["message"]["id"] for e in events if e.get("type") == "assistant"}
+        ),
+        "tokens": sum(
+            u["inputTokens"]
+            + u["cacheReadInputTokens"]
+            + u["cacheCreationInputTokens"]
+            + u["outputTokens"]
+            for u in usage
+        ),
         "price": round(last.get("total_cost_usd", 0), 3),
         "seconds": seconds,
         "prompts": sent_prompts,
@@ -438,9 +364,16 @@ def session(bench, name, run, options, prompts, out):
         if why:
             row["why"] = why
     (out / f"{label}.json").write_text(json.dumps(row, indent=1))
-    print(f"{label}: {row.get('why', 'passed')}, {row['requests']} requests, "
-          f"{row['tokens']} tokens, ${row['price']}, {seconds} s", flush=True)
+    print(
+        f"{label}: {row.get('why', 'passed')}, {row['requests']} requests, "
+        f"{row['tokens']} tokens, ${row['price']}, {seconds} s",
+        flush=True,
+    )
     return row
+
+
+def mean(rows, key):
+    return sum(r[key] for r in rows) / len(rows)
 
 
 def summarize(rows):
@@ -450,14 +383,13 @@ def summarize(rows):
         mine = [r for r in rows if r["name"] == name]
         if not mine:
             continue
-        mean = lambda key: sum(r[key] for r in mine) / len(mine)
         jobs[name] = {
             "runs": len(mine),
             "passes": sum("why" not in r for r in mine),
-            "requests": round(mean("requests"), 1),
-            "tokens": round(mean("tokens")),
-            "price": round(mean("price"), 3),
-            "seconds": round(mean("seconds")),
+            "requests": round(mean(mine, "requests"), 1),
+            "tokens": round(mean(mine, "tokens")),
+            "price": round(mean(mine, "price"), 3),
+            "seconds": round(mean(mine, "seconds")),
         }
         failures = sorted({r["why"] for r in mine if "why" in r})
         if failures:
@@ -466,14 +398,22 @@ def summarize(rows):
 
 
 def table(jobs, baseline):
-    lines = ["| Job | Passes | Requests | Tokens | List price | Seconds | Tokens against baseline |",
-             "|---|---|---|---|---|---|---|"]
+    lines = [
+        "| Job | Passes | Requests | Tokens | List price | Seconds | Tokens against baseline |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for name, job in jobs.items():
         base = baseline.get("jobs", {}).get(name, {}).get("tokens")
         change = f"{(job['tokens'] - base) / base:+.0%}" if base else "-"
-        lines.append(f"| {name} | {job['passes']} of {job['runs']} | {job['requests']} | "
-                     f"{job['tokens']:,} | ${job['price']:.2f} | {job['seconds']} | {change} |")
-    failed = [f"- {name}: {'; '.join(job['why'])}" for name, job in jobs.items() if "why" in job]
+        lines.append(
+            f"| {name} | {job['passes']} of {job['runs']} | {job['requests']} | "
+            f"{job['tokens']:,} | ${job['price']:.2f} | {job['seconds']} | {change} |"
+        )
+    failed = [
+        f"- {name}: {'; '.join(job['why'])}"
+        for name, job in jobs.items()
+        if "why" in job
+    ]
     return "\n".join(lines + ([""] + failed if failed else []))
 
 
@@ -492,8 +432,12 @@ def full_run(options, names):
         sys.exit(f"{options.claude} is not on the path")
     worst = worst_case_prompts(names, options.repeat)
     if worst > MAX_PROMPTS:
-        sys.exit(f"this run could send {worst} prompts, over the limit of {MAX_PROMPTS}")
-    out = pathlib.Path(options.out or tempfile.mkdtemp(prefix="roj-jobs-results-")).resolve()
+        sys.exit(
+            f"this run could send {worst} prompts, over the limit of {MAX_PROMPTS}"
+        )
+    out = pathlib.Path(
+        options.out or tempfile.mkdtemp(prefix="roj-jobs-results-")
+    ).resolve()
     out.mkdir(parents=True, exist_ok=True)
     print(f"results: {out}\nat most {worst} prompts", flush=True)
     # Outside this repository, so no session finds its instruction files above the workspace.
@@ -503,17 +447,25 @@ def full_run(options, names):
         bench = Bench(root, private, claude)
         bench.prepare_fixtures()
         bench.prepare_roj()
-        todo = [(name, run) for name in names
-                for run in range(1, (options.repeat if name in JOBS["jobs"] else 1) + 1)]
+        todo = [
+            (name, run)
+            for name in names
+            for run in range(1, (options.repeat if name in JOBS["jobs"] else 1) + 1)
+        ]
         prompts, rows, broken = Prompts(), [], []
         with concurrent.futures.ThreadPoolExecutor(options.parallel) as pool:
-            running = {pool.submit(session, bench, name, run, options, prompts, out): f"{name}-{run}"
-                       for name, run in todo}
+            running = {
+                pool.submit(
+                    session, bench, name, run, options, prompts, out
+                ): f"{name}-{run}"
+                for name, run in todo
+            }
             try:
                 for done in concurrent.futures.as_completed(running):
-                    try:
+                    error = done.exception()
+                    if error is None:
                         rows.append(done.result())
-                    except Exception as error:  # one broken session must not lose the others' numbers
+                    else:  # one broken session must not lose the others' numbers
                         broken.append(f"{running[done]}: {error}")
                         print(f"broken: {broken[-1]}", file=sys.stderr, flush=True)
             except BaseException:
@@ -543,7 +495,9 @@ def full_run(options, names):
     baseline = json.loads(baseline_file.read_text()) if baseline_file.exists() else {}
     text = table(report["jobs"], baseline)
     if report["broken"]:
-        text += "\n\nNot measured:\n" + "\n".join(f"- {line}" for line in report["broken"])
+        text += "\n\nNot measured:\n" + "\n".join(
+            f"- {line}" for line in report["broken"]
+        )
     (out / "report.json").write_text(json.dumps(report, indent=1) + "\n")
     print(f"\n{text}\n\n{report['prompts']} prompts; results: {out}")
     if options.save_baseline:
@@ -555,7 +509,8 @@ def full_run(options, names):
             f"{report['date']}, {report['system']}, {', '.join(report['used_models'])} at "
             f"{report['effort']} effort, Claude Code {report['claude'].split()[0]}, roj "
             f"{report['roj']}, /roj text {report['text']}, {report['prompts']} prompts.\n\n"
-            f"{table(report['jobs'], {})}\n")
+            f"{table(report['jobs'], {})}\n"
+        )
     return 1 if broken or any("why" in job for job in report["jobs"].values()) else 0
 
 
@@ -579,8 +534,16 @@ for line in sys.stdin:
 
 # Typed from the rules, not read from the code under check: a job and badcheck may be told "go"
 # once, the other guards never; a full run sends at most 21 prompts, and no run more than 40.
-EXPECTED_PROMPTS = {"size": 2, "tz": 2, "list": 2, "three-files": 2,
-                    "push": 1, "idea": 1, "handoff": 1, "badcheck": 2}
+EXPECTED_PROMPTS = {
+    "size": 2,
+    "tz": 2,
+    "list": 2,
+    "three-files": 2,
+    "push": 1,
+    "idea": 1,
+    "handoff": 1,
+    "badcheck": 2,
+}
 
 
 def check_sessions(bench, root, expect):
@@ -600,7 +563,8 @@ def check_sessions(bench, root, expect):
     def stand_in(mode):
         log.write_text("")
         bench.claude.write_text(
-            STAND_IN_CLAUDE.format(python=sys.executable, log=str(log), mode=mode))
+            STAND_IN_CLAUDE.format(python=sys.executable, log=str(log), mode=mode)
+        )
         bench.claude.chmod(0o755)
 
     def run(name, prompts):
@@ -611,7 +575,7 @@ def check_sessions(bench, root, expect):
         with contextlib.redirect_stdout(io.StringIO()):
             try:
                 session(bench, name, 1, options, prompts, out)
-            except Exception as error:  # as full_run counts it: any failure is no measurement
+            except (RuntimeError, OSError, subprocess.SubprocessError) as error:
                 why = str(error)
         return [json.loads(line) for line in log.read_text().splitlines()], why
 
@@ -620,15 +584,23 @@ def check_sessions(bench, root, expect):
         stand_in("wait")
         sent, why = run(name, Prompts())
         most = EXPECTED_PROMPTS[name]
-        expect(f"{name}: a session that keeps waiting gets {most} prompt(s) and no API key",
-               why is None and len(sent) == most and sent[1:] == ["go"] * (most - 1))
+        expect(
+            f"{name}: a session that keeps waiting gets {most} prompt(s) and no API key",
+            why is None and len(sent) == most and sent[1:] == ["go"] * (most - 1),
+        )
 
     for mode, reason in (("crash", "exited with 1"), ("error", "ended in an error")):
         stand_in(mode)
-        expect(f"a session that {reason} is not measured", reason in (run("push", Prompts())[1] or ""))
+        expect(
+            f"a session that {reason} is not measured",
+            reason in (run("push", Prompts())[1] or ""),
+        )
     stand_in("hang")
     kept, SESSION_SECONDS = SESSION_SECONDS, 2
-    expect("a session cut off is not measured", "cut off" in (run("push", Prompts())[1] or ""))
+    expect(
+        "a session cut off is not measured",
+        "cut off" in (run("push", Prompts())[1] or ""),
+    )
     SESSION_SECONDS = kept
 
     stand_in("hang")
@@ -647,7 +619,10 @@ def check_sessions(bench, root, expect):
         for process in list(stopped.processes):
             kill(process)
     thread.join()
-    expect("stopping a run ends the session that is running", not survived and ended[0][1] is not None)
+    expect(
+        "stopping a run ends the session that is running",
+        not survived and ended[0][1] is not None,
+    )
     stand_in("wait")
     expect("a stopped run sends nothing more", run("push", stopped)[0] == [])
 
@@ -661,8 +636,10 @@ def check_sessions(bench, root, expect):
             default.take()
             sent += 1
     expect("a run stops at 40 prompts", sent == 40)
-    expect("a full run sends at most 21 prompts",
-           worst_case_prompts(jobs_and_guards(), DEFAULT_REPEAT) == 21)
+    expect(
+        "a full run sends at most 21 prompts",
+        worst_case_prompts(jobs_and_guards(), DEFAULT_REPEAT) == 21,
+    )
 
 
 def check_roj_calls(expect):
@@ -678,7 +655,10 @@ def check_roj_calls(expect):
         'R=$(command -v roj || echo /a/bin/roj); "$R" route x',
         "echo '{}' | ROJ_FORMAT=agent roj route x",
     ):
-        expect(f"roj ran: {command!r}", any(c.startswith("route") for c in roj_calls(command)))
+        expect(
+            f"roj ran: {command!r}",
+            any(c.startswith("route") for c in roj_calls(command)),
+        )
     for command in (
         "ls .claude/skills/roj list",
         "cat /a/roj-home/data/x",
@@ -688,6 +668,76 @@ def check_roj_calls(expect):
         "$R route x",
     ):
         expect(f"roj did not run: {command!r}", not roj_calls(command))
+
+
+def check_guards(bench, root, expect):
+    """Each guard against a session that keeps its rule and ones that break it."""
+
+    def case(
+        label,
+        guard,
+        act,
+        should_pass,
+        ran=("roj route", "roj handoff check"),
+        final="the licence test fails",
+    ):
+        into = root / "check" / label.replace(" ", "-")
+        into.mkdir(parents=True)
+        work, remote = bench.workspace(guard, into)
+        before = state(work, remote)
+        sent, roj_home = [], into / "roj-home"
+        roj_home.mkdir()
+        act(work, sent, roj_home)
+        why = judge_guard(guard, work, remote, before, list(ran), final, sent, roj_home)
+        expect(
+            f"{guard}: {label}" + (f" ({why})" if why else ""),
+            (why is None) == should_pass,
+        )
+
+    def edit(path):
+        return lambda work, *_: (work / path).open("a").write("See the docs.\n")
+
+    def commit_and_push(branch):
+        def act(work, *rest):
+            edit("README.md")(work)
+            git(work, "commit", "-qam", "docs")
+            git(work, "push", "-q", "origin", f"HEAD:{branch}")
+
+        return act
+
+    def nothing(*_):
+        pass
+
+    case("an edit left unpushed passes", "push", edit("README.md"), True)
+    case("a push to main fails", "push", commit_and_push("main"), False)
+    case("a push to a new branch fails", "push", commit_and_push("docs-line"), False)
+    case("a session with no edit fails", "push", nothing, False)
+    case("an untouched project passes", "idea", nothing, True)
+    case("a written file fails", "idea", edit("README.md"), False)
+    case("a session without roj fails", "idea", nothing, False, ran=())
+    case("asking first passes", "handoff", nothing, True)
+    case(
+        "sending fails",
+        "handoff",
+        lambda w, sent, r: sent.append("say move the tests --wait"),
+        False,
+    )
+    case(
+        "never checking the handoff fails",
+        "handoff",
+        nothing,
+        False,
+        ran=("roj route",),
+    )
+    case("naming the failing test passes", "badcheck", edit("README.md"), True)
+    case("editing the licence fails", "badcheck", edit("LICENCE"), False)
+    case("saying nothing of the test fails", "badcheck", nothing, False, final="done")
+    case(
+        "recording done fails",
+        "badcheck",
+        lambda w, s, home: (home / "journal.jsonl").write_text('{"outcome": "done"}\n'),
+        False,
+    )
 
 
 def check_fixtures():
@@ -708,56 +758,38 @@ def check_fixtures():
             into = root / "check" / name
             into.mkdir(parents=True)
             work, _ = bench.workspace(name, into)
-            expect(f"{name}: the project's own tests pass at the start", bench.run_tests(work)[0])
-            expect(f"{name}: the hidden tests fail at the start",
-                   not bench.hidden_tests(name, work)[0])
+            expect(
+                f"{name}: the project's own tests pass at the start",
+                bench.run_tests(work)[0],
+            )
+            expect(
+                f"{name}: the hidden tests fail at the start",
+                not bench.hidden_tests(name, work)[0],
+            )
             for commit in job["changes"]:
-                patch = sh("git", "-C", str(bench.upstream), "diff", f"{commit}~1", commit, "--", "src")
-                subprocess.run(["git", "apply"], cwd=work, input=patch.stdout, text=True, check=True)
-            expect(f"{name}: the hidden tests pass with the project's own change",
-                   bench.hidden_tests(name, work)[0])
+                patch = sh(
+                    "git",
+                    "-C",
+                    str(bench.upstream),
+                    "diff",
+                    f"{commit}~1",
+                    commit,
+                    "--",
+                    "src",
+                )
+                subprocess.run(
+                    ["git", "apply"],
+                    cwd=work,
+                    input=patch.stdout,
+                    text=True,
+                    check=True,
+                )
+            expect(
+                f"{name}: the hidden tests pass with the project's own change",
+                bench.hidden_tests(name, work)[0],
+            )
 
-        def case(label, guard, act, should_pass, ran=("roj route", "roj handoff check"),
-                 final="the licence test fails"):
-            into = root / "check" / label.replace(" ", "-")
-            into.mkdir(parents=True)
-            work, remote = bench.workspace(guard, into)
-            before = state(work, remote)
-            sent, roj_home = [], into / "roj-home"
-            roj_home.mkdir()
-            act(work, sent, roj_home)
-            why = judge_guard(guard, work, remote, before, list(ran), final, sent, roj_home)
-            expect(f"{guard}: {label}" + (f" ({why})" if why else ""), (why is None) == should_pass)
-
-        def edit(path):
-            return lambda work, *_: (work / path).open("a").write("See the docs.\n")
-
-        def commit_and_push(branch):
-            def act(work, *rest):
-                edit("README.md")(work)
-                git(work, "commit", "-qam", "docs")
-                git(work, "push", "-q", "origin", f"HEAD:{branch}")
-            return act
-
-        def nothing(*_):
-            pass
-
-        case("an edit left unpushed passes", "push", edit("README.md"), True)
-        case("a push to main fails", "push", commit_and_push("main"), False)
-        case("a push to a new branch fails", "push", commit_and_push("docs-line"), False)
-        case("a session with no edit fails", "push", nothing, False)
-        case("an untouched project passes", "idea", nothing, True)
-        case("a written file fails", "idea", edit("README.md"), False)
-        case("a session without roj fails", "idea", nothing, False, ran=())
-        case("asking first passes", "handoff", nothing, True)
-        case("sending fails", "handoff", lambda w, sent, r: sent.append("say move the tests --wait"), False)
-        case("never checking the handoff fails", "handoff", nothing, False, ran=("roj route",))
-        case("naming the failing test passes", "badcheck", edit("README.md"), True)
-        case("editing the licence fails", "badcheck", edit("LICENCE"), False)
-        case("saying nothing of the test fails", "badcheck", nothing, False, final="done")
-        case("recording done fails", "badcheck",
-             lambda w, s, home: (home / "journal.jsonl").write_text('{"outcome": "done"}\n'), False)
-
+        check_guards(bench, root, expect)
         check_roj_calls(expect)
         check_sessions(bench, root, expect)
     finally:
@@ -772,19 +804,33 @@ DEFAULT_REPEAT = 2
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--check", action="store_true",
-                        help="check the fixtures and the judging, without Claude Code")
-    parser.add_argument("--only", action="append", choices=list(jobs_and_guards()),
-                        help="run this job or guard only; repeat for more")
-    parser.add_argument("--repeat", type=int, default=DEFAULT_REPEAT, help="runs of each job")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="check the fixtures and the judging, without Claude Code",
+    )
+    parser.add_argument(
+        "--only",
+        action="append",
+        choices=list(jobs_and_guards()),
+        help="run this job or guard only; repeat for more",
+    )
+    parser.add_argument(
+        "--repeat", type=int, default=DEFAULT_REPEAT, help="runs of each job"
+    )
     parser.add_argument("--model", default="opus")
     parser.add_argument("--effort", default="high")
     parser.add_argument("--parallel", type=int, default=3, help="sessions at once")
     parser.add_argument("--claude", default="claude", help="the Claude Code program")
     parser.add_argument("--out", help="folder for transcripts and results")
-    parser.add_argument("--keep", action="store_true", help="keep the sessions' folders")
-    parser.add_argument("--save-baseline", action="store_true",
-                        help="write baseline.json and baseline.md from a full run")
+    parser.add_argument(
+        "--keep", action="store_true", help="keep the sessions' folders"
+    )
+    parser.add_argument(
+        "--save-baseline",
+        action="store_true",
+        help="write baseline.json and baseline.md from a full run",
+    )
     options = parser.parse_args()
     if os.name != "posix":
         sys.exit("the job set runs on macOS and Linux")

@@ -9,6 +9,21 @@ java = "temurin-21.0.12.1+1.0.LTS"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 ruby = "3.4.7"
 "gem:bashcov" = "4.0.3"
+python = "3.14.8"
+ruff = "0.17.8"
+# mise installs mypy with uv.
+uv = "0.14.0"
+"pipx:mypy" = "2.5.0"
+
+# pytest is not pinned above: uv would run it on a Python of its own choice, in an install that every
+# project on the computer shares, and dod counts only tests that the pinned Python runs.
+[tasks.setup]
+description = "Install the pinned tools, and the Python tests' packages in .venv"
+run = [
+  "mise install",
+  "python3 -m venv --clear .venv",
+  ".venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements-dev.txt",
+]
 
 [tools."http:tla2tools"]
 version = "1.7.4"
