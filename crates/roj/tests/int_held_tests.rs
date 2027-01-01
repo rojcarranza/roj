@@ -8,7 +8,7 @@
 use std::error::Error;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -46,10 +46,11 @@ fn a_test_only_file_that_a_package_would_hold_is_named() -> Result<(), Box<dyn E
         write(stand_in, "#!/bin/sh\n")?;
     }
     write(".githooks/pre-push", "")?;
-    // A link, since dod counts the lines of the file that ran only in this checkout.
-    symlink(
-        repository.join("scripts/check-held-tests.sh"),
-        dir.path().join("scripts/check-held-tests.sh"),
+    // Not a link: dod counts the lines that ran by the script's path, which has to lead to this
+    // checkout still when the test's folder is gone.
+    write(
+        "scripts/check-held-tests.sh",
+        "#!/bin/sh\nexec \"$HELD_CHECK\"\n",
     )?;
     let path = std::env::var_os("PATH").ok_or("no PATH")?;
     let path = std::env::join_paths(
@@ -90,6 +91,7 @@ fn a_test_only_file_that_a_package_would_hold_is_named() -> Result<(), Box<dyn E
             .current_dir(dir.path())
             .env("PATH", &path)
             .env("REAL_CARGO", env!("CARGO"))
+            .env("HELD_CHECK", repository.join("scripts/check-held-tests.sh"))
             .output()?;
         Ok((out.status.success(), String::from_utf8(out.stderr)?))
     };
