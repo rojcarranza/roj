@@ -22,7 +22,7 @@ test_files() {
 status=0
 for manifest in crates/*/Cargo.toml; do
   crate=${manifest%/Cargo.toml}
-  listed=$(cargo package --list --manifest-path "$manifest" --allow-dirty --offline --locked)
+  listed=$(cargo package --list --quiet --manifest-path "$manifest" --allow-dirty --offline --locked)
   # On Windows cargo lists each path with backslashes.
   listed=${listed//\\//}
   held=$(
