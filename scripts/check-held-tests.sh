@@ -19,25 +19,30 @@ test_files() {
   done
 }
 
+# Of the files listed for the package in `$1`, those that are there for the tests alone.
+# A function, since dod counts no line that stands inside `$(...)` itself.
+held_in() {
+  local file
+  cd "$1"
+  while read -r file; do
+    case $file in
+      tests/*) echo "$file" ;;
+      src/*.rs)
+        test_files "$file" | while read -r test_file; do
+          if grep -Fxq "$test_file" <<<"$2"; then echo "$test_file"; fi
+        done
+        ;;
+    esac
+  done <<<"$2"
+}
+
 status=0
 for manifest in crates/*/Cargo.toml; do
   crate=${manifest%/Cargo.toml}
   listed=$(cargo package --list --quiet --manifest-path "$manifest" --allow-dirty --offline --locked)
   # On Windows cargo lists each path with backslashes.
   listed=${listed//\\//}
-  held=$(
-    cd "$crate"
-    while read -r file; do
-      case $file in
-        tests/*) echo "$file" ;;
-        src/*.rs)
-          test_files "$file" | while read -r test_file; do
-            if grep -Fxq "$test_file" <<<"$listed"; then echo "$test_file"; fi
-          done
-          ;;
-      esac
-    done <<<"$listed"
-  )
+  held=$(held_in "$crate" "$listed")
   if [ -n "$held" ]; then
     echo "$crate holds tests; exclude them in its Cargo.toml: ${held//$'\n'/ }" >&2
     status=1
