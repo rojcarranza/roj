@@ -1,6 +1,7 @@
 //! Intent: before every merge the macOS job's check runs on an own Mac and its result is
 //! recorded, so the record must say what happened. It runs a commit's code without a sandbox, so
 //! only a commit on a branch of the project itself may run.
+//! Issue #313: the job keeps its temporary files in memory, which a Mac gives only as a disk.
 //! Off a Mac, stand-ins say that this is one, so a pull request's Linux tests cover it too.
 #![cfg(unix)]
 // A broken fixture should stop the test with a panic.
@@ -69,6 +70,21 @@ impl Mac {
             mac.program(&format!("{PATH_BIN}/uname"), uname);
             mac.program(&format!("{PATH_BIN}/sw_vers"), "echo 27.3\n");
         }
+        // On a Mac too, so no test makes a real disk. The file `disks` lists the disks in use,
+        // and a mounted one holds the file `in-memory`.
+        mac.program(
+            &format!("{PATH_BIN}/hdiutil"),
+            "[ ! -e \"$CARGO_HOME/no-disk\" ] || exit 1\n\
+             case $1 in\n\
+             attach) echo /dev/disk7 | tee \"$CARGO_HOME/disks\" ;;\n\
+             detach) [ \"${*: -1}\" = /dev/disk7 ] && rm \"$CARGO_HOME/disks\" ;;\n\
+             esac\n",
+        );
+        mac.program(
+            &format!("{PATH_BIN}/newfs_apfs"),
+            "[ \"$3\" = /dev/disk7 ]\n",
+        );
+        mac.program(&format!("{PATH_BIN}/diskutil"), "touch \"$4/in-memory\"\n");
 
         let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
         fs::create_dir_all(mac.repo().join("scripts")).unwrap();
@@ -181,6 +197,49 @@ impl Mac {
         let limits = fs::read_to_string(self.dir.path().join("cargo-home/limits")).unwrap();
         limits.lines().map(str::to_owned).collect()
     }
+}
+
+#[test]
+fn the_mac_check_keeps_temporary_files_in_memory_and_gives_the_memory_back() {
+    let mac = Mac::new();
+    let cargo_home = mac.dir.path().join("cargo-home");
+    mac.program(
+        "repo/scripts/check-intent.sh",
+        "[ -e \"$TMPDIR/in-memory\" ] && echo intent >>\"$CARGO_HOME/ran\"\n",
+    );
+    mac.commit("a step that needs its temporary folder in memory");
+    mac.git(&["push", "--quiet", "origin", "main"]);
+    for (failing, code) in [(&[][..], 0), (&["install"][..], 1)] {
+        let (output, ran) = mac.check(failing);
+        assert_eq!(
+            (output.status.code(), ran),
+            (Some(code), STEPS.map(str::to_owned).to_vec())
+        );
+        assert!(!cargo_home.join("disks").exists(), "the disk is left");
+    }
+
+    // The step stops the check itself, two programs above it, as a closed terminal does.
+    mac.program(
+        "repo/scripts/check-intent.sh",
+        "kill -TERM $(ps -o ppid= -p $PPID)\n",
+    );
+    mac.commit("a step during which the check is stopped");
+    mac.git(&["push", "--quiet", "origin", "main"]);
+    let (output, ran) = mac.check(&[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(ran[..3], STEPS[..3]);
+    assert!(!cargo_home.join("disks").exists(), "the disk is left");
+
+    fs::write(cargo_home.join("no-disk"), "").unwrap();
+    let (output, ran) = mac.check(&[]);
+    assert_eq!((output.status.code(), ran), (Some(2), Vec::new()));
+    assert_eq!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .matches("state")
+            .count(),
+        0
+    );
 }
 
 // The rule, over every set of failing steps: the record says success exactly when no step

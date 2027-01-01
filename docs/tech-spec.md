@@ -1780,12 +1780,15 @@ The two scripts are the `new-project` skill's, as a copy or fetched at one named
 It has Git write each proof file as committed on Windows too, where `proofs.sh` would refuse one with other line ends.
 
 The quick check starts with `scripts/plan-first.sh guard origin/main`, so a refusal shows before review.
+Next it runs `mise exec -- dod check --static`, the part of the dod check that runs no test. It installs nothing: a missing `mise`, `dod` or pinned tool stops it and is named.
+On Linux its tests keep their temporary files under `/dev/shm`, in memory, because they save often and each save waits for the disk; the tests on GitHub use a disk.
 The push hook and the quick check run `scripts/lint.sh`: format, Clippy for the computer's own system and for `x86_64-pc-windows-gnu`, the intent check, the file size check and `shellcheck`. The second Clippy run finds errors in Windows-only code without a Windows computer.
 `.editorconfig` says how the Shell scripts are laid out, for `shfmt`.
 
 Before a merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps on the owner's own Mac and prints the commit status to post with the result; GitHub requires that status on `main`.
 It runs only a commit on a branch of the project at its GitHub address, never by what the clone's `origin` holds, because the code runs without a sandbox.
 It builds and tests on 4 processors, or on the number in `MAC_CHECK_PROCESSORS`.
+The job's temporary folder there is a disk in memory of at most 1 GiB, which the script makes without administrator rights and removes at the end.
 
 **Changes that need no Windows or Mac run.** `scripts/linux-only-change.sh` holds the one list of files that no Windows or Mac test reads: the agent instructions, the README at the root, the vision, `docs/` except `docs/install.md`, and the plan and proof check.
 A pull request into `main` that touches only listed files runs no Windows test, and the gate posts the Mac status for it.

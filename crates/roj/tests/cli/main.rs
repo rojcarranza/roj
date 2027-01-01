@@ -46,6 +46,7 @@ mod proof_files;
 mod props;
 mod publish_crates;
 mod push_hook;
+mod quick_check;
 mod registry;
 mod registry_race;
 mod results;

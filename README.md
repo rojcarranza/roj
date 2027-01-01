@@ -150,7 +150,7 @@ Every command: [docs/usage.md](docs/usage.md).
 
 ## Contributing
 
-Run `scripts/quick-check.sh` for the plan and proof check, format, lints (also for Windows), shell scripts, tests, licences and advisories; it needs Rust, `cargo-nextest`, `cargo-deny`, `shellcheck` and, on Linux, `jq`.
+Run `scripts/quick-check.sh` for the plan and proof check, the part of dod that runs no test, format, lints (also for Windows), shell scripts, tests, licences and advisories; it needs Rust, `cargo-nextest`, `cargo-deny`, `shellcheck`, [mise](https://mise.jdx.dev) with the tools `mise install` adds, [dod](https://github.com/rojcarranza/dod#install) and, on Linux, `jq` and the ALSA headers.
 Turn on the push hook in a clone with `git config core.hooksPath .githooks`; it then also refuses a push while the format, Clippy, intent or `shellcheck` step fails.
 The voice listener is a separate workspace: `cd voice` and run the same four Rust checks (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`, `cargo deny check`); `.github/workflows/voice.yml` runs them on an Intel Mac.
 The gate runs on Linux and Windows for a pull request, and also on an Intel Mac for every push to `main`.
