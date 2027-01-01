@@ -19,7 +19,6 @@ mod follow;
 mod git_server;
 mod harmless_text;
 mod held;
-mod held_tests_check;
 mod history;
 mod hosts;
 mod infinitary;

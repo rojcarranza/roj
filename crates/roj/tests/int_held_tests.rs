@@ -1,11 +1,14 @@
 //! Intent: "A file that holds only tests and reaches a package is named by the lint steps that
 //! run before a push, and a file named `tests.rs` or `*_tests.rs` in `roj-core` stays out without
-//! being listed" (issue #312).
-//! GitHub runs the script from `package-check.sh` on Linux only, so the test runs on Linux.
+//! being listed" (issue #312). Layer: integration, because the lint steps, the script, cargo and
+//! the exclude list have to agree.
+//! The gate runs the script on Linux alone, so the test runs there.
 #![cfg(target_os = "linux")]
 
 use std::error::Error;
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 
@@ -18,11 +21,42 @@ fn a_test_only_file_that_a_package_would_hold_is_named() -> Result<(), Box<dyn E
     let exclude = &exclude[..=exclude.find("\n]").ok_or("no end of the list")? + 1];
 
     let dir = tempfile::tempdir()?;
-    let write = |path: &str, text: &str| -> std::io::Result<()> {
+    let write = |path: &str, text: &str| -> Result<(), Box<dyn Error>> {
         let path = dir.path().join(path);
-        path.parent().map(fs::create_dir_all).transpose()?;
-        fs::write(path, text)
+        let folder = path.parent().ok_or("no folder")?;
+        fs::create_dir_all(folder)?;
+        let mut file = tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o755))
+            .tempfile_in(folder)?;
+        file.write_all(text.as_bytes())?;
+        file.persist(path)?;
+        Ok(())
     };
+    // The real lint steps and the real test file check, beside stand-ins for the other steps,
+    // which judge Roj's own code. The stand-in for cargo hands the listing to the real one.
+    write(
+        "bin/cargo",
+        "#!/bin/sh\ncase $1 in fmt | clippy) exit 0 ;; esac\nexec \"$REAL_CARGO\" \"$@\"\n",
+    )?;
+    for stand_in in [
+        "bin/shellcheck",
+        "scripts/check-intent.sh",
+        "scripts/check-size.sh",
+    ] {
+        write(stand_in, "#!/bin/sh\n")?;
+    }
+    write(".githooks/pre-push", "")?;
+    // A link, since dod counts the lines of the file that ran only in this checkout.
+    symlink(
+        repository.join("scripts/check-held-tests.sh"),
+        dir.path().join("scripts/check-held-tests.sh"),
+    )?;
+    let path = std::env::var_os("PATH").ok_or("no PATH")?;
+    let path = std::env::join_paths(
+        [dir.path().join("bin")]
+            .into_iter()
+            .chain(std::env::split_paths(&path)),
+    )?;
     write(
         "Cargo.toml",
         "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n",
@@ -52,8 +86,10 @@ fn a_test_only_file_that_a_package_would_hold_is_named() -> Result<(), Box<dyn E
             .status()?;
         assert!(cargo.success());
         let out = Command::new("bash")
-            .arg(repository.join("scripts/check-held-tests.sh"))
+            .arg(repository.join("scripts/lint.sh"))
             .current_dir(dir.path())
+            .env("PATH", &path)
+            .env("REAL_CARGO", env!("CARGO"))
             .output()?;
         Ok((out.status.success(), String::from_utf8(out.stderr)?))
     };
