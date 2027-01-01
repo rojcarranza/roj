@@ -14,6 +14,7 @@ It is written in Rust and calls no model itself.
 - Needs Rust (pinned in `rust-toolchain.toml`), `cargo-nextest`, `cargo-deny`, `shellcheck`, installed Git and, on Linux, `jq`.
 - Run: `cargo run -p roj -- list`.
 - Tests: `cargo nextest run --workspace`; one layer at a time by the table below.
+- Coverage counts only unit, integration and property tests. Reach new code from one of those.
 - Setup: `mise install`
 - Single file: `rustfmt --check --edition 2024 <file>`
 - Quick check: `scripts/quick-check.sh`. Run it on your committed change before asking for a review: it starts with `sh scripts/plan-first.sh guard origin/main`, which judges commits only.
