@@ -1,16 +1,15 @@
 //! Intent: the owner's two picks from the development review of January 1, 2027, as issue #313
 //! words them: the quick check runs dod's first part and stops with the name of a missing tool,
 //! and on Linux its tests keep their files in memory and leave none behind.
-#![cfg(unix)]
 
 use std::fs;
-use std::io::{Error, Result};
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::io::Result;
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
-/// A folder holding the real script, with stand-ins for what it starts. Each notes that it ran.
+use crate::support::{SCRIPTS, put};
+
+/// A folder in which the real script runs, with stand-ins for what it starts. Each notes that it ran.
 struct Checkout {
     dir: TempDir,
 }
@@ -20,9 +19,6 @@ impl Checkout {
         let checkout = Checkout {
             dir: TempDir::new()?,
         };
-        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/quick-check.sh");
-        let script = fs::read_to_string(real)?;
-        checkout.program("scripts/quick-check.sh", &script)?;
         checkout.program("scripts/plan-first.sh", "#!/bin/sh\necho plan >>ran\n")?;
         checkout.program("scripts/lint.sh", "#!/bin/sh\necho lint >>ran\n")?;
         // The tests leave a file in their temporary folder, as a stopped test does, and note
@@ -52,17 +48,14 @@ impl Checkout {
     }
 
     fn program(&self, path: &str, text: &str) -> Result<()> {
-        let path = self.dir.path().join(path);
-        fs::create_dir_all(path.parent().ok_or(Error::other("no folder"))?)?;
-        fs::write(&path, text)?;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+        put(&self.dir.path().join(path), text)
     }
 
     fn check(&self) -> Result<(Output, String)> {
         let _ = fs::remove_file(self.dir.path().join("ran"));
         let bin = self.dir.path().join("bin");
         let output = Command::new("bash")
-            .arg("scripts/quick-check.sh")
+            .arg(format!("{SCRIPTS}/quick-check.sh"))
             // Without the caller's own folders, so no mise of this computer is found.
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .env_remove("MISE_EXEC_AUTO_INSTALL")
@@ -109,13 +102,16 @@ fn the_quick_check_keeps_test_files_in_memory_and_removes_them() -> Result<()> {
         (false, "plan\ndod\nlint\ncargo nextest\n"),
     ] {
         if !passes {
-            fs::write(checkout.dir.path().join("fail"), "")?;
+            checkout.program("fail", "")?;
         }
         let (output, ran) = checkout.check()?;
         assert_eq!((output.status.success(), ran.as_str()), (passes, steps));
         let folder = checkout.read("folder")?;
         assert!(folder.starts_with("/dev/shm/"), "{folder}");
-        assert!(!Path::new(folder.trim()).exists(), "{folder} is left");
+        assert!(
+            !std::path::Path::new(folder.trim()).exists(),
+            "{folder} is left"
+        );
     }
     Ok(())
 }

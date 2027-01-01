@@ -1789,6 +1789,7 @@ Before a merge, `scripts/mac-check.sh <head commit>` runs the macOS job's steps 
 It runs only a commit on a branch of the project at its GitHub address, never by what the clone's `origin` holds, because the code runs without a sandbox.
 It builds and tests on 4 processors, or on the number in `MAC_CHECK_PROCESSORS`.
 The job's temporary folder there is a disk in memory of at most 1 GiB, which the script makes without administrator rights and removes at the end.
+`crates/roj/tests/int_own_checks/` runs this check and the quick check with stand-ins for the programs they start.
 
 **Changes that need no Windows or Mac run.** `scripts/linux-only-change.sh` holds the one list of files that no Windows or Mac test reads: the agent instructions, the README at the root, the vision, `docs/` except `docs/install.md`, and the plan and proof check.
 A pull request into `main` that touches only listed files runs no Windows test, and the gate posts the Mac status for it.
@@ -1820,7 +1821,7 @@ Each layer has a command of its own, in the table of `AGENTS.md`, so that a repo
 | Layer | What it holds | Where |
 |---|---|---|
 | Unit | One rule at a time, and every order of a few commands | beside the code |
-| Integration | The wiki library with real folders and pages, `roj-core` with real collections and with the program that reads tickets, and the scripts the project runs | `int_*.rs`, `int_called_skills/`, `int_ticket/` |
+| Integration | The wiki library with real folders and pages, `roj-core` with real collections and with the program that reads tickets, and the scripts the project runs | `int_*.rs`, `int_called_skills/`, `int_own_checks/`, `int_ticket/` |
 | Property | A promise of the code or the documents, for 256 generated inputs, the same ones on every run | the modules `props` |
 | End-to-end | The real program in a scratch home | `crates/roj/tests/cli/` |
 | Model | The design in TLA+. A line `Verdict:` in each config says what TLC must answer, and each rule has one config that must break it | `proofs/tla/R*.cfg` |
