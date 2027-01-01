@@ -54,12 +54,15 @@ done <<<"$branches"
   cannot "$sha is on no branch of $project; push it first (a fork's commits are not run)"
 
 start=$PWD
+disk=""
 scratch=$(mktemp -d)
 tree="$scratch/roj"
 # shellcheck disable=SC2317,SC2329 # the EXIT trap calls it; 0.9.0, as in Ubuntu 24.04, reports SC2317
 cleanup() {
   cd "$start"
   git worktree remove --force "$tree" >/dev/null 2>&1 || true
+  # Before the folder it is mounted in, and by force: a program still using it would keep its memory.
+  [ -z "$disk" ] || hdiutil detach -quiet -force "$disk" || true
   rm -rf "$scratch"
 }
 trap cleanup EXIT
@@ -69,6 +72,16 @@ mkdir -p "$scratch/home" "$scratch/tmp" "$scratch/dist" "$scratch/bin"
 for path in "${tools[@]}"; do
   ln -s "$path" "$scratch/bin/"
 done
+
+# The job's temporary folder is in memory: the tests save very often, each save waits until the
+# disk holds it, and that was more than half of their time. GitHub's macOS job uses a disk.
+# The size counts blocks of 512 bytes, so this is 1 GiB; memory is taken only as files fill it.
+disk=$(hdiutil attach -nomount ram://2097152 2>/dev/null | tr -d '[:space:]') ||
+  cannot "could not make a disk in memory"
+volume=roj-mac-check-$$
+newfs_apfs -v "$volume" "$disk" >/dev/null || cannot "could not format the disk in memory"
+diskutil mount nobrowse -mountPoint "$scratch/tmp" "$volume" >/dev/null ||
+  cannot "could not mount the disk in memory"
 
 # GitHub tests a pull request merged into main, so this does too.
 git worktree add --quiet --detach "$tree" "$base"

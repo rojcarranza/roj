@@ -1,18 +1,16 @@
 //! Intent: before every merge the macOS job's check runs on an own Mac and its result is
 //! recorded, so the record must say what happened. It runs a commit's code without a sandbox, so
 //! only a commit on a branch of the project itself may run.
+//! Issue #313: the job keeps its temporary files in memory, which a Mac gives only as a disk.
 //! Off a Mac, stand-ins say that this is one, so a pull request's Linux tests cover it too.
-#![cfg(unix)]
-// A broken fixture should stop the test with a panic.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::symlink;
+use std::path::PathBuf;
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
-use crate::support::{NO_GIT_SETTINGS, git};
+use crate::support::{NO_GIT_SETTINGS, SCRIPTS, git, put};
 
 /// The job's steps, in the order it runs them.
 const STEPS: [&str; 5] = ["fmt", "clippy", "nextest", "intent", "install"];
@@ -31,7 +29,7 @@ const CARGO_BIN: &str = "cargo-home/bin";
 /// A folder on the caller's `PATH`, as a Nix profile or Homebrew folder is.
 const PATH_BIN: &str = "profile/bin";
 
-/// A repository holding the two real scripts, with stand-ins for every tool and step they
+/// A repository holding the real job, in which the real check runs, with stand-ins for every tool and step they
 /// start: each notes that it ran and the limits it was given, and fails when its name is in
 /// the `fail` file. Git's settings there send the project's address to the folder `project.git`,
 /// which is also `origin`.
@@ -69,12 +67,27 @@ impl Mac {
             mac.program(&format!("{PATH_BIN}/uname"), uname);
             mac.program(&format!("{PATH_BIN}/sw_vers"), "echo 27.3\n");
         }
+        // On a Mac too, so no test makes a real disk. The file `disks` lists the disks in use,
+        // and a mounted one holds the file `in-memory`.
+        mac.program(
+            &format!("{PATH_BIN}/hdiutil"),
+            "[ ! -e \"$CARGO_HOME/no-disk\" ] || exit 1\n\
+             case $1 in\n\
+             attach) echo /dev/disk7 | tee \"$CARGO_HOME/disks\" ;;\n\
+             detach) [ \"${*: -1}\" = /dev/disk7 ] && rm \"$CARGO_HOME/disks\" ;;\n\
+             esac\n",
+        );
+        mac.program(
+            &format!("{PATH_BIN}/newfs_apfs"),
+            "[ \"$3\" = /dev/disk7 ]\n",
+        );
+        mac.program(
+            &format!("{PATH_BIN}/diskutil"),
+            "[ ! -e \"$CARGO_HOME/no-mount\" ] && touch \"$4/in-memory\"\n",
+        );
 
-        let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
-        fs::create_dir_all(mac.repo().join("scripts")).unwrap();
-        for name in ["mac-check.sh", "macos-job.sh"] {
-            fs::copy(scripts.join(name), mac.repo().join("scripts").join(name)).unwrap();
-        }
+        let job = fs::read_to_string(format!("{SCRIPTS}/macos-job.sh")).unwrap();
+        put(&mac.repo().join("scripts/macos-job.sh"), &job).unwrap();
         mac.program("repo/scripts/check-intent.sh", &step("intent"));
         mac.program("repo/scripts/install-smoke.sh", &step("install"));
 
@@ -99,10 +112,8 @@ impl Mac {
     }
 
     fn program(&self, path: &str, body: &str) {
-        let path = self.dir.path().join(path);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, format!("#!/usr/bin/env bash\n{body}")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        let text = format!("#!/usr/bin/env bash\n{body}");
+        put(&self.dir.path().join(path), &text).unwrap();
     }
 
     /// Puts the tools in `folder` as rustup installs them: links to one program that goes by
@@ -146,16 +157,16 @@ impl Mac {
     /// The same, with `MAC_CHECK_PROCESSORS` set to `processors`.
     fn check_on(&self, failing: &[&str], processors: Option<&str>) -> (Output, Vec<String>) {
         let cargo_home = self.dir.path().join("cargo-home");
-        fs::write(cargo_home.join("fail"), failing.join("\n")).unwrap();
-        fs::write(cargo_home.join("ran"), "").unwrap();
-        fs::write(cargo_home.join("limits"), "").unwrap();
+        put(&cargo_home.join("fail"), &failing.join("\n")).unwrap();
+        put(&cargo_home.join("ran"), "").unwrap();
+        put(&cargo_home.join("limits"), "").unwrap();
         let mut command = Command::new("bash");
         match processors {
             Some(number) => command.env("MAC_CHECK_PROCESSORS", number),
             None => command.env_remove("MAC_CHECK_PROCESSORS"),
         };
         let output = command
-            .arg("scripts/mac-check.sh")
+            .arg(format!("{SCRIPTS}/mac-check.sh"))
             .envs(NO_GIT_SETTINGS)
             .env("CARGO_HOME", &cargo_home)
             // The caller's own limits, which the job must not take.
@@ -180,6 +191,48 @@ impl Mac {
     fn limits(&self) -> Vec<String> {
         let limits = fs::read_to_string(self.dir.path().join("cargo-home/limits")).unwrap();
         limits.lines().map(str::to_owned).collect()
+    }
+}
+
+#[test]
+fn the_mac_check_keeps_temporary_files_in_memory_and_gives_the_memory_back() {
+    let mac = Mac::new();
+    let cargo_home = mac.dir.path().join("cargo-home");
+    mac.program(
+        "repo/scripts/check-intent.sh",
+        "[ -e \"$TMPDIR/in-memory\" ] && echo intent >>\"$CARGO_HOME/ran\"\n",
+    );
+    mac.commit("a step that needs its temporary folder in memory");
+    mac.git(&["push", "--quiet", "origin", "main"]);
+    for (failing, code) in [(&[][..], 0), (&["install"][..], 1)] {
+        let (output, ran) = mac.check(failing);
+        assert_eq!(
+            (output.status.code(), ran),
+            (Some(code), STEPS.map(str::to_owned).to_vec())
+        );
+        assert!(!cargo_home.join("disks").exists(), "the disk is left");
+    }
+
+    // The step stops the check itself, two programs above it, as a closed terminal does.
+    mac.program(
+        "repo/scripts/check-intent.sh",
+        "kill -TERM $(ps -o ppid= -p $PPID)\n",
+    );
+    mac.commit("a step during which the check is stopped");
+    mac.git(&["push", "--quiet", "origin", "main"]);
+    let (output, ran) = mac.check(&[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(ran[..3], STEPS[..3]);
+    assert!(!cargo_home.join("disks").exists(), "the disk is left");
+
+    for refused in ["no-mount", "no-disk"] {
+        put(&cargo_home.join(refused), "").unwrap();
+        let (output, ran) = mac.check(&[]);
+        let nothing: Vec<String> = Vec::new();
+        assert_eq!((output.status.code(), ran), (Some(2), nothing), "{refused}");
+        let printed = String::from_utf8_lossy(&output.stdout);
+        assert!(!printed.contains("state"), "{refused}: {printed}");
+        assert!(!cargo_home.join("disks").exists(), "{refused}: a disk left");
     }
 }
 

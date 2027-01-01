@@ -31,7 +31,6 @@ mod linux_only_change;
 mod load_text;
 mod lookup;
 mod lookup_orders;
-mod mac_check;
 mod mcp;
 mod merge_oracle;
 mod migrate;
