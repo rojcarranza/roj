@@ -9,20 +9,19 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["roj", "agents", "skills"]
 categories = ["development-tools"]
-# The files that hold only tests; each is declared behind `#[cfg(test)]`.
+# The files that hold only tests; each is declared behind `#[cfg(test)]`. A file named `tests.rs`
+# or `*_tests.rs` is left out by its name; list any other here.
 exclude = [
-    "src/atomic_file/rollback_tests.rs",
+    "src/**/tests.rs",
+    "src/**/*_tests.rs",
     "src/commands/cheap_child.rs",
     "src/commands/known_fix_waits.rs",
-    "src/commands/ledger/tests.rs",
     "src/commands/lines_follow_pages.rs",
     "src/commands/named_is_the_plan.rs",
     "src/commands/questions_hold_no_lock.rs",
-    "src/commands/route/tests.rs",
     "src/commands/run_words_stay_apart.rs",
     "src/commands/run_words_stay_home.rs",
     "src/commands/wikis_stay_apart.rs",
-    "src/job_skills/tests.rs",
     "src/props.rs",
     "src/wiki_copy/rules.rs",
 ]

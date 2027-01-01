@@ -21,32 +21,10 @@ roj=$(version_of roj)
 # that, though every dependency is compiled again. It lies outside this checkout, where Git would
 # hide a program that does not read the commit from its package.
 export CARGO_TARGET_DIR="$scratch/target" CARGO_BUILD_BUILD_DIR="$scratch/target"
-packages="$CARGO_TARGET_DIR/package"
 cargo package --workspace --locked
 
-# The files of the modules a source file declares behind `#[cfg(test)]`, which hold only tests.
-test_files() {
-  local source=$1 folder name
-  case "${source##*/}" in
-    lib.rs | main.rs | mod.rs) folder=${source%/*} ;;
-    *) folder=${source%.rs} ;;
-  esac
-  awk '/^ *#\[cfg\(test\)\]/ { test = 1; next }
-    /^ *(#|\/\/)/ { next }
-    test && match($0, /mod [a-z0-9_]+;/) { print substr($0, RSTART + 4, RLENGTH - 5) }
-    { test = 0 }' "$source" | while read -r name; do
-    find "$folder/$name.rs" "$folder/$name/mod.rs" 2>/dev/null || true
-  done
-}
-for crate in "roj-core-$roj" "roj-$roj"; do
-  # cargo unpacked each package here to build it.
-  sources="$packages/$crate"
-  held=$(
-    find "$sources" -path "$sources/tests/*"
-    find "$sources/src" -name '*.rs' | while read -r source; do test_files "$source"; done
-  )
-  [ -z "$held" ] || fail "$crate holds tests; exclude them in its Cargo.toml: $held"
-done
+# What those packages hold, by the list that each push is checked against too.
+scripts/check-held-tests.sh
 
 # cargo has just built this program from the unpacked packages.
 mkdir -p "$scratch/home/.claude"

@@ -7,4 +7,5 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu --locked -- -D warnings
 scripts/check-intent.sh
 scripts/check-size.sh
+scripts/check-held-tests.sh
 shellcheck scripts/*.sh .githooks/pre-push
