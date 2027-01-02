@@ -6,7 +6,7 @@
 
 - `roj check` alone refuses a check that starts a tool marked `--outside`. Such a check runs only as part of a plan, after your yes to the step that lists it; name the other checks to run those.
 - A plan step that names a skill you have not registered is refused before you are asked for a yes.
-- Some runs that are already open need a new plan: when a step names a collection's tool by its short name, Roj takes no yes from it and says how to revise the plan.
+- Some runs that are already open need a new plan, and Roj says how to revise it: it takes no yes from a step that names a collection's tool by its short name, and `roj check --run` refuses a step approved under 0.2.1 whose check starts a tool marked `--outside`.
 
 ### New
 
@@ -15,6 +15,7 @@
   Claude Code reads it from `~/.claude/rules/roj.md`, Copilot from your personal instruction files.
   An app gets the line once its own folder is there. If you turned the line on before, run `roj setup --start-line` again.
   A line that an earlier Roj wrote in a project's file stays until you run `roj setup --remove-start-line` inside that project.
+  That also takes the line out of your own files, so run `roj setup --start-line` after the last such project.
 - When the skill for a job is missing and another stands in, `/roj` and `roj doctor` say so, with the command that adds the missing one.
 - Every code change loads Ponytail's coding skill after tests first.
 
