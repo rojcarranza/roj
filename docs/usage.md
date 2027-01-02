@@ -481,7 +481,7 @@ With this set up, `/roj sb PROJ-1234` reads the ticket first and hands it to the
 Roj reads them through [jira-cli](https://github.com/ankitpokhrel/jira-cli), a program for Jira Cloud and Data Center that keeps your sign-in; Roj never sees the token and does not install the program.
 Where an employer owns the Jira, ask them first: a ticket's text reaches the AI model behind your agent.
 
-1. Install jira-cli 1.7.0 or newer from its [releases](https://github.com/ankitpokhrel/jira-cli/releases): unpack the file for your system and put `jira` in a folder on your `PATH`.
+1. Install jira-cli 1.8.0 or newer from its [releases](https://github.com/ankitpokhrel/jira-cli/releases): unpack the file for your system and put `jira` in a folder on your `PATH`.
    Do every step in the system your agent runs in: WSL and Windows each need their own program and sign-in.
 
 2. Make a token.
@@ -489,8 +489,10 @@ Where an employer owns the Jira, ask them first: a ticket's text reaches the AI 
    - Data Center: your profile picture, Profile, Personal Access Tokens, Create token.
      Give it an end date.
      Such a token can do all you can do in Jira.
-   - Cloud: [an API token](https://id.atlassian.com/manage-profile/security/api-tokens) of your Atlassian account, without scopes.
-     jira-cli 1.7.0 cannot use a token with scopes, so this one too can do all you can do; support for a token that only reads is merged there and comes with the release after 1.7.0.
+   - Cloud: your Atlassian account's [API tokens](https://id.atlassian.com/manage-profile/security/api-tokens), Create API token with scopes, and Jira as the app.
+     Give it an end date and these four scopes, which only read: `read:jira-work`, `read:jira-user`, `read:project:jira` and `read:board-scope:jira-software`.
+     Jira then refuses every change made with this token.
+     Roj reads no board, but the setup in step 4 stops when the token may not read them.
 
 3. Save the token in the file jira-cli looks for it in: `~/.netrc` on Linux, macOS and WSL, and `_netrc` in your user folder (`%USERPROFILE%`) on Windows.
    Open the file in an editor and add one line, with the address of your Jira without `https://` and without a path, but with its port when it has one, and your user name there (on Cloud, your account's email address):
@@ -514,8 +516,11 @@ Where an employer owns the Jira, ask them first: a ticket's text reaches the AI 
    For Cloud:
 
    ```sh
-   jira init --installation cloud --server https://example.atlassian.net --login you@example.com
+   jira init --installation cloud --scoped-token --server https://example.atlassian.net --login you@example.com
    ```
+
+   With such a token jira-cli asks `api.atlassian.com` instead of your own address, so a company network has to let it through.
+   A token without scopes can do all you can do; for one, leave out `--scoped-token` and answer `Classic` when it asks for the type.
 
    It checks your sign-in, then asks for a default project and board.
    Roj uses neither: take any project, and `None` for the board.
