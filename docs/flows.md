@@ -302,7 +302,7 @@ $ roj stats --unused
 **Setup, step by step: `roj setup`.**
 
 1. `roj setup` detects the hosts on the machine.
-2. It writes the `roj` skill to the fewest folders that reach them all, with Roj's full path inside the skill in case the agent's terminal is another shell.
+2. It writes the `roj` skill to the fewest folders that reach them all, also where a variable moved an app's folder, with Roj's full path inside the skill in case the agent's terminal is another shell.
 3. It writes the crew agent file where the host supports one.
 4. It asks the profile name (`--profile work`), and proposes `[checks]` for the project from its files; the user confirms.
 5. With `--start-line` it writes one sentence into your own instruction file for each host, never a project's; off by default.

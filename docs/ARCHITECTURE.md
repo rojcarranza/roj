@@ -582,6 +582,10 @@ Rows are from each vendor's documentation as read on 9 December 2026, and the Cl
 | Junie | `~/.agents/skills` | `/roj` | Shell tool | Varies | Folder documented; untested |
 | Claude Duet | the user's Claude account: the `call-roj` plugin from Roj's marketplace, or `roj setup` writes `call-roj/SKILL.md` to a folder to upload | "call Roj" | It does not: it messages a Claude Code session named `roj`, which does (chapter 11) | none | A call from Duet through this skill is untested |
 
+Where `CLAUDE_CONFIG_DIR`, `COPILOT_HOME` or `GEMINI_CLI_HOME` moves an app's folder, the app reads none of the folders above.
+Roj then writes the skill and the agent files where that app looks: `skills` in the folder that the first two name, and `.agents/skills` in the one that `GEMINI_CLI_HOME` names.
+See [ADR-0062](adr/0062-the-skill-follows-a-moved-folder.md).
+
 #### The four points settled
 
 Read from the vendors' pages on 14 December 2026; points 1, 2 and 3 were tried on 26 December 2026.
@@ -650,8 +654,8 @@ Roj never adds the line to a project's file, because everyone who works on the p
 It never makes a file that stops an app reading another rule of yours: OpenCode stops reading `~/.claude/CLAUDE.md` once it has a global `AGENTS.md`, so there the line goes another way.
 Where OpenCode reads the line in `~/.claude/CLAUDE.md` already, because Roj up to 0.2.1 wrote it there, `roj.md` is left out, so OpenCode reads it once; with `OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` on, it does not read that file and gets `roj.md`.
 Where a project's file still holds a line of Roj up to 0.2.1 beside one of your own, setup names it and how to take it out.
-Where `CODEX_HOME`, `JUNIE_HOME` or `XDG_CONFIG_HOME` moves an app's folder, the line goes in the folder it names, and in the usual one too while that is there.
-See [ADR-0059](adr/0059-the-start-line-is-personal.md), [ADR-0060](adr/0060-the-start-line-hides-no-other-rules.md) and [ADR-0061](adr/0061-the-start-line-follows-a-moved-folder.md).
+Where `CODEX_HOME`, `JUNIE_HOME`, `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME` or `GEMINI_CLI_HOME` moves an app's folder, the line goes in the folder it names, and in the usual one too while that is there.
+See [ADR-0059](adr/0059-the-start-line-is-personal.md), [ADR-0060](adr/0060-the-start-line-hides-no-other-rules.md), [ADR-0061](adr/0061-the-start-line-follows-a-moved-folder.md) and [ADR-0062](adr/0062-the-skill-follows-a-moved-folder.md).
 
 ### Windows
 

@@ -69,6 +69,7 @@ All take effect when they merge.
 | [ADR-0059](0059-the-start-line-is-personal.md) | The start line goes into a person's own files, never a project's |
 | [ADR-0060](0060-the-start-line-hides-no-other-rules.md) | The start line reaches Codex, Gemini CLI, OpenCode and Junie, and hides none of your rules |
 | [ADR-0061](0061-the-start-line-follows-a-moved-folder.md) | The start line also goes where `CODEX_HOME`, `JUNIE_HOME` or `XDG_CONFIG_HOME` moved an app's folder |
+| [ADR-0062](0062-the-skill-follows-a-moved-folder.md) | The skill, the agent files and the start line go where `CLAUDE_CONFIG_DIR`, `COPILOT_HOME` or `GEMINI_CLI_HOME` moved an app |
 
 The Rust picks are ADR-0005 (command line), 0007 and 0035 (merge), 0012 (fetching), 0013 (routing), 0021 (file formats), 0022 (journal), 0023 (MCP), 0024 (releases), 0025 (tests and gate), 0026 (Windows), 0027 (errors and logging), 0028 (language baseline), 0036 (lints) and 0042 (voice listener).
 

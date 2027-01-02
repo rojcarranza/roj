@@ -25,7 +25,7 @@ home=$(mktemp -d)
 export HOME="$home" USERPROFILE="$home"
 # The installer and the uninstall step below also read these, so keep them inside
 # the scratch home; otherwise a local run would touch the caller's real folders.
-unset XDG_CONFIG_HOME XDG_DATA_HOME ZDOTDIR
+unset XDG_CONFIG_HOME XDG_DATA_HOME ZDOTDIR CLAUDE_CONFIG_DIR COPILOT_HOME GEMINI_CLI_HOME
 mkdir -p "$home/AppData/Roaming" "$home/AppData/Local"
 if command -v cygpath >/dev/null 2>&1; then
   APPDATA=$(cygpath -w "$home/AppData/Roaming")

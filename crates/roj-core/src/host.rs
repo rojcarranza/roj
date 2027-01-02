@@ -53,7 +53,8 @@ const START_CLOSE: &str = "<!-- /roj:start-line -->";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Via {
     Folder {
-        /// Below the home folder.
+        /// Below the home folder, as the files after it. Where a variable moved an app, `MOVED`
+        /// says which skills folder it reads, and its own files are in the moved folder.
         skill_dir: &'static str,
         /// The crew agent file, for a host that has a file for one.
         crew_file: Option<&'static str>,
@@ -82,7 +83,8 @@ struct StartLine {
     /// Where the host reads a person's own instructions for every project: one place, or one for
     /// each app of a host that stands for several.
     personal: &'static [Personal],
-    /// Where Roj up to 0.2.1 wrote the line. It is still found and removed there, never written.
+    /// Where Roj up to 0.2.1 wrote the line. It is still found and removed there, and never
+    /// written; one in the person's own folder also counts as on.
     earlier: Earlier,
 }
 
@@ -117,8 +119,6 @@ pub(crate) struct PersonalPlace {
     pub folder: PathBuf,
     pub file: PathBuf,
     pub reads: Reads,
-    /// Whether a variable of the person's names the folder.
-    pub moved: bool,
     /// Whether its app is on this machine, or the person named it.
     pub here: bool,
 }
@@ -134,8 +134,11 @@ const fn only(folder: &'static str, file: &'static str) -> Personal {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Earlier {
-    /// Below the home folder.
-    Home(&'static str),
+    /// In the app's own folder, wherever that is.
+    Own {
+        folder: &'static str,
+        file: &'static str,
+    },
     /// Below the project.
     Project(&'static str),
 }
@@ -149,20 +152,25 @@ const JETBRAINS_COPILOT: &str = if cfg!(windows) {
     ".config/github-copilot/intellij"
 };
 
-/// Each folder that a variable moves: its usual place below the home folder, the variable, and
-/// where the app then looks in the folder that the variable names. ADR-0061 says how each was
-/// seen; the `JetBrains` plugin really leaves out `intellij` there, on every system.
-const MOVED: [(&str, &str, &str); 6] = [
-    (".codex", "CODEX_HOME", ""),
-    (".junie", "JUNIE_HOME", ""),
-    (".config/opencode", "XDG_CONFIG_HOME", "opencode"),
-    (JETBRAINS_COPILOT, "XDG_CONFIG_HOME", "github-copilot"),
+/// Each folder that a variable moves: its usual place below the home folder, the variable, where
+/// the app then looks in the folder that the variable names, and the skills folder there, for an
+/// app that then reads no usual one. ADR-0061 and ADR-0062 say how each was seen; the `JetBrains`
+/// plugin really leaves out `intellij` there, on every system.
+const MOVED: [(&str, &str, &str, Option<&str>); 9] = [
+    (".claude", "CLAUDE_CONFIG_DIR", "", Some("skills")),
+    (".copilot", "COPILOT_HOME", "", Some("skills")),
+    (".gemini", "GEMINI_CLI_HOME", ".gemini", Some(SHARED_SKILLS)),
+    (".codex", "CODEX_HOME", "", None),
+    (".junie", "JUNIE_HOME", "", None),
+    (".config/opencode", "XDG_CONFIG_HOME", "opencode", None),
+    (JETBRAINS_COPILOT, "XDG_CONFIG_HOME", "github-copilot", None),
     (
         ".config/github-copilot",
         "XDG_CONFIG_HOME",
         "github-copilot",
+        None,
     ),
-    (".config/JetBrains", "XDG_CONFIG_HOME", "JetBrains"),
+    (".config/JetBrains", "XDG_CONFIG_HOME", "JetBrains", None),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,8 +199,11 @@ pub(crate) const HOSTS: [Host; 6] = [
         },
         // A rules file and not `CLAUDE.md`, which a dotfiles tool often links to a read-only copy.
         start_line: Some(StartLine {
-            personal: &[only(".claude/rules", "roj.md")],
-            earlier: Earlier::Home(CLAUDE_MD),
+            personal: &[only(".claude", "rules/roj.md")],
+            earlier: Earlier::Own {
+                folder: ".claude",
+                file: "CLAUDE.md",
+            },
         }),
     },
     // Copilot in VS Code (agent mode and Copilot Chat) reads `~/.copilot/skills` and the shared
@@ -358,42 +369,121 @@ pub(crate) fn home() -> Result<PathBuf> {
 /// The home folder, and the folders that the person's variables move out of it.
 pub(crate) struct Folders {
     pub home: PathBuf,
-    /// Each with its usual place below the home folder.
-    moved: Vec<(&'static str, PathBuf)>,
+    /// The project Roj runs in, whose files reach everyone who works on it.
+    pub project: Option<PathBuf>,
+    moved: Vec<Moved>,
+}
+
+struct Moved {
+    /// Its usual place below the home folder.
+    usual: &'static str,
+    folder: PathBuf,
+    /// The one skills folder of the person's that the app reads, when that is not a usual one.
+    skills: Option<PathBuf>,
+    /// Whether the variable names a link to the usual folder. Its files are then there already.
+    same: bool,
+}
+
+/// One set of Roj's files that a host reads.
+pub(crate) struct Place {
+    pub skill_file: PathBuf,
+    /// The crew agent file, for a host that has a file for one.
+    pub crew_file: Option<PathBuf>,
+    /// The wiki helper's files, each with its text.
+    pub wiki_files: Vec<(PathBuf, String)>,
+    /// A variable put it in the project, so nothing goes there.
+    pub in_project: bool,
 }
 
 impl Folders {
-    /// `variable` reads the person's environment. A relative path there is passed over, because it names another folder in each
-    /// place an app is started from.
+    /// `variable` reads the person's environment. A relative path there is passed over, because it
+    /// names another folder in each place an app is started from.
     pub(crate) fn new(home: PathBuf, variable: impl Fn(&str) -> Option<OsString>) -> Folders {
         let moved = MOVED
             .iter()
-            .filter_map(|(usual, name, below)| {
-                let folder = PathBuf::from(variable(name)?).join(below);
-                let moves = folder.is_absolute() && !same_folder(&folder, &home.join(usual));
-                moves.then_some((*usual, folder))
+            .filter_map(|(usual, name, below, skills)| {
+                let named = PathBuf::from(variable(name)?);
+                let (folder, old) = (named.join(below), home.join(usual));
+                (named.is_absolute() && folder != old).then(|| Moved {
+                    usual,
+                    same: same_folder(&folder, &old),
+                    folder,
+                    skills: skills.map(|dir| named.join(dir)),
+                })
             })
             .collect();
-        Folders { home, moved }
+        Folders {
+            home,
+            project: None,
+            moved,
+        }
     }
 
     /// The places of a folder, and whether a variable names each. The usual place stays one of
     /// them: an app that was not started from this shell may not have the variable.
     fn each(&self, usual: &'static str) -> impl Iterator<Item = (PathBuf, bool)> {
-        let moved = self.moved.iter().filter(move |(of, _)| *of == usual);
+        let moved = self
+            .moved
+            .iter()
+            .filter(move |m| m.usual == usual && !m.same);
         std::iter::once((self.home.join(usual), false))
-            .chain(moved.map(|(_, folder)| (folder.clone(), true)))
+            .chain(moved.map(|m| (m.folder.clone(), true)))
     }
 
     fn there(&self, usual: &'static str) -> bool {
         self.each(usual).any(|(folder, _)| folder.is_dir())
     }
+
+    /// Whether the folder is there for an app that reads skills in their usual place.
+    fn with_usual_skills(&self, usual: &'static str) -> bool {
+        let mut moved = self.moved.iter().filter(|m| m.skills.is_none());
+        self.home.join(usual).is_dir() || moved.any(|m| m.usual == usual && m.folder.is_dir())
+    }
+
+    /// Whether a variable put this folder of an app, or the skills the app reads with it, where the
+    /// project's other people get it too. Not when the folder is the project itself: then the
+    /// person made the project their app's own. Nor when their whole home is in the project.
+    pub(crate) fn in_project(&self, folder: &Path) -> bool {
+        let moved = self.moved.iter().find(|m| m.folder == folder);
+        let (Some(moved), Some(project)) = (moved, &self.project) else {
+            return false;
+        };
+        let project = real(project);
+        let holds = |inner: &Path| real(inner).starts_with(&project);
+        real(folder) != project
+            && !holds(&self.home)
+            && (holds(folder) || moved.skills.as_deref().is_some_and(holds))
+    }
+
+    /// The folders here that a host reads skills from.
+    pub(crate) fn of_skills(&self) -> Vec<PathBuf> {
+        let usual = [".claude/skills", SHARED_SKILLS].map(|dir| self.home.join(dir));
+        let mut found: Vec<PathBuf> = Vec::new();
+        for folder in usual
+            .into_iter()
+            .chain(self.moved.iter().filter_map(|m| m.skills.clone()))
+        {
+            if folder.is_dir() && !found.iter().any(|f| same_folder(f, &folder)) {
+                found.push(folder);
+            }
+        }
+        found
+    }
 }
 
-/// Also when one of the two is a link to the other.
+/// Also when one of the two is a link to the other, or is not there yet.
 fn same_folder(a: &Path, b: &Path) -> bool {
-    a == b
-        || matches!((atomic_file::canonicalize(a), atomic_file::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+    a == b || real(a) == real(b)
+}
+
+/// The path with its links resolved, as far down as it is there.
+pub(crate) fn real(path: &Path) -> PathBuf {
+    path.ancestors()
+        .find_map(|up| {
+            let below = path.strip_prefix(up).ok()?;
+            Some(atomic_file::canonicalize(up).ok()?.join(below))
+        })
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 impl Host {
@@ -409,39 +499,76 @@ impl Host {
             .any(|d| *d != SHARED_FOLDER && folders.there(d))
     }
 
-    /// The skill file this host reads; none for a host that reaches Roj through MCP.
-    pub(crate) fn skill_file(&self, home: &Path) -> Option<PathBuf> {
-        match self.via {
-            Via::Folder { skill_dir, .. } => Some(home.join(skill_dir).join("roj/SKILL.md")),
-            Via::Mcp { .. } | Via::Upload => None,
-        }
+    /// Whether the files of this host's own go in their usual folder: not where only a folder that a
+    /// variable moved together with its skills says the host is here.
+    fn at_usual_place(&self, folders: &Folders, named: bool) -> bool {
+        named
+            || self
+                .detect
+                .iter()
+                .any(|d| *d != SHARED_FOLDER && folders.with_usual_skills(d))
     }
 
-    pub(crate) fn crew_path(&self, home: &Path) -> Option<PathBuf> {
-        match self.via {
-            Via::Folder { crew_file, .. } => crew_file.map(|f| home.join(f)),
-            Via::Mcp { .. } | Via::Upload => None,
-        }
-    }
-
-    /// The wiki helper's files of this host, each with its text; none when the person did not name
-    /// the host and only the shared folder points to it.
-    pub(crate) fn wiki_files(
-        &self,
-        folders: &Folders,
-        roj: &Path,
-        named: bool,
-    ) -> Vec<(PathBuf, String)> {
-        let Via::Folder { wiki_files, .. } = self.via else {
+    /// Each place this host reads its files from: the usual one, and one for each app that reads
+    /// other skills because a variable moved its folder. The shared folder is always one of them,
+    /// because other apps read it too.
+    pub(crate) fn places(&self, folders: &Folders, roj: &Path, named: bool) -> Vec<Place> {
+        let Via::Folder {
+            skill_dir,
+            crew_file,
+            wiki_files,
+        } = self.via
+        else {
             return Vec::new();
         };
-        if !named && !self.has_own_folder(folders) {
-            return Vec::new();
+        // The host's own files below `usual`, in the folder that is now in its place.
+        let own = |usual: &str, folder: &Path| {
+            let to = |file: &str| Some(folder.join(Path::new(file).strip_prefix(usual).ok()?));
+            let wiki = wiki_files
+                .iter()
+                .filter_map(|(kind, file)| Some((to(file)?, wiki_text(*kind, roj))));
+            (crew_file.and_then(to), wiki.collect())
+        };
+        let usual_skills = folders.home.join(skill_dir);
+        let at_usual = self.at_usual_place(folders, named);
+        let mut places = Vec::new();
+        if at_usual || skill_dir == SHARED_SKILLS {
+            let (crew_file, wiki_files) = if at_usual {
+                own("", &folders.home)
+            } else {
+                (None, Vec::new())
+            };
+            places.push(Place {
+                skill_file: usual_skills.join("roj/SKILL.md"),
+                crew_file,
+                wiki_files,
+                in_project: false,
+            });
         }
-        wiki_files
-            .iter()
-            .map(|(kind, file)| (folders.home.join(file), wiki_text(*kind, roj)))
-            .collect()
+        // The shared folder alone does not say that this host's app is here.
+        if !named && !self.has_own_folder(folders) {
+            return places;
+        }
+        for moved in &folders.moved {
+            let Some(skills) = &moved.skills else {
+                continue;
+            };
+            if !self.detect.contains(&moved.usual) || same_folder(skills, &usual_skills) {
+                continue;
+            }
+            let (crew_file, wiki_files) = if moved.same {
+                (None, Vec::new())
+            } else {
+                own(moved.usual, &moved.folder)
+            };
+            places.push(Place {
+                skill_file: skills.join("roj/SKILL.md"),
+                crew_file,
+                wiki_files,
+                in_project: folders.in_project(&moved.folder),
+            });
+        }
+        places
     }
 
     /// The config file of an MCP host: the one on this machine, else the one this platform uses.
@@ -474,10 +601,10 @@ impl Host {
             .map(|(p, (folder, moved))| PersonalPlace {
                 file: folder.join(p.file),
                 reads: p.reads,
-                moved,
                 here: match p.app {
                     Some(_) => folder.is_dir(),
-                    None => named || self.has_own_folder(folders),
+                    None if moved => named || self.has_own_folder(folders),
+                    None => self.at_usual_place(folders, named),
                 },
                 folder,
             })
@@ -496,18 +623,20 @@ impl Host {
         Some(format!("{} or {last}", rest.join(", ")))
     }
 
-    /// The file an earlier Roj wrote the start line to, when the host reads it in every project.
-    pub(crate) fn earlier_start_line(&self, home: &Path) -> Option<PathBuf> {
-        match self.start_line?.earlier {
-            Earlier::Home(f) => Some(home.join(f)),
-            Earlier::Project(_) => None,
-        }
+    /// The files an earlier Roj wrote the start line to, each after the app's folder, when the host
+    /// reads them in every project.
+    pub(crate) fn earlier_start_lines(&self, folders: &Folders) -> Vec<(PathBuf, PathBuf)> {
+        let Some(Earlier::Own { folder, file }) = self.start_line.map(|line| line.earlier) else {
+            return Vec::new();
+        };
+        let files = folders.each(folder).map(|(f, _)| (f.clone(), f.join(file)));
+        files.collect()
     }
 
     /// The file of this project that an earlier Roj wrote the start line to.
     pub(crate) fn earlier_in_project(&self, project: &Path) -> Option<PathBuf> {
         match self.start_line?.earlier {
-            Earlier::Home(_) => None,
+            Earlier::Own { .. } => None,
             Earlier::Project(f) => Some(project.join(f)),
         }
     }
@@ -671,6 +800,23 @@ mod tests {
         for value in ["", "moved", "~/moved"] {
             assert_eq!(places(value), 1, "{value:?}");
         }
+    }
+
+    /// Source: ADR-0061, "Copilot in `JetBrains` is one host with two places, so when it is found in
+    /// either, both get the line".
+    #[test]
+    fn copilot_in_jetbrains_found_in_its_moved_folder_gets_both_lines() {
+        let base = tempfile::tempdir().unwrap();
+        let config = base.path().join("config");
+        std::fs::create_dir_all(config.join("github-copilot")).unwrap();
+        let folders = Folders::new(base.path().join("home"), |name| {
+            (name == "XDG_CONFIG_HOME").then(|| config.clone().into())
+        });
+        let places = find("copilot-jetbrains")
+            .unwrap()
+            .personal_places(&folders, false);
+        let here: Vec<bool> = places.iter().map(|p| p.here).collect();
+        assert_eq!(here, [true, true]);
     }
 
     #[test]

@@ -96,9 +96,11 @@ pub(super) fn plan_start_line(
     };
     let chosen = chosen_hosts(args, folders)?;
     for h in &chosen {
-        let mut on_already = false;
-        if let Some(file) = h.earlier_start_line(&folders.home) {
-            on_already = has_line(&file)?;
+        let mut on_already = Vec::new();
+        for (folder, file) in h.earlier_start_lines(folders) {
+            if has_line(&file)? {
+                on_already.push(folder);
+            }
             plan(file, elsewhere, None)?;
         }
         let places = h.personal_places(folders, !args.hosts.is_empty());
@@ -116,18 +118,17 @@ pub(super) fn plan_start_line(
             .map(|p| p.folder.clone())
             .collect();
         for place in places {
-            let shared = place.moved
-                && project
-                    .as_deref()
-                    .is_some_and(|p| is_shared(&place.folder, p, &folders.home));
-            if args.start_line && place.here && shared {
+            // A variable can name a folder that the project's other people get too.
+            let of_project = folders.in_project(&place.folder);
+            if args.start_line && place.here && of_project {
                 skipped.push(format!(
                     "{}: {} is in this project, and a project's files get no line",
                     h.id,
                     display(&place.folder)
                 ));
             }
-            let add = args.start_line && place.here && !on_already && !shared;
+            let add =
+                args.start_line && place.here && !of_project && !on_already.contains(&place.folder);
             let or_elsewhere = |intent| if add { intent } else { elsewhere };
             let mut intent = or_elsewhere(Intent::Add);
             let mut listed_in = None;
@@ -180,7 +181,10 @@ fn plan_project(
     };
     for file in hosts.iter().filter_map(|h| h.earlier_in_project(project)) {
         atomic_file::read_to_string_if_exists(&file)?;
-        if !edits.iter().any(|e| real(&e.file) == real(&file)) {
+        if !edits
+            .iter()
+            .any(|e| host::real(&e.file) == host::real(&file))
+        {
             edits.push(LineEdit {
                 file,
                 intent,
@@ -199,28 +203,6 @@ fn edit_list(configs: &Configs, intent: Intent) -> Result<Vec<(PathBuf, String)>
         Intent::ReadElsewhere | Intent::Remove => opencode::unlisted(configs),
         Intent::Keep => Ok(Vec::new()),
     }
-}
-
-/// The file a path leads to, with links resolved, also when it is not there yet.
-fn real(file: &Path) -> PathBuf {
-    let folder = || {
-        Some(
-            atomic_file::canonicalize(file.parent()?)
-                .ok()?
-                .join(file.file_name()?),
-        )
-    };
-    atomic_file::canonicalize(file)
-        .ok()
-        .or_else(folder)
-        .unwrap_or_else(|| file.to_path_buf())
-}
-
-/// Whether the project's other people get this folder too. Not when it is the project itself: then
-/// the person made the project their app's own. Nor when their whole home is in the project.
-fn is_shared(folder: &Path, project: &Path, home: &Path) -> bool {
-    let (folder, project) = (real(folder), real(project));
-    folder != project && folder.starts_with(&project) && !real(home).starts_with(&project)
 }
 
 fn is_link(path: &Path) -> bool {
