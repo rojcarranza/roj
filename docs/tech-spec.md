@@ -1700,6 +1700,7 @@ Piece 3 ends with a first release.
 Pushing a version tag, such as `v0.1.0`, on a commit of `main` starts the release workflow; the push hook refuses any other tag.
 Versions 1.0.0 to 1.3.0 were released before the numbering restarted at 0.1.0, and those releases were withdrawn; a document that names one means that build.
 The three crates share one version, set once in the workspace's `Cargo.toml`, and each asks for exactly that version of the crates it is built on.
+A change that raises it is a release, and brings two texts. The entry `## <version>` in `CHANGELOG.md` opens with what stops working; `dist` makes it the text of the GitHub release, and takes the first `CHANGELOG*` or `RELEASES*` file it finds, so there is one such file. `docs/releases/<version>.md` says how to go back, under `## Roll back`. `dod` refuses a release without either ([its release rule](https://github.com/rojcarranza/dod/blob/main/docs/design/checks.md#release)), and `dist plan --tag v<version>` shows the text the release gets.
 The same tag publishes them to crates.io: after its GitHub release has passed, the release workflow calls `publish-crates.yml`, which uploads them from the tagged commit, `roj-wiki` first, then `roj-core`, then `roj`.
 When that release fails, or the version is a prerelease, nothing is published.
 `scripts/publish-crates.sh` leaves out a version crates.io already has, so running the failed jobs again after a partial upload finishes the rest.

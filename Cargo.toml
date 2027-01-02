@@ -3,14 +3,14 @@ resolver = "3"
 members = ["crates/roj", "crates/roj-core", "crates/roj-wiki"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
 repository = "https://github.com/rojcarranza/roj"
 
 [workspace.dependencies]
-roj-wiki = { path = "crates/roj-wiki", version = "=0.2.1" }
+roj-wiki = { path = "crates/roj-wiki", version = "=0.2.2" }
 clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 anstream = "1"
 anstyle = "1"
