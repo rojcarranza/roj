@@ -62,7 +62,10 @@ impl Home {
         // Each of these moves an app's folder out of the scratch home, to the developer's own.
         cmd.env_remove("XDG_CONFIG_HOME")
             .env_remove("CODEX_HOME")
-            .env_remove("JUNIE_HOME");
+            .env_remove("JUNIE_HOME")
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("COPILOT_HOME")
+            .env_remove("GEMINI_CLI_HOME");
         // A crew task's shell carries the first key and an agent's shell one of the others; a test
         // must not turn into either.
         cmd.env_remove("INFINITARY_AXI_KEY")

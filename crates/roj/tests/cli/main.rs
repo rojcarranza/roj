@@ -34,6 +34,7 @@ mod lookup_orders;
 mod mcp;
 mod merge_oracle;
 mod migrate;
+mod moved_apps;
 mod named_wiki;
 mod names;
 mod notes;

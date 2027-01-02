@@ -7,6 +7,7 @@ use crate::clock;
 use crate::error::Result;
 use crate::fetch::{self, Rev};
 use crate::follow;
+use crate::host::Folders;
 use crate::job_skills::{self, JobSkills, MissingJob};
 use crate::jobs;
 use crate::lock::Lock;
@@ -583,12 +584,7 @@ fn host_folders() -> Vec<PathBuf> {
     let Some(home) = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }) else {
         return Vec::new();
     };
-    let home = PathBuf::from(home);
-    [".claude/skills", ".agents/skills"]
-        .iter()
-        .map(|p| home.join(p))
-        .filter(|p| p.is_dir())
-        .collect()
+    Folders::new(home.into(), |name| std::env::var_os(name)).of_skills()
 }
 
 /// Returns whether the state had a safe fix that ran.

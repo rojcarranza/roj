@@ -7,6 +7,8 @@
 #[cfg(test)]
 mod mac_check;
 #[cfg(test)]
+mod package_check;
+#[cfg(test)]
 mod quick_check;
 #[cfg(test)]
 mod support;

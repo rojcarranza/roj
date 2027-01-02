@@ -97,10 +97,9 @@ const CODEX: App = App {
     },
 };
 
-/// `GEMINI_CLI_HOME` moves the skills too, so Roj leaves that one alone.
 const GEMINI_CLI: App = App {
     usual: ".gemini",
-    variable: None,
+    variable: Some(("GEMINI_CLI_HOME", ".gemini")),
     on: None,
     reads: |_, folder| text(folder, "GEMINI.md"),
 };
@@ -291,7 +290,7 @@ fn codex_reads_the_persons_rules_and_the_line_whichever_of_its_files_are_there()
 #[test]
 fn gemini_cli_and_junie_read_the_persons_rules_and_the_line() {
     let gemini = [(".gemini/GEMINI.md", rules(".gemini/GEMINI.md"))];
-    assert_eq!(check_all(&gemini, &GEMINI_CLI, &[Moved::No]), 6);
+    assert_eq!(check_all(&gemini, &GEMINI_CLI, MOVES), 6 * MOVES.len());
     let junie = [(".junie/AGENTS.md", rules(".junie/AGENTS.md"))];
     assert_eq!(check_all(&junie, &JUNIE, MOVES), 6 * MOVES.len());
 }

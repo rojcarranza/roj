@@ -29,7 +29,8 @@ scripts/check-held-tests.sh
 # cargo has just built this program from the unpacked packages.
 mkdir -p "$scratch/home/.claude"
 packaged() {
-  env HOME="$scratch/home" USERPROFILE="$scratch/home" ROJ_HOME="$scratch/home/roj" \
+  env -u CLAUDE_CONFIG_DIR -u COPILOT_HOME -u GEMINI_CLI_HOME \
+    HOME="$scratch/home" USERPROFILE="$scratch/home" ROJ_HOME="$scratch/home/roj" \
     "$CARGO_TARGET_DIR/debug/roj" "$@"
 }
 said=$(packaged --version)

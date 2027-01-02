@@ -1187,10 +1187,15 @@ Roj never makes OpenCode's global `AGENTS.md`, because OpenCode then stops readi
 While OpenCode reads that file and it holds a line of Roj up to 0.2.1, `roj.md` and its entry in `instructions` are left out, or taken out again.
 OpenCode does not read it with `OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` on (`1`, `true`, `yes`, `on` or `y`) in the shell that setup runs in, so then `roj.md` stays.
 Where `CODEX_HOME`, `JUNIE_HOME` or `XDG_CONFIG_HOME` is set to a full path, the folder it moves an app's own to counts beside the usual one, both to find the host and for the line (ADR-0061): `$CODEX_HOME`, `$JUNIE_HOME`, `$XDG_CONFIG_HOME/opencode`, and `$XDG_CONFIG_HOME/github-copilot` for Copilot in JetBrains.
-Two names of one folder count once, and a moved folder inside the project it runs in gets no line and is named in `start_line_skipped`.
+Where `CLAUDE_CONFIG_DIR`, `COPILOT_HOME` or `GEMINI_CLI_HOME` is set to a full path, the app reads neither its usual folder nor `~/.agents/skills`, so the skill, the agent files and the line go where it then looks (ADR-0062): `skills`, `agents` and `rules/roj.md` in `$CLAUDE_CONFIG_DIR`; `skills`, `agents` and `copilot-instructions.md` in `$COPILOT_HOME`; `.agents/skills` and `.gemini/GEMINI.md` in `$GEMINI_CLI_HOME`.
+Each such place is a row of its own in `hosts`.
+The usual folder gets its files too while an app of that host has a folder in its usual place, or when `--hosts` names the host.
+Two names of one folder count once.
+A moved folder inside the project it runs in gets no file and no line: its row says `left-out`, and `start_line_skipped` names it when the line was asked for.
+A project that is the moved folder itself is the app's own, so it gets them.
 `shared-agents` named with none of the four folders there is named in `start_line_skipped`, and so is a file Roj cannot write, which stays as it is while the others get the line.
 Without `--hosts`, Copilot in VS Code is left out when only `~/.agents` points to it, without a word.
-A line in `~/.claude/CLAUDE.md`, where Roj up to 0.2.1 wrote it, counts as on and is not written a second time.
+A line in `CLAUDE.md` of Claude Code's folder, where Roj up to 0.2.1 wrote it, counts as on in that folder and is not written there a second time.
 `--remove-start-line` takes the line out, leaving the rest of the file; it also looks in that file and, run inside a project, in the project's `.github/copilot-instructions.md` and `AGENTS.md`, where Roj up to 0.2.1 wrote it; with `--hosts`, only in the files of those hosts.
 Without `--remove-start-line`, a project's file that holds the line beside one of the person's own is named in `start_line_twice`, with the commands that take it out in `start_line_way_out`, and stays as it is.
 A project's file that is the person's own, because the project is `~/.codex` or holds the file a link there leads to, counts as their own. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.

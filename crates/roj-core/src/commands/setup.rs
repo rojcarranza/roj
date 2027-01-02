@@ -5,7 +5,7 @@
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
-use crate::host::{self, Folders, Host, Via, Write};
+use crate::host::{self, Folders, Host, Place, Via, Write};
 use crate::manifest::Manifest;
 use crate::mcp_config;
 use crate::output::Report;
@@ -15,6 +15,7 @@ use crate::propose;
 use crate::registry::Ctx;
 use crate::view::{Cell, Mark, Row, View, friendly_path, plural};
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -61,7 +62,8 @@ pub struct HostRow {
     pub wiki_files: Vec<String>,
     /// The host whose write already reached this one's folder in the same run.
     pub shared_with: Option<&'static str>,
-    /// `new`, `replaced`, `unchanged`, or `shared` when an earlier host wrote the same folder.
+    /// `new`, `replaced`, `unchanged`, `shared` when an earlier host wrote the same folder, or
+    /// `left-out` when a variable names a folder in the project, where Roj writes nothing.
     pub written: &'static str,
     /// What is left for the user to do before the host has the skill.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -75,6 +77,7 @@ pub struct SetupResult {
     pub remote: Option<String>,
     pub file: String,
     pub changed: bool,
+    /// One row for each place a host reads, so a host has two where a variable moved its folder.
     pub hosts: Vec<HostRow>,
     /// `on` where a start line is in a file Roj wrote it to, else `off`.
     pub start_line: &'static str,
@@ -142,7 +145,8 @@ fn setup_in(
     } else if args.remote.is_some() {
         return Err(Error::new(Kind::Usage, "--remote goes with --memory sync"));
     }
-    let folders = Folders::new(home()?, &variable);
+    let mut folders = Folders::new(home()?, &variable);
+    folders.project = ctx.has_project_root().then(|| ctx.project_root());
     let plan = plan_hosts(args, &folders)?;
     let lines = plan_start_line(ctx, args, &folders, variable)?;
     checks(ctx, args, false)?;
@@ -187,6 +191,8 @@ fn chosen_hosts(args: &SetupArgs, folders: &Folders) -> Result<Vec<Host>> {
     args.hosts.iter().map(|h| host::find(h)).collect()
 }
 
+const LEFT_OUT: &str = "left-out";
+
 struct HostPlan {
     host: Host,
     target: Target,
@@ -206,6 +212,8 @@ enum Target {
         /// An earlier host in this run already writes this folder, so this one writes nothing.
         shared_with: Option<&'static str>,
     },
+    /// The skill file of a folder in the project, where nothing goes.
+    LeftOut(PathBuf),
     Mcp {
         config: std::path::PathBuf,
         roj: std::path::PathBuf,
@@ -222,7 +230,6 @@ fn plan_hosts(args: &SetupArgs, folders: &Folders) -> Result<Vec<HostPlan>> {
     let home = folders.home.as_path();
     let roj = std::env::current_exe().map_err(|e| Error::io("Roj's own program", &e))?;
     let skill = host::skill_text(&roj);
-    let crew = host::crew_text();
     let mut plans: Vec<HostPlan> = Vec::new();
     let chosen = chosen_hosts(args, folders)?;
     if args.dir.is_some() && !chosen.iter().any(|h| h.via == Via::Upload) {
@@ -274,47 +281,52 @@ fn plan_hosts(args: &SetupArgs, folders: &Folders) -> Result<Vec<HostPlan>> {
             });
             continue;
         }
-        let Some(skill_file) = h.skill_file(home) else {
-            continue;
-        };
-        // The fewest folders: a folder an earlier host writes in this run reaches this host too.
-        let shared_with = plans.iter().find_map(|p| match &p.target {
-            Target::Folder {
-                skill_file: f,
-                shared_with: None,
-                ..
-            } if *f == skill_file => Some(p.host.id),
-            _ => None,
-        });
-        let skill_plan = host::plan_write(&skill_file, &skill)?;
-        let crew_file = h.crew_path(home);
-        let mut beside = Vec::new();
-        for (file, text) in host::files_beside(&skill_file)
-            .into_iter()
-            .chain(crew_file.clone().map(|f| (f, crew.clone())))
-        {
-            let plan = host::plan_write(&file, &text)?;
-            beside.push((file, text, plan));
+        for place in h.places(folders, &roj, !args.hosts.is_empty()) {
+            let target = plan_place(place, &plans, &skill)?;
+            plans.push(HostPlan { host: h, target });
         }
-        let mut wiki_files = Vec::new();
-        for (file, text) in h.wiki_files(folders, &roj, !args.hosts.is_empty()) {
-            let plan = host::plan_write(&file, &text)?;
-            wiki_files.push((file, text, plan));
-        }
-        plans.push(HostPlan {
-            host: h,
-            target: Target::Folder {
-                skill_file,
-                skill: skill.clone(),
-                skill_plan,
-                beside,
-                crew_file,
-                wiki_files,
-                shared_with,
-            },
-        });
     }
     Ok(plans)
+}
+
+fn plan_place(place: Place, plans: &[HostPlan], skill: &str) -> Result<Target> {
+    let Place {
+        skill_file,
+        crew_file,
+        wiki_files,
+        in_project,
+    } = place;
+    if in_project {
+        return Ok(Target::LeftOut(skill_file));
+    }
+    // The fewest folders: a folder an earlier host writes in this run reaches this host too.
+    let shared_with = plans.iter().find_map(|p| match &p.target {
+        Target::Folder {
+            skill_file: f,
+            shared_with: None,
+            ..
+        } if *f == skill_file => Some(p.host.id),
+        _ => None,
+    });
+    let planned = |files: Vec<(PathBuf, String)>| -> Result<Vec<_>> {
+        let plan = |(file, text): (PathBuf, String)| {
+            let plan = host::plan_write(&file, &text)?;
+            Ok((file, text, plan))
+        };
+        files.into_iter().map(plan).collect()
+    };
+    let skill_plan = host::plan_write(&skill_file, skill)?;
+    let mut beside = host::files_beside(&skill_file);
+    beside.extend(crew_file.clone().map(|f| (f, host::crew_text())));
+    Ok(Target::Folder {
+        skill: skill.to_string(),
+        skill_plan,
+        beside: planned(beside)?,
+        wiki_files: planned(wiki_files)?,
+        skill_file,
+        crew_file,
+        shared_with,
+    })
 }
 
 fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
@@ -356,6 +368,7 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
                     steps: Vec::new(),
                 });
             }
+            Target::LeftOut(skill_file) => rows.push(left_out(p.host.id, skill_file)),
             Target::Mcp { config, roj, plan } => {
                 // Read again right before writing: another program may have added an entry
                 // since the plan, and the entry must be put into what is there now.
@@ -411,6 +424,20 @@ fn write_hosts(plans: &[HostPlan]) -> Result<Vec<HostRow>> {
         }
     }
     Ok(rows)
+}
+
+fn left_out(host: &'static str, skill_file: &std::path::Path) -> HostRow {
+    HostRow {
+        host,
+        via: "folder",
+        skill: Some(display(skill_file)),
+        mcp_config: None,
+        crew_file: None,
+        wiki_files: Vec::new(),
+        shared_with: None,
+        written: LEFT_OUT,
+        steps: Vec::new(),
+    }
 }
 
 /// Writes one of Roj's own files as planned. It looks at the file again first: a person may have
@@ -470,6 +497,10 @@ impl HostRow {
             "new" => (Mark::Ok, "written".to_string()),
             "replaced" => (Mark::Ok, "updated".to_string()),
             "unchanged" => (Mark::Nothing, "already up to date".to_string()),
+            LEFT_OUT => (
+                Mark::Attention,
+                "left out, because the folder is in this project".to_string(),
+            ),
             _ => (
                 Mark::Nothing,
                 format!(
@@ -519,12 +550,17 @@ impl Report for SetupResult {
             ));
         } else {
             let todo = self.hosts.iter().filter(|h| !h.steps.is_empty()).count();
+            let reached = self.hosts.iter().filter(|h| h.written != LEFT_OUT);
+            let agents = reached.map(|h| h.host).collect::<BTreeSet<_>>().len();
             v.answer(
-                if todo > 0 { Mark::Attention } else { Mark::Ok },
+                if todo > 0 || agents == 0 {
+                    Mark::Attention
+                } else {
+                    Mark::Ok
+                },
                 format!(
-                    "Roj is set up for {} {}{}",
-                    self.hosts.len(),
-                    plural(self.hosts.len(), "agent", "agents"),
+                    "Roj is set up for {agents} {}{}",
+                    plural(agents, "agent", "agents"),
                     if todo > 0 {
                         format!("; {todo} {} steps from you", plural(todo, "needs", "need"))
                     } else {
@@ -609,6 +645,10 @@ impl Report for SetupResult {
             lines.push(format!("hosts[{}]:", self.hosts.len()));
             for h in &self.hosts {
                 let mut line = match (&h.skill, &h.mcp_config) {
+                    (Some(skill), _) if h.written == LEFT_OUT => format!(
+                        "  {}  {LEFT_OUT}: {skill} is in this project, and a project's files get no skill",
+                        h.host
+                    ),
                     (Some(skill), _) => {
                         format!("  {}  skill: {skill}  {}", h.host, h.written)
                     }
@@ -671,325 +711,7 @@ impl Report for SetupResult {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::start_line::{Intent, LineEdit};
-    use super::*;
+mod moved_apps_tests;
 
-    /// Source: the bug where an edit made between setup's read and its write was lost: an edit
-    /// made after the plan is kept, not overwritten with the plan's old copy. The same holds for the
-    /// list in `OpenCode`'s config: a file the person names there stays named beside Roj's.
-    #[test]
-    fn an_edit_made_after_the_plan_survives_the_start_line_write() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("CLAUDE.md");
-        std::fs::write(&file, "# Mine\n").unwrap();
-        let plan = (
-            vec![LineEdit {
-                file: file.clone(),
-                intent: Intent::Add,
-                listed_in: None,
-                of_project: false,
-            }],
-            Vec::new(),
-        );
-        std::fs::write(&file, "# Mine\n\nAdded meanwhile.\n").unwrap();
-        let line = apply_start_line(&plan).unwrap();
-        assert_eq!(line.state, "on");
-        assert_eq!(line.files.len(), 1);
-        let text = std::fs::read_to_string(&file).unwrap();
-        assert!(text.contains("Added meanwhile."), "edit lost: {text}");
-        assert!(host::has_start_line(&text));
-
-        let config = dir.path().join("home/.config/opencode/opencode.json");
-        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
-        std::fs::write(&config, "{}").unwrap();
-        let args = start_line_args(vec!["shared-agents".into()]);
-        let home = dir.path().join("home");
-        let plan = plan_start_line(&project_ctx(dir.path()), &args, &at(&home), |_| None).unwrap();
-        std::fs::write(&config, r#"{"instructions": ["~/mine.md"]}"#).unwrap();
-        apply_start_line(&plan).unwrap();
-        let text = std::fs::read_to_string(&config).unwrap();
-        assert!(text.contains("~/mine.md"), "edit lost: {text}");
-        assert!(text.contains("roj.md"), "{text}");
-    }
-
-    /// Source: ADR-0059, "a dotfiles tool often links" such a file "to a read-only copy. Setup then
-    /// stopped halfway": the app of that file is named and left out, and the others get the line.
-    #[cfg(unix)]
-    #[test]
-    fn a_read_only_file_keeps_the_line_from_its_own_app_alone() {
-        use std::os::unix::fs::{PermissionsExt, symlink};
-        let base = tempfile::tempdir().unwrap();
-        let (home, managed) = (base.path().join("home"), base.path().join("managed"));
-        for folder in [&home.join(".codex"), &home.join(".gemini"), &managed] {
-            std::fs::create_dir_all(folder).unwrap();
-        }
-        let theirs = managed.join("AGENTS.md");
-        std::fs::write(&theirs, "# Managed\n").unwrap();
-        symlink(&theirs, home.join(".codex/AGENTS.md")).unwrap();
-        let args = start_line_args(vec!["shared-agents".into()]);
-        let plan = plan_start_line(&project_ctx(base.path()), &args, &at(&home), |_| None).unwrap();
-        let lock = |mode| {
-            std::fs::set_permissions(&managed, std::fs::Permissions::from_mode(mode)).unwrap();
-        };
-        lock(0o555);
-        let applied = apply_start_line(&plan);
-        lock(0o755);
-        let line = applied.unwrap();
-        let (state, files, skipped) = (line.state, line.files, line.skipped);
-        assert_eq!((state, files.len(), skipped.len()), ("on", 1, 1));
-        assert!(files[0].contains("GEMINI.md"), "{files:?}");
-        assert!(skipped[0].contains("AGENTS.md"), "{skipped:?}");
-        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "# Managed\n");
-    }
-
-    /// Source: the same lost-edit bug for the MCP config: an entry another program adds after
-    /// the plan is kept beside Roj's.
-    #[test]
-    fn an_entry_added_after_the_plan_survives_the_mcp_config_write() {
-        let dir = tempfile::tempdir().unwrap();
-        let config = dir.path().join("claude_desktop_config.json");
-        std::fs::write(&config, "{}").unwrap();
-        let roj = std::path::PathBuf::from("/bin/roj");
-        let plans = vec![HostPlan {
-            host: host::HOSTS[0],
-            target: Target::Mcp {
-                config: config.clone(),
-                roj,
-                plan: Write::Replace,
-            },
-        }];
-        std::fs::write(&config, r#"{"mcpServers":{"other":{"command":"x"}}}"#).unwrap();
-        write_hosts(&plans).unwrap();
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
-        assert_eq!(v["mcpServers"]["other"]["command"], "x");
-        assert!(v["mcpServers"]["roj"].is_object());
-    }
-
-    /// Source: PRD ADV-2 and rule R8, "Roj overwrites no file it did not write": a file a person
-    /// makes at one of Roj's places after the plan is kept, and setup stops there.
-    #[test]
-    fn a_file_a_person_makes_after_the_plan_is_kept() {
-        let args = SetupArgs {
-            profile: None,
-            memory: None,
-            remote: None,
-            hosts: vec!["claude-code".into(), "copilot-vscode".into()],
-            dir: None,
-            start_line: false,
-            remove_start_line: false,
-            checks: false,
-            yes: false,
-        };
-        let home = tempfile::tempdir().unwrap();
-        let plans = plan_hosts(&args, &at(home.path())).unwrap();
-        write_hosts(&plans).unwrap();
-        let written = files_below(home.path());
-        assert!(written.len() > 4, "{written:?}");
-        for file in &written {
-            let home = tempfile::tempdir().unwrap();
-            let plans = plan_hosts(&args, &at(home.path())).unwrap();
-            let theirs = home.path().join(file);
-            std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
-            std::fs::write(&theirs, "# Mine\n").unwrap();
-            let refused = write_hosts(&plans);
-            assert_eq!(
-                std::fs::read_to_string(&theirs).unwrap(),
-                "# Mine\n",
-                "{} was overwritten",
-                file.display()
-            );
-            assert_eq!(refused.unwrap_err().kind, Kind::Refused);
-        }
-    }
-
-    /// Source: the owner's choice, "through my personal settings, never a project's files"
-    /// (ADR-0059): for every set of hosts and each place that can hold an earlier Roj's line, the
-    /// flag adds the line to each host's personal file and nowhere else. A project's file that holds
-    /// the line beside one of your own is named and left as it is. The run on real files is in the
-    /// end-to-end tests.
-    #[test]
-    fn every_set_of_hosts_adds_the_start_line_to_personal_files_alone() {
-        let jetbrains = [".config", "AppData/Local"][usize::from(cfg!(windows))];
-        let jetbrains =
-            format!("{jetbrains}/github-copilot/intellij/global-copilot-instructions.md");
-        let places = [
-            ("claude-code", Some(".claude/rules/roj.md")),
-            ("copilot-vscode", Some(".copilot/copilot-instructions.md")),
-            ("copilot-jetbrains", Some(jetbrains.as_str())),
-            ("shared-agents", None),
-            ("claude-desktop-chat", None),
-        ];
-        let line = host::with_start_line("");
-        let earlier = [
-            "home/.claude/CLAUDE.md",
-            "project/.github/copilot-instructions.md",
-            "project/AGENTS.md",
-        ];
-        let check = |set: u32, held: u32| {
-            let base = tempfile::tempdir().unwrap();
-            let home = base.path().join("home");
-            for (_, file) in earlier
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| held >> i & 1 == 1)
-            {
-                let file = base.path().join(file);
-                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-                std::fs::write(file, &line).unwrap();
-            }
-            let on_in_claude = held & 1 == 1;
-            let chosen: Vec<_> = places
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| set >> i & 1 == 1)
-                .map(|(_, place)| *place)
-                .collect();
-            let args = start_line_args(chosen.iter().map(|(id, _)| (*id).into()).collect());
-            let plan =
-                plan_start_line(&project_ctx(base.path()), &args, &at(&home), |_| None).unwrap();
-            let (edits, skipped) = &plan;
-            let added: Vec<_> = edits
-                .iter()
-                .filter(|e| matches!(e.intent, Intent::Add))
-                .map(|e| e.file.clone())
-                .collect();
-            let expected: Vec<_> = chosen
-                .iter()
-                .filter(|(id, _)| !(on_in_claude && *id == "claude-code"))
-                .filter_map(|(_, file)| file.map(|f| home.join(f)))
-                .collect();
-            assert_eq!(added, expected, "{chosen:?}, earlier lines {held:03b}");
-            let named = chosen.iter().any(|(id, _)| *id == "shared-agents");
-            assert_eq!(skipped.len(), usize::from(named), "{skipped:?}");
-
-            let has = |ids: &[&str]| chosen.iter().any(|(id, _)| ids.contains(id));
-            let in_own = has(&["claude-code", "copilot-vscode", "copilot-jetbrains"]);
-            let real = atomic_file::canonicalize(base.path()).unwrap();
-            let twice: Vec<_> = [
-                (1, has(&["copilot-vscode", "copilot-jetbrains"])),
-                (2, has(&["shared-agents"])),
-            ]
-            .iter()
-            .filter(|(i, looked_at)| in_own && *looked_at && held >> i & 1 == 1)
-            .map(|(i, _)| display(&real.join(earlier[*i])))
-            .collect();
-            let applied = apply_start_line(&plan).unwrap();
-            assert_eq!(applied.twice, twice, "{chosen:?}, earlier lines {held:03b}");
-            for (i, file) in earlier.iter().enumerate() {
-                let left = std::fs::read_to_string(base.path().join(file)).unwrap_or_default();
-                let before = if held >> i & 1 == 1 {
-                    line.as_str()
-                } else {
-                    ""
-                };
-                assert_eq!(left, before, "{file}, {chosen:?}");
-            }
-        };
-        // Side by side: each save waits for the disk.
-        std::thread::scope(|s| {
-            for held in 0..8 {
-                let check = &check;
-                s.spawn(move || (1..1_u32 << places.len()).for_each(|set| check(set, held)));
-            }
-        });
-    }
-
-    /// Source: the issue, "setup does not say so": the person and the agent both read which file of
-    /// the project holds the line too, and what takes it out.
-    #[test]
-    fn both_outputs_name_the_projects_file_and_the_way_out() {
-        let base = tempfile::tempdir().unwrap();
-        let home = base.path().join("home");
-        std::fs::create_dir_all(home.join(".claude")).unwrap();
-        let ctx = project_ctx(base.path());
-        std::fs::write(ctx.cwd.join("AGENTS.md"), host::with_start_line("")).unwrap();
-        let args = start_line_args(vec!["claude-code".into(), "shared-agents".into()]);
-        let result = setup_in(&ctx, &args, || Ok(home), |_| None).unwrap();
-        let mut v = View::new();
-        result.view(&mut v);
-        for text in [result.lines().join("\n"), crate::view::plain(&v.lines(300))] {
-            let hosts = "--hosts claude-code,shared-agents";
-            let way_out = format!(
-                "roj setup {hosts} --remove-start-line, then roj setup {hosts} --start-line"
-            );
-            for part in ["AGENTS.md", &way_out] {
-                assert!(text.contains(part), "{part}: {text}");
-            }
-        }
-    }
-
-    /// Source: `Host::has_own_folder`, "that one alone does not say this host is here": with no
-    /// host named, the shared folder brings no line for Copilot, and Copilot's own folder does.
-    #[test]
-    fn with_no_host_named_only_a_hosts_own_folder_brings_the_line() {
-        let base = tempfile::tempdir().unwrap();
-        let home = base.path().join("home");
-        let adds = || {
-            let ctx = project_ctx(base.path());
-            let (edits, _) =
-                plan_start_line(&ctx, &start_line_args(vec![]), &at(&home), |_| None).unwrap();
-            edits
-                .iter()
-                .filter(|e| matches!(e.intent, Intent::Add))
-                .count()
-        };
-        std::fs::create_dir_all(home.join(".agents")).unwrap();
-        assert_eq!(adds(), 0);
-        std::fs::create_dir_all(home.join(".copilot")).unwrap();
-        assert_eq!(adds(), 1);
-    }
-
-    /// This home folder, with no folder moved out of it, whatever the developer's shell sets.
-    fn at(home: &std::path::Path) -> Folders {
-        Folders::new(home.to_path_buf(), |_| None)
-    }
-
-    pub(super) fn start_line_args(hosts: Vec<String>) -> SetupArgs {
-        SetupArgs {
-            profile: None,
-            memory: None,
-            remote: None,
-            hosts,
-            dir: None,
-            start_line: true,
-            remove_start_line: false,
-            checks: false,
-            yes: false,
-        }
-    }
-
-    pub(super) fn project_ctx(base: &std::path::Path) -> Ctx {
-        let project = base.join("project");
-        std::fs::create_dir_all(&project).unwrap();
-        Ctx {
-            dirs: crate::paths::Dirs {
-                config: base.join("config"),
-                data: base.join("data"),
-            },
-            cwd: project.clone(),
-            root_override: Some(project),
-            profile_override: None,
-            folder_names_project: false,
-            progress: crate::progress::FetchProgress::default(),
-        }
-    }
-
-    fn files_below(root: &std::path::Path) -> Vec<std::path::PathBuf> {
-        let mut found = Vec::new();
-        let mut folders = vec![root.to_path_buf()];
-        while let Some(folder) = folders.pop() {
-            for entry in std::fs::read_dir(folder).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    folders.push(path);
-                } else {
-                    found.push(path.strip_prefix(root).unwrap().to_path_buf());
-                }
-            }
-        }
-        found
-    }
-}
+#[cfg(test)]
+mod tests;

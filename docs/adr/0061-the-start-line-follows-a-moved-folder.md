@@ -2,6 +2,7 @@
 
 Status: written 2 January 2027; in effect since the change that wrote it merged.
 It adds to [ADR-0060](0060-the-start-line-hides-no-other-rules.md) and [ADR-0059](0059-the-start-line-is-personal.md), which name each app's usual folder; the files and the edits they decide stay.
+[ADR-0062](0062-the-skill-follows-a-moved-folder.md) adds `CLAUDE_CONFIG_DIR`, `COPILOT_HOME` and `GEMINI_CLI_HOME`, which this record left out.
 
 ## Context
 
