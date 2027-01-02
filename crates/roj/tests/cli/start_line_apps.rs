@@ -108,3 +108,31 @@ fn an_app_that_is_not_here_gets_no_folder() {
         assert!(!there(&h, folder), "{folder}");
     }
 }
+
+/// Source: the issue, "`OpenCode` reads the line once": it reads `~/.claude/CLAUDE.md` while it has
+/// no global `AGENTS.md`, so a line that Roj up to 0.2.1 wrote there is not written for it again.
+#[test]
+fn opencode_reads_a_line_of_an_earlier_roj_once() {
+    let h = home_with(&[".config/opencode"]);
+    let old = format!("# Mine\n\n{LINE}");
+    write(h.dir.path(), ".claude/CLAUDE.md", &old);
+    let on = || ok_json(h.roj().args(["setup", "--start-line"]));
+
+    let out = on();
+    assert_eq!(out["start_line"], "on");
+    assert_eq!(out["start_line_files"], serde_json::json!([]));
+    assert_eq!(read(&h, ".claude/CLAUDE.md"), old);
+
+    write(h.dir.path(), ".config/opencode/AGENTS.md", "# Mine\n");
+    on();
+    assert_eq!(
+        read(&h, ".config/opencode/roj.md"),
+        LINE,
+        "CLAUDE.md is hidden"
+    );
+
+    std::fs::remove_file(h.dir.path().join(".config/opencode/AGENTS.md")).unwrap();
+    on();
+    assert!(!there(&h, ".config/opencode/roj.md"), "read in CLAUDE.md");
+    assert!(!read(&h, ".config/opencode/opencode.jsonc").contains(ENTRY));
+}

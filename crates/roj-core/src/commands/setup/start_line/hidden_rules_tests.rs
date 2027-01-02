@@ -3,7 +3,7 @@
 //! (ADR-0060).
 //! Each app is stood in for by a function that reads files as that app was seen to do, in the
 //! versions the architecture names in chapter 10, and every set of files it can find is tried.
-//! Layer: unit, because 210 homes in a row are too many for the real program.
+//! Layer: unit, because 372 homes in a row are too many for the real program.
 use super::*;
 use std::collections::BTreeSet;
 use std::fs;
@@ -89,10 +89,12 @@ fn split(read: &str) -> (BTreeSet<String>, usize) {
     )
 }
 
-fn run(base: &Path, on: bool) -> Vec<String> {
+/// Sets up the hosts named, or with none named each one found, and gives the files changed.
+fn run(base: &Path, on: bool, hosts: &[&str]) -> Vec<String> {
+    let hosts = hosts.iter().map(|h| (*h).into()).collect();
     let args = SetupArgs {
         remove_start_line: !on,
-        ..super::super::tests::start_line_args(vec!["shared-agents".into()])
+        ..super::super::tests::start_line_args(hosts)
     };
     let args = SetupArgs {
         start_line: on,
@@ -100,12 +102,17 @@ fn run(base: &Path, on: bool) -> Vec<String> {
     };
     let ctx = super::super::tests::project_ctx(base);
     let plan = plan_start_line(&ctx, &args, &base.join("home")).unwrap();
-    let (_, changed, skipped) = apply_start_line(&plan).unwrap();
+    let (state, changed, skipped) = apply_start_line(&plan).unwrap();
     assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(state, if on { "on" } else { "off" });
     changed
 }
 
+const SHARED: &[&str] = &["shared-agents"];
+const FOUND: &[&str] = &[];
+
 /// Turns the line on, on again and off in one home, and looks at what the app reads each time.
+/// It goes off for every app found, because one app can read the line in another one's file.
 fn check(files: &[(&'static str, Held)], folder: &str, app: fn(&Path) -> String) {
     let base = tempfile::tempdir().unwrap();
     let home = base.path().join("home");
@@ -118,15 +125,18 @@ fn check(files: &[(&'static str, Held)], folder: &str, app: fn(&Path) -> String)
         }
     }
     let (before, _) = split(&app(&home));
-    run(base.path(), true);
+    run(base.path(), true, SHARED);
     let (with, lines) = split(&app(&home));
     assert!(
         before.is_subset(&with),
         "{files:?}: read {before:?}, now {with:?}"
     );
     assert_eq!(lines, 1, "{files:?}: how often the line is read");
-    assert!(run(base.path(), true).is_empty(), "{files:?}: twice");
-    run(base.path(), false);
+    assert!(
+        run(base.path(), true, SHARED).is_empty(),
+        "{files:?}: twice"
+    );
+    run(base.path(), false, FOUND);
     let (without, lines) = split(&app(&home));
     assert!(before.is_subset(&without), "{files:?}: off lost {before:?}");
     assert_eq!(lines, 0, "{files:?}: the line stays behind");
@@ -171,16 +181,25 @@ fn opencode_reads_the_persons_rules_and_the_line_whichever_files_and_configs_are
     let files = [
         (MINE, vec![rule(MINE)]),
         (AGENTS, vec![None, Some(String::new()), rule(AGENTS)]),
-        (CLAUDE, vec![None, rule(CLAUDE)]),
+        // Roj up to 0.2.1 left its line in this one.
+        (
+            CLAUDE,
+            vec![
+                None,
+                rule(CLAUDE),
+                Some(host::with_start_line("")),
+                rule(CLAUDE).map(|r| host::with_start_line(&r)),
+            ],
+        ),
         (".config/opencode/config.json", config()),
         (".config/opencode/opencode.json", config()),
         (".config/opencode/opencode.jsonc", config()),
     ];
     let homes = homes(&files);
-    assert_eq!(homes.len(), 162);
+    assert_eq!(homes.len(), 324);
     // Side by side: each save waits for the disk.
     std::thread::scope(|s| {
-        for some in homes.chunks(21) {
+        for some in homes.chunks(41) {
             s.spawn(move || {
                 for home in some {
                     check(home, ".config/opencode", opencode);
@@ -188,4 +207,30 @@ fn opencode_reads_the_persons_rules_and_the_line_whichever_files_and_configs_are
             });
         }
     });
+}
+
+/// Source: the goal, "`OpenCode` reads the line once, not twice", when what it reads changes after
+/// setup: its `AGENTS.md` comes and goes, and with it Claude's file. Setup again brings the line
+/// back to once, also from a home that holds it in both places.
+#[test]
+fn setup_again_brings_the_line_back_to_once_when_opencode_starts_or_stops_reading_claudes_file() {
+    for hosts in [SHARED, FOUND] {
+        let base = tempfile::tempdir().unwrap();
+        let home = base.path().join("home");
+        fs::create_dir_all(home.join(".config/opencode")).unwrap();
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::write(home.join(CLAUDE), host::with_start_line("rule of Claude\n")).unwrap();
+        let lines = || split(&opencode(&home)).1;
+        run(base.path(), true, hosts);
+        assert_eq!(lines(), 1, "{hosts:?}: only Claude's file");
+
+        fs::write(home.join(AGENTS), "rule of mine\n").unwrap();
+        run(base.path(), true, hosts);
+        assert_eq!(lines(), 1, "{hosts:?}: AGENTS.md came");
+
+        fs::remove_file(home.join(AGENTS)).unwrap();
+        assert_eq!(lines(), 2, "{hosts:?}: the line is in both places");
+        run(base.path(), true, hosts);
+        assert_eq!(lines(), 1, "{hosts:?}: AGENTS.md went");
+    }
 }

@@ -101,8 +101,13 @@ pub(crate) enum Reads {
     Always,
     /// Not while this other file holds text: the app reads that one in its place.
     UnlessText(&'static str),
-    /// Only when the list in `OpenCode`'s config, in this folder, names it.
-    WhenListed(&'static str),
+    /// Only when the list in `OpenCode`'s config, in `folder`, names it. The app also reads
+    /// `also`, another app's file, as long as `hidden_by` does not exist.
+    WhenListed {
+        folder: &'static str,
+        also: &'static str,
+        hidden_by: &'static str,
+    },
 }
 
 /// One file the start line goes to on this machine.
@@ -128,6 +133,8 @@ enum Earlier {
     /// Below the project.
     Project(&'static str),
 }
+
+const CLAUDE_MD: &str = ".claude/CLAUDE.md";
 
 /// The plugin keeps its files in another folder on Windows.
 const JETBRAINS_INSTRUCTIONS: &str = if cfg!(windows) {
@@ -163,7 +170,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         // A rules file and not `CLAUDE.md`, which a dotfiles tool often links to a read-only copy.
         start_line: Some(StartLine {
             personal: &[only(".claude/rules/roj.md")],
-            earlier: Earlier::Home(".claude/CLAUDE.md"),
+            earlier: Earlier::Home(CLAUDE_MD),
         }),
     },
     // Copilot in VS Code (agent mode and Copilot Chat) reads `~/.copilot/skills` and the shared
@@ -238,7 +245,11 @@ pub(crate) const HOSTS: [Host; 6] = [
                 Personal {
                     app: Some(("OpenCode", ".config/opencode")),
                     file: ".config/opencode/roj.md",
-                    reads: Reads::WhenListed(".config/opencode"),
+                    reads: Reads::WhenListed {
+                        folder: ".config/opencode",
+                        also: CLAUDE_MD,
+                        hidden_by: ".config/opencode/AGENTS.md",
+                    },
                 },
                 Personal {
                     app: Some(("Junie", ".junie")),

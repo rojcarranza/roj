@@ -648,6 +648,7 @@ It is optional because it adds a sentence to every chat and two such rules compe
 
 Roj never adds the line to a project's file, because everyone who works on the project would get it.
 It never makes a file that stops an app reading another rule of yours: OpenCode stops reading `~/.claude/CLAUDE.md` once it has a global `AGENTS.md`, so there the line goes another way.
+Where OpenCode reads the line in `~/.claude/CLAUDE.md` already, because Roj up to 0.2.1 wrote it there, `roj.md` is left out, so OpenCode reads it once.
 See [ADR-0059](adr/0059-the-start-line-is-personal.md) and [ADR-0060](adr/0060-the-start-line-hides-no-other-rules.md).
 
 ### Windows
