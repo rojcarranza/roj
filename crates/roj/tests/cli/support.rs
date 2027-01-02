@@ -56,6 +56,9 @@ impl Home {
             .env("GIT_TERMINAL_PROMPT", "0")
             .env(REFRESH_LIMIT, "600")
             .current_dir(self.dir.path());
+        // Each of these changes which file OpenCode reads the start line in.
+        cmd.env_remove("OPENCODE_DISABLE_CLAUDE_CODE")
+            .env_remove("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT");
         // A crew task's shell carries the first key and an agent's shell one of the others; a test
         // must not turn into either.
         cmd.env_remove("XDG_CONFIG_HOME")

@@ -4,10 +4,11 @@
 use super::{SetupArgs, chosen_hosts};
 use crate::atomic_file;
 use crate::error::{Kind, Result};
-use crate::host::{self, Reads};
+use crate::host::{self, Host, Reads};
 use crate::opencode;
 use crate::paths::display;
 use crate::registry::Ctx;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// One instruction file the start line is added to or taken out of.
@@ -16,6 +17,8 @@ pub(super) struct LineEdit {
     pub(super) intent: Intent,
     /// The folder of the config whose list has to name the file, for an app that reads no other way.
     pub(super) listed_in: Option<PathBuf>,
+    /// A project's file, where only an earlier Roj wrote the line.
+    pub(super) of_project: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,10 +65,12 @@ fn has_other_text(text: &str) -> bool {
 
 /// What the start line flags would do, with nothing written. Nothing touches an instruction
 /// file unless the person asks with a flag, and no flag adds the line to a project's file.
+/// `variable` reads the person's environment.
 pub(super) fn plan_start_line(
     ctx: &Ctx,
     args: &SetupArgs,
     home: &Path,
+    variable: impl Fn(&str) -> Option<OsString>,
 ) -> Result<(Vec<LineEdit>, Vec<String>)> {
     let project = ctx.has_project_root().then(|| ctx.project_root());
     let mut edits: Vec<LineEdit> = Vec::new();
@@ -79,6 +84,7 @@ pub(super) fn plan_start_line(
                 file,
                 intent,
                 listed_in,
+                of_project: false,
             });
         }
         Ok(())
@@ -88,10 +94,11 @@ pub(super) fn plan_start_line(
     } else {
         Intent::Keep
     };
-    for h in chosen_hosts(args, home)? {
+    let chosen = chosen_hosts(args, home)?;
+    for h in &chosen {
         let mut on_already = false;
-        if let Some((file, every_project)) = h.earlier_start_line(home, project.as_deref()) {
-            on_already = every_project && has_line(&file)?;
+        if let Some(file) = h.earlier_start_line(home) {
+            on_already = has_line(&file)?;
             plan(file, elsewhere, None)?;
         }
         let places = h.personal_places(home, !args.hosts.is_empty());
@@ -119,7 +126,9 @@ pub(super) fn plan_start_line(
                     hidden_by,
                 } => {
                     let also = home.join(also);
-                    if add && !home.join(hidden_by).exists() && has_line(&also)? {
+                    let read =
+                        !home.join(hidden_by).exists() && !opencode::leaves_claude_out(&variable);
+                    if add && read && has_line(&also)? {
                         intent = Intent::ReadElsewhere;
                         // Named in the plan, so the run says that the line is on.
                         plan(also, Intent::Keep, None)?;
@@ -132,7 +141,40 @@ pub(super) fn plan_start_line(
             plan(place.file, intent, listed_in)?;
         }
     }
+    if let Some(project) = project {
+        plan_project(&mut edits, args, &chosen, &project, elsewhere)?;
+    }
     Ok((edits, skipped))
+}
+
+/// The project's files that an earlier Roj wrote the line to. They come after the personal files,
+/// because the project can be an app's own folder, or the dotfiles a personal file links to.
+fn plan_project(
+    edits: &mut Vec<LineEdit>,
+    args: &SetupArgs,
+    chosen: &[Host],
+    project: &Path,
+    intent: Intent,
+) -> Result<()> {
+    // Apps read each other's project files, so with no host named, the file of one that is not
+    // here counts too.
+    let hosts = if args.hosts.is_empty() {
+        &host::HOSTS[..]
+    } else {
+        chosen
+    };
+    for file in hosts.iter().filter_map(|h| h.earlier_in_project(project)) {
+        atomic_file::read_to_string_if_exists(&file)?;
+        if !edits.iter().any(|e| real(&e.file) == real(&file)) {
+            edits.push(LineEdit {
+                file,
+                intent,
+                listed_in: None,
+                of_project: true,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The configs an intent changes, each with its new text.
@@ -142,6 +184,21 @@ fn edit_list(folder: &Path, intent: Intent) -> Result<Vec<(PathBuf, String)>> {
         Intent::ReadElsewhere | Intent::Remove => opencode::unlisted(folder),
         Intent::Keep => Ok(Vec::new()),
     }
+}
+
+/// The file a path leads to, with links resolved, also when it is not there yet.
+fn real(file: &Path) -> PathBuf {
+    let folder = || {
+        Some(
+            atomic_file::canonicalize(file.parent()?)
+                .ok()?
+                .join(file.file_name()?),
+        )
+    };
+    atomic_file::canonicalize(file)
+        .ok()
+        .or_else(folder)
+        .unwrap_or_else(|| file.to_path_buf())
 }
 
 fn is_link(path: &Path) -> bool {
@@ -175,15 +232,25 @@ impl LineEdit {
     }
 }
 
-pub(super) fn apply_start_line(
-    plan: &(Vec<LineEdit>, Vec<String>),
-) -> Result<(&'static str, Vec<String>, Vec<String>)> {
+/// What the start line flags did.
+pub(super) struct Applied {
+    pub(super) state: &'static str,
+    /// The files changed.
+    pub(super) files: Vec<String>,
+    pub(super) skipped: Vec<String>,
+    /// The project's files that hold the line beside a file of the person's own.
+    pub(super) twice: Vec<String>,
+}
+
+pub(super) fn apply_start_line(plan: &(Vec<LineEdit>, Vec<String>)) -> Result<Applied> {
     let (edits, mut skipped) = (&plan.0, plan.1.clone());
     let mut files = Vec::new();
-    let mut on = false;
+    let mut in_project = Vec::new();
+    let mut in_own = false;
     for e in edits {
         match e.apply(&mut files) {
-            Ok(line_on) => on |= line_on,
+            Ok(true) if e.of_project => in_project.push(display(&e.file)),
+            Ok(on) => in_own |= on,
             // A dotfiles tool often keeps such a file read-only. Its app goes without the line,
             // and the others still get theirs.
             Err(err) if err.kind == Kind::Io && e.intent != Intent::Remove => {
@@ -195,7 +262,23 @@ pub(super) fn apply_start_line(
             Err(err) => return Err(err),
         }
     }
-    Ok((if on { "on" } else { "off" }, files, skipped))
+    let on = in_own || !in_project.is_empty();
+    Ok(Applied {
+        state: if on { "on" } else { "off" },
+        files,
+        skipped,
+        twice: if in_own { in_project } else { Vec::new() },
+    })
+}
+
+/// The commands that take the line out of the project and leave it in the person's own files.
+pub(super) fn way_out(hosts: &[String]) -> String {
+    let setup = if hosts.is_empty() {
+        "roj setup".to_string()
+    } else {
+        format!("roj setup --hosts {}", hosts.join(","))
+    };
+    format!("{setup} --remove-start-line, then {setup} --start-line")
 }
 
 #[cfg(test)]

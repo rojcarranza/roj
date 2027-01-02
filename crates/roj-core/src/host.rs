@@ -102,7 +102,8 @@ pub(crate) enum Reads {
     /// Not while this other file holds text: the app reads that one in its place.
     UnlessText(&'static str),
     /// Only when the list in `OpenCode`'s config, in `folder`, names it. The app also reads
-    /// `also`, another app's file, as long as `hidden_by` does not exist.
+    /// `also`, another app's file, as long as `hidden_by` does not exist and
+    /// `crate::opencode::leaves_claude_out` says no.
     WhenListed {
         folder: &'static str,
         also: &'static str,
@@ -427,16 +428,19 @@ impl Host {
         Some(format!("{} or {last}", rest.join(", ")))
     }
 
-    /// The file an earlier Roj wrote the start line to, and whether the host reads it in every
-    /// project; none when it is a project's file and there is no project here.
-    pub(crate) fn earlier_start_line(
-        &self,
-        home: &Path,
-        project: Option<&Path>,
-    ) -> Option<(PathBuf, bool)> {
+    /// The file an earlier Roj wrote the start line to, when the host reads it in every project.
+    pub(crate) fn earlier_start_line(&self, home: &Path) -> Option<PathBuf> {
         match self.start_line?.earlier {
-            Earlier::Home(f) => Some((home.join(f), true)),
-            Earlier::Project(f) => project.map(|p| (p.join(f), false)),
+            Earlier::Home(f) => Some(home.join(f)),
+            Earlier::Project(_) => None,
+        }
+    }
+
+    /// The file of this project that an earlier Roj wrote the start line to.
+    pub(crate) fn earlier_in_project(&self, project: &Path) -> Option<PathBuf> {
+        match self.start_line?.earlier {
+            Earlier::Home(_) => None,
+            Earlier::Project(f) => Some(project.join(f)),
         }
     }
 }

@@ -15,12 +15,13 @@ use crate::propose;
 use crate::registry::Ctx;
 use crate::view::{Cell, Mark, Row, View, friendly_path, plural};
 use serde::Serialize;
+use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
 mod start_line;
 
-use start_line::{apply_start_line, plan_start_line};
+use start_line::{apply_start_line, plan_start_line, way_out};
 
 #[allow(clippy::struct_excessive_bools)] // one flag per independent setup action
 pub struct SetupArgs {
@@ -81,12 +82,26 @@ pub struct SetupResult {
     pub start_line_files: Vec<String>,
     /// Hosts whose start line was left out, and why.
     pub start_line_skipped: Vec<String>,
+    /// The project's files that hold the line beside your own, so that an app can read it twice.
+    pub start_line_twice: Vec<String>,
+    /// What leaves the line in your own files alone; none when no project's file holds it too.
+    pub start_line_way_out: Option<String>,
     /// What `--checks` found, as name and command.
     pub checks_proposed: Vec<(String, String)>,
     pub checks_written: bool,
 }
 
 pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
+    setup_in(ctx, args, host::home, |name| std::env::var_os(name))
+}
+
+/// `setup` with the person's home folder and environment given.
+fn setup_in(
+    ctx: &Ctx,
+    args: &SetupArgs,
+    home: impl FnOnce() -> Result<PathBuf>,
+    variable: impl Fn(&str) -> Option<OsString>,
+) -> Result<SetupResult> {
     // Everything that can be refused is checked first, so a refused run changes nothing.
     if args.start_line && args.remove_start_line {
         return Err(Error::new(
@@ -127,9 +142,9 @@ pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
     } else if args.remote.is_some() {
         return Err(Error::new(Kind::Usage, "--remote goes with --memory sync"));
     }
-    let home = host::home()?;
+    let home = home()?;
     let plan = plan_hosts(args, &home)?;
-    let lines = plan_start_line(ctx, args, &home)?;
+    let lines = plan_start_line(ctx, args, &home, variable)?;
     checks(ctx, args, false)?;
 
     let wrote = args.profile.is_some() || args.memory.is_some();
@@ -141,7 +156,7 @@ pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
     let memory = profile::memory(ctx, &profile)?;
     let hosts = write_hosts(&plan)?;
     let (checks_proposed, checks_written) = checks(ctx, args, true)?;
-    let (start_line, start_line_files, start_line_skipped) = apply_start_line(&lines)?;
+    let line = apply_start_line(&lines)?;
     Ok(SetupResult {
         profile,
         memory: memory.kind,
@@ -149,9 +164,11 @@ pub fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<SetupResult> {
         file: display(&file),
         changed,
         hosts,
-        start_line,
-        start_line_files,
-        start_line_skipped,
+        start_line: line.state,
+        start_line_files: line.files,
+        start_line_skipped: line.skipped,
+        start_line_way_out: (!line.twice.is_empty()).then(|| way_out(&args.hosts)),
+        start_line_twice: line.twice,
         checks_proposed,
         checks_written,
     })
@@ -438,6 +455,12 @@ fn checks(ctx: &Ctx, args: &SetupArgs, apply: bool) -> Result<(Vec<(String, Stri
     Ok((proposed, true))
 }
 
+fn twice_note(way_out: &str) -> String {
+    format!(
+        "Roj 0.2.1 or older wrote the line in this project too, so an app can read it twice; {way_out} leaves it in your own files alone"
+    )
+}
+
 impl HostRow {
     /// A mark and what was done, the file it reached, and under it the steps only the person
     /// can do, numbered.
@@ -532,6 +555,16 @@ impl Report for SetupResult {
                     .collect(),
             );
         }
+        if let Some(way_out) = &self.start_line_way_out {
+            v.section("Start line in this project too")
+                .table(
+                    self.start_line_twice
+                        .iter()
+                        .map(|f| Row::new(vec![Cell::dim(friendly_path(f))]))
+                        .collect(),
+                )
+                .paragraph(twice_note(way_out));
+        }
         if !self.checks_proposed.is_empty() {
             v.section(if self.checks_written {
                 "Checks written to roj.toml"
@@ -602,6 +635,12 @@ impl Report for SetupResult {
         for s in &self.start_line_skipped {
             lines.push(format!("  {s}"));
         }
+        for f in &self.start_line_twice {
+            lines.push(format!("  also in: {f}"));
+        }
+        if let Some(way_out) = &self.start_line_way_out {
+            lines.push(format!("  {}", twice_note(way_out)));
+        }
         if !self.checks_proposed.is_empty() {
             let names: Vec<&str> = self
                 .checks_proposed
@@ -649,13 +688,14 @@ mod tests {
                 file: file.clone(),
                 intent: Intent::Add,
                 listed_in: None,
+                of_project: false,
             }],
             Vec::new(),
         );
         std::fs::write(&file, "# Mine\n\nAdded meanwhile.\n").unwrap();
-        let (state, files, _) = apply_start_line(&plan).unwrap();
-        assert_eq!(state, "on");
-        assert_eq!(files.len(), 1);
+        let line = apply_start_line(&plan).unwrap();
+        assert_eq!(line.state, "on");
+        assert_eq!(line.files.len(), 1);
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("Added meanwhile."), "edit lost: {text}");
         assert!(host::has_start_line(&text));
@@ -665,7 +705,7 @@ mod tests {
         std::fs::write(&config, "{}").unwrap();
         let args = start_line_args(vec!["shared-agents".into()]);
         let home = dir.path().join("home");
-        let plan = plan_start_line(&project_ctx(dir.path()), &args, &home).unwrap();
+        let plan = plan_start_line(&project_ctx(dir.path()), &args, &home, |_| None).unwrap();
         std::fs::write(&config, r#"{"instructions": ["~/mine.md"]}"#).unwrap();
         apply_start_line(&plan).unwrap();
         let text = std::fs::read_to_string(&config).unwrap();
@@ -688,14 +728,15 @@ mod tests {
         std::fs::write(&theirs, "# Managed\n").unwrap();
         symlink(&theirs, home.join(".codex/AGENTS.md")).unwrap();
         let args = start_line_args(vec!["shared-agents".into()]);
-        let plan = plan_start_line(&project_ctx(base.path()), &args, &home).unwrap();
+        let plan = plan_start_line(&project_ctx(base.path()), &args, &home, |_| None).unwrap();
         let lock = |mode| {
             std::fs::set_permissions(&managed, std::fs::Permissions::from_mode(mode)).unwrap();
         };
         lock(0o555);
         let applied = apply_start_line(&plan);
         lock(0o755);
-        let (state, files, skipped) = applied.unwrap();
+        let line = applied.unwrap();
+        let (state, files, skipped) = (line.state, line.files, line.skipped);
         assert_eq!((state, files.len(), skipped.len()), ("on", 1, 1));
         assert!(files[0].contains("GEMINI.md"), "{files:?}");
         assert!(skipped[0].contains("AGENTS.md"), "{skipped:?}");
@@ -765,8 +806,9 @@ mod tests {
 
     /// Source: the owner's choice, "through my personal settings, never a project's files"
     /// (ADR-0059): for every set of hosts and each place that can hold an earlier Roj's line, the
-    /// flag adds the line to each host's personal file and nowhere else. The run on real files is
-    /// in the end-to-end tests.
+    /// flag adds the line to each host's personal file and nowhere else. A project's file that holds
+    /// the line beside one of your own is named and left as it is. The run on real files is in the
+    /// end-to-end tests.
     #[test]
     fn every_set_of_hosts_adds_the_start_line_to_personal_files_alone() {
         let jetbrains = [".config", "AppData/Local"][usize::from(cfg!(windows))];
@@ -785,8 +827,7 @@ mod tests {
             "project/.github/copilot-instructions.md",
             "project/AGENTS.md",
         ];
-        for (set, held) in (1..1_u32 << places.len()).flat_map(|s| (0..8_u32).map(move |h| (s, h)))
-        {
+        let check = |set: u32, held: u32| {
             let base = tempfile::tempdir().unwrap();
             let home = base.path().join("home");
             for (_, file) in earlier
@@ -806,8 +847,8 @@ mod tests {
                 .map(|(_, place)| *place)
                 .collect();
             let args = start_line_args(chosen.iter().map(|(id, _)| (*id).into()).collect());
-            let (edits, skipped) =
-                plan_start_line(&project_ctx(base.path()), &args, &home).unwrap();
+            let plan = plan_start_line(&project_ctx(base.path()), &args, &home, |_| None).unwrap();
+            let (edits, skipped) = &plan;
             let added: Vec<_> = edits
                 .iter()
                 .filter(|e| matches!(e.intent, Intent::Add))
@@ -821,6 +862,60 @@ mod tests {
             assert_eq!(added, expected, "{chosen:?}, earlier lines {held:03b}");
             let named = chosen.iter().any(|(id, _)| *id == "shared-agents");
             assert_eq!(skipped.len(), usize::from(named), "{skipped:?}");
+
+            let has = |ids: &[&str]| chosen.iter().any(|(id, _)| ids.contains(id));
+            let in_own = has(&["claude-code", "copilot-vscode", "copilot-jetbrains"]);
+            let real = atomic_file::canonicalize(base.path()).unwrap();
+            let twice: Vec<_> = [
+                (1, has(&["copilot-vscode", "copilot-jetbrains"])),
+                (2, has(&["shared-agents"])),
+            ]
+            .iter()
+            .filter(|(i, looked_at)| in_own && *looked_at && held >> i & 1 == 1)
+            .map(|(i, _)| display(&real.join(earlier[*i])))
+            .collect();
+            let applied = apply_start_line(&plan).unwrap();
+            assert_eq!(applied.twice, twice, "{chosen:?}, earlier lines {held:03b}");
+            for (i, file) in earlier.iter().enumerate() {
+                let left = std::fs::read_to_string(base.path().join(file)).unwrap_or_default();
+                let before = if held >> i & 1 == 1 {
+                    line.as_str()
+                } else {
+                    ""
+                };
+                assert_eq!(left, before, "{file}, {chosen:?}");
+            }
+        };
+        // Side by side: each save waits for the disk.
+        std::thread::scope(|s| {
+            for held in 0..8 {
+                let check = &check;
+                s.spawn(move || (1..1_u32 << places.len()).for_each(|set| check(set, held)));
+            }
+        });
+    }
+
+    /// Source: the issue, "setup does not say so": the person and the agent both read which file of
+    /// the project holds the line too, and what takes it out.
+    #[test]
+    fn both_outputs_name_the_projects_file_and_the_way_out() {
+        let base = tempfile::tempdir().unwrap();
+        let home = base.path().join("home");
+        std::fs::create_dir_all(home.join(".claude")).unwrap();
+        let ctx = project_ctx(base.path());
+        std::fs::write(ctx.cwd.join("AGENTS.md"), host::with_start_line("")).unwrap();
+        let args = start_line_args(vec!["claude-code".into(), "shared-agents".into()]);
+        let result = setup_in(&ctx, &args, || Ok(home), |_| None).unwrap();
+        let mut v = View::new();
+        result.view(&mut v);
+        for text in [result.lines().join("\n"), crate::view::plain(&v.lines(300))] {
+            let hosts = "--hosts claude-code,shared-agents";
+            let way_out = format!(
+                "roj setup {hosts} --remove-start-line, then roj setup {hosts} --start-line"
+            );
+            for part in ["AGENTS.md", &way_out] {
+                assert!(text.contains(part), "{part}: {text}");
+            }
         }
     }
 
@@ -831,9 +926,9 @@ mod tests {
         let base = tempfile::tempdir().unwrap();
         let home = base.path().join("home");
         let adds = || {
+            let ctx = project_ctx(base.path());
             let (edits, _) =
-                plan_start_line(&project_ctx(base.path()), &start_line_args(vec![]), &home)
-                    .unwrap();
+                plan_start_line(&ctx, &start_line_args(vec![]), &home, |_| None).unwrap();
             edits
                 .iter()
                 .filter(|e| matches!(e.intent, Intent::Add))

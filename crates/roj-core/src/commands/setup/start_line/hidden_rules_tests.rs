@@ -3,7 +3,7 @@
 //! (ADR-0060).
 //! Each app is stood in for by a function that reads files as that app was seen to do, in the
 //! versions the architecture names in chapter 10, and every set of files it can find is tried.
-//! Layer: unit, because 372 homes in a row are too many for the real program.
+//! Layer: unit, because 696 homes in a row are too many for the real program.
 use super::*;
 use std::collections::BTreeSet;
 use std::fs;
@@ -61,10 +61,19 @@ fn codex(home: &Path) -> String {
 /// The global `AGENTS.md` if there is one, even an empty one, else Claude's file, and then each
 /// file that the last list in the three configs names.
 fn opencode(home: &Path) -> String {
+    opencode_with(home, text(home, CLAUDE))
+}
+
+/// The same with `OPENCODE_DISABLE_CLAUDE_CODE` on.
+fn opencode_without_claude(home: &Path) -> String {
+    opencode_with(home, String::new())
+}
+
+fn opencode_with(home: &Path, claude: String) -> String {
     let rules = if home.join(AGENTS).exists() {
-        AGENTS
+        text(home, AGENTS)
     } else {
-        CLAUDE
+        claude
     };
     let list = ["config.json", "opencode.json", "opencode.jsonc"]
         .iter()
@@ -75,7 +84,7 @@ fn opencode(home: &Path) -> String {
         })
         .next_back();
     let listed = list.iter().flat_map(|l| l.as_array().unwrap());
-    listed.fold(text(home, rules), |read, file| {
+    listed.fold(rules, |read, file| {
         read + &text(home, file.as_str().unwrap().trim_start_matches("~/"))
     })
 }
@@ -89,8 +98,13 @@ fn split(read: &str) -> (BTreeSet<String>, usize) {
     )
 }
 
+/// An environment that holds the one variable, if any, as `OpenCode` was seen to take it.
+fn with(variable: Option<&'static str>) -> impl Fn(&str) -> Option<OsString> {
+    move |name| (variable == Some(name)).then(|| "1".into())
+}
+
 /// Sets up the hosts named, or with none named each one found, and gives the files changed.
-fn run(base: &Path, on: bool, hosts: &[&str]) -> Vec<String> {
+fn run(base: &Path, on: bool, hosts: &[&str], variable: Option<&'static str>) -> Vec<String> {
     let hosts = hosts.iter().map(|h| (*h).into()).collect();
     let args = SetupArgs {
         remove_start_line: !on,
@@ -101,19 +115,25 @@ fn run(base: &Path, on: bool, hosts: &[&str]) -> Vec<String> {
         ..args
     };
     let ctx = super::super::tests::project_ctx(base);
-    let plan = plan_start_line(&ctx, &args, &base.join("home")).unwrap();
-    let (state, changed, skipped) = apply_start_line(&plan).unwrap();
-    assert!(skipped.is_empty(), "{skipped:?}");
-    assert_eq!(state, if on { "on" } else { "off" });
-    changed
+    let plan = plan_start_line(&ctx, &args, &base.join("home"), with(variable)).unwrap();
+    let line = apply_start_line(&plan).unwrap();
+    assert!(line.skipped.is_empty(), "{:?}", line.skipped);
+    assert_eq!(line.state, if on { "on" } else { "off" });
+    line.files
 }
 
 const SHARED: &[&str] = &["shared-agents"];
 const FOUND: &[&str] = &[];
+const CLAUDE_OFF: Option<&str> = Some("OPENCODE_DISABLE_CLAUDE_CODE");
 
 /// Turns the line on, on again and off in one home, and looks at what the app reads each time.
 /// It goes off for every app found, because one app can read the line in another one's file.
-fn check(files: &[(&'static str, Held)], folder: &str, app: fn(&Path) -> String) {
+fn check(
+    files: &[(&'static str, Held)],
+    folder: &str,
+    app: fn(&Path) -> String,
+    variable: Option<&'static str>,
+) {
     let base = tempfile::tempdir().unwrap();
     let home = base.path().join("home");
     fs::create_dir_all(home.join(folder)).unwrap();
@@ -125,7 +145,7 @@ fn check(files: &[(&'static str, Held)], folder: &str, app: fn(&Path) -> String)
         }
     }
     let (before, _) = split(&app(&home));
-    run(base.path(), true, SHARED);
+    run(base.path(), true, SHARED, variable);
     let (with, lines) = split(&app(&home));
     assert!(
         before.is_subset(&with),
@@ -133,10 +153,10 @@ fn check(files: &[(&'static str, Held)], folder: &str, app: fn(&Path) -> String)
     );
     assert_eq!(lines, 1, "{files:?}: how often the line is read");
     assert!(
-        run(base.path(), true, SHARED).is_empty(),
+        run(base.path(), true, SHARED, variable).is_empty(),
         "{files:?}: twice"
     );
-    run(base.path(), false, FOUND);
+    run(base.path(), false, FOUND, variable);
     let (without, lines) = split(&app(&home));
     assert!(before.is_subset(&without), "{files:?}: off lost {before:?}");
     assert_eq!(lines, 0, "{files:?}: the line stays behind");
@@ -146,7 +166,7 @@ fn check(files: &[(&'static str, Held)], folder: &str, app: fn(&Path) -> String)
 fn codex_reads_the_persons_rules_and_the_line_whichever_of_its_files_are_there() {
     let files = [".codex/AGENTS.override.md", ".codex/AGENTS.md"].map(|f| (f, rules(f)));
     for home in homes(&files) {
-        check(&home, ".codex", codex);
+        check(&home, ".codex", codex, None);
     }
 }
 
@@ -163,7 +183,7 @@ fn gemini_cli_and_junie_read_the_persons_rules_and_the_line() {
         }),
     ] {
         for home in homes(&[(file, rules(file))]) {
-            check(&home, folder, app);
+            check(&home, folder, app, None);
         }
     }
 }
@@ -200,18 +220,23 @@ fn opencode_reads_the_persons_rules_and_the_line_whichever_files_and_configs_are
     // Side by side: each save waits for the disk.
     std::thread::scope(|s| {
         for some in homes.chunks(41) {
-            s.spawn(move || {
-                for home in some {
-                    check(home, ".config/opencode", opencode);
-                }
-            });
+            for (app, variable) in [
+                (opencode as fn(&Path) -> String, None),
+                (opencode_without_claude, CLAUDE_OFF),
+            ] {
+                s.spawn(move || {
+                    for home in some {
+                        check(home, ".config/opencode", app, variable);
+                    }
+                });
+            }
         }
     });
 }
 
 /// Source: the goal, "`OpenCode` reads the line once, not twice", when what it reads changes after
-/// setup: its `AGENTS.md` comes and goes, and with it Claude's file. Setup again brings the line
-/// back to once, also from a home that holds it in both places.
+/// setup: its `AGENTS.md` comes and goes, and with it Claude's file, or the person turns that file
+/// off. Setup again brings the line back to once, also from a home that holds it in both places.
 #[test]
 fn setup_again_brings_the_line_back_to_once_when_opencode_starts_or_stops_reading_claudes_file() {
     for hosts in [SHARED, FOUND] {
@@ -221,16 +246,21 @@ fn setup_again_brings_the_line_back_to_once_when_opencode_starts_or_stops_readin
         fs::create_dir_all(home.join(".claude")).unwrap();
         fs::write(home.join(CLAUDE), host::with_start_line("rule of Claude\n")).unwrap();
         let lines = || split(&opencode(&home)).1;
-        run(base.path(), true, hosts);
+        run(base.path(), true, hosts, None);
         assert_eq!(lines(), 1, "{hosts:?}: only Claude's file");
 
         fs::write(home.join(AGENTS), "rule of mine\n").unwrap();
-        run(base.path(), true, hosts);
+        run(base.path(), true, hosts, None);
         assert_eq!(lines(), 1, "{hosts:?}: AGENTS.md came");
 
         fs::remove_file(home.join(AGENTS)).unwrap();
         assert_eq!(lines(), 2, "{hosts:?}: the line is in both places");
-        run(base.path(), true, hosts);
+        run(base.path(), true, hosts, None);
         assert_eq!(lines(), 1, "{hosts:?}: AGENTS.md went");
+
+        let lines = || split(&opencode_without_claude(&home)).1;
+        assert_eq!(lines(), 0, "{hosts:?}: the variable came");
+        run(base.path(), true, hosts, CLAUDE_OFF);
+        assert_eq!(lines(), 1, "{hosts:?}: the variable is seen");
     }
 }

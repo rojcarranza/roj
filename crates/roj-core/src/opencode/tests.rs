@@ -102,3 +102,23 @@ fn a_config_opencode_could_not_read_either_is_named_and_left_alone() {
         "a config that does not name Roj's file is none of its business"
     );
 }
+
+/// Source: the real `OpenCode` 1.19.6, run with each of these: it left `~/.claude/CLAUDE.md` out,
+/// read it, or for any other value did not start.
+#[test]
+fn claudes_file_is_left_out_for_each_value_opencode_takes_for_on() {
+    let out = |name: &str, value: &str| leaves_claude_out(|n| (n == name).then(|| value.into()));
+    for name in [
+        "OPENCODE_DISABLE_CLAUDE_CODE",
+        "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
+    ] {
+        for value in ["1", "true", "yes", "on", "y"] {
+            assert!(out(name, value), "{name}={value}");
+        }
+        for value in ["0", "false", "no", "off", "n", "", "TRUE", "2"] {
+            assert!(!out(name, value), "{name}={value}");
+        }
+    }
+    assert!(!out("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS", "1"));
+    assert!(!leaves_claude_out(|_| None));
+}

@@ -7,6 +7,7 @@ use crate::error::{Error, Kind, Result};
 use crate::paths::display;
 use jsonc_parser::ParseOptions;
 use jsonc_parser::cst::{CstArray, CstInputValue, CstNode, CstObject, CstRootNode};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// `OpenCode` reads each of these, and a list in a later one replaces a list in an earlier one.
@@ -17,6 +18,22 @@ const EMPTY: &str = "{\n  \"$schema\": \"https://opencode.ai/config.json\"\n}\n"
 const LIST: &str = "instructions";
 /// Roj's file as the list names it. `OpenCode` puts the home folder in the place of `~`.
 const ENTRY: &str = "~/.config/opencode/roj.md";
+
+/// Each of these, when on, stops `OpenCode` reading `~/.claude/CLAUDE.md`.
+const CLAUDE_OFF: [&str; 2] = [
+    "OPENCODE_DISABLE_CLAUDE_CODE",
+    "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
+];
+/// The values `OpenCode` takes for on. With a value it does not know, it does not start.
+const ON: [&str; 5] = ["1", "true", "yes", "on", "y"];
+
+/// Whether the person told `OpenCode` to leave Claude's files alone.
+pub(crate) fn leaves_claude_out(variable: impl Fn(&str) -> Option<OsString>) -> bool {
+    CLAUDE_OFF
+        .iter()
+        .filter_map(|name| variable(name))
+        .any(|value| ON.iter().any(|on| value == *on))
+}
 
 /// The config to write so that `OpenCode` reads Roj's file; none when it already does. The list
 /// in use is the one that grows, because a list in a later config would hide the person's.

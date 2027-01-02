@@ -27,6 +27,7 @@ What each app really reads was seen on 2 January 2027, by running it against a s
 
 - Roj never makes OpenCode's global `AGENTS.md`.
 - Where Roj up to 0.2.1 wrote the line into `~/.claude/CLAUDE.md` and OpenCode has no global `AGENTS.md`, OpenCode reads it there, so `roj.md` is left out, and taken out again if it is there ([#325](https://github.com/rojcarranza/roj/issues/325)).
+  With `OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` on, OpenCode does not read that file, so it gets `roj.md` ([#328](https://github.com/rojcarranza/roj/issues/328)).
 - Only an app whose folder is there gets the line; Roj makes no folder for one that is not.
 - `jsonc-parser` edits OpenCode's config, so your comments stay. A config on one line gets several.
 - A file that Roj cannot write is named and left as it is, and the other apps still get the line.
@@ -43,7 +44,8 @@ What each app really reads was seen on 2 January 2027, by running it against a s
 - An override that you make for Codex after turning the line on has no line until you run setup again.
 - Google's Antigravity reads `~/.gemini/GEMINI.md` too, so it gets the line as well.
 - While OpenCode reads the line in `~/.claude/CLAUDE.md`, it loses it when you make a global `AGENTS.md` or take the line out for Claude Code alone, until you run `roj setup --start-line` again.
-  With `OPENCODE_DISABLE_CLAUDE_CODE` set, OpenCode does not read that file; `roj setup --remove-start-line` and then `--start-line` gives it `roj.md`.
+- Roj sees OpenCode's two variables only in the shell that setup runs in.
+  Run from a shell without them, setup takes `roj.md` out again where `~/.claude/CLAUDE.md` holds the line; `roj setup --remove-start-line` and then `--start-line` moves the line out of that file, and no variable matters any more.
 - Where `CODEX_HOME`, `XDG_CONFIG_HOME` or `JUNIE_HOME` moves an app's folder, the app does not see the line.
 - The line asks; the model decides. With a small local model (`gpt-oss:20b`), Junie read the skill first in one try with the line and not in one without it. Codex, Gemini CLI and OpenCode went straight to the work each time.
   What they do with the models people use them with is not tried.
