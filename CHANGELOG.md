@@ -14,6 +14,7 @@
 - The start line goes to your own files, never to a project's, and now reaches Codex, Gemini CLI, OpenCode and Junie there: `~/.codex/AGENTS.md` (and your `AGENTS.override.md`, if you keep one), `~/.gemini/GEMINI.md`, `~/.config/opencode/roj.md` (added to `instructions` in your OpenCode config) and `~/.junie/AGENTS.md`.
   Claude Code reads it from `~/.claude/rules/roj.md`, Copilot from your personal instruction files.
   An app gets the line once its own folder is there. If you turned the line on before, run `roj setup --start-line` again.
+  If you moved an app's folder with `CODEX_HOME`, `JUNIE_HOME` or `XDG_CONFIG_HOME`, run setup, also to take the line out, where that variable is set.
   A line that an earlier Roj wrote in a project's file stays until you run `roj setup --remove-start-line` inside that project.
   That also takes the line out of your own files, so run `roj setup --start-line` after the last such project.
 - When the skill for a job is missing and another stands in, `/roj` and `roj doctor` say so, with the command that adds the missing one.
