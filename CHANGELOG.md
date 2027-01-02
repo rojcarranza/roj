@@ -4,8 +4,6 @@
 
 ### What stops
 
-- `roj setup --start-line` writes no start line for Codex, Gemini CLI, OpenCode and Junie, and says so. Type `/roj` there.
-  A line that an earlier Roj wrote still counts, and `roj setup --remove-start-line`, run inside that project, takes it out.
 - `roj check` alone refuses a check that starts a tool marked `--outside`. Such a check runs only as part of a plan, after your yes to the step that lists it; name the other checks to run those.
 - A plan step that names a skill you have not registered is refused before you are asked for a yes.
 - Some runs that are already open need a new plan: when a step names a collection's tool by its short name, Roj takes no yes from it and says how to revise the plan.
@@ -13,7 +11,10 @@
 ### New
 
 - `roj ticket read` and `roj ticket sprint` read one Jira ticket, or your open sprints, through jira-cli, under the plan's yes. Roj sends Jira nothing but these two reads. See [Your Jira tickets](https://github.com/rojcarranza/roj/blob/v0.2.2/docs/usage.md#your-jira-tickets).
-- The start line goes to your own files, never to a project's: `~/.claude/rules/roj.md` for Claude Code, and your personal instruction files for Copilot in VS Code and JetBrains.
+- The start line goes to your own files, never to a project's, and now reaches Codex, Gemini CLI, OpenCode and Junie there: `~/.codex/AGENTS.md` (and your `AGENTS.override.md`, if you keep one), `~/.gemini/GEMINI.md`, `~/.config/opencode/roj.md` (added to `instructions` in your OpenCode config) and `~/.junie/AGENTS.md`.
+  Claude Code reads it from `~/.claude/rules/roj.md`, Copilot from your personal instruction files.
+  An app gets the line once its own folder is there. If you turned the line on before, run `roj setup --start-line` again.
+  A line that an earlier Roj wrote in a project's file stays until you run `roj setup --remove-start-line` inside that project.
 - When the skill for a job is missing and another stands in, `/roj` and `roj doctor` say so, with the command that adds the missing one.
 - Every code change loads Ponytail's coding skill after tests first.
 
