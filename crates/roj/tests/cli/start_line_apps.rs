@@ -136,3 +136,94 @@ fn opencode_reads_a_line_of_an_earlier_roj_once() {
     assert!(!there(&h, ".config/opencode/roj.md"), "read in CLAUDE.md");
     assert!(!read(&h, ".config/opencode/opencode.jsonc").contains(ENTRY));
 }
+
+/// Source: the issue, "with `OPENCODE_DISABLE_CLAUDE_CODE` set, `OpenCode` does not read
+/// `~/.claude/CLAUDE.md`, so it gets no line": then it gets the line in Roj's own file.
+#[test]
+fn opencode_told_to_leave_claudes_files_out_gets_the_line_in_rojs_file() {
+    for variable in [
+        "OPENCODE_DISABLE_CLAUDE_CODE",
+        "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
+    ] {
+        let h = home_with(&[".config/opencode"]);
+        let old = format!("# Mine\n\n{LINE}");
+        write(h.dir.path(), ".claude/CLAUDE.md", &old);
+        let out = ok_json(h.roj().env(variable, "1").args(["setup", "--start-line"]));
+        assert_eq!(out["start_line"], "on");
+        assert_eq!(read(&h, ".config/opencode/roj.md"), LINE, "{variable}");
+        assert!(read(&h, ".config/opencode/opencode.jsonc").contains(ENTRY));
+        assert_eq!(read(&h, ".claude/CLAUDE.md"), old);
+    }
+}
+
+/// Source: the issue, "apps that read that file get the line there and in the personal file", and
+/// ADR-0059, "never a project's": setup names each such file and leaves it alone, and the two
+/// commands it names take the line out of the project and keep it in the person's own files.
+#[test]
+fn a_project_that_holds_the_line_too_is_named_with_a_way_out_that_works() {
+    // Claude Code alone is here; the two files are from apps that are not.
+    let h = home_with(&[".claude"]);
+    let dir = project(&h, "app");
+    let team = "# The team's rules\n";
+    let held = [".github/copilot-instructions.md", "AGENTS.md"];
+    for file in held {
+        write(&dir, file, &format!("{team}\n{LINE}"));
+    }
+    let before = snapshot(&dir);
+    let setup = |flags: &[&str]| ok_json(roj_in(&h, &dir, "work").arg("setup").args(flags));
+    let none = serde_json::json!([]);
+
+    let alone = setup(&[]);
+    assert_eq!(alone["start_line_twice"], none, "only the project has it");
+    for flags in [&["--start-line"][..], &[]] {
+        let out = setup(flags);
+        let named = out["start_line_twice"].as_array().unwrap();
+        assert_eq!(named.len(), 2, "{named:?}");
+        for (name, file) in named.iter().zip(held) {
+            assert!(name.as_str().unwrap().ends_with(file), "{name}");
+        }
+        assert_eq!(
+            out["start_line_way_out"],
+            "roj setup --remove-start-line, then roj setup --start-line"
+        );
+    }
+    let named = setup(&["--hosts", "copilot-vscode", "--start-line"]);
+    assert_eq!(
+        named["start_line_way_out"],
+        "roj setup --hosts copilot-vscode --remove-start-line, then roj setup --hosts copilot-vscode --start-line"
+    );
+    assert_unchanged(&before, &snapshot(&dir));
+
+    setup(&["--remove-start-line"]);
+    for file in held {
+        assert_eq!(std::fs::read_to_string(dir.join(file)).unwrap(), team);
+    }
+    assert_eq!(setup(&["--start-line"])["start_line_twice"], none);
+    assert_eq!(read(&h, ".claude/rules/roj.md"), LINE);
+}
+
+/// Source: the same goal, "not at all": where the project is an app's own folder, or the dotfiles
+/// that the app's file links to, its `AGENTS.md` is the person's file. It gets the line, and it is
+/// no second place.
+#[test]
+fn a_project_whose_file_is_the_persons_own_gets_the_line_and_no_note() {
+    let on = |h: &Home, dir: &std::path::Path| {
+        write(dir, "roj.toml", "");
+        let out = ok_json(roj_in(h, dir, "work").args(["setup", "--start-line"]));
+        assert_eq!(read(h, ".codex/AGENTS.md"), LINE);
+        assert_eq!(out["start_line_twice"], serde_json::json!([]));
+    };
+    let h = home_with(&[".codex"]);
+    on(&h, &h.dir.path().join(".codex"));
+
+    #[cfg(unix)]
+    {
+        let h = home_with(&[".codex", "dotfiles"]);
+        let dotfiles = h.dir.path().join("dotfiles");
+        write(&dotfiles, "AGENTS.md", "");
+        let link = h.dir.path().join(".codex/AGENTS.md");
+        std::os::unix::fs::symlink(dotfiles.join("AGENTS.md"), &link).unwrap();
+        on(&h, &dotfiles);
+        assert!(link.is_symlink());
+    }
+}

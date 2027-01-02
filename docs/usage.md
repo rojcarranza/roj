@@ -568,11 +568,11 @@ With no terminal every answer is no unless `--yes` is given.
 It is off by default, and no file of a project changes.
 
 - **Claude Code** reads it from `~/.claude/rules/roj.md`.
-- **Copilot in VS Code** reads it from `~/.copilot/copilot-instructions.md`.
+- **Copilot in VS Code** reads it from `~/.copilot/copilot-instructions.md`. A Local session also reads Claude Code's files, so it gets the sentence twice; a Copilot session gets it once.
 - **Copilot in JetBrains** reads it from `global-copilot-instructions.md` in its own folder; this one is not tested.
 - **Codex** reads it from `~/.codex/AGENTS.md`; if you keep an `AGENTS.override.md` there, it goes in that file too.
 - **Gemini CLI** reads it from `~/.gemini/GEMINI.md`, which Google's Antigravity reads as well.
-- **OpenCode** reads it from `~/.config/opencode/roj.md`, which setup adds to `instructions` in your OpenCode config. It makes no `AGENTS.md` there, because OpenCode would then stop reading your `~/.claude/CLAUDE.md`. Where Roj 0.2.1 or older wrote the sentence in that file, OpenCode reads it there and gets no `roj.md`.
+- **OpenCode** reads it from `~/.config/opencode/roj.md`, which setup adds to `instructions` in your OpenCode config. It makes no `AGENTS.md` there, because OpenCode would then stop reading your `~/.claude/CLAUDE.md`. Where Roj 0.2.1 or older wrote the sentence in that file, OpenCode reads it there and gets no `roj.md`. If you set `OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT`, run setup in a shell that has it too, so that OpenCode gets its `roj.md`.
 - **Junie** reads it from `~/.junie/AGENTS.md`.
 
 An app gets the line once its own folder is there, so start a new app once and then run setup again.
@@ -580,6 +580,7 @@ An app gets the line once its own folder is there, so start a new app once and t
 Start a new chat afterwards.
 `roj setup --remove-start-line` takes the sentence out again and leaves your own text alone.
 Run it inside a project to also take out a line that Roj 0.2.1 or older wrote there.
+While such a line is in a project, an app can read the sentence twice there; `roj setup` names the file and the two commands that leave it in your own files alone.
 
 ## Calling Roj from Claude Duet
 

@@ -1185,10 +1185,13 @@ The crew agent file is written for Claude Code only. `--start-line` writes one s
 Of the shared-agents hosts, each app whose own folder is there gets the line (ADR-0060): Codex in `~/.codex/AGENTS.md`, and in `~/.codex/AGENTS.override.md` too when that file holds text of the person's, because Codex then reads it instead; Gemini CLI in `~/.gemini/GEMINI.md`; Junie in `~/.junie/AGENTS.md`; OpenCode in `~/.config/opencode/roj.md`, which Roj adds to `instructions` in OpenCode's config, in the file whose list is in use, keeping the person's comments.
 Roj never makes OpenCode's global `AGENTS.md`, because OpenCode then stops reading `~/.claude/CLAUDE.md`.
 While OpenCode reads that file and it holds a line of Roj up to 0.2.1, `roj.md` and its entry in `instructions` are left out, or taken out again.
+OpenCode does not read it with `OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` on (`1`, `true`, `yes`, `on` or `y`) in the shell that setup runs in, so then `roj.md` stays.
 `shared-agents` named with none of the four folders there is named in `start_line_skipped`, and so is a file Roj cannot write, which stays as it is while the others get the line.
 Without `--hosts`, Copilot in VS Code is left out when only `~/.agents` points to it, without a word.
 A line in `~/.claude/CLAUDE.md`, where Roj up to 0.2.1 wrote it, counts as on and is not written a second time.
-`--remove-start-line` takes the line out, leaving the rest of the file; it also looks in that file and, run inside a project, in the project's `.github/copilot-instructions.md` and `AGENTS.md`, where Roj up to 0.2.1 wrote it. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
+`--remove-start-line` takes the line out, leaving the rest of the file; it also looks in that file and, run inside a project, in the project's `.github/copilot-instructions.md` and `AGENTS.md`, where Roj up to 0.2.1 wrote it; with `--hosts`, only in the files of those hosts.
+Without `--remove-start-line`, a project's file that holds the line beside one of the person's own is named in `start_line_twice`, with the commands that take it out in `start_line_way_out`, and stays as it is.
+A project's file that is the person's own, because the project is `~/.codex` or holds the file a link there leads to, counts as their own. `--checks` proposes `[checks]` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml` or a `Makefile`, and `--yes` writes them to the project's `roj.toml`.
 **Output.**
 The hosts detected, the folders written (the fewest that reach every host), the skill's path with Roj's full path inside, the crew agent file where a host supports one, and the proposed checks to confirm.
 Re-running changes nothing.
