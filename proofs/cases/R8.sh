@@ -4,11 +4,12 @@
 [ -n "${ROJ_CASES_ALONE:-}" ] || exec perl proofs/cases/alone.pl sh "$0" "$@" # alone.pl says why
 cargo test --quiet --locked -p roj-core --lib -- --exact \
   commands::setup::tests::a_file_a_person_makes_after_the_plan_is_kept \
+  commands::setup::tests::a_file_listed_after_the_plan_stays_in_opencodes_list \
   commands::setup::tests::an_edit_made_after_the_plan_survives_the_start_line_write \
   commands::setup::tests::an_entry_added_after_the_plan_survives_the_mcp_config_write >"${TMPDIR:-/tmp}/r8.$$" 2>&1 || {
     cat "${TMPDIR:-/tmp}/r8.$$"; exit 1
   }
-grep -q '3 passed' "${TMPDIR:-/tmp}/r8.$$"
+grep -q '4 passed' "${TMPDIR:-/tmp}/r8.$$"
 cargo test --quiet --locked -p roj --test cli -- --exact \
   hosts::a_skill_file_roj_did_not_write_stops_setup_with_nothing_changed \
   hosts::a_wiki_helper_roj_did_not_write_stops_setup_with_nothing_changed \

@@ -1,0 +1,110 @@
+//! Intent: `roj setup --start-line` reaches Codex, Gemini CLI, `OpenCode` and Junie through a file
+//! of the person's own, and hides none of the rules the person wrote for them (ADR-0060).
+//! Layer: end to end, because the files in a scratch HOME are what each app reads.
+
+use super::support::*;
+
+const LINE: &str = "<!-- roj:start-line -->\nFor any task a skill or tool could help with, run /roj first.\n<!-- /roj:start-line -->\n";
+const PLACES: [&str; 4] = [
+    ".codex/AGENTS.md",
+    ".gemini/GEMINI.md",
+    ".config/opencode/roj.md",
+    ".junie/AGENTS.md",
+];
+const ENTRY: &str = "~/.config/opencode/roj.md";
+
+fn home_with(folders: &[&str]) -> Home {
+    let h = Home::new();
+    for folder in folders {
+        std::fs::create_dir_all(h.dir.path().join(folder))
+            .unwrap_or_else(|e| panic!("{folder}: {e}"));
+    }
+    h
+}
+
+const ALL: [&str; 4] = [".codex", ".gemini", ".config/opencode", ".junie"];
+
+fn read(h: &Home, rel: &str) -> String {
+    std::fs::read_to_string(h.dir.path().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+}
+
+fn there(h: &Home, rel: &str) -> bool {
+    h.dir.path().join(rel).exists()
+}
+
+/// Source: the issue, "the line goes to a personal file for Codex, Gemini CLI, `OpenCode` and
+/// Junie", and ADR-0059, "never a project's": each app found on the machine gets it, from inside
+/// a project too.
+#[test]
+fn each_of_the_four_apps_gets_the_line_in_a_personal_file() {
+    let h = home_with(&ALL);
+    let dir = project(&h, "app");
+    write(&dir, "AGENTS.md", "# The team's rules\n");
+    let before = snapshot(&dir);
+    let run = |flag: &str| ok_json(roj_in(&h, &dir, "work").args(["setup", flag]));
+
+    let on = run("--start-line");
+    assert_eq!(on["start_line"], "on");
+    assert_eq!(on["start_line_skipped"], serde_json::json!([]));
+    for place in PLACES {
+        assert_eq!(read(&h, place), LINE, "{place}");
+    }
+    let config: serde_json::Value =
+        serde_json::from_str(&read(&h, ".config/opencode/opencode.jsonc")).unwrap();
+    assert_eq!(config["instructions"], serde_json::json!([ENTRY]));
+    assert_eq!(
+        run("--start-line")["start_line_files"],
+        serde_json::json!([]),
+        "asking twice changes nothing"
+    );
+
+    assert_eq!(run("--remove-start-line")["start_line"], "off");
+    for place in PLACES {
+        assert!(!there(&h, place), "{place} leaves with the line");
+    }
+    assert!(!read(&h, ".config/opencode/opencode.jsonc").contains(ENTRY));
+    assert_unchanged(&before, &snapshot(&dir));
+}
+
+/// Source: the issue, "none hides the person's other rules". `OpenCode` stops reading Claude's file
+/// once it has a global `AGENTS.md`, and Codex reads `AGENTS.override.md` in place of `AGENTS.md`.
+#[test]
+fn the_line_hides_none_of_the_persons_other_rules() {
+    let h = home_with(&ALL);
+    let mine = "# Mine\n\nUse tabs.\n";
+    write(h.dir.path(), ".claude/CLAUDE.md", mine);
+    write(h.dir.path(), ".codex/AGENTS.override.md", mine);
+    let config = "{\n  // my own list\n  \"instructions\": [\"~/mine.md\"]\n}\n";
+    write(h.dir.path(), ".config/opencode/opencode.jsonc", config);
+    let run = |flag: &str| ok_json(h.roj().args(["setup", flag, "--hosts", "shared-agents"]));
+
+    run("--start-line");
+    assert!(!there(&h, ".config/opencode/AGENTS.md"));
+    assert_eq!(read(&h, ".claude/CLAUDE.md"), mine);
+    let with = read(&h, ".config/opencode/opencode.jsonc");
+    assert!(with.contains("// my own list") && with.contains("~/mine.md") && with.contains(ENTRY));
+    assert_eq!(
+        read(&h, ".codex/AGENTS.override.md"),
+        format!("{mine}\n{LINE}")
+    );
+
+    run("--remove-start-line");
+    assert_eq!(read(&h, ".config/opencode/opencode.jsonc"), config);
+    assert_eq!(read(&h, ".codex/AGENTS.override.md"), mine);
+}
+
+/// Source: `detect` in the host table: an app's folder says it is on this machine, so Roj makes
+/// none for an app that is not.
+#[test]
+fn an_app_that_is_not_here_gets_no_folder() {
+    let h = home_with(&[".codex"]);
+    let out = ok_json(
+        h.roj()
+            .args(["setup", "--start-line", "--hosts", "shared-agents"]),
+    );
+    assert_eq!(out["start_line_files"].as_array().unwrap().len(), 1);
+    assert_eq!(read(&h, ".codex/AGENTS.md"), LINE);
+    for folder in &ALL[1..] {
+        assert!(!there(&h, folder), "{folder}");
+    }
+}

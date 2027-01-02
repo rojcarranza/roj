@@ -570,7 +570,12 @@ It is off by default, and no file of a project changes.
 - **Claude Code** reads it from `~/.claude/rules/roj.md`.
 - **Copilot in VS Code** reads it from `~/.copilot/copilot-instructions.md`.
 - **Copilot in JetBrains** reads it from `global-copilot-instructions.md` in its own folder; this one is not tested.
-- **Codex, Gemini CLI, OpenCode and Junie** get no line, and setup says so: type `/roj` there.
+- **Codex** reads it from `~/.codex/AGENTS.md`; if you keep an `AGENTS.override.md` there, it goes in that file too.
+- **Gemini CLI** reads it from `~/.gemini/GEMINI.md`, which Google's Antigravity reads as well.
+- **OpenCode** reads it from `~/.config/opencode/roj.md`, which setup adds to `instructions` in your OpenCode config. It makes no `AGENTS.md` there, because OpenCode would then stop reading your `~/.claude/CLAUDE.md`.
+- **Junie** reads it from `~/.junie/AGENTS.md`.
+
+An app gets the line once its own folder is there, so start a new app once and then run setup again.
 
 Start a new chat afterwards.
 `roj setup --remove-start-line` takes the sentence out again and leaves your own text alone.

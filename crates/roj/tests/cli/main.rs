@@ -56,6 +56,7 @@ mod session;
 mod size_check;
 mod smoke;
 mod stand_in;
+mod start_line_apps;
 mod stores;
 mod support;
 mod sync_forget;

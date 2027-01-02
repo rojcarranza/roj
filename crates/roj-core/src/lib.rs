@@ -32,6 +32,7 @@ mod mcp_config;
 mod merge;
 mod naming;
 mod notes;
+mod opencode;
 mod output;
 mod paths;
 mod playbook;

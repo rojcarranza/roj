@@ -18,6 +18,7 @@ terminal_size = "0.4"
 jiff = "1"
 unicode-width = "0.2"
 serde = { version = "1", features = ["derive"] }
+jsonc-parser = { version = "0.35", features = ["cst"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 toml = "1"

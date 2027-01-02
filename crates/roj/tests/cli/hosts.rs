@@ -481,8 +481,8 @@ fn a_start_line_an_earlier_roj_wrote_counts_and_can_still_be_removed() {
     assert!(!h.dir.path().join(COPILOT_PLACE).exists());
 }
 
-/// Source: ADR-0059: Roj has tried no personal place for the hosts of the shared folder, so it
-/// writes none, says so, and does not fall back to the project's `AGENTS.md`.
+/// Source: ADR-0060: none of the apps of the shared folder is on this machine, so Roj writes no
+/// line, says so, and does not fall back to the project's `AGENTS.md`.
 #[test]
 fn a_host_without_a_personal_place_is_left_out_and_says_so() {
     let h = Home::new();
