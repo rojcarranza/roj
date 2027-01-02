@@ -637,7 +637,8 @@ mod tests {
     use super::*;
 
     /// Source: the bug where an edit made between setup's read and its write was lost: an edit
-    /// made after the plan is kept, not overwritten with the plan's old copy.
+    /// made after the plan is kept, not overwritten with the plan's old copy. The same holds for the
+    /// list in `OpenCode`'s config: a file the person names there stays named beside Roj's.
     #[test]
     fn an_edit_made_after_the_plan_survives_the_start_line_write() {
         let dir = tempfile::tempdir().unwrap();
@@ -658,26 +659,18 @@ mod tests {
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("Added meanwhile."), "edit lost: {text}");
         assert!(host::has_start_line(&text));
-    }
 
-    /// Source: rule R8 and the same lost-edit bug, for the list in `OpenCode`'s config: a file the
-    /// person names there after the plan stays named beside Roj's.
-    #[test]
-    fn a_file_listed_after_the_plan_stays_in_opencodes_list() {
-        let base = tempfile::tempdir().unwrap();
-        let home = base.path().join("home");
-        let config = home.join(".config/opencode/opencode.json");
+        let config = dir.path().join("home/.config/opencode/opencode.json");
         std::fs::create_dir_all(config.parent().unwrap()).unwrap();
         std::fs::write(&config, "{}").unwrap();
         let args = start_line_args(vec!["shared-agents".into()]);
-        let plan = plan_start_line(&project_ctx(base.path()), &args, &home).unwrap();
+        let home = dir.path().join("home");
+        let plan = plan_start_line(&project_ctx(dir.path()), &args, &home).unwrap();
         std::fs::write(&config, r#"{"instructions": ["~/mine.md"]}"#).unwrap();
         apply_start_line(&plan).unwrap();
         let text = std::fs::read_to_string(&config).unwrap();
-        assert!(
-            text.contains("~/mine.md") && text.contains("roj.md"),
-            "{text}"
-        );
+        assert!(text.contains("~/mine.md"), "edit lost: {text}");
+        assert!(text.contains("roj.md"), "{text}");
     }
 
     /// Source: ADR-0059, "a dotfiles tool often links" such a file "to a read-only copy. Setup then
