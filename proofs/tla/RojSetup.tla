@@ -16,6 +16,8 @@
 (* (crash) and be run again. The person, their editor or another program   *)
 (* may edit the instruction file, the MCP config or OpenCode's config at   *)
 (* any time. The instruction file may be a link into the person's dotfiles.*)
+(* An app whose folder a variable moved has one more such file or config   *)
+(* (ADR-0061), edited the same way; the spec keeps to one of each.         *)
 (*                                                                         *)
 (* FIX = TRUE: the start line goes through write_person_file (a link is    *)
 (* written through), and each person-owned file is read again and the edit *)

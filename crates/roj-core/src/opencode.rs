@@ -16,8 +16,33 @@ const CONFIGS: [&str; 3] = ["config.json", "opencode.json", "opencode.jsonc"];
 const NEW: &str = "opencode.jsonc";
 const EMPTY: &str = "{\n  \"$schema\": \"https://opencode.ai/config.json\"\n}\n";
 const LIST: &str = "instructions";
-/// Roj's file as the list names it. `OpenCode` puts the home folder in the place of `~`.
-const ENTRY: &str = "~/.config/opencode/roj.md";
+/// Roj's file, beside the configs.
+pub(crate) const FILE: &str = "roj.md";
+
+/// One folder of configs, and Roj's file as a list there can name it.
+pub(crate) struct Configs {
+    folder: PathBuf,
+    own: String,
+    /// Roj's file in each other folder `OpenCode` may read. A config copied from there still names
+    /// it, and the person would get the line twice.
+    others: Vec<String>,
+}
+
+impl Configs {
+    pub(crate) fn new(folder: &Path, others: &[PathBuf], home: &Path) -> Configs {
+        let name = |folder: &Path| {
+            let file = folder.join(FILE);
+            // `OpenCode` puts the home folder in the place of `~`.
+            file.strip_prefix(home)
+                .map_or_else(|_| display(&file), |below| format!("~/{}", display(below)))
+        };
+        Configs {
+            folder: folder.to_path_buf(),
+            own: name(folder),
+            others: others.iter().map(|f| name(f)).collect(),
+        }
+    }
+}
 
 /// Each of these, when on, stops `OpenCode` reading `~/.claude/CLAUDE.md`.
 const CLAUDE_OFF: [&str; 2] = [
@@ -37,10 +62,10 @@ pub(crate) fn leaves_claude_out(variable: impl Fn(&str) -> Option<OsString>) -> 
 
 /// The config to write so that `OpenCode` reads Roj's file; none when it already does. The list
 /// in use is the one that grows, because a list in a later config would hide the person's.
-pub(crate) fn listed(folder: &Path) -> Result<Option<(PathBuf, String)>> {
+pub(crate) fn listed(configs: &Configs) -> Result<Option<(PathBuf, String)>> {
     let mut target = None;
     for name in CONFIGS {
-        let file = folder.join(name);
+        let file = configs.folder.join(name);
         let Some(text) = atomic_file::read_to_string_if_exists(&file)? else {
             continue;
         };
@@ -53,15 +78,22 @@ pub(crate) fn listed(folder: &Path) -> Result<Option<(PathBuf, String)>> {
     let (file, root, top, list) = if let Some(found) = target {
         found
     } else {
-        let file = folder.join(NEW);
+        let file = configs.folder.join(NEW);
         let (root, top) = parse(&file, EMPTY)?;
         (file, root, top, None)
     };
-    let entry = CstInputValue::from(ENTRY);
+    let entry = CstInputValue::from(configs.own.as_str());
     match list {
-        Some(list) if list.elements().iter().any(is_entry) => return Ok(None),
         Some(list) => {
-            list.append(entry);
+            let others = named(&list, &configs.others);
+            let there = !named(&list, std::slice::from_ref(&configs.own)).is_empty();
+            if there && others.is_empty() {
+                return Ok(None);
+            }
+            others.into_iter().for_each(CstNode::remove);
+            if !there {
+                list.append(entry);
+            }
         }
         None => {
             top.append(LIST, CstInputValue::Array(vec![entry]));
@@ -71,12 +103,11 @@ pub(crate) fn listed(folder: &Path) -> Result<Option<(PathBuf, String)>> {
 }
 
 /// The configs that name Roj's file, each as it is without it.
-pub(crate) fn unlisted(folder: &Path) -> Result<Vec<(PathBuf, String)>> {
+pub(crate) fn unlisted(configs: &Configs) -> Result<Vec<(PathBuf, String)>> {
     let mut edits = Vec::new();
     for name in CONFIGS {
-        let file = folder.join(name);
-        let Some(text) =
-            atomic_file::read_to_string_if_exists(&file)?.filter(|t| t.contains(ENTRY))
+        let file = configs.folder.join(name);
+        let Some(text) = atomic_file::read_to_string_if_exists(&file)?.filter(|t| t.contains(FILE))
         else {
             continue;
         };
@@ -84,7 +115,8 @@ pub(crate) fn unlisted(folder: &Path) -> Result<Vec<(PathBuf, String)>> {
         let Some(list) = list_of(&file, &top)? else {
             continue;
         };
-        let ours: Vec<CstNode> = list.elements().into_iter().filter(is_entry).collect();
+        let mut ours = named(&list, std::slice::from_ref(&configs.own));
+        ours.extend(named(&list, &configs.others));
         if ours.is_empty() {
             continue;
         }
@@ -121,10 +153,14 @@ fn list_of(file: &Path, top: &CstObject) -> Result<Option<CstArray>> {
         .transpose()
 }
 
-fn is_entry(node: &CstNode) -> bool {
-    node.as_string_lit()
-        .and_then(|s| s.decoded_value().ok())
-        .is_some_and(|s| s == ENTRY)
+/// The entries of a list that are one of these names.
+fn named(list: &CstArray, names: &[String]) -> Vec<CstNode> {
+    let is_one = |node: &CstNode| {
+        node.as_string_lit()
+            .and_then(|s| s.decoded_value().ok())
+            .is_some_and(|s| names.contains(&s))
+    };
+    list.elements().into_iter().filter(is_one).collect()
 }
 
 const FIX_IT: &str = "fix or move the file, then run roj setup again";

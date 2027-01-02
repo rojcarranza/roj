@@ -5,7 +5,7 @@
 
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
-use crate::host::{self, Host, Via, Write};
+use crate::host::{self, Folders, Host, Via, Write};
 use crate::manifest::Manifest;
 use crate::mcp_config;
 use crate::output::Report;
@@ -142,9 +142,9 @@ fn setup_in(
     } else if args.remote.is_some() {
         return Err(Error::new(Kind::Usage, "--remote goes with --memory sync"));
     }
-    let home = home()?;
-    let plan = plan_hosts(args, &home)?;
-    let lines = plan_start_line(ctx, args, &home, variable)?;
+    let folders = Folders::new(home()?, &variable);
+    let plan = plan_hosts(args, &folders)?;
+    let lines = plan_start_line(ctx, args, &folders, variable)?;
     checks(ctx, args, false)?;
 
     let wrote = args.profile.is_some() || args.memory.is_some();
@@ -176,12 +176,12 @@ fn setup_in(
 
 /// The hosts to write to: those named, else those found. Every target is checked before the
 /// first write, so a file Roj did not write stops the command with nothing changed.
-fn chosen_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<Host>> {
+fn chosen_hosts(args: &SetupArgs, folders: &Folders) -> Result<Vec<Host>> {
     if args.hosts.is_empty() {
         return Ok(host::HOSTS
             .iter()
             .copied()
-            .filter(|h| h.detected(home))
+            .filter(|h| h.detected(folders))
             .collect());
     }
     args.hosts.iter().map(|h| host::find(h)).collect()
@@ -218,12 +218,13 @@ enum Target {
     },
 }
 
-fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>> {
+fn plan_hosts(args: &SetupArgs, folders: &Folders) -> Result<Vec<HostPlan>> {
+    let home = folders.home.as_path();
     let roj = std::env::current_exe().map_err(|e| Error::io("Roj's own program", &e))?;
     let skill = host::skill_text(&roj);
     let crew = host::crew_text();
     let mut plans: Vec<HostPlan> = Vec::new();
-    let chosen = chosen_hosts(args, home)?;
+    let chosen = chosen_hosts(args, folders)?;
     if args.dir.is_some() && !chosen.iter().any(|h| h.via == Via::Upload) {
         return Err(Error::new(
             Kind::Usage,
@@ -296,7 +297,7 @@ fn plan_hosts(args: &SetupArgs, home: &std::path::Path) -> Result<Vec<HostPlan>>
             beside.push((file, text, plan));
         }
         let mut wiki_files = Vec::new();
-        for (file, text) in h.wiki_files(home, &roj, !args.hosts.is_empty()) {
+        for (file, text) in h.wiki_files(folders, &roj, !args.hosts.is_empty()) {
             let plan = host::plan_write(&file, &text)?;
             wiki_files.push((file, text, plan));
         }
@@ -705,7 +706,7 @@ mod tests {
         std::fs::write(&config, "{}").unwrap();
         let args = start_line_args(vec!["shared-agents".into()]);
         let home = dir.path().join("home");
-        let plan = plan_start_line(&project_ctx(dir.path()), &args, &home, |_| None).unwrap();
+        let plan = plan_start_line(&project_ctx(dir.path()), &args, &at(&home), |_| None).unwrap();
         std::fs::write(&config, r#"{"instructions": ["~/mine.md"]}"#).unwrap();
         apply_start_line(&plan).unwrap();
         let text = std::fs::read_to_string(&config).unwrap();
@@ -728,7 +729,7 @@ mod tests {
         std::fs::write(&theirs, "# Managed\n").unwrap();
         symlink(&theirs, home.join(".codex/AGENTS.md")).unwrap();
         let args = start_line_args(vec!["shared-agents".into()]);
-        let plan = plan_start_line(&project_ctx(base.path()), &args, &home, |_| None).unwrap();
+        let plan = plan_start_line(&project_ctx(base.path()), &args, &at(&home), |_| None).unwrap();
         let lock = |mode| {
             std::fs::set_permissions(&managed, std::fs::Permissions::from_mode(mode)).unwrap();
         };
@@ -783,13 +784,13 @@ mod tests {
             yes: false,
         };
         let home = tempfile::tempdir().unwrap();
-        let plans = plan_hosts(&args, home.path()).unwrap();
+        let plans = plan_hosts(&args, &at(home.path())).unwrap();
         write_hosts(&plans).unwrap();
         let written = files_below(home.path());
         assert!(written.len() > 4, "{written:?}");
         for file in &written {
             let home = tempfile::tempdir().unwrap();
-            let plans = plan_hosts(&args, home.path()).unwrap();
+            let plans = plan_hosts(&args, &at(home.path())).unwrap();
             let theirs = home.path().join(file);
             std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
             std::fs::write(&theirs, "# Mine\n").unwrap();
@@ -847,7 +848,8 @@ mod tests {
                 .map(|(_, place)| *place)
                 .collect();
             let args = start_line_args(chosen.iter().map(|(id, _)| (*id).into()).collect());
-            let plan = plan_start_line(&project_ctx(base.path()), &args, &home, |_| None).unwrap();
+            let plan =
+                plan_start_line(&project_ctx(base.path()), &args, &at(&home), |_| None).unwrap();
             let (edits, skipped) = &plan;
             let added: Vec<_> = edits
                 .iter()
@@ -928,7 +930,7 @@ mod tests {
         let adds = || {
             let ctx = project_ctx(base.path());
             let (edits, _) =
-                plan_start_line(&ctx, &start_line_args(vec![]), &home, |_| None).unwrap();
+                plan_start_line(&ctx, &start_line_args(vec![]), &at(&home), |_| None).unwrap();
             edits
                 .iter()
                 .filter(|e| matches!(e.intent, Intent::Add))
@@ -938,6 +940,11 @@ mod tests {
         assert_eq!(adds(), 0);
         std::fs::create_dir_all(home.join(".copilot")).unwrap();
         assert_eq!(adds(), 1);
+    }
+
+    /// This home folder, with no folder moved out of it, whatever the developer's shell sets.
+    fn at(home: &std::path::Path) -> Folders {
+        Folders::new(home.to_path_buf(), |_| None)
     }
 
     pub(super) fn start_line_args(hosts: Vec<String>) -> SetupArgs {

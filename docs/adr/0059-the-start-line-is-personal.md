@@ -3,6 +3,7 @@
 Status: written 31 December 2026; in effect since the change that wrote it merged.
 It says where the line of [ADR-0031](0031-optional-start-line.md) goes; that it is optional and off by default stays.
 [ADR-0060](0060-the-start-line-hides-no-other-rules.md) gives Codex, Gemini CLI, OpenCode and Junie their own files, which this record left out.
+[ADR-0061](0061-the-start-line-follows-a-moved-folder.md) adds the folders that a variable moved, for those apps and for Copilot in JetBrains.
 
 ## Context
 

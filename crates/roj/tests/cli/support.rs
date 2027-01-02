@@ -59,10 +59,13 @@ impl Home {
         // Each of these changes which file OpenCode reads the start line in.
         cmd.env_remove("OPENCODE_DISABLE_CLAUDE_CODE")
             .env_remove("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT");
+        // Each of these moves an app's folder out of the scratch home, to the developer's own.
+        cmd.env_remove("XDG_CONFIG_HOME")
+            .env_remove("CODEX_HOME")
+            .env_remove("JUNIE_HOME");
         // A crew task's shell carries the first key and an agent's shell one of the others; a test
         // must not turn into either.
-        cmd.env_remove("XDG_CONFIG_HOME")
-            .env_remove("INFINITARY_AXI_KEY")
+        cmd.env_remove("INFINITARY_AXI_KEY")
             .env_remove("CLAUDECODE")
             .env_remove("CODEX_THREAD_ID")
             .env_remove("GEMINI_CLI")

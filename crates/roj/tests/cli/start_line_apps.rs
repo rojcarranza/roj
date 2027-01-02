@@ -1,5 +1,6 @@
 //! Intent: `roj setup --start-line` reaches Codex, Gemini CLI, `OpenCode` and Junie through a file
-//! of the person's own, and hides none of the rules the person wrote for them (ADR-0060).
+//! of the person's own, and hides none of the rules the person wrote for them (ADR-0060), also
+//! where a variable of the app moved its folder (ADR-0061).
 //! Layer: end to end, because the files in a scratch HOME are what each app reads.
 
 use super::support::*;
@@ -226,4 +227,85 @@ fn a_project_whose_file_is_the_persons_own_gets_the_line_and_no_note() {
         on(&h, &dotfiles);
         assert!(link.is_symlink());
     }
+}
+
+/// Source: the issue, "the line goes where the app reads it": each folder is where the app was
+/// seen to look with its variable set (ADR-0061), and none is at its usual place.
+#[test]
+fn the_line_follows_a_folder_that_a_variable_moved() {
+    let h = home_with(&[
+        "moved/codex",
+        "moved/junie",
+        "moved/config/opencode",
+        "moved/config/github-copilot",
+    ]);
+    let run = |flag: &str| {
+        let moved = |name| h.dir.path().join("moved").join(name);
+        ok_json(
+            h.roj()
+                .env("CODEX_HOME", moved("codex"))
+                .env("JUNIE_HOME", moved("junie"))
+                .env("XDG_CONFIG_HOME", moved("config"))
+                .args(["setup", flag]),
+        )
+    };
+    let places = [
+        "moved/codex/AGENTS.md",
+        "moved/junie/AGENTS.md",
+        "moved/config/opencode/roj.md",
+        "moved/config/github-copilot/global-copilot-instructions.md",
+    ];
+
+    assert_eq!(run("--start-line")["start_line"], "on");
+    for place in places {
+        assert_eq!(read(&h, place), LINE, "{place}");
+    }
+    let config: serde_json::Value =
+        serde_json::from_str(&read(&h, "moved/config/opencode/opencode.jsonc")).unwrap();
+    assert_eq!(
+        config["instructions"],
+        serde_json::json!(["~/moved/config/opencode/roj.md"])
+    );
+    for folder in ALL {
+        assert!(!there(&h, folder), "{folder} is not the person's");
+    }
+    assert_eq!(
+        run("--start-line")["start_line_files"],
+        serde_json::json!([]),
+        "asking twice changes nothing"
+    );
+
+    assert_eq!(run("--remove-start-line")["start_line"], "off");
+    for place in places {
+        assert!(!there(&h, place), "{place} leaves with the line");
+    }
+    assert!(!read(&h, "moved/config/opencode/opencode.jsonc").contains("roj.md"));
+}
+
+/// Source: ADR-0059, "never a project's": a variable can name a folder inside the project, which
+/// everyone who works on it would get.
+#[test]
+fn a_folder_moved_into_the_project_is_left_out_and_named() {
+    let h = home_with(&[".codex"]);
+    let dir = project(&h, "app");
+    write(&dir, ".codex/AGENTS.md", "# The team's rules\n");
+    let before = snapshot(&dir);
+    let on = |codex: &std::path::Path| {
+        ok_json(
+            roj_in(&h, &dir, "work")
+                .env("CODEX_HOME", codex)
+                .args(["setup", "--start-line"]),
+        )
+    };
+    let out = on(&dir.join(".codex"));
+    assert_unchanged(&before, &snapshot(&dir));
+    let skipped = out["start_line_skipped"].as_array().unwrap();
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert!(skipped[0].as_str().unwrap().contains("app/.codex"));
+    assert_eq!(read(&h, ".codex/AGENTS.md"), LINE);
+
+    let out = on(&dir);
+    assert_eq!(out["start_line_skipped"], serde_json::json!([]));
+    let own = std::fs::read_to_string(dir.join("AGENTS.md")).unwrap();
+    assert_eq!(own, LINE, "the project is the app's own folder");
 }

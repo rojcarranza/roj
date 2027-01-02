@@ -5,6 +5,7 @@
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
 use crate::paths::display;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 // Setup writes these files to a host as they are, so `.gitattributes` keeps each one LF on a
@@ -85,12 +86,13 @@ struct StartLine {
     earlier: Earlier,
 }
 
-/// Each path is below the home folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Personal {
-    /// In a host of several apps, the app's name and its folder. Roj makes no such folder: it
-    /// says the app is here.
-    app: Option<(&'static str, &'static str)>,
+    /// In a host of several apps, the app's name. Its folder says it is here, so Roj makes none.
+    app: Option<&'static str>,
+    /// Below the home folder, unless a variable moved it.
+    folder: &'static str,
+    /// In that folder.
     file: &'static str,
     reads: Reads,
 }
@@ -99,13 +101,12 @@ struct Personal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reads {
     Always,
-    /// Not while this other file holds text: the app reads that one in its place.
+    /// Not while this other file of the folder holds text: the app reads that one in its place.
     UnlessText(&'static str),
-    /// Only when the list in `OpenCode`'s config, in `folder`, names it. The app also reads
-    /// `also`, another app's file, as long as `hidden_by` does not exist and
-    /// `crate::opencode::leaves_claude_out` says no.
+    /// Only when the list in `OpenCode`'s config, in the same folder, names it. The app also reads
+    /// `also`, another app's file below the home folder, as long as `hidden_by`, in its own folder,
+    /// does not exist and `crate::opencode::leaves_claude_out` says no.
     WhenListed {
-        folder: &'static str,
         also: &'static str,
         hidden_by: &'static str,
     },
@@ -113,15 +114,19 @@ pub(crate) enum Reads {
 
 /// One file the start line goes to on this machine.
 pub(crate) struct PersonalPlace {
+    pub folder: PathBuf,
     pub file: PathBuf,
     pub reads: Reads,
+    /// Whether a variable of the person's names the folder.
+    pub moved: bool,
     /// Whether its app is on this machine, or the person named it.
     pub here: bool,
 }
 
-const fn only(file: &'static str) -> Personal {
+const fn only(folder: &'static str, file: &'static str) -> Personal {
     Personal {
         app: None,
+        folder,
         file,
         reads: Reads::Always,
     }
@@ -138,11 +143,27 @@ enum Earlier {
 const CLAUDE_MD: &str = ".claude/CLAUDE.md";
 
 /// The plugin keeps its files in another folder on Windows.
-const JETBRAINS_INSTRUCTIONS: &str = if cfg!(windows) {
-    "AppData/Local/github-copilot/intellij/global-copilot-instructions.md"
+const JETBRAINS_COPILOT: &str = if cfg!(windows) {
+    "AppData/Local/github-copilot/intellij"
 } else {
-    ".config/github-copilot/intellij/global-copilot-instructions.md"
+    ".config/github-copilot/intellij"
 };
+
+/// Each folder that a variable moves: its usual place below the home folder, the variable, and
+/// where the app then looks in the folder that the variable names. ADR-0061 says how each was
+/// seen; the `JetBrains` plugin really leaves out `intellij` there, on every system.
+const MOVED: [(&str, &str, &str); 6] = [
+    (".codex", "CODEX_HOME", ""),
+    (".junie", "JUNIE_HOME", ""),
+    (".config/opencode", "XDG_CONFIG_HOME", "opencode"),
+    (JETBRAINS_COPILOT, "XDG_CONFIG_HOME", "github-copilot"),
+    (
+        ".config/github-copilot",
+        "XDG_CONFIG_HOME",
+        "github-copilot",
+    ),
+    (".config/JetBrains", "XDG_CONFIG_HOME", "JetBrains"),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WikiFile {
@@ -170,7 +191,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         },
         // A rules file and not `CLAUDE.md`, which a dotfiles tool often links to a read-only copy.
         start_line: Some(StartLine {
-            personal: &[only(".claude/rules/roj.md")],
+            personal: &[only(".claude/rules", "roj.md")],
             earlier: Earlier::Home(CLAUDE_MD),
         }),
     },
@@ -197,7 +218,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         // Copilot reads this whole file in every chat; one in `~/.copilot/instructions` needs a
         // file pattern, and applies only to files that match it.
         start_line: Some(StartLine {
-            personal: &[only(".copilot/copilot-instructions.md")],
+            personal: &[only(".copilot", "copilot-instructions.md")],
             earlier: Earlier::Project(".github/copilot-instructions.md"),
         }),
     },
@@ -215,7 +236,7 @@ pub(crate) const HOSTS: [Host; 6] = [
             wiki_files: &[],
         },
         start_line: Some(StartLine {
-            personal: &[only(JETBRAINS_INSTRUCTIONS)],
+            personal: &[only(JETBRAINS_COPILOT, "global-copilot-instructions.md")],
             earlier: Earlier::Project(".github/copilot-instructions.md"),
         }),
     },
@@ -233,28 +254,31 @@ pub(crate) const HOSTS: [Host; 6] = [
         start_line: Some(StartLine {
             personal: &[
                 Personal {
-                    app: Some(("Codex", ".codex")),
-                    file: ".codex/AGENTS.md",
-                    reads: Reads::UnlessText(".codex/AGENTS.override.md"),
+                    app: Some("Codex"),
+                    folder: ".codex",
+                    file: "AGENTS.md",
+                    reads: Reads::UnlessText("AGENTS.override.md"),
                 },
                 Personal {
-                    app: Some(("Gemini CLI", ".gemini")),
-                    file: ".gemini/GEMINI.md",
+                    app: Some("Gemini CLI"),
+                    folder: ".gemini",
+                    file: "GEMINI.md",
                     reads: Reads::Always,
                 },
                 // Not its global `AGENTS.md`: `crate::opencode` says why.
                 Personal {
-                    app: Some(("OpenCode", ".config/opencode")),
-                    file: ".config/opencode/roj.md",
+                    app: Some("OpenCode"),
+                    folder: ".config/opencode",
+                    file: crate::opencode::FILE,
                     reads: Reads::WhenListed {
-                        folder: ".config/opencode",
                         also: CLAUDE_MD,
-                        hidden_by: ".config/opencode/AGENTS.md",
+                        hidden_by: "AGENTS.md",
                     },
                 },
                 Personal {
-                    app: Some(("Junie", ".junie")),
-                    file: ".junie/AGENTS.md",
+                    app: Some("Junie"),
+                    folder: ".junie",
+                    file: "AGENTS.md",
                     reads: Reads::Always,
                 },
             ],
@@ -331,17 +355,58 @@ pub(crate) fn home() -> Result<PathBuf> {
         })
 }
 
+/// The home folder, and the folders that the person's variables move out of it.
+pub(crate) struct Folders {
+    pub home: PathBuf,
+    /// Each with its usual place below the home folder.
+    moved: Vec<(&'static str, PathBuf)>,
+}
+
+impl Folders {
+    /// `variable` reads the person's environment. A relative path there is passed over, because it names another folder in each
+    /// place an app is started from.
+    pub(crate) fn new(home: PathBuf, variable: impl Fn(&str) -> Option<OsString>) -> Folders {
+        let moved = MOVED
+            .iter()
+            .filter_map(|(usual, name, below)| {
+                let folder = PathBuf::from(variable(name)?).join(below);
+                let moves = folder.is_absolute() && !same_folder(&folder, &home.join(usual));
+                moves.then_some((*usual, folder))
+            })
+            .collect();
+        Folders { home, moved }
+    }
+
+    /// The places of a folder, and whether a variable names each. The usual place stays one of
+    /// them: an app that was not started from this shell may not have the variable.
+    fn each(&self, usual: &'static str) -> impl Iterator<Item = (PathBuf, bool)> {
+        let moved = self.moved.iter().filter(move |(of, _)| *of == usual);
+        std::iter::once((self.home.join(usual), false))
+            .chain(moved.map(|(_, folder)| (folder.clone(), true)))
+    }
+
+    fn there(&self, usual: &'static str) -> bool {
+        self.each(usual).any(|(folder, _)| folder.is_dir())
+    }
+}
+
+/// Also when one of the two is a link to the other.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    a == b
+        || matches!((atomic_file::canonicalize(a), atomic_file::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+}
+
 impl Host {
-    pub(crate) fn detected(&self, home: &Path) -> bool {
-        self.detect.iter().any(|d| home.join(d).is_dir())
+    pub(crate) fn detected(&self, folders: &Folders) -> bool {
+        self.detect.iter().any(|d| folders.there(d))
     }
 
     /// Found by a folder of its own. Setup makes the shared folder for every host but Claude, so
     /// that one alone does not say this host is here.
-    pub(crate) fn has_own_folder(&self, home: &Path) -> bool {
+    pub(crate) fn has_own_folder(&self, folders: &Folders) -> bool {
         self.detect
             .iter()
-            .any(|d| *d != SHARED_FOLDER && home.join(d).is_dir())
+            .any(|d| *d != SHARED_FOLDER && folders.there(d))
     }
 
     /// The skill file this host reads; none for a host that reaches Roj through MCP.
@@ -363,19 +428,19 @@ impl Host {
     /// the host and only the shared folder points to it.
     pub(crate) fn wiki_files(
         &self,
-        home: &Path,
+        folders: &Folders,
         roj: &Path,
         named: bool,
     ) -> Vec<(PathBuf, String)> {
         let Via::Folder { wiki_files, .. } = self.via else {
             return Vec::new();
         };
-        if !named && !self.has_own_folder(home) {
+        if !named && !self.has_own_folder(folders) {
             return Vec::new();
         }
         wiki_files
             .iter()
-            .map(|(kind, file)| (home.join(file), wiki_text(*kind, roj)))
+            .map(|(kind, file)| (folders.home.join(file), wiki_text(*kind, roj)))
             .collect()
     }
 
@@ -399,19 +464,22 @@ impl Host {
     }
 
     /// The person's own files the start line goes to; none for a host with no such place.
-    pub(crate) fn personal_places(&self, home: &Path, named: bool) -> Vec<PersonalPlace> {
+    pub(crate) fn personal_places(&self, folders: &Folders, named: bool) -> Vec<PersonalPlace> {
         let Some(line) = self.start_line else {
             return Vec::new();
         };
         line.personal
             .iter()
-            .map(|p| PersonalPlace {
-                file: home.join(p.file),
+            .flat_map(|p| folders.each(p.folder).map(move |place| (p, place)))
+            .map(|(p, (folder, moved))| PersonalPlace {
+                file: folder.join(p.file),
                 reads: p.reads,
+                moved,
                 here: match p.app {
-                    Some((_, folder)) => home.join(folder).is_dir(),
-                    None => named || self.has_own_folder(home),
+                    Some(_) => folder.is_dir(),
+                    None => named || self.has_own_folder(folders),
                 },
+                folder,
             })
             .collect()
     }
@@ -422,7 +490,7 @@ impl Host {
             .start_line?
             .personal
             .iter()
-            .filter_map(|p| p.app.map(|(name, _)| name))
+            .filter_map(|p| p.app)
             .collect();
         let (last, rest) = names.split_last()?;
         Some(format!("{} or {last}", rest.join(", ")))
@@ -588,6 +656,20 @@ mod tests {
                 format!("{old}\n")
             };
             assert_eq!(back, expected, "from {old:?}");
+        }
+    }
+
+    /// Source: ADR-0061, "a relative path names another folder in each place".
+    #[test]
+    fn only_a_full_path_in_a_variable_moves_a_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let places = |value: &str| {
+            let folders = Folders::new(home.path().into(), |_| Some(value.into()));
+            folders.each(".codex").count()
+        };
+        assert_eq!(places(home.path().join("moved").to_str().unwrap()), 2);
+        for value in ["", "moved", "~/moved"] {
+            assert_eq!(places(value), 1, "{value:?}");
         }
     }
 
