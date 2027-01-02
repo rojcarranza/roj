@@ -2,6 +2,7 @@
 
 Status: written 2 January 2027; in effect since the change that wrote it merged.
 It adds the four apps that [ADR-0059](0059-the-start-line-is-personal.md) left out; what that record decides for the other hosts stays.
+[ADR-0061](0061-the-start-line-follows-a-moved-folder.md) adds the folders that a variable moved, which this record left out.
 
 ## Context
 

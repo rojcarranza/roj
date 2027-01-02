@@ -650,7 +650,8 @@ Roj never adds the line to a project's file, because everyone who works on the p
 It never makes a file that stops an app reading another rule of yours: OpenCode stops reading `~/.claude/CLAUDE.md` once it has a global `AGENTS.md`, so there the line goes another way.
 Where OpenCode reads the line in `~/.claude/CLAUDE.md` already, because Roj up to 0.2.1 wrote it there, `roj.md` is left out, so OpenCode reads it once; with `OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` on, it does not read that file and gets `roj.md`.
 Where a project's file still holds a line of Roj up to 0.2.1 beside one of your own, setup names it and how to take it out.
-See [ADR-0059](adr/0059-the-start-line-is-personal.md) and [ADR-0060](adr/0060-the-start-line-hides-no-other-rules.md).
+Where `CODEX_HOME`, `JUNIE_HOME` or `XDG_CONFIG_HOME` moves an app's folder, the line goes in the folder it names, and in the usual one too while that is there.
+See [ADR-0059](adr/0059-the-start-line-is-personal.md), [ADR-0060](adr/0060-the-start-line-hides-no-other-rules.md) and [ADR-0061](adr/0061-the-start-line-follows-a-moved-folder.md).
 
 ### Windows
 

@@ -4,8 +4,8 @@
 use super::{SetupArgs, chosen_hosts};
 use crate::atomic_file;
 use crate::error::{Kind, Result};
-use crate::host::{self, Host, Reads};
-use crate::opencode;
+use crate::host::{self, Folders, Host, Reads};
+use crate::opencode::{self, Configs};
 use crate::paths::display;
 use crate::registry::Ctx;
 use std::ffi::OsString;
@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 pub(super) struct LineEdit {
     pub(super) file: PathBuf,
     pub(super) intent: Intent,
-    /// The folder of the config whose list has to name the file, for an app that reads no other way.
-    pub(super) listed_in: Option<PathBuf>,
+    /// The configs whose list has to name the file, for an app that reads no other way.
+    pub(super) listed_in: Option<Configs>,
     /// A project's file, where only an earlier Roj wrote the line.
     pub(super) of_project: bool,
 }
@@ -69,7 +69,7 @@ fn has_other_text(text: &str) -> bool {
 pub(super) fn plan_start_line(
     ctx: &Ctx,
     args: &SetupArgs,
-    home: &Path,
+    folders: &Folders,
     variable: impl Fn(&str) -> Option<OsString>,
 ) -> Result<(Vec<LineEdit>, Vec<String>)> {
     let project = ctx.has_project_root().then(|| ctx.project_root());
@@ -77,7 +77,7 @@ pub(super) fn plan_start_line(
     let mut skipped = Vec::new();
     // Hosts share instruction files, and a file is edited once. A file that cannot be read is
     // refused now, before anything is written.
-    let mut plan = |file: PathBuf, intent: Intent, listed_in: Option<PathBuf>| {
+    let mut plan = |file: PathBuf, intent: Intent, listed_in: Option<Configs>| {
         atomic_file::read_to_string_if_exists(&file)?;
         if !edits.iter().any(|e| e.file == file) {
             edits.push(LineEdit {
@@ -94,14 +94,14 @@ pub(super) fn plan_start_line(
     } else {
         Intent::Keep
     };
-    let chosen = chosen_hosts(args, home)?;
+    let chosen = chosen_hosts(args, folders)?;
     for h in &chosen {
         let mut on_already = false;
-        if let Some(file) = h.earlier_start_line(home) {
+        if let Some(file) = h.earlier_start_line(&folders.home) {
             on_already = has_line(&file)?;
             plan(file, elsewhere, None)?;
         }
-        let places = h.personal_places(home, !args.hosts.is_empty());
+        let places = h.personal_places(folders, !args.hosts.is_empty());
         if args.start_line && !args.hosts.is_empty() && !places.iter().any(|p| p.here) {
             skipped.extend(h.apps().map(|apps| {
                 format!(
@@ -110,32 +110,47 @@ pub(super) fn plan_start_line(
                 )
             }));
         }
+        let of_opencode: Vec<PathBuf> = places
+            .iter()
+            .filter(|p| matches!(p.reads, Reads::WhenListed { .. }))
+            .map(|p| p.folder.clone())
+            .collect();
         for place in places {
-            let add = args.start_line && place.here && !on_already;
+            let shared = place.moved
+                && project
+                    .as_deref()
+                    .is_some_and(|p| is_shared(&place.folder, p, &folders.home));
+            if args.start_line && place.here && shared {
+                skipped.push(format!(
+                    "{}: {} is in this project, and a project's files get no line",
+                    h.id,
+                    display(&place.folder)
+                ));
+            }
+            let add = args.start_line && place.here && !on_already && !shared;
             let or_elsewhere = |intent| if add { intent } else { elsewhere };
             let mut intent = or_elsewhere(Intent::Add);
             let mut listed_in = None;
             match place.reads {
                 Reads::Always => {}
                 Reads::UnlessText(other) => {
-                    plan(home.join(other), or_elsewhere(Intent::AddToText), None)?;
+                    let other = place.folder.join(other);
+                    plan(other, or_elsewhere(Intent::AddToText), None)?;
                 }
-                Reads::WhenListed {
-                    folder,
-                    also,
-                    hidden_by,
-                } => {
-                    let also = home.join(also);
-                    let read =
-                        !home.join(hidden_by).exists() && !opencode::leaves_claude_out(&variable);
+                Reads::WhenListed { also, hidden_by } => {
+                    let also = folders.home.join(also);
+                    let read = !place.folder.join(hidden_by).exists()
+                        && !opencode::leaves_claude_out(&variable);
                     if add && read && has_line(&also)? {
                         intent = Intent::ReadElsewhere;
                         // Named in the plan, so the run says that the line is on.
                         plan(also, Intent::Keep, None)?;
                     }
-                    let folder = home.join(folder);
-                    edit_list(&folder, intent)?;
-                    listed_in = Some(folder);
+                    let mut others = of_opencode.clone();
+                    others.retain(|f| *f != place.folder);
+                    let configs = Configs::new(&place.folder, &others, &folders.home);
+                    edit_list(&configs, intent)?;
+                    listed_in = Some(configs);
                 }
             }
             plan(place.file, intent, listed_in)?;
@@ -178,10 +193,10 @@ fn plan_project(
 }
 
 /// The configs an intent changes, each with its new text.
-fn edit_list(folder: &Path, intent: Intent) -> Result<Vec<(PathBuf, String)>> {
+fn edit_list(configs: &Configs, intent: Intent) -> Result<Vec<(PathBuf, String)>> {
     match intent {
-        Intent::Add | Intent::AddToText => Ok(opencode::listed(folder)?.into_iter().collect()),
-        Intent::ReadElsewhere | Intent::Remove => opencode::unlisted(folder),
+        Intent::Add | Intent::AddToText => Ok(opencode::listed(configs)?.into_iter().collect()),
+        Intent::ReadElsewhere | Intent::Remove => opencode::unlisted(configs),
         Intent::Keep => Ok(Vec::new()),
     }
 }
@@ -201,6 +216,13 @@ fn real(file: &Path) -> PathBuf {
         .unwrap_or_else(|| file.to_path_buf())
 }
 
+/// Whether the project's other people get this folder too. Not when it is the project itself: then
+/// the person made the project their app's own. Nor when their whole home is in the project.
+fn is_shared(folder: &Path, project: &Path, home: &Path) -> bool {
+    let (folder, project) = (real(folder), real(project));
+    folder != project && folder.starts_with(&project) && !real(home).starts_with(&project)
+}
+
 fn is_link(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
@@ -208,8 +230,8 @@ fn is_link(path: &Path) -> bool {
 impl LineEdit {
     /// Makes the edit, names each file it changed, and says whether the line is on.
     fn apply(&self, changed: &mut Vec<String>) -> Result<bool> {
-        if let Some(folder) = &self.listed_in {
-            for (config, text) in edit_list(folder, self.intent)? {
+        if let Some(configs) = &self.listed_in {
+            for (config, text) in edit_list(configs, self.intent)? {
                 atomic_file::write_person_file(&config, &text)?;
                 changed.push(display(&config));
             }

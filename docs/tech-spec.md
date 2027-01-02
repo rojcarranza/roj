@@ -1186,6 +1186,8 @@ Of the shared-agents hosts, each app whose own folder is there gets the line (AD
 Roj never makes OpenCode's global `AGENTS.md`, because OpenCode then stops reading `~/.claude/CLAUDE.md`.
 While OpenCode reads that file and it holds a line of Roj up to 0.2.1, `roj.md` and its entry in `instructions` are left out, or taken out again.
 OpenCode does not read it with `OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` on (`1`, `true`, `yes`, `on` or `y`) in the shell that setup runs in, so then `roj.md` stays.
+Where `CODEX_HOME`, `JUNIE_HOME` or `XDG_CONFIG_HOME` is set to a full path, the folder it moves an app's own to counts beside the usual one, both to find the host and for the line (ADR-0061): `$CODEX_HOME`, `$JUNIE_HOME`, `$XDG_CONFIG_HOME/opencode`, and `$XDG_CONFIG_HOME/github-copilot` for Copilot in JetBrains.
+Two names of one folder count once, and a moved folder inside the project it runs in gets no line and is named in `start_line_skipped`.
 `shared-agents` named with none of the four folders there is named in `start_line_skipped`, and so is a file Roj cannot write, which stays as it is while the others get the line.
 Without `--hosts`, Copilot in VS Code is left out when only `~/.agents` points to it, without a word.
 A line in `~/.claude/CLAUDE.md`, where Roj up to 0.2.1 wrote it, counts as on and is not written a second time.

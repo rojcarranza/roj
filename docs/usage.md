@@ -577,8 +577,12 @@ It is off by default, and no file of a project changes.
 
 An app gets the line once its own folder is there, so start a new app once and then run setup again.
 
+If you moved an app's folder with `CODEX_HOME`, `JUNIE_HOME` or `XDG_CONFIG_HOME` (OpenCode, and Copilot in JetBrains), run setup in a terminal where that variable is set.
+The line then goes in the folder it names, and in the usual folder too if that is still there; Copilot in JetBrains always gets it in both.
+A variable that names a folder inside the project you are in is left out, and setup says so.
+
 Start a new chat afterwards.
-`roj setup --remove-start-line` takes the sentence out again and leaves your own text alone.
+`roj setup --remove-start-line` takes the sentence out again and leaves your own text alone; for a moved folder, run it with the same variable set.
 Run it inside a project to also take out a line that Roj 0.2.1 or older wrote there.
 While such a line is in a project, an app can read the sentence twice there; `roj setup` names the file and the two commands that leave it in your own files alone.
 
