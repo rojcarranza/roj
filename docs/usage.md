@@ -503,7 +503,7 @@ Where an employer owns the Jira, ask them first: a ticket's text reaches the AI 
 
    On Linux, macOS and WSL, then run `chmod 600 ~/.netrc`, so that only your account can read it.
    On Windows, a file in your user folder is already closed to other accounts, except administrators; keep it out of folders that sync to a cloud drive.
-   Do not type the token into Windows Credential Manager: jira-cli [cannot sign in with it](https://github.com/ankitpokhrel/jira-cli/issues/789).
+   Do not type the token into Windows Credential Manager: jira-cli 1.7.0 [cannot sign in with it](https://github.com/ankitpokhrel/jira-cli/issues/789).
    Do not put it in a command or in a shell's start file either, where history and every program you start can read it.
 
 4. Tell jira-cli where your Jira is.

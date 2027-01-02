@@ -95,6 +95,8 @@ Two rules follow, R16 and R17 of [ARCHITECTURE.md, chapter 16](../ARCHITECTURE.m
   jira-cli 1.7.0 for Windows reads it there for both kinds of sign-in; where Jira's address has a port, the line in the file needs it too.
 - Both reads were tried with jira-cli 1.7.0, signed in to a Jira Data Center 10.3.24 of our own, on Linux, in Git Bash and in WSL.
   On Jira Cloud only public tickets were read; a signed-in Cloud account, and so "assigned to me" there, was not tried.
+- jira-cli 1.8.0 was tried on Linux against a stand-in for both kinds of Jira, which asked for the scopes Atlassian documents.
+  It makes the same two reads, with brackets around the sprint's query, and Roj prints the same.
 
 ## Traces to
 
