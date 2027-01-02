@@ -87,7 +87,8 @@ Two rules follow, R16 and R17 of [ARCHITECTURE.md, chapter 16](../ARCHITECTURE.m
 - Roj knows the registered program by its name only.
   Another program called `jira` gets the same arguments.
 - On Data Center a personal access token can do all its owner can do.
-  A Cloud token can be limited to reading, but jira-cli's support for that was merged on 24 December 2026 and is not in its newest release, 1.7.0.
+  A Cloud token can be limited to reading, and jira-cli takes such a token since 1.8.0 of 31 December 2026.
+  Its `jira init` then also needs the scopes for projects and boards, though Roj reads no board.
 - jira-cli's report [789](https://github.com/ankitpokhrel/jira-cli/issues/789) says that basic sign-in fails with a password typed into Windows Credential Manager.
   A personal access token kept there failed too when it was tried.
   On Windows the token is therefore kept in the `_netrc` file of the person's own folder, as the [usage page](../usage.md#your-jira-tickets) says.
