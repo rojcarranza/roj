@@ -168,6 +168,56 @@ fn the_old_skill_and_start_rule_are_named_and_left_alone() {
     assert!(h.dir.path().join(".claude/skills/cali/SKILL.md").is_file());
 }
 
+/// Source: the issue "roj import misses the old skill and start rule where a variable moved an
+/// app's folder". The old tool wrote only to the usual folders, so those are still looked in.
+#[test]
+fn the_old_skill_and_start_rule_are_named_where_a_variable_moved_the_app() {
+    let h = Home::new();
+    let home = h.dir.path();
+    let old = home.join("old");
+    old_files(
+        &old,
+        "version: 1\nskills: {}\n",
+        "{\"version\": 1, \"skills\": {}}\n",
+    );
+    let skills = [
+        ".claude/skills/cali",
+        "moved/claude/skills/cali",
+        "moved/copilot/skills/cali",
+        "moved/gemini/.agents/skills/cali",
+    ];
+    let rules = [
+        ".claude/CLAUDE.md",
+        "moved/claude/CLAUDE.md",
+        "moved/copilot/copilot-instructions.md",
+        "moved/gemini/.gemini/GEMINI.md",
+    ];
+    for folder in skills {
+        let text = skill_md("cali", "The old tool.");
+        write(home, &format!("{folder}/SKILL.md"), &text);
+    }
+    for file in rules {
+        write(home, file, "Start every chat with using-superpowers.\n");
+    }
+    let before = snapshot(home);
+    let out = ok_json(
+        h.roj()
+            .env("CLAUDE_CONFIG_DIR", home.join("moved/claude"))
+            .env("COPILOT_HOME", home.join("moved/copilot"))
+            .env("GEMINI_CLI_HOME", home.join("moved/gemini"))
+            .args(["import", "--from-old", &path_arg(&old), "--dry-run"]),
+    );
+    for (field, all) in [("old_skill", skills), ("start_rule", rules)] {
+        let named = out[field].as_array().unwrap();
+        assert_eq!(named.len(), all.len(), "{field}: {out}");
+        for path in all {
+            let it = |n: &serde_json::Value| n.as_str().unwrap().ends_with(path);
+            assert!(named.iter().any(it), "{path} is not named: {out}");
+        }
+    }
+    assert_unchanged(&before, &snapshot(home));
+}
+
 /// Source: the bug "a document named skill.md registers its folder as a skill", for the import:
 /// it neither registers such a folder the old manifest names nor calls one the old skill. The macOS and
 /// Windows file systems answer yes for `SKILL.md` there, so this can only fail on those two.
