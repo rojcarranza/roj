@@ -75,7 +75,7 @@ ticket() {
 
 # step_keeps: the lines about Jira in the run's own file.
 step_keeps() {
-  find "$home/roj/data/ledgers" -name "*.md" -exec cat {} + | sed -n 's/^\(read\|sprint\): /&/p' |
+  find "$home/roj/data/ledgers" -name "*.md" -exec cat {} + | sed -En 's/^(read|sprint): /&/p' |
     awk '{ printf "%s%s", (NR > 1 ? " + " : ""), $0 }'
 }
 

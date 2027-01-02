@@ -78,11 +78,47 @@ pub(crate) struct Host {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct StartLine {
-    /// Where the host reads a person's own instructions for every project, below the home folder;
-    /// none where Roj has tried no such place.
-    personal: Option<&'static str>,
+    /// Where the host reads a person's own instructions for every project: one place, or one for
+    /// each app of a host that stands for several.
+    personal: &'static [Personal],
     /// Where Roj up to 0.2.1 wrote the line. It is still found and removed there, never written.
     earlier: Earlier,
+}
+
+/// Each path is below the home folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Personal {
+    /// In a host of several apps, the app's name and its folder. Roj makes no such folder: it
+    /// says the app is here.
+    app: Option<(&'static str, &'static str)>,
+    file: &'static str,
+    reads: Reads,
+}
+
+/// When an app reads its file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reads {
+    Always,
+    /// Not while this other file holds text: the app reads that one in its place.
+    UnlessText(&'static str),
+    /// Only when the list in `OpenCode`'s config, in this folder, names it.
+    WhenListed(&'static str),
+}
+
+/// One file the start line goes to on this machine.
+pub(crate) struct PersonalPlace {
+    pub file: PathBuf,
+    pub reads: Reads,
+    /// Whether its app is on this machine, or the person named it.
+    pub here: bool,
+}
+
+const fn only(file: &'static str) -> Personal {
+    Personal {
+        app: None,
+        file,
+        reads: Reads::Always,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,7 +162,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         },
         // A rules file and not `CLAUDE.md`, which a dotfiles tool often links to a read-only copy.
         start_line: Some(StartLine {
-            personal: Some(".claude/rules/roj.md"),
+            personal: &[only(".claude/rules/roj.md")],
             earlier: Earlier::Home(".claude/CLAUDE.md"),
         }),
     },
@@ -153,7 +189,7 @@ pub(crate) const HOSTS: [Host; 6] = [
         // Copilot reads this whole file in every chat; one in `~/.copilot/instructions` needs a
         // file pattern, and applies only to files that match it.
         start_line: Some(StartLine {
-            personal: Some(".copilot/copilot-instructions.md"),
+            personal: &[only(".copilot/copilot-instructions.md")],
             earlier: Earlier::Project(".github/copilot-instructions.md"),
         }),
     },
@@ -171,7 +207,7 @@ pub(crate) const HOSTS: [Host; 6] = [
             wiki_files: &[],
         },
         start_line: Some(StartLine {
-            personal: Some(JETBRAINS_INSTRUCTIONS),
+            personal: &[only(JETBRAINS_INSTRUCTIONS)],
             earlier: Earlier::Project(".github/copilot-instructions.md"),
         }),
     },
@@ -184,10 +220,32 @@ pub(crate) const HOSTS: [Host; 6] = [
             crew_file: None,
             wiki_files: &[],
         },
-        // Each app here has a place of its own, and a new file can hide another: OpenCode stops
-        // reading `~/.claude/CLAUDE.md` once it has a global `AGENTS.md`.
+        // Each was tried with the version in the architecture, chapter 10. Gemini CLI reads
+        // `GEMINI.md` also when its settings name another file.
         start_line: Some(StartLine {
-            personal: None,
+            personal: &[
+                Personal {
+                    app: Some(("Codex", ".codex")),
+                    file: ".codex/AGENTS.md",
+                    reads: Reads::UnlessText(".codex/AGENTS.override.md"),
+                },
+                Personal {
+                    app: Some(("Gemini CLI", ".gemini")),
+                    file: ".gemini/GEMINI.md",
+                    reads: Reads::Always,
+                },
+                // Not its global `AGENTS.md`: `crate::opencode` says why.
+                Personal {
+                    app: Some(("OpenCode", ".config/opencode")),
+                    file: ".config/opencode/roj.md",
+                    reads: Reads::WhenListed(".config/opencode"),
+                },
+                Personal {
+                    app: Some(("Junie", ".junie")),
+                    file: ".junie/AGENTS.md",
+                    reads: Reads::Always,
+                },
+            ],
             earlier: Earlier::Project("AGENTS.md"),
         }),
     },
@@ -328,9 +386,34 @@ impl Host {
             .or_else(|| config.get(platform).map(|c| home.join(c)))
     }
 
-    /// The person's own file the start line goes to; none for a host with no such place.
-    pub(crate) fn start_line_path(&self, home: &Path) -> Option<PathBuf> {
-        self.start_line?.personal.map(|f| home.join(f))
+    /// The person's own files the start line goes to; none for a host with no such place.
+    pub(crate) fn personal_places(&self, home: &Path, named: bool) -> Vec<PersonalPlace> {
+        let Some(line) = self.start_line else {
+            return Vec::new();
+        };
+        line.personal
+            .iter()
+            .map(|p| PersonalPlace {
+                file: home.join(p.file),
+                reads: p.reads,
+                here: match p.app {
+                    Some((_, folder)) => home.join(folder).is_dir(),
+                    None => named || self.has_own_folder(home),
+                },
+            })
+            .collect()
+    }
+
+    /// The names of the apps this host stands for, when it stands for several.
+    pub(crate) fn apps(&self) -> Option<String> {
+        let names: Vec<&str> = self
+            .start_line?
+            .personal
+            .iter()
+            .filter_map(|p| p.app.map(|(name, _)| name))
+            .collect();
+        let (last, rest) = names.split_last()?;
+        Some(format!("{} or {last}", rest.join(", ")))
     }
 
     /// The file an earlier Roj wrote the start line to, and whether the host reads it in every
@@ -344,10 +427,6 @@ impl Host {
             Earlier::Home(f) => Some((home.join(f), true)),
             Earlier::Project(f) => project.map(|p| (p.join(f), false)),
         }
-    }
-
-    pub(crate) fn takes_start_line(&self) -> bool {
-        self.start_line.is_some()
     }
 }
 

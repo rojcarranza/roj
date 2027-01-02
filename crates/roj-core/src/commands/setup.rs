@@ -18,6 +18,10 @@ use serde::Serialize;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+mod start_line;
+
+use start_line::{apply_start_line, plan_start_line};
+
 #[allow(clippy::struct_excessive_bools)] // one flag per independent setup action
 pub struct SetupArgs {
     /// The machine's profile; the profile `--memory` and `--remote` apply to.
@@ -408,115 +412,6 @@ fn label(w: Write) -> &'static str {
     }
 }
 
-/// One instruction file the start line is added to or taken out of.
-struct LineEdit {
-    file: std::path::PathBuf,
-    intent: Intent,
-}
-
-#[derive(Clone, Copy)]
-enum Intent {
-    Add,
-    Remove,
-    Keep,
-}
-
-/// Whether to write, whether the line is on afterwards, and the file as it will be (none
-/// removes it), for the file as it is now.
-fn decide(intent: Intent, old: Option<&str>) -> (bool, bool, Option<String>) {
-    match intent {
-        Intent::Add => {
-            let text = host::with_start_line(old.unwrap_or_default());
-            (old != Some(text.as_str()), true, Some(text))
-        }
-        Intent::Remove if old.is_some() => {
-            let old = old.unwrap_or_default();
-            let text = host::without_start_line(old);
-            (text != old, false, (!text.is_empty()).then_some(text))
-        }
-        _ => (
-            false,
-            old.is_some_and(host::has_start_line),
-            old.map(String::from),
-        ),
-    }
-}
-
-/// What the start line flags would do, with nothing written. Nothing touches an instruction
-/// file unless the person asks with a flag, and no flag adds the line to a project's file.
-fn plan_start_line(
-    ctx: &Ctx,
-    args: &SetupArgs,
-    home: &std::path::Path,
-) -> Result<(Vec<LineEdit>, Vec<String>)> {
-    let project = ctx.has_project_root().then(|| ctx.project_root());
-    let mut edits: Vec<LineEdit> = Vec::new();
-    let mut skipped = Vec::new();
-    // Hosts share instruction files, and a file is edited once.
-    let mut plan = |file: PathBuf, intent: Intent| {
-        if !edits.iter().any(|e| e.file == file) {
-            edits.push(LineEdit { file, intent });
-        }
-    };
-    let elsewhere = if args.remove_start_line {
-        Intent::Remove
-    } else {
-        Intent::Keep
-    };
-    for h in chosen_hosts(args, home)? {
-        let mut on_already = false;
-        if let Some((file, every_project)) = h.earlier_start_line(home, project.as_deref()) {
-            // A file that cannot be read is refused now, before anything is written.
-            let text = atomic_file::read_to_string_if_exists(&file)?;
-            on_already = every_project && text.is_some_and(|t| host::has_start_line(&t));
-            plan(file, elsewhere);
-        }
-        let Some(file) = h.start_line_path(home) else {
-            if args.start_line && h.takes_start_line() {
-                skipped.push(format!(
-                    "{}: Roj knows no personal place for its start line, so type /roj there",
-                    h.id
-                ));
-            }
-            continue;
-        };
-        atomic_file::read_to_string_if_exists(&file)?;
-        let here = !args.hosts.is_empty() || h.has_own_folder(home);
-        let add = args.start_line && here && !on_already;
-        plan(file, if add { Intent::Add } else { elsewhere });
-    }
-    Ok((edits, skipped))
-}
-
-fn is_link(path: &std::path::Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
-}
-
-fn apply_start_line(
-    plan: &(Vec<LineEdit>, Vec<String>),
-) -> Result<(&'static str, Vec<String>, Vec<String>)> {
-    let mut files = Vec::new();
-    let mut on = false;
-    for e in &plan.0 {
-        // Read again just before writing: the plan may be seconds old, and an edit made since
-        // must be kept, not overwritten with the plan's copy.
-        let old = atomic_file::read_to_string_if_exists(&e.file)?;
-        let (write, line_on, text) = decide(e.intent, old.as_deref());
-        on |= line_on;
-        if write {
-            match &text {
-                // Written through a link, so a linked instruction file stays linked.
-                Some(text) => atomic_file::write_person_file(&e.file, text)?,
-                // A link is emptied through, never deleted: its target is the person's file.
-                None if is_link(&e.file) => atomic_file::write_person_file(&e.file, "")?,
-                None => atomic_file::remove_file(&e.file)?,
-            }
-            files.push(display(&e.file));
-        }
-    }
-    Ok((if on { "on" } else { "off" }, files, plan.1.clone()))
-}
-
 /// With `--checks`, what the project's files suggest; with `--yes` too, written to its
 /// `roj.toml` unless the project already has `[checks]`.
 fn checks(ctx: &Ctx, args: &SetupArgs, apply: bool) -> Result<(Vec<(String, String)>, bool)> {
@@ -738,10 +633,12 @@ impl Report for SetupResult {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use super::start_line::{Intent, LineEdit};
     use super::*;
 
     /// Source: the bug where an edit made between setup's read and its write was lost: an edit
-    /// made after the plan is kept, not overwritten with the plan's old copy.
+    /// made after the plan is kept, not overwritten with the plan's old copy. The same holds for the
+    /// list in `OpenCode`'s config: a file the person names there stays named beside Roj's.
     #[test]
     fn an_edit_made_after_the_plan_survives_the_start_line_write() {
         let dir = tempfile::tempdir().unwrap();
@@ -751,6 +648,7 @@ mod tests {
             vec![LineEdit {
                 file: file.clone(),
                 intent: Intent::Add,
+                listed_in: None,
             }],
             Vec::new(),
         );
@@ -761,6 +659,47 @@ mod tests {
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("Added meanwhile."), "edit lost: {text}");
         assert!(host::has_start_line(&text));
+
+        let config = dir.path().join("home/.config/opencode/opencode.json");
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(&config, "{}").unwrap();
+        let args = start_line_args(vec!["shared-agents".into()]);
+        let home = dir.path().join("home");
+        let plan = plan_start_line(&project_ctx(dir.path()), &args, &home).unwrap();
+        std::fs::write(&config, r#"{"instructions": ["~/mine.md"]}"#).unwrap();
+        apply_start_line(&plan).unwrap();
+        let text = std::fs::read_to_string(&config).unwrap();
+        assert!(text.contains("~/mine.md"), "edit lost: {text}");
+        assert!(text.contains("roj.md"), "{text}");
+    }
+
+    /// Source: ADR-0059, "a dotfiles tool often links" such a file "to a read-only copy. Setup then
+    /// stopped halfway": the app of that file is named and left out, and the others get the line.
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_file_keeps_the_line_from_its_own_app_alone() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let base = tempfile::tempdir().unwrap();
+        let (home, managed) = (base.path().join("home"), base.path().join("managed"));
+        for folder in [&home.join(".codex"), &home.join(".gemini"), &managed] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let theirs = managed.join("AGENTS.md");
+        std::fs::write(&theirs, "# Managed\n").unwrap();
+        symlink(&theirs, home.join(".codex/AGENTS.md")).unwrap();
+        let args = start_line_args(vec!["shared-agents".into()]);
+        let plan = plan_start_line(&project_ctx(base.path()), &args, &home).unwrap();
+        let lock = |mode| {
+            std::fs::set_permissions(&managed, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        lock(0o555);
+        let applied = apply_start_line(&plan);
+        lock(0o755);
+        let (state, files, skipped) = applied.unwrap();
+        assert_eq!((state, files.len(), skipped.len()), ("on", 1, 1));
+        assert!(files[0].contains("GEMINI.md"), "{files:?}");
+        assert!(skipped[0].contains("AGENTS.md"), "{skipped:?}");
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "# Managed\n");
     }
 
     /// Source: the same lost-edit bug for the MCP config: an entry another program adds after
@@ -906,7 +845,7 @@ mod tests {
         assert_eq!(adds(), 1);
     }
 
-    fn start_line_args(hosts: Vec<String>) -> SetupArgs {
+    pub(super) fn start_line_args(hosts: Vec<String>) -> SetupArgs {
         SetupArgs {
             profile: None,
             memory: None,
@@ -920,7 +859,7 @@ mod tests {
         }
     }
 
-    fn project_ctx(base: &std::path::Path) -> Ctx {
+    pub(super) fn project_ctx(base: &std::path::Path) -> Ctx {
         let project = base.join("project");
         std::fs::create_dir_all(&project).unwrap();
         Ctx {
