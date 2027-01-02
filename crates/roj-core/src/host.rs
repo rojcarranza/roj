@@ -421,7 +421,7 @@ impl Folders {
 
     /// The places of a folder, and whether a variable names each. The usual place stays one of
     /// them: an app that was not started from this shell may not have the variable.
-    fn each(&self, usual: &'static str) -> impl Iterator<Item = (PathBuf, bool)> {
+    pub(crate) fn each(&self, usual: &'static str) -> impl Iterator<Item = (PathBuf, bool)> {
         let moved = self
             .moved
             .iter()
@@ -468,6 +468,16 @@ impl Folders {
             }
         }
         found
+    }
+
+    /// These skills folders, and each other one that an app reads because a variable moved it.
+    pub(crate) fn with_moved_skills(&self, mut skills: Vec<PathBuf>) -> Vec<PathBuf> {
+        for moved in self.moved.iter().filter_map(|m| m.skills.as_ref()) {
+            if !skills.iter().any(|s| same_folder(s, moved)) {
+                skills.push(moved.clone());
+            }
+        }
+        skills
     }
 }
 

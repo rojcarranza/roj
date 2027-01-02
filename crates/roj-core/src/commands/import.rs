@@ -5,6 +5,7 @@ use super::add::{AddArgs, add};
 use crate::ask::Ask;
 use crate::atomic_file;
 use crate::error::{Error, Kind, Result};
+use crate::host::{self, Folders};
 use crate::lock::Lock;
 use crate::manifest::Manifest;
 use crate::output::Report;
@@ -128,7 +129,9 @@ pub fn import(ctx: &Ctx, args: &ImportArgs, ask: &mut dyn Ask) -> Result<ImportR
         .filter(|r| r.failed.is_none())
         .map(|r| r.skills.len() - r.already)
         .sum();
-    find_old(&mut out);
+    if let Ok(home) = host::home() {
+        find_old(&Folders::new(home, |name| std::env::var_os(name)), &mut out);
+    }
     Ok(out)
 }
 
@@ -439,23 +442,30 @@ fn split_spec(spec: &str) -> std::result::Result<(String, String, Option<String>
     Ok((repo, path.to_string(), git_ref))
 }
 
-/// The old skill and the start rule it left, named and never removed.
-fn find_old(out: &mut ImportResult) {
-    let Ok(home) = crate::host::home() else {
-        return;
-    };
-    for dir in [".claude/skills", ".copilot/skills", ".agents/skills"] {
-        let folder = home.join(dir).join("cali");
+/// The folders an app reads its skills from and, beside those, the person's own instructions.
+const READ: [(&str, &str); 4] = [
+    (".claude", "CLAUDE.md"),
+    (".copilot", "copilot-instructions.md"),
+    (".agents", "AGENTS.md"),
+    (".gemini", "GEMINI.md"),
+];
+
+/// The old skill and the start rule it left, named and never removed. The old tool wrote to the
+/// usual folders only, so a folder that a variable moved is looked in beside them (ADR-0062).
+fn find_old(folders: &Folders, out: &mut ImportResult) {
+    let places: Vec<(PathBuf, &str)> = READ
+        .iter()
+        .flat_map(|(usual, file)| folders.each(usual).map(move |(at, _)| (at, *file)))
+        .collect();
+    let skills = places.iter().map(|(at, _)| at.join("skills")).collect();
+    for dir in folders.with_moved_skills(skills) {
+        let folder = dir.join("cali");
         if crate::skill::holds_skill(&folder) {
             out.old_skill.push(display(&folder));
         }
     }
-    for file in [
-        ".claude/CLAUDE.md",
-        ".copilot/copilot-instructions.md",
-        ".agents/AGENTS.md",
-    ] {
-        let path = home.join(file);
+    for (at, file) in places {
+        let path = at.join(file);
         if let Ok(Some(text)) = atomic_file::read_to_string_if_exists(&path)
             && text.contains("using-superpowers")
         {
@@ -671,6 +681,22 @@ mod tests {
     use super::*;
     use crate::output::Output;
 
+    fn result_of(registered: usize, rows: Vec<ImportRow>) -> ImportResult {
+        ImportResult {
+            dry_run: false,
+            registered,
+            sources: rows.len(),
+            rows,
+            unmapped_fields: Vec::new(),
+            unmapped_skills: Vec::new(),
+            moved_commits: Vec::new(),
+            old_sources: Vec::new(),
+            no_lock: Vec::new(),
+            old_skill: Vec::new(),
+            start_rule: Vec::new(),
+        }
+    }
+
     fn view_text(registered: usize, failed: Option<&str>) -> String {
         let row = |source: &str, failed: Option<&str>| ImportRow {
             scope: "machine".into(),
@@ -685,19 +711,7 @@ mod tests {
         if failed.is_some() {
             rows.push(row("matt", failed));
         }
-        let result = ImportResult {
-            dry_run: false,
-            registered,
-            sources: rows.len(),
-            rows,
-            unmapped_fields: Vec::new(),
-            unmapped_skills: Vec::new(),
-            moved_commits: Vec::new(),
-            old_sources: Vec::new(),
-            no_lock: Vec::new(),
-            old_skill: Vec::new(),
-            start_rule: Vec::new(),
-        };
+        let result = result_of(registered, rows);
         let out = Output::of(&result).unwrap();
         crate::view::plain(&out.text_lines(80))
     }
@@ -735,5 +749,88 @@ mod tests {
             "{}",
             view_text(2, Some("no network"))
         );
+    }
+
+    /// Source: the issue "roj import misses the old skill and start rule where a variable moved an
+    /// app's folder", and ADR-0061: two names of one folder count once.
+    #[test]
+    fn each_folder_an_app_reads_is_looked_in_once() {
+        let base = tempfile::tempdir().unwrap();
+        let home = base.path().join("home");
+        let moved = base.path().join("moved");
+        for folder in [
+            "home/.claude/skills",
+            "home/.copilot/skills",
+            "home/.agents/skills",
+            "home/.gemini/skills",
+            "moved/skills",
+            "moved/.agents/skills",
+            "moved/.gemini/skills",
+        ] {
+            let skill = base.path().join(folder).join("cali");
+            std::fs::create_dir_all(&skill).unwrap();
+            atomic_file::write(skill.join("SKILL.md"), "the old tool").unwrap();
+        }
+        for file in [
+            "home/.claude/CLAUDE.md",
+            "home/.copilot/copilot-instructions.md",
+            "home/.agents/AGENTS.md",
+            "home/.gemini/GEMINI.md",
+            "moved/CLAUDE.md",
+            "moved/copilot-instructions.md",
+            "moved/.gemini/GEMINI.md",
+        ] {
+            atomic_file::write(base.path().join(file), "start with using-superpowers").unwrap();
+        }
+        let found = |variable: &str, value: &Path| {
+            let folders = Folders::new(home.clone(), |name| {
+                (name == variable).then(|| value.into())
+            });
+            let mut out = result_of(0, Vec::new());
+            find_old(&folders, &mut out);
+            let below = |paths: Vec<String>| -> BTreeSet<String> {
+                let count = paths.len();
+                let base = format!("{}/", display(base.path()));
+                let named: BTreeSet<String> =
+                    paths.iter().map(|p| p.replacen(&base, "", 1)).collect();
+                assert_eq!(named.len(), count, "{paths:?}");
+                named
+            };
+            (below(out.old_skill), below(out.start_rule))
+        };
+        let (usual_skills, usual_rules) = found("", &moved);
+        assert_eq!((usual_skills.len(), usual_rules.len()), (4, 4));
+        for (variable, skills, rule) in [
+            (
+                "CLAUDE_CONFIG_DIR",
+                &["moved/skills/cali"][..],
+                "moved/CLAUDE.md",
+            ),
+            (
+                "COPILOT_HOME",
+                &["moved/skills/cali"],
+                "moved/copilot-instructions.md",
+            ),
+            (
+                "GEMINI_CLI_HOME",
+                &["moved/.agents/skills/cali", "moved/.gemini/skills/cali"],
+                "moved/.gemini/GEMINI.md",
+            ),
+        ] {
+            let (found_skills, found_rules) = found(variable, &moved);
+            let more: Vec<&String> = found_skills.difference(&usual_skills).collect();
+            assert_eq!(more, skills, "{variable}");
+            let more: Vec<&String> = found_rules.difference(&usual_rules).collect();
+            assert_eq!(more, [rule], "{variable}");
+            assert!(found_skills.is_superset(&usual_skills), "{variable}");
+            assert!(found_rules.is_superset(&usual_rules), "{variable}");
+        }
+        #[cfg(unix)]
+        {
+            let link = base.path().join("link");
+            std::os::unix::fs::symlink(home.join(".copilot"), &link).unwrap();
+            let usual = (usual_skills, usual_rules);
+            assert_eq!(found("COPILOT_HOME", &link), usual);
+        }
     }
 }

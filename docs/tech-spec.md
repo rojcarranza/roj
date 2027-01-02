@@ -1538,7 +1538,9 @@ A source registered before keeps the commit its lock line holds: the row shows t
 The old tool's own `cali` skill is not registered, and is listed under `unmapped-skills`; the old `sources:` repositories are listed under `sources`, each with the `roj add <repo>` that registers it (the verdict on old issue #77).
 A skill is named by its folder, so one installed under another name, a same-repository source and a repository-root skill are listed under `unmapped-skills` with the reason.
 The old tool's `targets`, `requires` and `load: always` have no meaning in Roj (every skill loads on demand) and are listed under `unmapped-fields`.
-The old skill is looked for in the three host skill folders and the start rule in each host's global instruction file; both are named and never removed.
+The old skill is looked for in the `skills` folder of `~/.claude`, `~/.copilot`, `~/.agents` and `~/.gemini`, and the start rule in the instruction file beside it: `CLAUDE.md`, `copilot-instructions.md`, `AGENTS.md` and `GEMINI.md`.
+Where `CLAUDE_CONFIG_DIR`, `COPILOT_HOME` or `GEMINI_CLI_HOME` is set to a full path, both are also looked for where that app then reads (ADR-0062).
+Both are named and never removed.
 **Agent output.**
 ```text
 imported: 43 skills from 3 sources  unmapped-fields[2]: skills.requires, targets
