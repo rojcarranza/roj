@@ -9,7 +9,9 @@
 (*            stops the run with nothing written (host.rs, plan_write);    *)
 (*   apply  - save roj.toml, write Roj's own files (write_own), write the  *)
 (*            MCP config (write_person_file), OpenCode's list the same     *)
-(*            way, then the start line (setup/start_line.rs).              *)
+(*            way, then the start line (setup/start_line.rs). Where        *)
+(*            OpenCode reads the line in Claude's file already, Roj's file *)
+(*            comes out of the list and does not go in.                    *)
 (* Two setup runs may overlap (two shells); each run may stop part-way     *)
 (* (crash) and be run again. The person, their editor or another program   *)
 (* may edit the instruction file, the MCP config or OpenCode's config at   *)
@@ -34,6 +36,7 @@ VARIABLES
   instr,     \* the instruction file: [lines : SUBSET Lines, starts : 0..2, link : BOOLEAN]
   mcp,       \* the MCP config's server entries
   list,      \* the entries of the list in OpenCode's config
+  elsewhere, \* OpenCode reads the line in Claude's file, where an earlier Roj wrote it
   own,       \* Roj's own files, each "none", "roj" (Roj wrote it) or "person"
   manifest,
   pc,        \* each run's place
@@ -43,7 +46,7 @@ VARIABLES
   edited,    \* ghost: lines and entries the person added
   doneOnce   \* ghost: some run finished
 
-vars == <<instr, mcp, list, own, manifest, pc, seenInstr, seenMcp, seenList, edited, doneOnce>>
+vars == <<instr, mcp, list, elsewhere, own, manifest, pc, seenInstr, seenMcp, seenList, edited, doneOnce>>
 
 Files == {"skill", "helper"}
 Lines == {"mine1", "mine2"}
@@ -53,7 +56,8 @@ Listed == {"rules1", "rules2", "roj"}
 Init ==
   /\ instr = [lines |-> {"mine1"}, starts |-> 0, link |-> TRUE]
   /\ mcp = {"other1"}
-  /\ list = {"rules1"}
+  /\ list \in {{"rules1"}, {"rules1", "roj"}}
+  /\ elsewhere \in BOOLEAN
   /\ own \in [Files -> {"none", "person"}] /\ manifest = FALSE
   /\ pc = [r \in Runs |-> "idle"]
   /\ seenInstr = [r \in Runs |-> {}]
@@ -91,9 +95,10 @@ WriteMcp(r) == /\ pc[r] = "mcp"
                /\ pc' = [pc EXCEPT ![r] = "list"]
                /\ UNCHANGED <<instr, list, own, manifest, seenInstr, seenMcp, seenList, edited, doneOnce>>
 
-\* opencode::listed on the configs as they are, then write_person_file.
+\* opencode::listed or unlisted on the configs as they are, then write_person_file.
 WriteList(r) == /\ pc[r] = "list"
-                /\ list' = (IF FIX THEN list ELSE seenList[r]) \cup {"roj"}
+                /\ LET now == IF FIX THEN list ELSE seenList[r]
+                   IN list' = IF elsewhere THEN now \ {"roj"} ELSE now \cup {"roj"}
                 /\ pc' = [pc EXCEPT ![r] = "start"]
                 /\ UNCHANGED <<instr, mcp, own, manifest, seenInstr, seenMcp, seenList, edited, doneOnce>>
 
@@ -134,10 +139,12 @@ PersonOwnFile(f) ==
      \/ own[f] = "person" /\ own' = [own EXCEPT ![f] = "none"] /\ edited' = edited \ {f}
   /\ UNCHANGED <<instr, mcp, list, manifest, pc, seenInstr, seenMcp, seenList, doneOnce>>
 
-Next == \/ PersonEditsInstr \/ OtherProgramEditsMcp \/ PersonEditsList
-        \/ \E f \in Files : PersonOwnFile(f)
-        \/ \E r \in Runs : Plan(r) \/ WriteManifest(r) \/ (\E f \in Files : WriteOwn(r, f))
-                           \/ WriteMcp(r) \/ WriteList(r) \/ WriteStart(r) \/ Crash(r)
+Next ==
+  /\ UNCHANGED elsewhere
+  /\ \/ PersonEditsInstr \/ OtherProgramEditsMcp \/ PersonEditsList
+     \/ \E f \in Files : PersonOwnFile(f)
+     \/ \E r \in Runs : Plan(r) \/ WriteManifest(r) \/ (\E f \in Files : WriteOwn(r, f))
+                        \/ WriteMcp(r) \/ WriteList(r) \/ WriteStart(r) \/ Crash(r)
 
 Spec == Init /\ [][Next]_vars
 
@@ -160,8 +167,10 @@ LinkKept == instr.link
 \* Bad state: a file the person made at one of Roj's places is no longer theirs.
 PersonFilesKept == \A f \in edited \cap Files : own[f] = "person"
 
-\* Bad state: a setup run finished and a shared file lacks what it writes there.
-Converged == doneOnce => manifest /\ "roj" \in mcp /\ "roj" \in list /\ instr.starts = 1
+\* Bad state: a setup run finished and a shared file lacks what it writes there, or OpenCode
+\* reads the line twice or not at all.
+Converged == doneOnce => /\ manifest /\ "roj" \in mcp /\ instr.starts = 1
+                         /\ ("roj" \in list) = ~elsewhere
 
 R8 == PersonFilesKept /\ PersonLinesKept /\ OtherEntriesKept /\ ListedFilesKept /\ LinkKept
 =============================================================================

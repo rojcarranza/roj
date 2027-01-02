@@ -24,6 +24,8 @@ pub(super) enum Intent {
     /// Add the line only where the person's own text is: this file hides another one, and with
     /// the line alone in it, it would hide that one for nothing.
     AddToText,
+    /// The app reads the line in another file already, so this one goes without it.
+    ReadElsewhere,
     Remove,
     Keep,
 }
@@ -37,7 +39,7 @@ fn decide(intent: Intent, old: Option<&str>) -> (bool, bool, Option<String>) {
             (old != Some(text.as_str()), true, Some(text))
         }
         (Intent::AddToText, Some(text)) if has_other_text(text) => decide(Intent::Add, old),
-        (Intent::AddToText | Intent::Remove, Some(old)) => {
+        (Intent::AddToText | Intent::ReadElsewhere | Intent::Remove, Some(old)) => {
             let text = host::without_start_line(old);
             (text != old, false, (!text.is_empty()).then_some(text))
         }
@@ -47,6 +49,11 @@ fn decide(intent: Intent, old: Option<&str>) -> (bool, bool, Option<String>) {
             old.map(String::from),
         ),
     }
+}
+
+fn has_line(file: &Path) -> Result<bool> {
+    let text = atomic_file::read_to_string_if_exists(file)?;
+    Ok(text.is_some_and(|t| host::has_start_line(&t)))
 }
 
 fn has_other_text(text: &str) -> bool {
@@ -84,8 +91,7 @@ pub(super) fn plan_start_line(
     for h in chosen_hosts(args, home)? {
         let mut on_already = false;
         if let Some((file, every_project)) = h.earlier_start_line(home, project.as_deref()) {
-            let text = atomic_file::read_to_string_if_exists(&file)?;
-            on_already = every_project && text.is_some_and(|t| host::has_start_line(&t));
+            on_already = every_project && has_line(&file)?;
             plan(file, elsewhere, None)?;
         }
         let places = h.personal_places(home, !args.hosts.is_empty());
@@ -100,19 +106,30 @@ pub(super) fn plan_start_line(
         for place in places {
             let add = args.start_line && place.here && !on_already;
             let or_elsewhere = |intent| if add { intent } else { elsewhere };
+            let mut intent = or_elsewhere(Intent::Add);
             let mut listed_in = None;
             match place.reads {
                 Reads::Always => {}
                 Reads::UnlessText(other) => {
                     plan(home.join(other), or_elsewhere(Intent::AddToText), None)?;
                 }
-                Reads::WhenListed(folder) => {
+                Reads::WhenListed {
+                    folder,
+                    also,
+                    hidden_by,
+                } => {
+                    let also = home.join(also);
+                    if add && !home.join(hidden_by).exists() && has_line(&also)? {
+                        intent = Intent::ReadElsewhere;
+                        // Named in the plan, so the run says that the line is on.
+                        plan(also, Intent::Keep, None)?;
+                    }
                     let folder = home.join(folder);
-                    edit_list(&folder, or_elsewhere(Intent::Add))?;
+                    edit_list(&folder, intent)?;
                     listed_in = Some(folder);
                 }
             }
-            plan(place.file, or_elsewhere(Intent::Add), listed_in)?;
+            plan(place.file, intent, listed_in)?;
         }
     }
     Ok((edits, skipped))
@@ -122,7 +139,7 @@ pub(super) fn plan_start_line(
 fn edit_list(folder: &Path, intent: Intent) -> Result<Vec<(PathBuf, String)>> {
     match intent {
         Intent::Add | Intent::AddToText => Ok(opencode::listed(folder)?.into_iter().collect()),
-        Intent::Remove => opencode::unlisted(folder),
+        Intent::ReadElsewhere | Intent::Remove => opencode::unlisted(folder),
         Intent::Keep => Ok(Vec::new()),
     }
 }
